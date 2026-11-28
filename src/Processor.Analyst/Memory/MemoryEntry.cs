@@ -4,7 +4,12 @@ internal enum MemoryKind { Suspicion, Behaviour, Trend, Projection, HealthSnapsh
 
 internal enum SuspicionState { Open, Proven, Resolved, Disproved, Expired }
 
-/// <summary>One thing the analyst remembers between runs. Memory is never evidence: it only steers what to re-check.</summary>
+/// <summary>
+/// One thing the analyst remembers between runs. Memory is never evidence: it only steers what to re-check.
+/// <paramref name="UnverifiedNumbers"/> are the numbers in a suspicion's <c>Summary</c> (the model's
+/// reasoning) that no reading it cited supports (<see cref="Readings.NumberCheck"/>); null on entries
+/// written before the check existed.
+/// </summary>
 internal sealed record MemoryEntry(
     Guid Id,
     MemoryKind Kind,
@@ -22,7 +27,8 @@ internal sealed record MemoryEntry(
     int RunsOpen,
     DateTimeOffset? DueAt,
     bool? ProjectionHit,
-    string? CitesLeadId);
+    string? CitesLeadId,
+    IReadOnlyList<string>? UnverifiedNumbers = null);
 
 /// <summary>An entry as read back, with the concurrency token needed to update it.</summary>
 internal sealed record Recalled(MemoryEntry Entry, long SeqNo, long PrimaryTerm);

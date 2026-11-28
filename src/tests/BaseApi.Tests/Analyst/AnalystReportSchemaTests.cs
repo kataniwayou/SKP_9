@@ -21,7 +21,7 @@ public sealed class AnalystReportSchemaTests
 
     private static ReportItem Item(string state, bool reexamined = true, string? settle = null, params string[] ids) => new(
         Guid.NewGuid(), "expander failure bursts", state, "bursts of ~140 failures from one input",
-        Now.AddHours(-30), Now, reexamined ? (ids.Length > 0 ? ids : ["r1"]) : [], settle, reexamined);
+        Now.AddHours(-30), Now, reexamined ? (ids.Length > 0 ? ids : ["r1"]) : [], settle, reexamined, ["140"]);
 
     internal static AnalystReport Sample() => new(
         Target: new FindingTarget(Guid.Parse("1a56b3ca-e276-4815-87fa-5c2f48ab6dad"), "filefetcher-archiveexpander-chain"),
@@ -44,7 +44,9 @@ public sealed class AnalystReportSchemaTests
         [
             ReportReading.Of(Evidence),
             ReportReading.Of(new Reading("r2", "redis", "health", Now, Now, """{"workflowLive":false}""")),
-        ]);
+        ],
+        MemoryUnavailable: true,
+        UnverifiedNumbers: ["999"]);
 
     private static void AssertValid(byte[] bytes)
     {
@@ -71,6 +73,9 @@ public sealed class AnalystReportSchemaTests
         Assert.True(doc.RootElement.TryGetProperty("stillProven", out _));
         Assert.True(doc.RootElement.GetProperty("proven")[0].TryGetProperty("reexaminedThisRun", out _));
         Assert.Equal("r1", doc.RootElement.GetProperty("proven")[0].GetProperty("evidenceIds")[0].GetString());
+        Assert.Equal("140", doc.RootElement.GetProperty("proven")[0].GetProperty("unverifiedNumbers")[0].GetString());
+        Assert.Equal("999", doc.RootElement.GetProperty("unverifiedNumbers")[0].GetString());
+        Assert.True(doc.RootElement.GetProperty("memoryUnavailable").GetBoolean());
 
         var extra = System.Text.Encoding.UTF8.GetBytes(
             System.Text.Encoding.UTF8.GetString(bytes).Replace("\"limitReached\":", "\"severity\":\"high\",\"limitReached\":", StringComparison.Ordinal));
@@ -90,13 +95,18 @@ public sealed class AnalystReportSchemaTests
         Assert.False(ReportReading.Of(Evidence).Truncated);
     }
 
-    /// <summary>20 items × 3 citations of large readings: the worst a run's conclusions can cite.</summary>
+    /// <summary>A realistic Prometheus value: JSON text dense with quotes, each of which the report escapes.</summary>
+    private static string QuoteDense(int points)
+        => "{\"seriesCount\":1,\"series\":[{\"labels\":{\"kind\":\"charge\",\"service_instance_id\":\"a\"},\"points\":["
+           + string.Join(",", Enumerable.Range(0, points).Select(i => $"{{\"timestamp\":\"{Now.AddMinutes(-i):O}\",\"value\":{i}}}"))
+           + "]}]}";
+
+    /// <summary>20 items × 3 citations of large, quote-dense readings: the worst a run's conclusions can cite.</summary>
     [Fact]
     public void AWorstCaseReportStaysUnderOneMegabyteAndValidates()
     {
         var readings = Enumerable.Range(1, 60)
-            .Select(i => new Reading($"r{i}", "prometheus", "queue-depth", Now.AddHours(-6), Now,
-                "{\"series\":\"" + new string('9', 200_000) + "\"}"))
+            .Select(i => new Reading($"r{i}", "prometheus", "queue-depth", Now.AddHours(-6), Now, QuoteDense(5_000)))
             .ToArray();
         var items = Enumerable.Range(0, 20)
             .Select(i => Item("Proven", ids: [$"r{3 * i + 1}", $"r{3 * i + 2}", $"r{3 * i + 3}", $"r{3 * i + 1}"]))
@@ -108,7 +118,9 @@ public sealed class AnalystReportSchemaTests
         Assert.True(bytes.Length < 1_000_000, $"{bytes.Length} bytes");
         AssertValid(bytes);
         using var doc = JsonDocument.Parse(bytes);
+        // Kept because quotes are escaped as \" (2 bytes), not \u0022 (6): the values fit.
         Assert.False(doc.RootElement.GetProperty("readingValuesDropped").GetBoolean());
+        Assert.DoesNotContain("\\u0022", System.Text.Encoding.UTF8.GetString(bytes), StringComparison.Ordinal);
     }
 
     [Fact]

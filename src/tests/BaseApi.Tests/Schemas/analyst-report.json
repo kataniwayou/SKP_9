@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Analyst report v1",
+  "title": "Analyst report v1.1",
   "description": "What one Analyst run concluded about one workflow, for an operator. States conclusions, never what a panel shows; no severity, no recommended actions. format:date-time and format:uuid are documentation only (ProcessorJsonSchemaValidator does not set RequireFormatValidation); the values come from this processor's own serializer.",
   "type": "object",
   "$defs": {
@@ -105,6 +105,13 @@
         },
         "reexaminedThisRun": {
           "type": "boolean"
+        },
+        "unverifiedNumbers": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Numbers in the reasoning that no reading it cited supports, as written (code checks each number against the cited readings' values, within 1% or one unit of the last digit, with byte-unit and percentage conversions). A flag, never a rejection: a derived figure cannot be matched."
         }
       },
       "required": [
@@ -116,7 +123,8 @@
         "lastExamined",
         "evidenceIds",
         "whatWouldSettleIt",
-        "reexaminedThisRun"
+        "reexaminedThisRun",
+        "unverifiedNumbers"
       ],
       "additionalProperties": false,
       "description": "One suspicion. evidenceIds name only readings minted in this run; an item carried from an earlier run without re-examination has none."
@@ -186,7 +194,14 @@
         "string",
         "null"
       ],
-      "description": "The model's conclusions in prose. null when a limit ended the run before it finished."
+      "description": "The model's conclusions in prose. When a limit ends the run the model is given one last turn offering only finish, so this is null only when even that turn did not fit."
+    },
+    "unverifiedNumbers": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Numbers in the narrative that no reading minted in this run supports, as written. A flag, never a rejection."
     },
     "proven": {
       "type": "array",
@@ -266,11 +281,15 @@
         ]
       },
       "uniqueItems": true,
-      "description": "Evidence sources that could not be read during the run."
+      "description": "Evidence sources every read of which failed during the run (seeding and investigation). One failed panel does not make its source unavailable. Memory is not an evidence source: see memoryUnavailable."
     },
     "limitReached": {
       "type": "boolean",
-      "description": "A turn, token or wall-clock limit ended the run. Not a failure."
+      "description": "A turn, token or wall-clock limit ended the run (the narrative then comes from the forced last turn). Not a failure."
+    },
+    "memoryUnavailable": {
+      "type": "boolean",
+      "description": "The analyst's memory could not be read: the run started fresh and wrote no memory."
     },
     "usage": {
       "type": "object",
@@ -331,7 +350,9 @@
     "limitReached",
     "usage",
     "readings",
-    "readingValuesDropped"
+    "readingValuesDropped",
+    "unverifiedNumbers",
+    "memoryUnavailable"
   ],
   "additionalProperties": false
 }

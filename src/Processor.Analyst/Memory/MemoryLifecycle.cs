@@ -57,19 +57,23 @@ internal static class MemoryLifecycle
         if (c.Verdict is SuspicionState.Proven or SuspicionState.Disproved or SuspicionState.Resolved && cited.Length == 0)
             return (null, $"{c.Verdict} requires at least one cited reading id");
 
-        var evidence = cited.Select(id => ledger.Find(id)).Where(r => r is not null)
-            .Select(r => $"{r!.Id}: {r.Source}/{r.Subject}").ToArray();
+        var readings = cited.Select(id => ledger.Find(id)).Where(r => r is not null).Select(r => r!).ToArray();
+        var evidence = readings.Select(r => $"{r.Id}: {r.Source}/{r.Subject}").ToArray();
+
+        // Numbers in the reasoning are checked against the readings it cites: flagged, never rejected.
+        var unverified = NumberCheck.Unverified(c.Reasoning, readings);
 
         var updated = existing is null
             ? new MemoryEntry(Guid.NewGuid(), MemoryKind.Suspicion, ids.Target, ids.Monitor, ids.CorrelationId, ids.ExecutionId,
                 now, now, c.Verdict, c.Subject, c.Reasoning, c.WhatWouldSettleIt, evidence,
-                0, null, null, c.CitesLeadId)
+                0, null, null, c.CitesLeadId, unverified)
             : existing with
             {
                 MonitorWorkflowId = ids.Monitor, CorrelationId = ids.CorrelationId, ExecutionId = ids.ExecutionId,
                 LastExamined = now, State = c.Verdict, Summary = c.Reasoning,
                 WhatWouldSettleIt = c.WhatWouldSettleIt ?? existing.WhatWouldSettleIt,
                 EvidenceSummaries = evidence.Length > 0 ? evidence : existing.EvidenceSummaries,
+                UnverifiedNumbers = unverified,
             };
         return (updated, null);
     }
@@ -121,8 +125,8 @@ internal static class MemoryLifecycle
     /// <para>Age owns the run count: every suspicion still Open gets RunsOpen + 1 (examined or not;
     /// Apply never touches it, a new entry starts at 0), then becomes Expired at RunsOpen &gt;= 12 or
     /// 24 h since FirstSeen. LastExamined is never changed here (only Apply refreshes it).</para>
-    /// Behaviours not examined this run and unconfirmed for 72 h are dropped; everything else, Proven
-    /// included, passes through unchanged.
+    /// Behaviours and trends not examined this run and unconfirmed for 72 h are dropped; everything else,
+    /// Proven included, passes through unchanged.
     /// </summary>
     public static IReadOnlyList<MemoryEntry> Age(
         IReadOnlyList<MemoryEntry> recalled, IReadOnlySet<Guid> examinedThisRun, RunIds ids, DateTimeOffset now)
@@ -137,7 +141,7 @@ internal static class MemoryLifecycle
                     ? aged with { State = SuspicionState.Expired }
                     : aged);
             }
-            else if (e.Kind == MemoryKind.Behaviour && !examinedThisRun.Contains(e.Id)
+            else if (e.Kind is (MemoryKind.Behaviour or MemoryKind.Trend) && !examinedThisRun.Contains(e.Id)
                      && now - e.LastExamined >= BehaviourLife)
                 continue;
             else

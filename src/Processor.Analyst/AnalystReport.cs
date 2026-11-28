@@ -1,3 +1,4 @@
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using Processor.Analyst.Panels;
 using Processor.Analyst.Readings;
@@ -22,8 +23,15 @@ namespace Processor.Analyst;
 /// <see cref="ReadingValuesDropped"/> is set.
 /// </para>
 /// <para>
-/// <see cref="LimitReached"/> true and <see cref="Narrative"/> null: a turn, token or wall-clock limit
-/// ended the run before the model finished. Not a failure; open suspicions are reported as open.
+/// <see cref="LimitReached"/> true: a turn, token or wall-clock limit ended the run. The loop then gives
+/// the model one last turn offering only <c>finish</c>, so <see cref="Narrative"/> is null only when even
+/// that did not fit. Not a failure; open suspicions are reported as open.
+/// </para>
+/// <para>
+/// <see cref="UnverifiedNumbers"/> are numbers in the narrative that no reading of this run supports;
+/// each item carries its own for its reasoning. Flags, never rejections. <see cref="MemoryUnavailable"/>
+/// says memory could not be read (the run started fresh); memory is never an evidence source, so it is
+/// not in <see cref="UnavailableSources"/>.
 /// </para>
 /// </summary>
 internal sealed record AnalystReport(
@@ -44,14 +52,22 @@ internal sealed record AnalystReport(
     bool LimitReached,
     ReportUsage Usage,
     IReadOnlyList<ReportReading> Readings,
-    bool ReadingValuesDropped = false)
+    bool ReadingValuesDropped = false,
+    bool MemoryUnavailable = false,
+    IReadOnlyList<string>? UnverifiedNumbers = null)
 {
+    // Never null once constructed: the schema requires an array.
+    public IReadOnlyList<string>? UnverifiedNumbers { get; init; } = UnverifiedNumbers ?? [];
+
     /// <summary>Kept under Kafka's ~1 MB default with room for the envelope.</summary>
     internal const int MaxBytes = 900 * 1024;
 
+    // Relaxed escaping: reading values are JSON text, dense with quotes, and the default encoder writes
+    // each '"' as a 6-byte unicode escape rather than the 2-byte backslash one, which pushed realistic reports past MaxBytes.
     private static readonly JsonSerializerOptions Options = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     };
 
     internal static byte[] Serialize(AnalystReport report)
@@ -97,6 +113,8 @@ internal sealed record ReportReading(
 /// One suspicion as the report shows it. <paramref name="EvidenceIds"/> are ids of readings minted in
 /// THIS run (memory is never evidence), each in <see cref="AnalystReport.Readings"/>; an item carried
 /// from an earlier run without being re-examined has none. <paramref name="State"/> is the state's name.
+/// <paramref name="UnverifiedNumbers"/> are the numbers in <paramref name="Reasoning"/> that no reading it
+/// cited supports, as checked when it was concluded.
 /// </summary>
 internal sealed record ReportItem(
     Guid SuspicionId,
@@ -107,7 +125,12 @@ internal sealed record ReportItem(
     DateTimeOffset LastExamined,
     IReadOnlyList<string> EvidenceIds,
     string? WhatWouldSettleIt,
-    bool ReexaminedThisRun);
+    bool ReexaminedThisRun,
+    IReadOnlyList<string>? UnverifiedNumbers = null)
+{
+    // Never null once constructed: the schema requires an array.
+    public IReadOnlyList<string>? UnverifiedNumbers { get; init; } = UnverifiedNumbers ?? [];
+}
 
 /// <summary>What the agent loop spent. <paramref name="ElapsedSeconds"/> is the whole run, seeding included.</summary>
 internal sealed record ReportUsage(int Turns, long InputTokens, long OutputTokens, int ElapsedSeconds);

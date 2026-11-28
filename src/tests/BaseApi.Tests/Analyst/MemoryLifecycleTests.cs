@@ -245,4 +245,30 @@ public sealed class MemoryLifecycleTests
 
         Assert.Equal(2, updated!.EvidenceSummaries.Count);
     }
+
+    [Fact]
+    public void ATrendIsDroppedAfter72HoursUnconfirmedLikeABehaviour()
+    {
+        var old = Entry(null, kind: MemoryKind.Trend, lastExamined: Now.AddHours(-72));
+        var fresh = Entry(null, kind: MemoryKind.Trend, lastExamined: Now.AddHours(-71));
+
+        var aged = MemoryLifecycle.Age([old, fresh], new HashSet<Guid>(), Ids, Now);
+
+        Assert.Equal(fresh.Id, Assert.Single(aged).Id);
+    }
+
+    [Fact]
+    public void AConclusionRecordsTheNumbersItsCitedReadingsDoNotHold()
+    {
+        var ledger = new ReadingLedger();
+        var r = ledger.Add("prometheus", "memory-vs-limit", Now.AddHours(-6), Now,
+            "{\"series\":[{\"points\":[{\"value\":125829120}]}]}");
+
+        var (updated, rejected) = MemoryLifecycle.Apply(null,
+            new Conclusion(null, "leak", SuspicionState.Proven, "charge reached 120 MiB, about 2870 times the floor", [r.Id], null, null),
+            ledger, Ids, Now);
+
+        Assert.Null(rejected);
+        Assert.Equal(["2870"], updated!.UnverifiedNumbers);
+    }
 }
