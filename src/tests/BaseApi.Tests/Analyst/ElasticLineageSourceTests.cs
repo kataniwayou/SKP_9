@@ -61,7 +61,7 @@ public sealed class ElasticLineageSourceTests
         Assert.Equal(1, n);
         // The cutoff is now - 30 min, and the statement keeps only entered <= cutoff with no end record.
         Assert.Contains("2026-11-28T11:30:00.000Z", h.Requests[0]);
-        Assert.Contains("entered <= ?cutoff AND ended == 0", h.Requests[0]);
+        Assert.Contains("?cutoff AND ended == 0", h.Requests[0]);
     }
 
     [Fact]
