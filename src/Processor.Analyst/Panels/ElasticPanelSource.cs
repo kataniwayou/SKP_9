@@ -84,7 +84,16 @@ internal sealed class ElasticPanelSource
             return await ReadEsqlAsync(definition, scope, range, ct).ConfigureAwait(false);
         }
 
-        var body = Substitute(definition.Query, scope.WorkflowId, range);
+        if (definition.Query.Contains(EntryStepsPlaceholder, StringComparison.Ordinal) && scope.EntryStepIds.Count == 0)
+        {
+            // An empty terms filter matches nothing, which would read as a quiet intake. Say so instead:
+            // no entry steps were resolved, so nothing was asked.
+            return new PanelReading(
+                definition.PanelId, definition.Layer, """{"skipped":"no entry steps in scope"}""", SampleCount: 0,
+                new PanelTrust(SeriesPresent: false, WindowFullyCovered: false, NoDataDistinguishable: false));
+        }
+
+        var body = Substitute(definition.Query, scope, range);
         var text = await PostAsync(definition, $"/{PanelRegistry.ElasticIndex}/_search", body, ct).ConfigureAwait(false);
 
         return Parse(definition, range, text);
@@ -110,7 +119,7 @@ internal sealed class ElasticPanelSource
         {
             // Serialized, not spliced: the statement carries double quotes and the backticked
             // {OriginalFormat} field, and must reach Elasticsearch as one JSON string.
-            var body = JsonSerializer.Serialize(new { query = Substitute(statement.Trim(), scope.WorkflowId, range) });
+            var body = JsonSerializer.Serialize(new { query = Substitute(statement.Trim(), scope, range) });
             // allow_partial_results=false: a shard that cannot answer fails the request instead of
             // silently shrinking the counts. ParseEsqlRows still refuses is_partial as a second guard.
             var text = await PostAsync(definition, "/_query?allow_partial_results=false", body, ct).ConfigureAwait(false);
@@ -136,15 +145,24 @@ internal sealed class ElasticPanelSource
     /// </summary>
     internal static string BucketFor(TimeRange range)
     {
-        var minutes = (int)Math.Max(1, Math.Ceiling((range.To - range.From).TotalMinutes / 47));
+        var minutes = BucketMinutes(range);
         return minutes == 1 ? "1 minute" : $"{minutes} minutes";
     }
 
-    private static string Substitute(string query, Guid targetWorkflowId, TimeRange range) => query
+    private static int BucketMinutes(TimeRange range)
+        => (int)Math.Max(1, Math.Ceiling((range.To - range.From).TotalMinutes / 47));
+
+    /// <summary>Replaced by the scope's entry step ids, as a comma-separated list of quoted <c>"D"</c> ids.</summary>
+    internal const string EntryStepsPlaceholder = "{{ENTRY_STEPS}}";
+
+    private static string Substitute(string query, PanelScope scope, TimeRange range) => query
         .Replace("{{FROM}}", range.From.UtcDateTime.ToString("o"), StringComparison.Ordinal)
         .Replace("{{TO}}", range.To.UtcDateTime.ToString("o"), StringComparison.Ordinal)
-        .Replace("{{WORKFLOW}}", targetWorkflowId.ToString("D"), StringComparison.Ordinal)
-        .Replace("{{BUCKET}}", BucketFor(range), StringComparison.Ordinal);
+        .Replace("{{WORKFLOW}}", scope.WorkflowId.ToString("D"), StringComparison.Ordinal)
+        .Replace("{{BUCKET}}", BucketFor(range), StringComparison.Ordinal)
+        // The same width as {{BUCKET}}, in the form a date_histogram's fixed_interval takes ("2m").
+        .Replace("{{BUCKET_FIXED}}", $"{BucketMinutes(range)}m", StringComparison.Ordinal)
+        .Replace(EntryStepsPlaceholder, string.Join(", ", scope.EntryStepIds.Select(i => $"\"{i:D}\"")), StringComparison.Ordinal);
 
     private static PanelReading BuildFailureCauses(
         PanelDefinition definition, TimeRange range,
@@ -320,6 +338,7 @@ internal sealed class ElasticPanelSource
             "step-outcomes" => BuildStepOutcomes(definition, total, aggregations, windowFullyCovered),
             "step-failures" => BuildStepFailures(definition, total, aggregations, windowFullyCovered),
             "refused-messages" => BuildRefusedMessages(definition, total, aggregations, windowFullyCovered),
+            "entry-throughput" => BuildEntryThroughput(definition, range, total, aggregations, windowFullyCovered),
             _ => throw new PanelUnavailableException(
                 definition.PanelId, $"no elasticsearch response parser registered for panel '{definition.PanelId}'"),
         };
@@ -392,6 +411,46 @@ internal sealed class ElasticPanelSource
         // SampleCount is the total outcome-record count, matching BuildStepOutcomes -- not
         // failedCount. A healthy window with zero failures genuinely returned "total" records; using
         // failedCount here would record it in the trace as a panel that returned nothing.
+        return new PanelReading(
+            definition.PanelId, definition.Layer, valueJson, SampleCount: checked((int)total),
+            new PanelTrust(SeriesPresent: true, windowFullyCovered, NoDataDistinguishable: true));
+    }
+
+    /// <summary>
+    /// The entry steps' outcome records per time bucket, split by result. <c>hits.total</c> (every outcome
+    /// record of the workflow) is the trust scope, as for step-outcomes: above zero the workflow was
+    /// reporting, so an empty bucket is a fact rather than a silence.
+    /// </summary>
+    private static PanelReading BuildEntryThroughput(
+        PanelDefinition definition, TimeRange range, long total, JsonElement aggregations, bool windowFullyCovered)
+    {
+        var entry = aggregations.GetProperty("entry");
+
+        var buckets = new List<object>();
+        if (entry.TryGetProperty("over_time", out var overTime) && overTime.TryGetProperty("buckets", out var bucketArray))
+        {
+            foreach (var bucket in bucketArray.EnumerateArray())
+            {
+                var byResult = bucket.GetProperty("by_result").GetProperty("buckets");
+                buckets.Add(new
+                {
+                    start = bucket.GetProperty("key_as_string").GetString(),
+                    count = bucket.GetProperty("doc_count").GetInt64(),
+                    completed = BucketCount(byResult, "Completed"),
+                    failed = BucketCount(byResult, "Failed"),
+                    cancelled = BucketCount(byResult, "Cancelled"),
+                });
+            }
+        }
+
+        var valueJson = JsonSerializer.Serialize(new
+        {
+            totalOutcomeRecords = total,
+            entryRecords = entry.GetProperty("doc_count").GetInt64(),
+            bucket = BucketFor(range),
+            buckets,
+        });
+
         return new PanelReading(
             definition.PanelId, definition.Layer, valueJson, SampleCount: checked((int)total),
             new PanelTrust(SeriesPresent: true, windowFullyCovered, NoDataDistinguishable: true));

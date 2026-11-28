@@ -76,13 +76,102 @@ public sealed class PanelRegistryTests
     }
 
     [Fact]
-    public void EveryOpsDescriptionSaysItHasNoWorkflowDimension()
+    public void EveryOpsDescriptionSaysWhoElseSharesTheSeries()
     {
-        // C3: the model reads the panel descriptions, not the design doc -- the caveat has to be
-        // stated in the one channel that actually reaches it.
+        // C3: the model reads the panel descriptions, not the design doc. A processor-scoped series is
+        // narrowed to this workflow's processors but is NOT this workflow's own: another workflow
+        // using the same processors feeds it too. An orchestrator series is framework-wide.
         Assert.All(
-            PanelRegistry.All.Where(p => p.Layer == "ops"),
-            p => Assert.Contains("workflow dimension", p.Description, StringComparison.OrdinalIgnoreCase));
+            PanelRegistry.All.Where(p => p.Layer == "ops" && !p.PanelId.StartsWith("orchestrator-", StringComparison.Ordinal)),
+            p =>
+            {
+                Assert.Contains("narrowed to the processors this workflow's graph uses", p.Description, StringComparison.Ordinal);
+                Assert.Contains("shared with any other workflow that uses those processors", p.Description, StringComparison.Ordinal);
+            });
+        Assert.All(
+            PanelRegistry.All.Where(p => p.PanelId.StartsWith("orchestrator-", StringComparison.Ordinal)),
+            p => Assert.Contains("framework-wide", p.Description, StringComparison.Ordinal));
+        Assert.All(
+            PanelRegistry.All,
+            p =>
+            {
+                Assert.DoesNotContain("every workflow on each replica", p.Description, StringComparison.Ordinal);
+                Assert.DoesNotContain("no workflow dimension", p.Description, StringComparison.OrdinalIgnoreCase);
+            });
+    }
+
+    [Fact]
+    public void EverySpecBadThingHasAPanel()
+    {
+        var ids = PanelRegistry.All.Select(p => p.PanelId).ToHashSet(StringComparer.Ordinal);
+
+        Assert.All(
+            new[]
+            {
+                "step-outcomes", "step-failures", "entry-throughput", "dead-letter-depth", "queue-consumers",
+                "queue-depth", "memory-vs-limit", "restarts", "gate-open", "not-acked", "produce-faults",
+                "queue-wait", "consumer-duration-mean", "orchestrator-leader", "orchestrator-hydration",
+            },
+            id => Assert.Contains(id, ids));
+    }
+
+    [Fact]
+    public void EveryPrometheusPanelNamesARealMetric()
+    {
+        // Each metric is one the source Grafana panel queries (and that the live Prometheus lists).
+        var expected = new Dictionary<string, string[]>
+        {
+            ["queue-wait"] = ["pipeline_queue_wait_seconds"],
+            ["produce-duration"] = ["pipeline_produce_duration_seconds"],
+            ["consumer-duration-mean"] = ["pipeline_consumer_duration_seconds"],
+            ["processor-liveness"] = ["pipeline_identity_ready_ratio"],
+            ["dead-letter-depth"] = ["pipeline_deadletter_depth"],
+            ["queue-depth"] = ["pipeline_queue_depth"],
+            ["queue-consumers"] = ["pipeline_queue_consumers"],
+            ["restarts"] = ["pipeline_process_start_timestamp_seconds"],
+            ["gate-open"] = ["pipeline_gate_open_ratio", "pipeline_gate_trips_total"],
+            ["not-acked"] = ["pipeline_messages_consumed_total"],
+            ["produce-faults"] = ["pipeline_messages_produced_total"],
+            ["memory-vs-limit"] = ["pipeline_container_memory_bytes", "pipeline_container_memory_limit_bytes"],
+            ["orchestrator-leader"] = ["pipeline_leader_ratio"],
+            ["orchestrator-hydration"] = ["pipeline_hydration_admitted_ratio"],
+        };
+
+        var ops = PanelRegistry.All.Where(p => p.Layer == "ops").ToList();
+        Assert.Equal(expected.Keys.Order(StringComparer.Ordinal), ops.Select(p => p.PanelId).Order(StringComparer.Ordinal));
+        Assert.All(ops, p => Assert.All(expected[p.PanelId], m => Assert.Contains(m, p.Query, StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void ProcessorQueuesAreNarrowedByQueueNameToo()
+    {
+        // The queue gauges are per queue; a processor's queue is "processor-<id>".
+        foreach (var id in new[] { "queue-depth", "queue-consumers" })
+        {
+            Assert.Contains("queue=~\"processor-({{PROCESSORS}})\"", PanelRegistry.All.Single(p => p.PanelId == id).Query, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void OrchestratorPanelsAreFrameworkWideAndCarryNoProcessorPlaceholder()
+    {
+        var orchestrator = PanelRegistry.All.Where(p => p.PanelId.StartsWith("orchestrator-", StringComparison.Ordinal)).ToList();
+
+        Assert.Equal(2, orchestrator.Count);
+        Assert.All(orchestrator, p => Assert.DoesNotContain("{{PROCESSORS}}", p.Query, StringComparison.Ordinal));
+        Assert.All(orchestrator, p => Assert.Contains("service_name=\"orchestrator\"", p.Query, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void EntryThroughputCountsOutcomesAtTheEntryStepsOverTime()
+    {
+        var panel = PanelRegistry.All.Single(p => p.PanelId == "entry-throughput");
+
+        Assert.Equal("business", panel.Layer);
+        Assert.Equal(PanelKind.Elastic, panel.Kind);
+        Assert.Contains("\"attributes.StepId\": [ {{ENTRY_STEPS}} ]", panel.Query, StringComparison.Ordinal);
+        Assert.Contains("date_histogram", panel.Query, StringComparison.Ordinal);
+        Assert.Contains("{{BUCKET_FIXED}}", panel.Query, StringComparison.Ordinal);
     }
 
     [Fact]

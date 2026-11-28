@@ -117,6 +117,45 @@ internal static class PanelRegistry
     /// </summary>
     private const string ProcessorSelector = "{processorId=~\"{{PROCESSORS}}\"}";
 
+    /// <summary>
+    /// The sentence every processor-scoped ops description carries. <c>pipeline_*</c> series have no
+    /// workflow label: narrowing by <c>processorId</c> is the closest the Analyst gets, and a processor
+    /// serves every workflow whose graph uses it, so the numbers are never this workflow's alone.
+    /// </summary>
+    private const string SharedSeries =
+        "The series are narrowed to the processors this workflow's graph uses, and are still shared with " +
+        "any other workflow that uses those processors (framework-wide telemetry, not workflow-specific).";
+
+    /// <summary>Same, for the orchestrator panels: no processor narrowing exists, the whole framework answers.</summary>
+    private const string FrameworkWide =
+        "This is framework-wide telemetry: the orchestrator's own, not narrowed to any workflow or processor " +
+        "and shared with every workflow the framework runs.";
+
+    /// <summary>The ops panels all end the same way: what an empty reading does and does not mean.</summary>
+    private const string SeriesCaveat =
+        " An empty reading is never distinguishable from a genuinely quiet series; see " +
+        "PanelTrust.NoDataDistinguishable's own caveat for why. The reading also carries seriesCount: how " +
+        "many series reported at all in this window. A series missing from the response entirely cannot be " +
+        "counted, so seriesCount is a floor, not a census -- a drop in it is meaningful, but a steady value " +
+        "is not proof every expected series is present.";
+
+    /// <summary>
+    /// The label matchers (without braces) that narrow a processor-queue gauge: the queue name is
+    /// <c>processor-&lt;id&gt;</c> and the series also carries <c>processorId</c>.
+    /// </summary>
+    private const string ProcessorQueueLabels = "queue=~\"processor-({{PROCESSORS}})\",processorId=~\"{{PROCESSORS}}\"";
+
+    /// <summary>
+    /// A Prometheus counter, read as its cumulative level (not a rate and not a per-range increase):
+    /// the dashboard's range-wide <c>increase()</c> has no equivalent on a range query whose steps are
+    /// minutes wide, and the level is exact at every step. The count in the window is the last point
+    /// minus the first. The trailing <c>or</c> zero-seeds one series per replica that is reporting, so a
+    /// replica whose counter was never incremented reads 0 instead of vanishing -- as the dashboard does.
+    /// </summary>
+    private static string CounterLevel(string metric, string labels) =>
+        $"sum by (service_instance_id) ({metric}{{{labels}}}) or " +
+        $"(group by (service_instance_id) (last_over_time(pipeline_gate_open_ratio{ProcessorSelector}[40s])) * 0)";
+
     internal static IReadOnlyList<PanelDefinition> All { get; } =
     [
         new PanelDefinition(
@@ -216,6 +255,71 @@ internal static class PanelRegistry
                 }
                 """),
 
+        new PanelDefinition(
+            PanelId: "entry-throughput",
+            Layer: "business",
+            Description:
+                "How many outcome records the workflow's ENTRY steps (the steps a fire enters through) " +
+                "stamped, bucketed over the window, split into Completed, Failed and Cancelled, from " +
+                "Elasticsearch. This is the workflow's intake as the pipeline saw it: a flat zero in a " +
+                "bucket while the entry steps are normally busy means nothing entered. An outcome record is " +
+                "written when the entry step FINISHES an item, so an item still in flight is not yet counted. " +
+                "totalOutcomeRecords is every outcome record of the workflow in the window (the trust scope: " +
+                "above zero the workflow was reporting, so a zero bucket is a fact, not a silence); " +
+                "entryRecords is the part of it stamped by the entry steps. bucket names the bucket width." +
+                " Scope: outcome records of the entry steps of any fire / stamped in the window / so it " +
+                "includes records of fires that entered before the window began, and misses records stamped " +
+                "after the window end.",
+            Kind: PanelKind.Elastic,
+            Query:
+                """
+                {
+                  "size": 0,
+                  "track_total_hits": true,
+                  "query": {
+                    "bool": {
+                      "filter": [
+                        { "range": { "@timestamp": { "gte": "{{FROM}}", "lte": "{{TO}}" } } },
+                        { "exists": { "field": "attributes.Result" } },
+                        { "term": { "attributes.WorkflowId": "{{WORKFLOW}}" } }
+                      ],
+                      "must_not": [
+                        { "term": { "resource.attributes.service.name": "orchestrator" } }
+                      ]
+                    }
+                  },
+                  "aggs": {
+                    "entry": {
+                      "filter": {
+                        "terms": { "attributes.StepId": [ {{ENTRY_STEPS}} ] }
+                      },
+                      "aggs": {
+                        "over_time": {
+                          "date_histogram": {
+                            "field": "@timestamp",
+                            "fixed_interval": "{{BUCKET_FIXED}}",
+                            "min_doc_count": 0,
+                            "extended_bounds": { "min": "{{FROM}}", "max": "{{TO}}" }
+                          },
+                          "aggs": {
+                            "by_result": {
+                              "filters": {
+                                "filters": {
+                                  "Completed": { "term": { "attributes.Result": "Completed" } },
+                                  "Failed": { "term": { "attributes.Result": "Failed" } },
+                                  "Cancelled": { "term": { "attributes.Result": "Cancelled" } }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "earliest": { "min": { "field": "@timestamp" } }
+                  }
+                }
+                """),
+
         // queue-wait and produce-duration are a matched pair: same estimator (a count-weighted mean,
         // rate(sum)/rate(count) -- never avg() of per-series ratios), same single grouping key
         // (service_instance_id alone). "queue" and "destination" are different label spaces with no
@@ -228,8 +332,7 @@ internal static class PanelRegistry
             Description:
                 "Mean seconds a message sat in the broker before a consumer picked it up, from " +
                 "Prometheus, grouped by replica only (service_instance_id, never instance -- " +
-                "instance is the scrape target). No workflow dimension: this is host-level " +
-                "telemetry for whatever the replica is doing, not scoped to the monitored workflow. " +
+                "instance is the scrape target). " + SharedSeries +
                 "About 12 of every ~13ms in this number is the sender's own publisher confirm, " +
                 "double-counted: subtract the produce-duration panel's mean, for the SAME " +
                 "service_instance_id, to approximate the true broker wait -- both panels use the " +
@@ -242,7 +345,7 @@ internal static class PanelRegistry
                 "from the response entirely cannot be counted, so seriesCount is a floor, not a " +
                 "census -- a drop in it is meaningful, but a steady value is not proof every " +
                 "expected replica is present." +
-                " Scope: messages of every workflow on each replica / a rate over the trailing 60 seconds, " +
+                " Scope: messages of every workflow that uses these processors, on each replica / a rate over the trailing 60 seconds, " +
                 "evaluated every 15 seconds / so the first minute of the window includes traffic from before it.",
             Kind: PanelKind.Prometheus,
             Query:
@@ -262,14 +365,14 @@ internal static class PanelRegistry
                 "waiting in the broker rather than in the sender's own confirm. It is an " +
                 "approximation, not an exact join: the two instruments count different message " +
                 "populations (published here versus consumed on queue-wait) over the same window, " +
-                "not the same individual messages. No workflow dimension: host-level telemetry for " +
-                "the replica, not the monitored workflow. An empty reading is never distinguishable " +
+                "not the same individual messages. " + SharedSeries +
+                " An empty reading is never distinguishable " +
                 "from a genuinely idle publisher; see PanelTrust.NoDataDistinguishable's own caveat " +
                 "for why. The reading also carries seriesCount: how many replicas reported at all in " +
                 "this window. A replica missing from the response entirely cannot be counted, so " +
                 "seriesCount is a floor, not a census -- a drop in it is meaningful, but a steady " +
                 "value is not proof every expected replica is present." +
-                " Scope: messages of every workflow on each replica / a rate over the trailing 60 seconds, " +
+                " Scope: messages of every workflow that uses these processors, on each replica / a rate over the trailing 60 seconds, " +
                 "evaluated every 15 seconds / so the first minute of the window includes traffic from before it.",
             Kind: PanelKind.Prometheus,
             Query:
@@ -289,14 +392,14 @@ internal static class PanelRegistry
                 "describing neither, and during a store outage every bounced delivery is requeued, " +
                 "which would read as processing latency if disposition were dropped. Read the mean, " +
                 "not a quantile: the bucket ladder is coarser than the system at typical sample " +
-                "counts. No workflow dimension: host-level telemetry for the replica, not the " +
-                "monitored workflow specifically. An empty series is never distinguishable from a " +
+                "counts. " + SharedSeries +
+                " An empty series is never distinguishable from a " +
                 "genuinely idle replica; see PanelTrust.NoDataDistinguishable's own caveat for why. " +
                 "The reading also carries seriesCount: how many replicas reported at all in this " +
                 "window. A replica missing from the response entirely cannot be counted, so " +
                 "seriesCount is a floor, not a census -- a drop in it is meaningful, but a steady " +
                 "value is not proof every expected replica is present." +
-                " Scope: messages of every workflow on each replica / a rate over the trailing 60 seconds, " +
+                " Scope: messages of every workflow that uses these processors, on each replica / a rate over the trailing 60 seconds, " +
                 "evaluated every 15 seconds / so the first minute of the window includes traffic from before it.",
             Kind: PanelKind.Prometheus,
             Query:
@@ -311,8 +414,8 @@ internal static class PanelRegistry
             Description:
                 "Whether each replica's identity was ready over the trailing 40 seconds (1 = " +
                 "ready), from Prometheus, grouped by replica (service_instance_id -- the pod name, " +
-                "so never compare it across a restart). No workflow dimension: a replica serves " +
-                "whatever workflows are assigned to it. A replica that drops out of this panel's " +
+                "so never compare it across a restart). " + SharedSeries +
+                " A replica that drops out of this panel's " +
                 "series entirely has stopped reporting, which is a different failure than reporting " +
                 "unready -- and because this is Prometheus, that silence is never distinguishable " +
                 "from a genuinely idle series; see PanelTrust.NoDataDistinguishable's own caveat. " +
@@ -342,8 +445,8 @@ internal static class PanelRegistry
                 "queue, so a non-zero value means the loss is still outstanding, however long ago " +
                 "it happened. Grouped with max rather than sum because every replica of a role " +
                 "probes the SAME shared queue and reports the same number: summing three " +
-                "orchestrator replicas turns a depth of 10 into 30. No workflow dimension: a " +
-                "dead-letter queue belongs to a queue, not to a workflow, so this panel says work " +
+                "orchestrator replicas turns a depth of 10 into 30. " + SharedSeries +
+                " A dead-letter queue belongs to a queue, not to a workflow, so this panel says work " +
                 "was lost but never whose -- the refusal log records carry the workflow id and this " +
                 "panel cannot show them. " +
                 "ZERO HERE IS A REPORT, WHICH IS THE OPPOSITE OF EVERY OTHER PROMETHEUS PANEL ON " +
@@ -365,6 +468,145 @@ internal static class PanelRegistry
                 "window / so its first sample already includes anything parked before the window.",
             Kind: PanelKind.Prometheus,
             Query: $"max by (queue) (pipeline_deadletter_depth{ProcessorSelector})"),
+
+        new PanelDefinition(
+            PanelId: "queue-depth",
+            Layer: "ops",
+            Description:
+                "Messages ready and not yet taken by a consumer, per processor queue and replica, from " +
+                "Prometheus (the broker's own passive declare, last value over 40 seconds). A LEVEL, not " +
+                "a rate: a depth that keeps rising means the consumers are not keeping up or are not " +
+                "there -- read it with queue-consumers, which says whether anything is attached. " + SharedSeries +
+                SeriesCaveat +
+                " Scope: the queue of every processor in this workflow's graph / a level sampled every 15 " +
+                "seconds across the window / so its first sample already includes a backlog from before it.",
+            Kind: PanelKind.Prometheus,
+            Query:
+                $"max by (queue, service_instance_id) " +
+                $"(last_over_time(pipeline_queue_depth{{{ProcessorQueueLabels}}}[40s]))"),
+
+        new PanelDefinition(
+            PanelId: "queue-consumers",
+            Layer: "ops",
+            Description:
+                "How many consumers THE BROKER has attached to each processor queue, per replica, from " +
+                "Prometheus. 0 means nothing is listening: messages pile up in queue-depth with no one to " +
+                "take them. A LEVEL, not a rate. " + SharedSeries +
+                SeriesCaveat +
+                " Scope: the queue of every processor in this workflow's graph / a level sampled every 15 " +
+                "seconds across the window / so its first sample already reflects state from before it.",
+            Kind: PanelKind.Prometheus,
+            Query:
+                $"max by (queue, service_instance_id) " +
+                $"(last_over_time(pipeline_queue_consumers{{{ProcessorQueueLabels}}}[40s]))"),
+
+        new PanelDefinition(
+            PanelId: "restarts",
+            Layer: "ops",
+            Description:
+                "How long each replica's process has been up, in seconds, from Prometheus (now minus the " +
+                "process start timestamp). A restart inside the window shows as an uptime shorter than the " +
+                "window, or as a replica that first appears part-way through it. A Deployment gives every " +
+                "restart a new pod name (service_instance_id), so a restart arrives as a NEW series, not as " +
+                "a reset of an old one -- never compare a replica to itself across a restart. " + SharedSeries +
+                SeriesCaveat +
+                " Scope: each replica of every processor in this workflow's graph / the uptime at each step " +
+                "of the window / so a replica that started before the window reads as uptime longer than the window.",
+            Kind: PanelKind.Prometheus,
+            Query:
+                $"time() - max by (processorId, service_instance_id) " +
+                $"(pipeline_process_start_timestamp_seconds{ProcessorSelector})"),
+
+        new PanelDefinition(
+            PanelId: "gate-open",
+            Layer: "ops",
+            Description:
+                "Whether each replica's L2 gate is open (1) or shut (0), and how often it tripped, from " +
+                "Prometheus. Two series per replica: kind=\"gate\" is the last gate value over 40 seconds; " +
+                "kind=\"trips\" is the cumulative trip counter (its change across the window is the number " +
+                "of trips). A shut gate refuses work, which is why queue wait rises and messages are " +
+                "requeued while nothing is reported as failed. " + SharedSeries +
+                SeriesCaveat +
+                " Scope: each replica of every processor in this workflow's graph / the gate value sampled " +
+                "every 15 seconds and the trip counter's level / so a trip before the window is already in the counter's first value.",
+            Kind: PanelKind.Prometheus,
+            Query:
+                $"label_replace(last_over_time(pipeline_gate_open_ratio{ProcessorSelector}[40s]), \"kind\", \"gate\", \"\", \"\") or " +
+                $"label_replace(sum by (service_instance_id) (pipeline_gate_trips_total{ProcessorSelector}), \"kind\", \"trips\", \"\", \"\")"),
+
+        new PanelDefinition(
+            PanelId: "not-acked",
+            Layer: "ops",
+            Description:
+                "Deliveries a consumer did NOT acknowledge -- disposition requeued or parked -- per replica, " +
+                "from Prometheus, as a cumulative count: the number in the window is the last point minus the " +
+                "first (a restart opens a new series for the new pod). Requeued is put back and retried; " +
+                "parked is dead-lettered. A replica present at 0 is reporting and not refusing anything. " +
+                SharedSeries + SeriesCaveat +
+                " Scope: deliveries of every workflow that uses these processors, on each replica / a " +
+                "cumulative level sampled every 15 seconds / so earlier refusals are already in the first point.",
+            Kind: PanelKind.Prometheus,
+            Query: CounterLevel(
+                "pipeline_messages_consumed_total",
+                "processorId=~\"{{PROCESSORS}}\",processorId!=\"\",disposition=~\"requeued|parked\"")),
+
+        new PanelDefinition(
+            PanelId: "produce-faults",
+            Layer: "ops",
+            Description:
+                "Publishes whose outcome was not accepted -- transient, unroutable or refused -- per " +
+                "replica, from Prometheus, as a cumulative count: the number in the window is the last point " +
+                "minus the first. A fault here is a message the sender failed to hand to the broker, so the " +
+                "next step never saw it. A replica present at 0 is reporting and publishing cleanly. " +
+                SharedSeries + SeriesCaveat +
+                " Scope: publishes of every workflow that uses these processors, on each replica / a " +
+                "cumulative level sampled every 15 seconds / so earlier faults are already in the first point.",
+            Kind: PanelKind.Prometheus,
+            Query: CounterLevel(
+                "pipeline_messages_produced_total",
+                "processorId=~\"{{PROCESSORS}}\",processorId!=\"\",outcome=~\"transient|unroutable|refused\"")),
+
+        new PanelDefinition(
+            PanelId: "memory-vs-limit",
+            Layer: "ops",
+            Description:
+                "Each replica's container memory charge against its limit, in bytes, from Prometheus (the " +
+                "container's own cgroup): kind=\"charge\" and kind=\"limit\". When the charge reaches the " +
+                "limit the kernel OOM-kills the container, or the .NET runtime starts throwing " +
+                "OutOfMemoryException first -- a charge climbing toward its limit predicts a restart. " +
+                SharedSeries + SeriesCaveat +
+                " Scope: each replica of every processor in this workflow's graph / a level sampled every 15 " +
+                "seconds across the window / so the first sample already includes memory held from before it.",
+            Kind: PanelKind.Prometheus,
+            Query:
+                $"label_replace(max by (service_instance_id) (pipeline_container_memory_bytes{ProcessorSelector}), \"kind\", \"charge\", \"\", \"\") or " +
+                $"label_replace(max by (service_instance_id) (pipeline_container_memory_limit_bytes{ProcessorSelector}), \"kind\", \"limit\", \"\", \"\")"),
+
+        new PanelDefinition(
+            PanelId: "orchestrator-leader",
+            Layer: "ops",
+            Description:
+                "Which orchestrator replica holds the leader lease (1) and which does not (0), from " +
+                "Prometheus, per replica. Exactly one replica should read 1; none means nothing is " +
+                "scheduling, and a value that moves between replicas means the lease changed hands. " +
+                FrameworkWide + SeriesCaveat +
+                " Scope: every orchestrator replica / a level sampled every 15 seconds / so the first " +
+                "sample reflects the lease as it stood before the window.",
+            Kind: PanelKind.Prometheus,
+            Query: "last_over_time(pipeline_leader_ratio{service_name=\"orchestrator\"}[40s])"),
+
+        new PanelDefinition(
+            PanelId: "orchestrator-hydration",
+            Layer: "ops",
+            Description:
+                "Whether each orchestrator replica has been admitted past hydration (1) or not (0), from " +
+                "Prometheus. One-shot: a replica turns 1 once and stays there for the life of the process, " +
+                "so a replica stuck at 0 never finished loading its state and is not doing work. " +
+                FrameworkWide + SeriesCaveat +
+                " Scope: every orchestrator replica / a level sampled every 15 seconds / so the first " +
+                "sample reflects state from before the window.",
+            Kind: PanelKind.Prometheus,
+            Query: "last_over_time(pipeline_hydration_admitted_ratio{service_name=\"orchestrator\"}[40s])"),
 
         // THE BUSINESS COUNTERPART TO dead-letter-depth, AND THE ONLY PANEL THAT CAN SAY WHOSE WORK
         // WAS LOST. The two are deliberately not redundant: depth is a level with no attribution,

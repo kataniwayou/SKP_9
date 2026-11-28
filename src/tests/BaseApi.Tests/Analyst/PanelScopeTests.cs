@@ -26,7 +26,7 @@ public sealed class PanelScopeTests
         var handler = new CountingHandler();
         var source = Source(handler);
 
-        await source.ReadAsync(Def("queue-wait"), new PanelScope(Workflow, [first, second]), Range, CancellationToken.None);
+        await source.ReadAsync(Def("queue-wait"), new PanelScope(Workflow, [first, second], []), Range, CancellationToken.None);
 
         var query = Uri.UnescapeDataString(handler.LastUrl);
         Assert.Contains($"processorId=~\"{first:D}|{second:D}\"", query, StringComparison.Ordinal);
@@ -39,7 +39,7 @@ public sealed class PanelScopeTests
         var handler = new CountingHandler();
         var source = Source(handler);
 
-        var reading = await source.ReadAsync(Def("queue-wait"), new PanelScope(Workflow, []), Range, CancellationToken.None);
+        var reading = await source.ReadAsync(Def("queue-wait"), new PanelScope(Workflow, [], []), Range, CancellationToken.None);
 
         Assert.Equal(0, handler.Calls);
         Assert.False(reading.Trust.SeriesPresent);
@@ -54,7 +54,7 @@ public sealed class PanelScopeTests
         var handler = new CountingHandler();
         var framework = new PanelDefinition("framework", "ops", "a framework-wide panel", PanelKind.Prometheus, "up");
 
-        await Source(handler).ReadAsync(framework, new PanelScope(Workflow, []), Range, CancellationToken.None);
+        await Source(handler).ReadAsync(framework, new PanelScope(Workflow, [], []), Range, CancellationToken.None);
 
         Assert.Equal(1, handler.Calls);
     }
