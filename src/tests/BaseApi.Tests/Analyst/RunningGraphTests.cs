@@ -2,11 +2,8 @@ using System.Text.RegularExpressions;
 using BaseApi.Tests.Support;
 using Messaging.Contracts;
 using Messaging.Contracts.Projections;
-using Microsoft.Extensions.Logging.Abstractions;
 using Processor.Analyst;
-using Processor.Analyst.Bit;
 using Processor.Analyst.Graph;
-using Processor.Analyst.Loop;
 using StackExchange.Redis;
 using Xunit;
 
@@ -20,7 +17,9 @@ namespace BaseApi.Tests.Analyst;
 /// </summary>
 public sealed class RunningGraphTests
 {
-    private static readonly RunningGraph Captured = ReplayFixtures.Graph("busy-mixed-feed");
+    /// <summary>The running graph captured with the busy-mixed-feed window (the live chain, names included).</summary>
+    private static readonly RunningGraph Captured = System.Text.Json.JsonSerializer.Deserialize<RunningGraph>(
+        File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Analyst", "Fixtures", "running-graph-busy-mixed-feed.json")))!;
 
     /// <summary>The label the renderer gave the step whose name starts with <paramref name="name"/>.</summary>
     private static string LabelOf(string rendered, string name)
@@ -251,72 +250,20 @@ public sealed class RunningGraphTests
         Assert.Contains("could not be read", briefing.Unavailable, StringComparison.Ordinal);
     }
 
-    // ── the processor and the contract ─────────────────────────────────────────────────────────────
+    // ── the processor ──────────────────────────────────────────────────────────────────────────────
 
     [Fact]
     public async Task TheRunningGraphRidesInTheFirstMessageNotTheSystemPrompt()
     {
-        // A model with no script answers nothing; the first turn it was sent is all this test needs.
-        var model = new ScriptedModel();
-        var processor = new AnalystProcessor(
-            new PreflightBit(model, new BitCache(new InMemorySharedState(), "m"),
-                options: Microsoft.Extensions.Options.Options.Create(new AnalystBitOptions { Mode = BitMode.StructureOnly })),
-            new InvestigationLoop(model, new FixturePanelReader(), TimeProvider.System, NullLogger<InvestigationLoop>.Instance),
-            NullLogger<AnalystProcessor>.Instance,
-            graphs: new FixedGraphSource(GraphBriefing.Of(Captured)));
+        var model = new ScriptedModel(AnalystProcessorTests.Finish());
+        var processor = AnalystProcessorTests.Processor(model, graph: GraphBriefing.Of(Captured));
 
-        await Assert.ThrowsAnyAsync<Exception>(() => processor.AnalyseAsync(new AnalystConfig(
-            Captured.WorkflowId, 15, StagedPrompt, ["step-outcomes"], 12, 100_000, 300), CancellationToken.None));
+        await processor.AnalyseAsync(
+            new global::Processor.Analyst.Memory.RunIds(Captured.WorkflowId, Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid()),
+            TestContext.Current.CancellationToken);
 
         var first = Assert.Single(model.Received);
         Assert.Contains("<running-graph>", first.Transcript[0].Text!, StringComparison.Ordinal);
         Assert.DoesNotContain("<running-graph>", first.System, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void TheContractCarriesTheFrameworkPrimer()
-    {
-        var system = ContractPrompt.Compose("guidance");
-
-        Assert.Contains(ContractPrompt.FrameworkPrimer, system, StringComparison.Ordinal);
-        Assert.Contains("SECONDS first", system, StringComparison.Ordinal);
-        Assert.Contains("has no step", system, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void ThePrimerTeachesTheEdgeResidueAndPersistenceForAnUncorroboratedGap()
-    {
-        var primer = ContractPrompt.FrameworkPrimer;
-
-        Assert.Contains("read each one's Scope", primer, StringComparison.Ordinal);
-        Assert.Contains("edge residue", primer, StringComparison.Ordinal);
-        Assert.Contains("recordsImported over fires", primer, StringComparison.Ordinal);
-        Assert.Contains("is the window's edges, not a finding", primer, StringComparison.Ordinal);
-        Assert.Contains("An uncorroborated conservation gap is deterministic only if it recurs", primer, StringComparison.Ordinal);
-        // Corroborated loss keeps the existing rule: the loss rehearsal grades it deterministic / system.
-        Assert.Contains("dead-letter growth, parked refusals or a failure cause naming infrastructure", primer, StringComparison.Ordinal);
-    }
-
-    internal static readonly string StagedPrompt = string.Join("\n\n",
-        "Preamble.",
-        "STAGE 1 - RESEARCH. " + new string('x', 100),
-        "STAGE 2 - VALIDATE. " + new string('x', 100),
-        "STAGE 3 - PLAN. " + new string('x', 100),
-        "STAGE 4 - EXECUTE. " + new string('x', 100),
-        "STAGE 5 - VERIFY. " + new string('x', 100));
-
-    [Fact]
-    public void ThePrimerTeachesClassification()
-    {
-        var system = ContractPrompt.Compose("p");
-
-        Assert.Contains("Every anomaly is classified deterministic or transient", system, StringComparison.Ordinal);
-        Assert.Contains("author-reported", system, StringComparison.Ordinal);
-        Assert.Contains("Notable when any insight is deterministic", system, StringComparison.Ordinal);
-        Assert.DoesNotContain("expected, however large", system, StringComparison.Ordinal);
-        Assert.Contains("the investigation is window-only", system, StringComparison.Ordinal);
-        Assert.Contains("is reported even when the share stays within the expectation", system, StringComparison.Ordinal);
-        Assert.DoesNotContain("cannot correlate", system, StringComparison.Ordinal);
-        Assert.DoesNotContain("could not be correlated", system, StringComparison.Ordinal);
     }
 }

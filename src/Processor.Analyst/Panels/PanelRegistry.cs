@@ -55,8 +55,8 @@ internal sealed record PanelDefinition(
 /// <para>
 /// <b>THE MAINTENANCE RULE: a panel added to an operator dashboard needs its counterpart here, or
 /// the shared language has a hole. NOTHING ENFORCES THIS.</b> The stated design intent — written on
-/// <c>ProcessorRow.description</c>, <c>ContractPrompt</c>, <see cref="PanelDefinition"/>,
-/// <c>IPanelReader</c> and <c>AnalystConfig.WindowMinutes</c> — is that the Analyst reads the same
+/// <c>ProcessorRow.description</c>, <see cref="PanelDefinition"/> and <c>IPanelReader</c> — is that
+/// the Analyst reads the same
 /// panels an operator reads: same query, same data, same window, only the rendering differing. But
 /// the agent never reads Kibana or Grafana. Every <see cref="PanelDefinition"/> is a hand-written C#
 /// re-expression of a dashboard panel, so this is two clients over one database, agreeing only
@@ -841,7 +841,7 @@ internal static class PanelRegistry
                 "The top-level failedShare is the whole range's failed over imported: the share to compare " +
                 "with a declared expectation. This is the panel for telling a " +
                 "deterministic problem from a transient one: persistence, onset, mix and nature. bucket " +
-                "names the bucket width; a history read uses wider buckets so the range fits." +
+                "names the bucket width; a longer range uses wider buckets so it fits." +
                 " Scope: Failed records by cause, and per bucket the items imported, failed and cancelled, " +
                 "stamped in the range, whatever fire they belong to / so a bucket's failures can belong to " +
                 "items imported in an earlier bucket or before the range began, and the range's last items " +

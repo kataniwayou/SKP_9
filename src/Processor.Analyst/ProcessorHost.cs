@@ -9,8 +9,6 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using OpenTelemetry.Metrics;
-using Processor.Analyst.Bit;
-using Processor.Analyst.Loop;
 
 namespace Processor.Analyst;
 
@@ -127,51 +125,54 @@ public static class ProcessorHost
         // Everything else: broker, Redis, health probes, the schema loop and the liveness loop.
         builder.Services.AddBaseProcessor(builder.Configuration, identity);
 
-        // The Analyst's own graph. Both IAnalystModel and IPanelReader are registered below with
-        // their real, live implementations, so the whole-graph ValidateOnBuild form resolves on its
-        // own — configureServices exists for a test to substitute fakes, not because either
-        // registration is missing.
-        // Stamped with the model, the effort and this image's SourceHash, so a verdict another replica
-        // proved on a different model or under a different exam reads as a miss rather than a pass.
-        builder.Services.AddSingleton<BitCache>(sp =>
-        {
-            var model = sp.GetRequiredService<IOptions<Model.AnalystModelOptions>>().Value;
-            return new BitCache(
-                sp.GetRequiredService<BaseProcessor.Core.Shared.IProcessorSharedState>(),
-                BitCache.Stamp(
-                    model.ModelId,
-                    model.ReasoningEffort,
-                    BitCache.ExamSourceHash()));
-        });
-        builder.Services.AddSingleton<GroundTruthRehearsal>();
-        builder.Services.AddSingleton<PreflightBit>();
-        builder.Services.AddSingleton<InvestigationLoop>();
-        // The target's running graph, from the projection its last start wrote to L2.
+        // The Analyst's own graph. Every source below has its real, live implementation, so the
+        // whole-graph ValidateOnBuild form resolves on its own; configureServices exists for a test to
+        // substitute fakes. The agent loop and the reading ledger are per run, built inside the
+        // processor, not registered here.
+        //
+        // The target's running graph, from the projection its last start wrote to L2, and each of
+        // its processors' replica liveness (both Redis).
         builder.Services.AddSingleton<Graph.IWorkflowGraphSource, Graph.L2WorkflowGraphSource>();
+        builder.Services.AddSingleton<Health.IHealthSource>(sp => new Health.RedisHealthSource(
+            sp.GetRequiredService<StackExchange.Redis.IConnectionMultiplexer>(),
+            sp.GetRequiredService<TimeProvider>()));
 
-        // Same base address and timeout as the Elastic panel source; one more ES|QL reader. The
-        // address is set here because the source takes a bare HttpClient; a blank or malformed
-        // value leaves it unset and the source reports the run context as unavailable.
-        builder.Services.AddHttpClient<Graph.ElasticRunContextSource>((sp, client) =>
-        {
-            client.Timeout = TimeSpan.FromSeconds(20);
-            var baseUrl = sp.GetRequiredService<IOptions<Panels.PanelSourceOptions>>().Value.ElasticBaseUrl;
-            if (Uri.TryCreate(baseUrl, UriKind.Absolute, out var uri))
+        // Lineage reads the same Elasticsearch as the panels. Memory defaults to it too:
+        // Analyst:Memory:ElasticBaseUrl, when blank, falls back to Analyst:Panels:ElasticBaseUrl. Both
+        // take a bare HttpClient, so the address is set here; a blank or malformed value leaves it
+        // unset and every call reports Elasticsearch unavailable (memory: the run starts fresh).
+        // Captured by the singleton processor for the process lifetime, hence PooledConnectionLifetime,
+        // as for the panel sources below.
+        builder.Services.AddHttpClient<Lineage.ElasticLineageSource>((sp, client) =>
             {
-                client.BaseAddress = uri;
-            }
-        });
-        builder.Services.AddSingleton<Graph.IRunContextSource>(sp => sp.GetRequiredService<Graph.ElasticRunContextSource>());
+                client.Timeout = TimeSpan.FromSeconds(20);
+                SetBaseAddress(client, sp.GetRequiredService<IOptions<Panels.PanelSourceOptions>>().Value.ElasticBaseUrl);
+            })
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+            {
+                PooledConnectionLifetime = TimeSpan.FromMinutes(5),
+            });
+        builder.Services.AddSingleton<Lineage.ILineageSource>(sp => sp.GetRequiredService<Lineage.ElasticLineageSource>());
+
+        var memoryUrl = builder.Configuration["Analyst:Memory:ElasticBaseUrl"];
+        builder.Services.AddHttpClient<Memory.ElasticMemoryStore>((sp, client) =>
+            {
+                client.Timeout = TimeSpan.FromSeconds(20);
+                SetBaseAddress(client, string.IsNullOrWhiteSpace(memoryUrl)
+                    ? sp.GetRequiredService<IOptions<Panels.PanelSourceOptions>>().Value.ElasticBaseUrl
+                    : memoryUrl);
+            })
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+            {
+                PooledConnectionLifetime = TimeSpan.FromMinutes(5),
+            });
+        builder.Services.AddSingleton<Memory.IMemoryStore>(sp => sp.GetRequiredService<Memory.ElasticMemoryStore>());
 
         builder.Services.Configure<Model.AnalystModelOptions>(builder.Configuration.GetSection("Analyst:Model"));
-        // Env-only, like the model options: Analyst__Bit__Mode=StructureOnly skips the judge and the
-        // rehearsal for a proof of concept. Unset means Full.
-        builder.Services.Configure<AnalystBitOptions>(builder.Configuration.GetSection("Analyst:Bit"));
-
         // Timeout.InfiniteTimeSpan is deliberate, not an oversight. Thinking is always on for this
         // model and cannot be disabled, so a single call at `high` effort can legitimately run for
         // minutes -- far past HttpClient's 100s default, which would abort healthy investigations. The
-        // real bound is the wall-clock token InvestigationLoop links into every model call (F5); that
+        // real bound is the wall-clock token AgentLoop links into every model call (240 s); that
         // is the only thing that should end a call early, and it reports as a cancellation rather than
         // a backend fault. PooledConnectionLifetime matches the panel sources: this typed client is
         // captured for the process lifetime by a singleton, which defeats IHttpClientFactory's own
@@ -192,8 +193,8 @@ public static class ProcessorHost
                 PooledConnectionLifetime = TimeSpan.FromMinutes(5),
             });
 
-        // Every model call goes through this decorator, so the gate's ballots, the rehearsal's two
-        // investigations and the real analysis are all counted without any of them knowing.
+        // Every model call goes through this decorator, so what a dispatch spent is counted without the
+        // loop knowing.
         builder.Services.AddSingleton<Model.TokenMeter>();
         builder.Services.AddSingleton<Model.IAnalystModel>(serviceProvider =>
             new Model.MeteredAnalystModel(
@@ -210,7 +211,7 @@ public static class ProcessorHost
         // long the HttpClient wrapper itself lives, so a Service IP change (e.g. Elasticsearch's pod
         // moving behind the same cluster DNS name) is still picked up without needing a new handler.
         // Timeout is set explicitly because the .NET default (100s) would otherwise let a hung source
-        // block a panel read for far longer than any sane WallClockSeconds budget allows.
+        // block a panel read for far longer than the agent's 240 s wall clock allows.
         builder.Services.AddHttpClient<Panels.ElasticPanelSource>(client => client.Timeout = TimeSpan.FromSeconds(20))
             .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
             {
@@ -232,5 +233,13 @@ public static class ProcessorHost
         configureServices?.Invoke(builder.Services);
 
         return builder.Build();
+    }
+
+    private static void SetBaseAddress(HttpClient client, string? baseUrl)
+    {
+        if (Uri.TryCreate(baseUrl, UriKind.Absolute, out var uri))
+        {
+            client.BaseAddress = uri;
+        }
     }
 }

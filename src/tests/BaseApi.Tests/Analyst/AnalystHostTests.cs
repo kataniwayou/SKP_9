@@ -4,7 +4,12 @@ using Messaging.Contracts;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Hosting;
 using Processor.Analyst;
+using Processor.Analyst.Graph;
+using Processor.Analyst.Health;
+using Processor.Analyst.Lineage;
+using Processor.Analyst.Memory;
 using Xunit;
 
 namespace BaseApi.Tests.Analyst;
@@ -97,5 +102,47 @@ public sealed class AnalystHostTests
         // pass with a stub. This is the single fact standing between a healthy-looking pod and one
         // that processes nothing.
         Assert.IsType<AnalystProcessor>(host.Services.GetRequiredService<BaseProcessor.Core.Processing.BaseProcessor>());
+    }
+
+    private static IHost HostWith(params (string Key, string? Value)[] extra)
+    {
+        var config = new Dictionary<string, string?>(Configuration);
+        foreach (var (k, v) in extra)
+        {
+            config[k] = v;
+        }
+
+        return ProcessorHost.Create(["--environment", "Development"], Identity, cfg => cfg.AddInMemoryCollection(config));
+    }
+
+    [Fact]
+    public void TheAgentsSourcesResolve()
+    {
+        using var host = HostWith(("Analyst:Panels:ElasticBaseUrl", "http://es.example:9200"));
+
+        Assert.IsType<ElasticMemoryStore>(host.Services.GetRequiredService<IMemoryStore>());
+        Assert.IsType<ElasticLineageSource>(host.Services.GetRequiredService<ILineageSource>());
+        Assert.IsType<RedisHealthSource>(host.Services.GetRequiredService<IHealthSource>());
+        Assert.IsType<L2WorkflowGraphSource>(host.Services.GetRequiredService<IWorkflowGraphSource>());
+    }
+
+    [Fact]
+    public void MemoryFallsBackToThePanelsElasticsearchWhenItsOwnUrlIsBlank()
+    {
+        using var host = HostWith(("Analyst:Panels:ElasticBaseUrl", "http://es.example:9200"), ("Analyst:Memory:ElasticBaseUrl", ""));
+        var factory = host.Services.GetRequiredService<IHttpClientFactory>();
+
+        Assert.Equal(new Uri("http://es.example:9200"), factory.CreateClient(nameof(ElasticMemoryStore)).BaseAddress);
+        Assert.Equal(new Uri("http://es.example:9200"), factory.CreateClient(nameof(ElasticLineageSource)).BaseAddress);
+    }
+
+    [Fact]
+    public void MemoryUsesItsOwnElasticsearchWhenSet()
+    {
+        using var host = HostWith(("Analyst:Panels:ElasticBaseUrl", "http://es.example:9200"), ("Analyst:Memory:ElasticBaseUrl", "http://memory.example:9200"));
+        var client = host.Services.GetRequiredService<IHttpClientFactory>().CreateClient(nameof(ElasticMemoryStore));
+
+        Assert.Equal(new Uri("http://memory.example:9200"), client.BaseAddress);
+        Assert.Equal(TimeSpan.FromSeconds(20), client.Timeout);
     }
 }

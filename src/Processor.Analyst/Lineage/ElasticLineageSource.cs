@@ -19,10 +19,21 @@ internal sealed record LineageSummary(
     int Executions, int Capped, double TopReasonShare, int DistinctReasons,
     IReadOnlyList<(string Reason, int Count)> Reasons, IReadOnlyList<ExecutionTrail> Sample);
 
-/// <summary>The lineage trace the agent loop calls, behind a seam so the loop is testable without Elasticsearch.</summary>
+/// <summary>
+/// The lineage reads: the trace the agent loop calls, and the two the processor's seeding pass makes
+/// (rules #4 and #5). Behind a seam so the loop and the processor are testable without Elasticsearch.
+/// Each throws <see cref="PanelUnavailableException"/> when Elasticsearch cannot be read.
+/// </summary>
 internal interface ILineageSource
 {
     Task<LineageSummary> TraceAsync(LineageRequest r, CancellationToken ct);
+
+    /// <inheritdoc cref="ElasticLineageSource.UnfinishedAsync"/>
+    Task<int> UnfinishedAsync(Guid workflowId, TimeRange range, TimeSpan olderThan, CancellationToken ct);
+
+    /// <inheritdoc cref="ElasticLineageSource.ReasonsAsync"/>
+    Task<IReadOnlyList<(string Reason, DateTimeOffset FirstSeen, int Count)>> ReasonsAsync(
+        Guid workflowId, TimeRange range, CancellationToken ct);
 }
 
 /// <summary>
@@ -130,7 +141,7 @@ internal sealed partial class ElasticLineageSource(HttpClient http, TimeProvider
     /// Executions that entered in <paramref name="range"/>, did so more than <paramref name="olderThan"/> ago and
     /// have no end-of-branch record: they are still running or were lost.
     /// </summary>
-    internal async Task<int> UnfinishedAsync(Guid workflowId, TimeRange range, TimeSpan olderThan, CancellationToken ct)
+    public async Task<int> UnfinishedAsync(Guid workflowId, TimeRange range, TimeSpan olderThan, CancellationToken ct)
     {
         var rows = await QueryAsync($$"""
             FROM {{Index}}
@@ -151,7 +162,7 @@ internal sealed partial class ElasticLineageSource(HttpClient http, TimeProvider
     }
 
     /// <summary>Normalized failure reasons of the workflow in the window, most frequent first, with when each first appeared.</summary>
-    internal async Task<IReadOnlyList<(string Reason, DateTimeOffset FirstSeen, int Count)>> ReasonsAsync(
+    public async Task<IReadOnlyList<(string Reason, DateTimeOffset FirstSeen, int Count)>> ReasonsAsync(
         Guid workflowId, TimeRange range, CancellationToken ct)
     {
         var rows = await QueryAsync($"""

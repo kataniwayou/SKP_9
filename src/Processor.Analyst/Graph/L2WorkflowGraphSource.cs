@@ -44,9 +44,13 @@ internal sealed class L2WorkflowGraphSource(IConnectionMultiplexer redis, IEntit
 
             store = JsonSerializer.Deserialize<WorkflowStoreProjection>(raw.ToString(), MessagingJson.Options);
         }
-        catch (Exception ex) when (ex is RedisException or JsonException or TimeoutException)
+        catch (JsonException ex)
         {
             return GraphBriefing.Missing($"the running graph could not be read: {ex.GetType().Name}: {ex.Message}");
+        }
+        catch (Exception ex) when (ex is RedisException or TimeoutException)
+        {
+            return GraphBriefing.Fault($"the running graph could not be read: {ex.GetType().Name}: {ex.Message}");
         }
 
         if (store is null)

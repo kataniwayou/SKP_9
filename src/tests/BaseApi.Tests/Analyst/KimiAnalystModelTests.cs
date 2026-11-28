@@ -9,7 +9,6 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
-using Processor.Analyst.Loop;
 using Processor.Analyst.Model;
 using Xunit;
 using MsOptions = Microsoft.Extensions.Options.Options;

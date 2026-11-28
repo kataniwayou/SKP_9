@@ -1,10 +1,7 @@
 using BaseApi.Tests.Support;
 using BaseProcessor.Core.Processing;
-using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 using Processor.Analyst;
-using Processor.Analyst.Bit;
-using Processor.Analyst.Loop;
 using Processor.Analyst.Model;
 using Xunit;
 
@@ -12,8 +9,8 @@ namespace BaseApi.Tests.Analyst;
 
 /// <summary>
 /// What a dispatch spent, and the case that matters: the attempt that failed. A failure is not
-/// retried in process — it reschedules and pays for the whole gate again — so an attempt whose cost
-/// went unrecorded is a running cost nobody can see.
+/// retried in process — it reschedules and pays again — so an attempt whose cost went unrecorded is
+/// a running cost nobody can see.
 /// </summary>
 public sealed class TokenMeterTests
 {
@@ -73,42 +70,30 @@ public sealed class TokenMeterTests
         var meter = new TokenMeter();
         var logger = new RecordingLogger<AnalystProcessor>();
 
-        // Five unfit ballots: the gate rejects the prompt, so the dispatch fails — and must still
-        // account for the five calls it paid for on the way there.
-        var unfit = new ModelReply(
-            [ScriptedModel.Call("report_fitness", new
-            {
-                problems = new[] { new { stage = "plan", kind = "missing", offending = "…" } },
-            })],
-            Text: null, InputTokens: 40, OutputTokens: 20);
-
+        // One paid reply that calls no tool, then the backend is gone: the dispatch fails and must
+        // still account for the call it paid for on the way there.
         var model = new MeteredAnalystModel(
-            new ScriptedModel(unfit, unfit, unfit, unfit, unfit), meter);
+            new ScriptedModel(new ModelReply([], Text: "thinking", InputTokens: 40, OutputTokens: 20)), meter);
 
         var processor = new AnalystProcessor(
-            new PreflightBit(model, new BitCache(new BaseApi.Tests.Support.InMemorySharedState(), "test-model/high")),
-            new InvestigationLoop(model, new FixturePanelReader()
-                    .Reading("queue-wait", "ops", """{"max":4}""", samples: 91)
-                    .Reading("step-outcomes", "business", """{"Completed":12}""", samples: 12),
-                new FakeTimeProvider(), NullLogger<InvestigationLoop>.Instance),
+            model,
+            AnalystProcessorTests.Panels(),
+            new AnalystProcessorTests.FakeLineage(),
+            new AnalystProcessorTests.FakeHealth(),
+            new AnalystProcessorTests.FixedGraph(global::Processor.Analyst.Graph.GraphBriefing.Missing("no graph")),
+            new AnalystProcessorTests.FakeMemory([]),
             logger,
-            meter);
+            new FakeTimeProvider(AnalystProcessorTests.Now),
+            meter: meter);
 
         await Assert.ThrowsAsync<FailedException>(
             () => processor.AnalyseAsync(
-                new AnalystConfig(
-                    TargetWorkflowId: Guid.NewGuid(),
-                    WindowMinutes: 15,
-                    Prompt: AnalystProcessorTests.StagedPrompt,
-                    PanelSet: ["queue-wait", "step-outcomes"],
-                    MaxIterations: 12,
-                    MaxTokens: 1_000_000,
-                    WallClockSeconds: 240),
+                new global::Processor.Analyst.Memory.RunIds(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid()),
                 CancellationToken.None));
 
         var spend = logger.Records.Single(r => r.Message.Contains("spent", StringComparison.Ordinal));
 
-        Assert.Contains("5 call(s)", spend.Message, StringComparison.Ordinal);
-        Assert.Contains("300 tokens", spend.Message, StringComparison.Ordinal);
+        Assert.Contains("1 call(s)", spend.Message, StringComparison.Ordinal);
+        Assert.Contains("60 tokens", spend.Message, StringComparison.Ordinal);
     }
 }

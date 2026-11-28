@@ -1,0 +1,309 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Analyst report v1",
+  "description": "What one Analyst run concluded about one workflow, for an operator. States conclusions, never what a panel shows; no severity, no recommended actions. format:date-time and format:uuid are documentation only (ProcessorJsonSchemaValidator does not set RequireFormatValidation); the values come from this processor's own serializer.",
+  "type": "object",
+  "$defs": {
+    "reading": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string",
+          "enum": [
+            "elastic",
+            "prometheus",
+            "redis",
+            "lineage"
+          ]
+        },
+        "subject": {
+          "type": "string"
+        },
+        "from": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "to": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "valueJson": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "source",
+        "subject",
+        "from",
+        "to",
+        "valueJson"
+      ],
+      "additionalProperties": false,
+      "description": "A reading code minted in this run. valueJson is the value exactly as the source returned it, as a JSON string."
+    },
+    "item": {
+      "type": "object",
+      "properties": {
+        "suspicionId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "subject": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "Open",
+            "Proven",
+            "Resolved",
+            "Disproved",
+            "Expired"
+          ]
+        },
+        "reasoning": {
+          "type": "string"
+        },
+        "firstSeen": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "lastExamined": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/reading"
+          }
+        },
+        "whatWouldSettleIt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reexaminedThisRun": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "suspicionId",
+        "subject",
+        "state",
+        "reasoning",
+        "firstSeen",
+        "lastExamined",
+        "evidence",
+        "whatWouldSettleIt",
+        "reexaminedThisRun"
+      ],
+      "additionalProperties": false,
+      "description": "One suspicion. evidence holds only readings minted in this run; an item carried from an earlier run without re-examination has none."
+    },
+    "span": {
+      "type": "object",
+      "properties": {
+        "from": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "to": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "from",
+        "to"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "properties": {
+    "target": {
+      "type": "object",
+      "properties": {
+        "workflowId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "workflowId",
+        "name"
+      ],
+      "additionalProperties": false,
+      "description": "The workflow investigated. name is null when it could not be read; workflowId is authoritative."
+    },
+    "correlationId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "executionId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "spansExamined": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/span"
+      },
+      "description": "The realized time spans the run's readings covered, distinct, earliest first."
+    },
+    "narrative": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The model's conclusions in prose. null when a limit ended the run before it finished."
+    },
+    "proven": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/item"
+      },
+      "description": "Proven for the first time in this run."
+    },
+    "stillProven": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/item"
+      },
+      "description": "Proven in an earlier run and still proven; reexaminedThisRun says whether fresh readings were taken."
+    },
+    "open": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/item"
+      },
+      "description": "Still suspected: what was seen, since when, what would settle it."
+    },
+    "resolved": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/item"
+      },
+      "description": "Proven problems that fresh readings show have stopped."
+    },
+    "disproved": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/item"
+      },
+      "description": "Suspicions this run disproved, with the reason."
+    },
+    "expired": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/item"
+      },
+      "description": "Open suspicions that aged out this run without being proven."
+    },
+    "ruleBreaks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "specItem": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "what": {
+            "type": "string"
+          },
+          "readingId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "specItem",
+          "what",
+          "readingId"
+        ],
+        "additionalProperties": false
+      },
+      "description": "Deterministic rule breaks (spec section 7): plain facts computed by code."
+    },
+    "unavailableSources": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "elastic",
+          "prometheus",
+          "redis"
+        ]
+      },
+      "uniqueItems": true,
+      "description": "Evidence sources that could not be read during the run."
+    },
+    "limitReached": {
+      "type": "boolean",
+      "description": "A turn, token or wall-clock limit ended the run. Not a failure."
+    },
+    "usage": {
+      "type": "object",
+      "properties": {
+        "turns": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "inputTokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "outputTokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "elapsedSeconds": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "turns",
+        "inputTokens",
+        "outputTokens",
+        "elapsedSeconds"
+      ],
+      "additionalProperties": false,
+      "description": "What the run spent; elapsedSeconds covers the whole run."
+    }
+  },
+  "required": [
+    "target",
+    "correlationId",
+    "executionId",
+    "at",
+    "spansExamined",
+    "narrative",
+    "proven",
+    "stillProven",
+    "open",
+    "resolved",
+    "disproved",
+    "expired",
+    "ruleBreaks",
+    "unavailableSources",
+    "limitReached",
+    "usage"
+  ],
+  "additionalProperties": false
+}

@@ -1,14 +1,8 @@
+using System.Text.Json;
 using BaseApi.Tests.Support;
-using BaseProcessor.Core.Processing;
 using Messaging.Contracts;
 using Messaging.Transport;
-using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Extensions.Time.Testing;
 using NSubstitute;
-using Processor.Analyst;
-using Processor.Analyst.Bit;
-using Processor.Analyst.Loop;
-using Processor.Analyst.Model;
 using Xunit;
 
 namespace BaseApi.Tests.Analyst;
@@ -31,9 +25,6 @@ public sealed class AnalystOpensItsOwnLineageTests
     private static readonly Guid P = Guid.NewGuid();
     private static readonly Guid C = Guid.NewGuid();
 
-    private static ModelReply FitBit() => ModelReply.Of(
-        ScriptedModel.Call("report_fitness", new { problems = Array.Empty<object>() }));
-
     private static async Task<ProcessedData> SendFor(Guid incomingExecutionId)
     {
         var sender = Substitute.For<IQueueSender>();
@@ -41,29 +32,12 @@ public sealed class AnalystOpensItsOwnLineageTests
         await sender.SendAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Do<ProcessedData>(sends.Add),
                                Arg.Any<CancellationToken>(), Arg.Any<string?>());
 
-        var processor = new AnalystProcessor(
-            new PreflightBit(new ScriptedModel(FitBit(), FitBit(), FitBit()), new BitCache(new BaseApi.Tests.Support.InMemorySharedState(), "test-model/high")),
-            new InvestigationLoop(
-                new ScriptedModel([.. AnalystScript.Stages("queue-wait"), AnalystScript.Submit("queue-wait")]),
-                new FixturePanelReader()
-                    .Reading("queue-wait", "ops", """{"max":4}""", samples: 91)
-                    .Reading("step-outcomes", "business", """{"Completed":12}""", samples: 12),
-                new FakeTimeProvider(), NullLogger<InvestigationLoop>.Instance),
-            NullLogger<AnalystProcessor>.Instance);
+        var processor = AnalystProcessorTests.Processor(new ScriptedModel(AnalystProcessorTests.Finish()));
 
         processor.BeginDispatch(TestDispatch.State(sender, C, W, S, P));
 
         await processor.ExecuteAsync(
-            [], System.Text.Json.JsonSerializer.Serialize(new
-            {
-                targetWorkflowId = Guid.NewGuid(),
-                windowMinutes = 15,
-                prompt = AnalystProcessorTests.StagedPrompt,
-                panelSet = new[] { "queue-wait", "step-outcomes" },
-                maxIterations = 12,
-                maxTokens = 1_000_000,
-                wallClockSeconds = 240,
-            }),
+            [], JsonSerializer.Serialize(new { targetWorkflowId = AnalystProcessorTests.Target }),
             incomingExecutionId,
             CancellationToken.None);
 
@@ -78,6 +52,11 @@ public sealed class AnalystOpensItsOwnLineageTests
         var sent = await SendFor(Guid.Empty);
 
         Assert.NotEqual(Guid.Empty, sent.ExecutionId);
+
+        // The report names the lineage it travels in.
+        using var report = JsonDocument.Parse(sent.Data);
+        Assert.Equal(sent.ExecutionId, report.RootElement.GetProperty("executionId").GetGuid());
+        Assert.Equal(C, report.RootElement.GetProperty("correlationId").GetGuid());
     }
 
     [Fact]

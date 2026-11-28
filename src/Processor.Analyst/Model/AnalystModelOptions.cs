@@ -11,14 +11,9 @@ namespace Processor.Analyst.Model;
 /// it may talk to.
 /// </para>
 /// <para>
-/// <b>The model id and effort live here, as environment variables — deliberately amending an earlier
-/// decision that compiled them in.</b> Both change the preflight BIT's verdict, and the BIT caches on a
-/// hash of the prompt alone, so something has to guarantee that a changed value can never meet a warm
-/// cache. A compiled constant guaranteed it by forcing a rebuild. An environment variable guarantees the
-/// same thing a different way: env vars freeze at container start, and <c>BitCache</c> stamps every
-/// shared verdict with the model and effort it was earned against, so a replica on a new value reads
-/// the old verdict as a miss. What must not happen is either value arriving from a reloadable source —
-/// see the note on each property.
+/// <b>The model id and effort live here, as environment variables.</b> Env vars freeze at container
+/// start, so every run of a pod talks to one model at one effort; neither should arrive from a
+/// reloadable source.
 /// </para>
 /// </summary>
 internal sealed class AnalystModelOptions
@@ -26,11 +21,8 @@ internal sealed class AnalystModelOptions
     /// <summary>
     /// The model to call, e.g. <c>kimi-k3</c>.
     /// <para>
-    /// <b>This must arrive as an environment variable, never a reloadable config file.</b> It changes
-    /// the preflight BIT's verdict, and <c>PreflightBit</c> caches on a hash of the prompt alone, with
-    /// the model stamped into the value at startup. Env vars freeze at container start, so the stamp
-    /// and the model actually called always agree. A mounted ConfigMap with reloadOnChange would break
-    /// that silently: a live swap under a stamp that still names the old model.
+    /// <b>This must arrive as an environment variable, never a reloadable config file</b>, so a pod
+    /// never changes model mid-life.
     /// </para>
     /// </summary>
     public string? ModelId { get; set; }
@@ -38,8 +30,7 @@ internal sealed class AnalystModelOptions
     /// <summary>
     /// <c>low</c>, <c>high</c> or <c>max</c>. Set it explicitly — the endpoint defaults to <c>max</c>,
     /// which is the most expensive setting, and reasoning tokens bill as output. Thinking cannot be
-    /// disabled on this model. Same env-var-only rule as <see cref="ModelId"/>, for the same reason:
-    /// effort changes the BIT's verdict too.
+    /// disabled on this model. Same env-var-only rule as <see cref="ModelId"/>.
     /// </summary>
     public string? ReasoningEffort { get; set; }
 

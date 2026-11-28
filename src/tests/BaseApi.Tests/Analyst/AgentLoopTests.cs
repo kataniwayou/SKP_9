@@ -43,6 +43,13 @@ public sealed class AgentLoopTests
     {
         public Task<LineageSummary> TraceAsync(LineageRequest r, CancellationToken ct)
             => Task.FromResult(new LineageSummary(3, 0, 1.0, 1, [("disk full", 3)], []));
+
+        public Task<int> UnfinishedAsync(Guid workflowId, TimeRange range, TimeSpan olderThan, CancellationToken ct)
+            => Task.FromResult(0);
+
+        public Task<IReadOnlyList<(string Reason, DateTimeOffset FirstSeen, int Count)>> ReasonsAsync(
+            Guid workflowId, TimeRange range, CancellationToken ct)
+            => Task.FromResult<IReadOnlyList<(string, DateTimeOffset, int)>>([]);
     }
 
     private sealed class FailingModel : IAnalystModel

@@ -3,9 +3,8 @@ using Processor.Analyst.Panels;
 namespace BaseApi.Tests.Analyst;
 
 /// <summary>
-/// Panels served from memory. This is what lets the whole five-stage loop be exercised with no
-/// Elasticsearch, no Prometheus and no cluster — and it is the same seam the scored-window replay
-/// will use later to judge one prompt against another.
+/// Panels served from memory. This is what lets the whole agent loop be exercised with no
+/// Elasticsearch, no Prometheus and no cluster.
 /// </summary>
 internal sealed class FixturePanelReader : IPanelReader
 {
@@ -69,10 +68,10 @@ internal sealed class FixturePanelReader : IPanelReader
     }
 
     /// <summary>A panel whose source could not be reached at all.</summary>
-    internal FixturePanelReader Failing(string panelId, string why)
+    internal FixturePanelReader Failing(string panelId, string why, string layer = "ops")
     {
         _failures[panelId] = why;
-        _descriptors[panelId] = new PanelDescriptor(panelId, "ops", $"fixture panel {panelId}");
+        _descriptors[panelId] = new PanelDescriptor(panelId, layer, $"fixture panel {panelId}");
         return this;
     }
 

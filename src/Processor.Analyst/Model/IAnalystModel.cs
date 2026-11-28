@@ -3,8 +3,8 @@ namespace Processor.Analyst.Model;
 /// <summary>
 /// The model backend, above the wire format.
 /// <para>
-/// <b>Deliberately not raw wire objects.</b> This is the test seam: the investigation loop, the
-/// preflight BIT and every disposition rule are exercised against a stub implementation of this
+/// <b>Deliberately not raw wire objects.</b> This is the test seam: the agent loop and every
+/// disposition rule are exercised against a stub implementation of this
 /// interface, and without it none of that behaviour is testable offline. That alone justifies it.
 /// </para>
 /// <para>

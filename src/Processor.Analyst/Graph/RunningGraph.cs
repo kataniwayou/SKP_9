@@ -28,12 +28,18 @@ internal sealed record RunningGraph(
     IReadOnlyDictionary<Guid, string> Names,
     IReadOnlyDictionary<Guid, string>? EntryCrons = null);
 
-/// <summary>What a dispatch knows about the target's graph: the graph itself, or why it could not be read.</summary>
-internal sealed record GraphBriefing(RunningGraph? Graph, string? Unavailable)
+/// <summary>
+/// What a dispatch knows about the target's graph: the graph itself, or why it could not be read.
+/// <paramref name="Faulted"/> tells "Redis could not be read" (the store is down: the workflow's state
+/// is unknown) from "there is no projection" (the store answered: the workflow is not running).
+/// </summary>
+internal sealed record GraphBriefing(RunningGraph? Graph, string? Unavailable, bool Faulted = false)
 {
     internal static GraphBriefing Of(RunningGraph graph) => new(graph, null);
 
     internal static GraphBriefing Missing(string why) => new(null, why);
+
+    internal static GraphBriefing Fault(string why) => new(null, why, Faulted: true);
 }
 
 /// <summary>Where a dispatch gets the target's running graph. Read by the processor, never by the model.</summary>
