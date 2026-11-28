@@ -5,6 +5,7 @@ using Messaging.Contracts.Projections;
 using Processor.Analyst;
 using Processor.Analyst.Graph;
 using StackExchange.Redis;
+using NSubstitute;
 using Xunit;
 
 namespace BaseApi.Tests.Analyst;
@@ -248,6 +249,33 @@ public sealed class RunningGraphTests
 
         Assert.Null(briefing.Graph);
         Assert.Contains("could not be read", briefing.Unavailable, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AnUnreachableStoreIsAFaultNotAMissingProjection()
+    {
+        // Redis down says nothing about whether the workflow runs: Fault, so no rule #16 is raised on it.
+        var db = NSubstitute.Substitute.For<IDatabase>();
+        db.HashGetAsync(NSubstitute.Arg.Any<RedisKey>(), NSubstitute.Arg.Any<RedisValue>(), NSubstitute.Arg.Any<CommandFlags>())
+            .Returns<Task<RedisValue>>(_ => throw new RedisConnectionException(ConnectionFailureType.UnableToConnect, "down"));
+        var redis = NSubstitute.Substitute.For<IConnectionMultiplexer>();
+        redis.GetDatabase(NSubstitute.Arg.Any<int>(), NSubstitute.Arg.Any<object?>()).Returns(db);
+
+        var briefing = await new L2WorkflowGraphSource(redis).ReadAsync(Captured.WorkflowId, CancellationToken.None);
+
+        Assert.Null(briefing.Graph);
+        Assert.True(briefing.Faulted);
+        Assert.Contains("could not be read", briefing.Unavailable, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AnUnreadableProjectionIsMissingNotAFault()
+    {
+        var l2 = await L2With("{not json", live: true);
+
+        var briefing = await new L2WorkflowGraphSource(l2.Multiplexer).ReadAsync(Captured.WorkflowId, CancellationToken.None);
+
+        Assert.False(briefing.Faulted);
     }
 
     // ── the processor ──────────────────────────────────────────────────────────────────────────────

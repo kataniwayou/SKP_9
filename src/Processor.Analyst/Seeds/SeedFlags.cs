@@ -8,8 +8,13 @@ namespace Processor.Analyst.Seeds;
 /// <summary>A spec §7 rule that tripped. <paramref name="SpecItem"/> is the §7 row number; <paramref name="ReadingId"/> the reading it was computed from.</summary>
 internal sealed record RuleBreak(int SpecItem, string What, string ReadingId);
 
-/// <summary>A statistical lead for the model to investigate. <paramref name="Kind"/> is <c>burst</c>, <c>trend</c> or <c>projection</c>.</summary>
-internal sealed record Seed(string Kind, string Subject, string What, string ReadingId);
+/// <summary>
+/// A statistical lead for the model to investigate. <paramref name="Kind"/> is <c>burst</c>, <c>trend</c> or
+/// <c>projection</c>. A projection also carries <paramref name="TimeToLimit"/> and the <paramref name="Limit"/>
+/// it is heading for, so code can record it in memory and check it when it falls due.
+/// </summary>
+internal sealed record Seed(string Kind, string Subject, string What, string ReadingId,
+    TimeSpan? TimeToLimit = null, double? Limit = null);
 
 /// <summary>
 /// Deterministic rule breaks and burst/trend/projection seeds, computed from the run's readings. The
@@ -321,7 +326,7 @@ internal static class SeedFlags
                 {
                     seeds.Add(new Seed("projection", subject,
                         $"charge {Fmt(charge.Last)} B climbing {Fmt(slope)} B per {charge.BucketWidth.TotalMinutes:0.#} min reaches the limit {Fmt(limit.Last)} B in about {left.TotalMinutes:0} min",
-                        byPanel["memory-vs-limit"].Id));
+                        byPanel["memory-vs-limit"].Id, left, limit.Last));
                 }
             }
         }

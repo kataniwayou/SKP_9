@@ -19,9 +19,9 @@ public sealed class AnalystReportSchemaTests
     private static readonly Reading Evidence =
         new("r1", "elastic", "step-outcomes-by-step", Now.AddHours(-6), Now, """{"totalOutcomeRecords":12}""");
 
-    private static ReportItem Item(string state, bool reexamined = true, string? settle = null) => new(
+    private static ReportItem Item(string state, bool reexamined = true, string? settle = null, params string[] ids) => new(
         Guid.NewGuid(), "expander failure bursts", state, "bursts of ~140 failures from one input",
-        Now.AddHours(-30), Now, reexamined ? [Evidence] : [], settle, reexamined);
+        Now.AddHours(-30), Now, reexamined ? (ids.Length > 0 ? ids : ["r1"]) : [], settle, reexamined);
 
     internal static AnalystReport Sample() => new(
         Target: new FindingTarget(Guid.Parse("1a56b3ca-e276-4815-87fa-5c2f48ab6dad"), "filefetcher-archiveexpander-chain"),
@@ -39,25 +39,28 @@ public sealed class AnalystReportSchemaTests
         RuleBreaks: [new RuleBreak(16, "the workflow is not in the live set", "r2")],
         UnavailableSources: ["prometheus"],
         LimitReached: false,
-        Usage: new ReportUsage(Turns: 7, InputTokens: 41_000, OutputTokens: 2_300, ElapsedSeconds: 88));
+        Usage: new ReportUsage(Turns: 7, InputTokens: 41_000, OutputTokens: 2_300, ElapsedSeconds: 88),
+        Readings:
+        [
+            ReportReading.Of(Evidence),
+            ReportReading.Of(new Reading("r2", "redis", "health", Now, Now, """{"workflowLive":false}""")),
+        ]);
 
-    [Fact]
-    public void ASerializedReportValidatesAgainstTheSchema()
+    private static void AssertValid(byte[] bytes)
     {
-        var ok = ProcessorJsonSchemaValidator.TryValidate(Definition(), AnalystReport.Serialize(Sample()), out var errors);
-
+        var ok = ProcessorJsonSchemaValidator.TryValidate(Definition(), bytes, out var errors);
         Assert.True(ok, string.Join("; ", errors));
     }
+
+    [Fact]
+    public void ASerializedReportValidatesAgainstTheSchema() => AssertValid(AnalystReport.Serialize(Sample()));
 
     [Fact]
     public void ANullNarrativeAndNameValidate()
     {
         // A limit ended the run before finish; the target's name could not be read.
-        var report = Sample() with { Narrative = null, LimitReached = true, Target = new FindingTarget(Guid.NewGuid(), null) };
-
-        var ok = ProcessorJsonSchemaValidator.TryValidate(Definition(), AnalystReport.Serialize(report), out var errors);
-
-        Assert.True(ok, string.Join("; ", errors));
+        AssertValid(AnalystReport.Serialize(
+            Sample() with { Narrative = null, LimitReached = true, Target = new FindingTarget(Guid.NewGuid(), null) }));
     }
 
     [Fact]
@@ -67,9 +70,62 @@ public sealed class AnalystReportSchemaTests
         using var doc = JsonDocument.Parse(bytes);
         Assert.True(doc.RootElement.TryGetProperty("stillProven", out _));
         Assert.True(doc.RootElement.GetProperty("proven")[0].TryGetProperty("reexaminedThisRun", out _));
+        Assert.Equal("r1", doc.RootElement.GetProperty("proven")[0].GetProperty("evidenceIds")[0].GetString());
 
         var extra = System.Text.Encoding.UTF8.GetBytes(
             System.Text.Encoding.UTF8.GetString(bytes).Replace("\"limitReached\":", "\"severity\":\"high\",\"limitReached\":", StringComparison.Ordinal));
         Assert.False(ProcessorJsonSchemaValidator.TryValidate(Definition(), extra, out _));
+    }
+
+    [Fact]
+    public void AReadingValueIsCappedWithAMarker()
+    {
+        var big = new Reading("r9", "prometheus", "queue-depth", Now.AddHours(-1), Now, "{\"x\":\"" + new string('a', 50_000) + "\"}");
+
+        var capped = ReportReading.Of(big);
+
+        Assert.True(capped.Truncated);
+        Assert.Equal(ReportReading.MaxValueChars, capped.ValueJson!.Length);
+        Assert.Equal(big.ValueJson.Length, capped.OriginalLength);
+        Assert.False(ReportReading.Of(Evidence).Truncated);
+    }
+
+    /// <summary>20 items × 3 citations of large readings: the worst a run's conclusions can cite.</summary>
+    [Fact]
+    public void AWorstCaseReportStaysUnderOneMegabyteAndValidates()
+    {
+        var readings = Enumerable.Range(1, 60)
+            .Select(i => new Reading($"r{i}", "prometheus", "queue-depth", Now.AddHours(-6), Now,
+                "{\"series\":\"" + new string('9', 200_000) + "\"}"))
+            .ToArray();
+        var items = Enumerable.Range(0, 20)
+            .Select(i => Item("Proven", ids: [$"r{3 * i + 1}", $"r{3 * i + 2}", $"r{3 * i + 3}", $"r{3 * i + 1}"]))
+            .ToArray();
+        var report = Sample() with { Proven = items, Readings = [.. readings.Select(ReportReading.Of)] };
+
+        var bytes = AnalystReport.Serialize(report);
+
+        Assert.True(bytes.Length < 1_000_000, $"{bytes.Length} bytes");
+        AssertValid(bytes);
+        using var doc = JsonDocument.Parse(bytes);
+        Assert.False(doc.RootElement.GetProperty("readingValuesDropped").GetBoolean());
+    }
+
+    [Fact]
+    public void AReportStillOverTheCapDropsEveryReadingValue()
+    {
+        var readings = Enumerable.Range(1, 200)
+            .Select(i => ReportReading.Of(new Reading($"r{i}", "elastic", "step-failures", Now.AddHours(-6), Now,
+                "{\"v\":\"" + new string('z', 20_000) + "\"}")))
+            .ToArray();
+
+        var bytes = AnalystReport.Serialize(Sample() with { Readings = readings });
+
+        Assert.True(bytes.Length < AnalystReport.MaxBytes, $"{bytes.Length} bytes");
+        AssertValid(bytes);
+        using var doc = JsonDocument.Parse(bytes);
+        Assert.True(doc.RootElement.GetProperty("readingValuesDropped").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, doc.RootElement.GetProperty("readings")[0].GetProperty("valueJson").ValueKind);
+        Assert.Equal("r1", doc.RootElement.GetProperty("readings")[0].GetProperty("id").GetString());
     }
 }

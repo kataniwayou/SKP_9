@@ -40,6 +40,10 @@ internal static class AgentPrompt
         - A source that cannot be read is a tool error; carry on with the others.
         - You never produce a number yourself; numbers come from readings.
 
+        Remember (with the remember tool) durable behaviours and trends of this workflow worth knowing next
+        time, and reconfirm remembered ones that still hold by their mem- id. Cite fresh readings; an
+        unconfirmed behaviour is forgotten after 72 hours.
+
         End with finish. The narrative states your conclusions: what is proven, what is still open, what
         was resolved or disproved, and why. Never describe panels or what a chart shows. No severity, no
         recommendations.

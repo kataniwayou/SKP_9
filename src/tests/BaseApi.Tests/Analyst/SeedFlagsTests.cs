@@ -134,6 +134,10 @@ public sealed class SeedFlagsTests
         Assert.Contains(seeds, s => s.Kind == "trend");
         var p = Assert.Single(seeds, s => s.Kind == "projection");
         Assert.Equal("r-memory-vs-limit", p.ReadingId);
+        // (384 - 310) Mi at 10 Mi per 5-minute bucket: 37 minutes, toward a 384 Mi limit.
+        Assert.Equal(384 * Mi, p.Limit);
+        Assert.InRange(p.TimeToLimit!.Value.TotalMinutes, 36.9, 37.1);
+        Assert.Equal("memory-vs-limit kind=charge,service_instance_id=a", p.Subject);
     }
 
     [Fact]

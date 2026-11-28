@@ -25,10 +25,14 @@ internal sealed record ConcludeInput(
     Guid? SuspicionId, string Subject, SuspicionState Verdict, string Reasoning,
     IReadOnlyList<string> CitedReadingIds, string? WhatWouldSettleIt, Guid? CitesLeadId) : ToolInput;
 
+/// <summary><paramref name="EntryId"/> accepts a bare guid or the <c>mem-</c> lead id; null remembers something new.</summary>
+internal sealed record RememberInput(
+    Guid? EntryId, MemoryKind Kind, string Subject, string Summary, IReadOnlyList<string> CitedReadingIds) : ToolInput;
+
 internal sealed record FinishInput(string Narrative) : ToolInput;
 
 /// <summary>
-/// The agent's seven tools. Names are compiled constants and each input schema is compiled JSON text,
+/// The agent's eight tools. Names are compiled constants and each input schema is compiled JSON text,
 /// handed to the backend unchanged.
 /// <para>
 /// <b>No schema library at run time.</b> <c>JsonSchema.FromText</c> registers every parse in
@@ -45,6 +49,7 @@ internal static class AgentTools
     internal const string ReadGraph = "read_graph";
     internal const string Recall = "recall";
     internal const string Conclude = "conclude";
+    internal const string Remember = "remember";
     internal const string Finish = "finish";
 
     /// <summary>Prefix of a memory entry's id as the model sees it: a lead, never a citable reading.</summary>
@@ -91,6 +96,19 @@ internal static class AgentTools
            "citesLeadId":{"type":"string","description":"a mem- id this new suspicion follows up"}}}
         """;
 
+    internal const string RememberSchema = """
+        {"type":"object","additionalProperties":false,"required":["kind","subject","summary","citedReadingIds"],
+         "properties":{
+           "entryId":{"type":"string","description":"the mem- id of a remembered behaviour or trend to reconfirm; omit to remember something new"},
+           "kind":{"type":"string","enum":["behaviour","trend"]},
+           "subject":{"type":"string","minLength":1},
+           "summary":{"type":"string","minLength":1},
+           "citedReadingIds":{"type":"array","items":{"type":"string"},"minItems":1}}}
+        """;
+
+    private static readonly (string Word, MemoryKind Kind)[] RememberKinds =
+        [("behaviour", MemoryKind.Behaviour), ("trend", MemoryKind.Trend)];
+
     internal const string FinishSchema = """
         {"type":"object","additionalProperties":false,"required":["narrative"],
          "properties":{"narrative":{"type":"string","minLength":1}}}
@@ -124,6 +142,10 @@ internal static class AgentTools
                 + "disproved. Cite only readingIds returned in this run; proven, resolved and disproved need at least one. "
                 + "Pass suspicionId to update a remembered suspicion or one concluded earlier in this run.",
                 ConcludeSchema),
+            new(Remember,
+                "Remember a durable behaviour or trend of this workflow worth knowing next time, or reconfirm a remembered one "
+                + "that still holds (pass its mem- id as entryId). Cite at least one readingId returned in this run.",
+                RememberSchema),
             new(Finish, "End the run with the narrative: what you concluded, never what a panel shows.", FinishSchema),
         ];
     }
@@ -159,6 +181,13 @@ internal static class AgentTools
                         Strings(input, "citedReadingIds"),
                         OptionalText(input, "whatWouldSettleIt"),
                         OptionalLeadId(input, "citesLeadId"))),
+                Remember => Ok(Only(input, "entryId", "kind", "subject", "summary", "citedReadingIds"),
+                    () => new RememberInput(
+                        OptionalLeadId(input, "entryId"),
+                        RememberKinds.First(k => k.Word == OneOf(input, "kind", [.. RememberKinds.Select(x => x.Word)])).Kind,
+                        Text(input, "subject"),
+                        Text(input, "summary"),
+                        Strings(input, "citedReadingIds"))),
                 Finish => Ok(Only(input, "narrative"), () => new FinishInput(Text(input, "narrative"))),
                 _ => (null, $"unknown tool '{call.ToolName}'"),
             };

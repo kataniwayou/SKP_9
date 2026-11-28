@@ -15,6 +15,13 @@ namespace Processor.Analyst;
 /// suspicions that aged out this run without being proven. <see cref="RuleBreaks"/> are plain facts.
 /// </para>
 /// <para>
+/// <b>Bounded for Kafka</b> (default <c>message.max.bytes</c> ~1 MB). Each reading appears once, in
+/// <see cref="Readings"/>, and items cite it by id. A reading's value is capped at
+/// <see cref="ReportReading.MaxValueChars"/>. If the serialized report would still exceed
+/// <see cref="MaxBytes"/>, every reading's value is dropped (ids, source, subject and span stay) and
+/// <see cref="ReadingValuesDropped"/> is set.
+/// </para>
+/// <para>
 /// <see cref="LimitReached"/> true and <see cref="Narrative"/> null: a turn, token or wall-clock limit
 /// ended the run before the model finished. Not a failure; open suspicions are reported as open.
 /// </para>
@@ -35,21 +42,61 @@ internal sealed record AnalystReport(
     IReadOnlyList<RuleBreak> RuleBreaks,
     IReadOnlyList<string> UnavailableSources,
     bool LimitReached,
-    ReportUsage Usage)
+    ReportUsage Usage,
+    IReadOnlyList<ReportReading> Readings,
+    bool ReadingValuesDropped = false)
 {
+    /// <summary>Kept under Kafka's ~1 MB default with room for the envelope.</summary>
+    internal const int MaxBytes = 900 * 1024;
+
     private static readonly JsonSerializerOptions Options = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
     };
 
     internal static byte[] Serialize(AnalystReport report)
-        => JsonSerializer.SerializeToUtf8Bytes(report, Options);
+    {
+        ArgumentNullException.ThrowIfNull(report);
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(report, Options);
+        if (bytes.Length <= MaxBytes)
+        {
+            return bytes;
+        }
+
+        var bare = report with
+        {
+            Readings = [.. report.Readings.Select(r => r with { ValueJson = null })],
+            ReadingValuesDropped = true,
+        };
+        return JsonSerializer.SerializeToUtf8Bytes(bare, Options);
+    }
 }
 
 /// <summary>
-/// One suspicion as the report shows it. <paramref name="Evidence"/> holds only readings minted in THIS
-/// run (memory is never evidence), so an item carried from an earlier run without being re-examined has
-/// none. <paramref name="State"/> is the suspicion state's name.
+/// A reading as the report carries it: minted in this run, cited by id from items and rule breaks.
+/// <paramref name="ValueJson"/> is the source's value as a JSON string, cut at
+/// <see cref="MaxValueChars"/> (then <paramref name="Truncated"/> is true; <paramref name="OriginalLength"/>
+/// is always the full length), or null when the report dropped values to stay within size.
+/// </summary>
+internal sealed record ReportReading(
+    string Id, string Source, string Subject, DateTimeOffset From, DateTimeOffset To,
+    string? ValueJson, bool Truncated, int OriginalLength)
+{
+    internal const int MaxValueChars = 8 * 1024;
+
+    internal static ReportReading Of(Reading r)
+    {
+        ArgumentNullException.ThrowIfNull(r);
+        var cut = r.ValueJson.Length > MaxValueChars;
+        return new ReportReading(r.Id, r.Source, r.Subject, r.From, r.To,
+            cut ? r.ValueJson[..MaxValueChars] : r.ValueJson, cut, r.ValueJson.Length);
+    }
+}
+
+/// <summary>
+/// One suspicion as the report shows it. <paramref name="EvidenceIds"/> are ids of readings minted in
+/// THIS run (memory is never evidence), each in <see cref="AnalystReport.Readings"/>; an item carried
+/// from an earlier run without being re-examined has none. <paramref name="State"/> is the state's name.
 /// </summary>
 internal sealed record ReportItem(
     Guid SuspicionId,
@@ -58,7 +105,7 @@ internal sealed record ReportItem(
     string Reasoning,
     DateTimeOffset FirstSeen,
     DateTimeOffset LastExamined,
-    IReadOnlyList<Reading> Evidence,
+    IReadOnlyList<string> EvidenceIds,
     string? WhatWouldSettleIt,
     bool ReexaminedThisRun);
 

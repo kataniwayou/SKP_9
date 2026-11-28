@@ -31,7 +31,19 @@
           "format": "date-time"
         },
         "valueJson": {
-          "type": "string"
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The value as the source returned it, as a JSON string, cut at 8192 characters (truncated is then true). null when the report dropped every value to stay under its size cap (readingValuesDropped)."
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "originalLength": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The full value's length in characters."
         }
       },
       "required": [
@@ -40,10 +52,12 @@
         "subject",
         "from",
         "to",
-        "valueJson"
+        "valueJson",
+        "truncated",
+        "originalLength"
       ],
       "additionalProperties": false,
-      "description": "A reading code minted in this run. valueJson is the value exactly as the source returned it, as a JSON string."
+      "description": "A reading code minted in this run, listed once and cited by id."
     },
     "item": {
       "type": "object",
@@ -76,11 +90,12 @@
           "type": "string",
           "format": "date-time"
         },
-        "evidence": {
+        "evidenceIds": {
           "type": "array",
           "items": {
-            "$ref": "#/$defs/reading"
-          }
+            "type": "string"
+          },
+          "description": "Ids of readings in the top-level readings array."
         },
         "whatWouldSettleIt": {
           "type": [
@@ -99,12 +114,12 @@
         "reasoning",
         "firstSeen",
         "lastExamined",
-        "evidence",
+        "evidenceIds",
         "whatWouldSettleIt",
         "reexaminedThisRun"
       ],
       "additionalProperties": false,
-      "description": "One suspicion. evidence holds only readings minted in this run; an item carried from an earlier run without re-examination has none."
+      "description": "One suspicion. evidenceIds name only readings minted in this run; an item carried from an earlier run without re-examination has none."
     },
     "span": {
       "type": "object",
@@ -285,6 +300,17 @@
       ],
       "additionalProperties": false,
       "description": "What the run spent; elapsedSeconds covers the whole run."
+    },
+    "readings": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/reading"
+      },
+      "description": "Every reading cited by an item or a rule break, once each, in mint order."
+    },
+    "readingValuesDropped": {
+      "type": "boolean",
+      "description": "True when the report would have exceeded its 900 KB cap with values, so every reading's valueJson is null."
     }
   },
   "required": [
@@ -303,7 +329,9 @@
     "ruleBreaks",
     "unavailableSources",
     "limitReached",
-    "usage"
+    "usage",
+    "readings",
+    "readingValuesDropped"
   ],
   "additionalProperties": false
 }

@@ -9,6 +9,10 @@ internal sealed record Conclusion(
     Guid? SuspicionId, string Subject, SuspicionState Verdict, string Reasoning,
     IReadOnlyList<string> CitedReadingIds, string? WhatWouldSettleIt, string? CitesLeadId);
 
+/// <summary>What the model submits to the <c>remember</c> tool. <c>EntryId</c> null remembers something new.</summary>
+internal sealed record RememberRequest(
+    Guid? EntryId, MemoryKind Kind, string Subject, string Summary, IReadOnlyList<string> CitedReadingIds);
+
 internal sealed record RunIds(Guid Target, Guid Monitor, Guid CorrelationId, Guid ExecutionId);
 
 /// <summary>
@@ -46,11 +50,11 @@ internal static class MemoryLifecycle
         if (c.Verdict == SuspicionState.Resolved && existing?.State != SuspicionState.Proven)
             return (null, "Resolved is only reachable from Proven");
 
-        var cited = c.CitedReadingIds ?? [];
+        var cited = (c.CitedReadingIds ?? []).Distinct(StringComparer.Ordinal).ToArray();
         var unknown = ledger.Unknown(cited);
         if (unknown.Count > 0)
             return (null, $"unknown reading ids (only ids minted this run may be cited): {string.Join(", ", unknown)}");
-        if (c.Verdict is SuspicionState.Proven or SuspicionState.Disproved or SuspicionState.Resolved && cited.Count == 0)
+        if (c.Verdict is SuspicionState.Proven or SuspicionState.Disproved or SuspicionState.Resolved && cited.Length == 0)
             return (null, $"{c.Verdict} requires at least one cited reading id");
 
         var evidence = cited.Select(id => ledger.Find(id)).Where(r => r is not null)
@@ -66,6 +70,48 @@ internal static class MemoryLifecycle
                 LastExamined = now, State = c.Verdict, Summary = c.Reasoning,
                 WhatWouldSettleIt = c.WhatWouldSettleIt ?? existing.WhatWouldSettleIt,
                 EvidenceSummaries = evidence.Length > 0 ? evidence : existing.EvidenceSummaries,
+            };
+        return (updated, null);
+    }
+
+    /// <summary>
+    /// What the model asks to remember (the <c>remember</c> tool): a durable behaviour or trend of the
+    /// workflow, new (<see cref="RememberRequest.EntryId"/> null) or a recalled one reconfirmed. Like a
+    /// conclusion it must rest on readings minted this run; memory ids are never evidence. A
+    /// reconfirmation refreshes <c>LastExamined</c> (so a behaviour does not expire) and replaces the
+    /// summary and evidence. A suspicion is never touched here; projections are written by code.
+    /// </summary>
+    public static (MemoryEntry? Updated, string? Rejected) Remember(
+        MemoryEntry? existing, RememberRequest r, ReadingLedger ledger, RunIds ids, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(r);
+        ArgumentNullException.ThrowIfNull(ledger);
+        ArgumentNullException.ThrowIfNull(ids);
+
+        if (r.Kind is not (MemoryKind.Behaviour or MemoryKind.Trend))
+            return (null, $"only a behaviour or a trend can be remembered, not a {r.Kind}");
+        if (existing is null && r.EntryId is not null)
+            return (null, $"unknown entry id {r.EntryId}; omit entryId to remember something new");
+        if (existing is not null && r.EntryId != existing.Id)
+            return (null, $"entry {existing.Id} already exists; reconfirm it by its id");
+        if (existing is not null && existing.Kind != r.Kind)
+            return (null, $"entry {existing.Id} is a {existing.Kind}, not a {r.Kind}");
+
+        var cited = (r.CitedReadingIds ?? []).Distinct(StringComparer.Ordinal).ToArray();
+        if (cited.Length == 0)
+            return (null, "remembering requires at least one cited reading id from this run");
+        var unknown = ledger.Unknown(cited);
+        if (unknown.Count > 0)
+            return (null, $"unknown reading ids (only ids minted this run may be cited): {string.Join(", ", unknown)}");
+
+        var evidence = cited.Select(id => ledger.Find(id)!).Select(x => $"{x.Id}: {x.Source}/{x.Subject}").ToArray();
+        var updated = existing is null
+            ? new MemoryEntry(Guid.NewGuid(), r.Kind, ids.Target, ids.Monitor, ids.CorrelationId, ids.ExecutionId,
+                now, now, null, r.Subject, r.Summary, null, evidence, 0, null, null, null)
+            : existing with
+            {
+                MonitorWorkflowId = ids.Monitor, CorrelationId = ids.CorrelationId, ExecutionId = ids.ExecutionId,
+                LastExamined = now, Subject = r.Subject, Summary = r.Summary, EvidenceSummaries = evidence,
             };
         return (updated, null);
     }

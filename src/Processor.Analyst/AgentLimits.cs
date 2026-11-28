@@ -18,4 +18,7 @@ internal static class AgentLimits
 
     /// <summary>Accepted conclusions per run; past it a conclude is a tool error.</summary>
     internal const int MaxConclusionsPerRun = 20;
+
+    /// <summary>Accepted remember calls (behaviours and trends) per run; past it a remember is a tool error.</summary>
+    internal const int MaxRemembersPerRun = 10;
 }

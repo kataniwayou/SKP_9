@@ -180,4 +180,69 @@ public sealed class MemoryLifecycleTests
         Assert.False(MemoryLifecycle.CheckProjection(Projection(100, Now.AddMinutes(-1)), Actual(50), Now).ProjectionHit);
         Assert.Null(MemoryLifecycle.CheckProjection(Projection(100, Now.AddHours(1)), Actual(130), Now).ProjectionHit);
     }
+
+    private static RememberRequest Rem(Guid? id, MemoryKind kind, params string[] cited) =>
+        new(id, kind, "expander bursts", "bursts of 100-150 every few hours from a few inputs", cited);
+
+    [Fact]
+    public void RememberCreatesABehaviourFromFreshReadings()
+    {
+        var (entry, rejected) = MemoryLifecycle.Remember(null, Rem(null, MemoryKind.Behaviour, "r1", "r1"), Ledger(), Ids, Now);
+
+        Assert.Null(rejected);
+        Assert.Equal(MemoryKind.Behaviour, entry!.Kind);
+        Assert.Null(entry.State);
+        Assert.Equal(Now, entry.LastExamined);
+        Assert.Equal(["r1: prometheus/arrival-mean"], entry.EvidenceSummaries);
+        Assert.Equal(Ids.Target, entry.TargetWorkflowId);
+    }
+
+    [Fact]
+    public void RememberReconfirmsARecalledTrend()
+    {
+        var old = Entry(null, kind: MemoryKind.Trend, lastExamined: Now.AddHours(-50));
+
+        var (entry, rejected) = MemoryLifecycle.Remember(old, Rem(old.Id, MemoryKind.Trend, "r2"), Ledger(), Ids, Now);
+
+        Assert.Null(rejected);
+        Assert.Equal(old.Id, entry!.Id);
+        Assert.Equal(Now, entry.LastExamined);
+        Assert.Equal(old.FirstSeen, entry.FirstSeen);
+        Assert.Equal("bursts of 100-150 every few hours from a few inputs", entry.Summary);
+        Assert.Equal(["r2: elastic/health"], entry.EvidenceSummaries);
+        Assert.Equal(Ids.ExecutionId, entry.ExecutionId);
+    }
+
+    [Fact]
+    public void RememberCitingAMemoryIdOrNothingIsRejected()
+    {
+        var (a, whyA) = MemoryLifecycle.Remember(null, Rem(null, MemoryKind.Behaviour, "mem-123"), Ledger(), Ids, Now);
+        Assert.Null(a);
+        Assert.Contains("mem-123", whyA);
+
+        var (b, whyB) = MemoryLifecycle.Remember(null, Rem(null, MemoryKind.Behaviour), Ledger(), Ids, Now);
+        Assert.Null(b);
+        Assert.NotNull(whyB);
+    }
+
+    [Fact]
+    public void RememberRefusesTheWrongKind()
+    {
+        var suspicion = Entry(SuspicionState.Open);
+        Assert.NotNull(MemoryLifecycle.Remember(suspicion, Rem(suspicion.Id, MemoryKind.Behaviour, "r1"), Ledger(), Ids, Now).Rejected);
+
+        var trend = Entry(null, kind: MemoryKind.Trend);
+        Assert.NotNull(MemoryLifecycle.Remember(trend, Rem(trend.Id, MemoryKind.Behaviour, "r1"), Ledger(), Ids, Now).Rejected);
+
+        Assert.NotNull(MemoryLifecycle.Remember(null, Rem(null, MemoryKind.Projection, "r1"), Ledger(), Ids, Now).Rejected);
+        Assert.NotNull(MemoryLifecycle.Remember(null, Rem(Guid.NewGuid(), MemoryKind.Behaviour, "r1"), Ledger(), Ids, Now).Rejected);
+    }
+
+    [Fact]
+    public void ADuplicateCitationIsRecordedOnce()
+    {
+        var (updated, _) = MemoryLifecycle.Apply(null, Conc(null, SuspicionState.Proven, "r1", "r1", "r2"), Ledger(), Ids, Now);
+
+        Assert.Equal(2, updated!.EvidenceSummaries.Count);
+    }
 }

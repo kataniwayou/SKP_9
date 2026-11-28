@@ -30,7 +30,7 @@ internal sealed record AgentInput(
     ReadingLedger Ledger);
 
 /// <summary>
-/// How the loop ended. <paramref name="Updated"/> is every memory entry a conclusion changed or opened,
+/// How the loop ended. <paramref name="Updated"/> is every memory entry a conclusion or a remember changed or opened,
 /// latest version, in first-concluded order (ageing is the caller's). <paramref name="UnavailableSources"/>
 /// are the sources ("elastic", "prometheus", "redis") a tool call in this loop found unreachable.
 /// <paramref name="LimitReached"/> is true, and <paramref name="Narrative"/> null, when a limit ended the
@@ -172,6 +172,7 @@ internal sealed class AgentLoop(
             ReadGraphInput => (ReadGraph(call, run, now), null),
             RecallInput => (Recall(call, run), null),
             ConcludeInput c => (Conclude(call, c, run, now), null),
+            RememberInput m => (RememberEntry(call, m, run, now), null),
             FinishInput f => (new ModelToolResult(call.CallId, "finished", IsError: false), f.Narrative),
             _ => (Error(call, $"unhandled tool '{call.ToolName}'"), null),
         };
@@ -342,6 +343,32 @@ internal sealed class AgentLoop(
         });
     }
 
+    private static ModelToolResult RememberEntry(ModelToolCall call, RememberInput m, RunState run, DateTimeOffset now)
+    {
+        if (run.Remembered >= AgentLimits.MaxRemembersPerRun)
+        {
+            return Error(call, $"the run already remembered {AgentLimits.MaxRemembersPerRun} entries, the most one run may; call {AgentTools.Finish}");
+        }
+
+        var existing = m.EntryId is { } id ? run.Current(id) : null;
+        var (updated, rejected) = MemoryLifecycle.Remember(
+            existing, new RememberRequest(m.EntryId, m.Kind, m.Subject, m.Summary, m.CitedReadingIds), run.Input.Ledger, run.Input.Ids, now);
+        if (rejected is not null || updated is null)
+        {
+            var why = rejected ?? "nothing was remembered";
+            run.Rejections.Add($"{m.Subject}: {why}");
+            return Error(call, $"REJECTED: {why}.");
+        }
+
+        run.Put(updated, conclusion: false);
+        return Ok(call, new JsonObject
+        {
+            ["entryId"] = AgentTools.LeadPrefix + updated.Id.ToString("D"),
+            ["kind"] = updated.Kind.ToString(),
+            ["evidence"] = new JsonArray([.. updated.EvidenceSummaries.Select(e => (JsonNode)e)]),
+        });
+    }
+
     /// <summary>Clamps a span to [now - 30 d, now]; an error when nothing is left of it.</summary>
     private static string? Clamp(DateTimeOffset from, DateTimeOffset to, DateTimeOffset now, out TimeRange range)
     {
@@ -387,6 +414,8 @@ internal sealed class AgentLoop(
 
         internal int Accepted { get; private set; }
 
+        internal int Remembered { get; private set; }
+
         internal IReadOnlyList<MemoryEntry> Updated => _updated.ToArray();
 
         internal IReadOnlyList<string> Unavailable => _unavailable.ToArray();
@@ -397,9 +426,17 @@ internal sealed class AgentLoop(
                 ? _updated[i]
                 : Input.Memory?.FirstOrDefault(m => m.Entry.Id == id)?.Entry;
 
-        internal void Put(MemoryEntry entry)
+        internal void Put(MemoryEntry entry, bool conclusion = true)
         {
-            Accepted++;
+            if (conclusion)
+            {
+                Accepted++;
+            }
+            else
+            {
+                Remembered++;
+            }
+
             if (_index.TryGetValue(entry.Id, out var i))
             {
                 _updated[i] = entry;

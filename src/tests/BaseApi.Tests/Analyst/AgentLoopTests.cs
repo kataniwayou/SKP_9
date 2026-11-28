@@ -322,6 +322,46 @@ public sealed class AgentLoopTests
         Assert.Contains("leads, not evidence", results[3].Content, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task ARememberedBehaviourRestsOnFreshReadingsOnly()
+    {
+        var recalled = new Recalled(new MemoryEntry(Guid.NewGuid(), MemoryKind.Behaviour, Ids.Target, Ids.Monitor, Guid.NewGuid(),
+            Guid.NewGuid(), Now.AddHours(-30), Now.AddHours(-20), null, "expander bursts", "bursts every few hours", null, [],
+            0, null, null, null), 3, 1);
+        var model = new ScriptedModel(
+            Read("step-outcomes-by-step", Now.AddHours(-6), Now),
+            ModelReply.Of(
+                ScriptedModel.Call(AgentTools.Remember, new
+                {
+                    kind = "behaviour", subject = "expander bursts", summary = "as remembered",
+                    citedReadingIds = new[] { $"mem-{recalled.Entry.Id:D}" },
+                }),
+                ScriptedModel.Call(AgentTools.Remember, new
+                {
+                    entryId = $"mem-{recalled.Entry.Id:D}", kind = "behaviour", subject = "expander bursts",
+                    summary = "bursts of 100-150 every few hours, still", citedReadingIds = new[] { "r1" },
+                }),
+                ScriptedModel.Call(AgentTools.Remember, new
+                {
+                    entryId = $"mem-{recalled.Entry.Id:D}", kind = "trend", subject = "x", summary = "y", citedReadingIds = new[] { "r1" },
+                })),
+            Finish());
+
+        var outcome = await Loop(model).RunAsync(Input(memory: [recalled]), TestContext.Current.CancellationToken);
+
+        var results = ResultsSeenOn(model, 2);
+        Assert.True(results[0].IsError);
+        Assert.Contains("mem-", results[0].Content, StringComparison.Ordinal);
+        Assert.False(results[1].IsError, results[1].Content);
+        Assert.True(results[2].IsError);
+        var kept = Assert.Single(outcome.Updated);
+        Assert.Equal(recalled.Entry.Id, kept.Id);
+        Assert.Equal(MemoryKind.Behaviour, kept.Kind);
+        Assert.Equal(Now, kept.LastExamined);
+        Assert.Equal("bursts of 100-150 every few hours, still", kept.Summary);
+        Assert.Contains(AgentTools.Remember, AgentTools.Specs([]).Select(t => t.Name));
+    }
+
     private static int GlobalRegistrations()
     {
         var field = typeof(SchemaRegistry).GetField("_registered", BindingFlags.NonPublic | BindingFlags.Instance);

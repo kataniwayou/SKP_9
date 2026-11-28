@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -144,12 +145,24 @@ internal sealed class AnalystProcessor(
         {
             down.Add("elastic");
         }
+        else
+        {
+            // A behaviour unconfirmed for 72 h has expired: it is not offered to the model as a lead
+            // (and, not being in this run's set, it is not written back either).
+            recalled = [.. recalled.Where(r => !(r.Entry.Kind == MemoryKind.Behaviour
+                && started - r.Entry.LastExamined >= MemoryLifecycle.BehaviourLife))];
+        }
 
         // The seeding pass: every panel, plus the two lineage reads, over the last 6 h, into this run's ledger.
         var ledger = new ReadingLedger();
         var seedRange = new TimeRange(started - SeedSpan, started);
         await SeedAsync(scope, seedRange, ledger, down, ct).ConfigureAwait(false);
-        var healthReading = ledger.Add("redis", "health", snapshot.At, snapshot.At, JsonSerializer.Serialize(snapshot, Json));
+
+        // A snapshot Redis could not fully read is not citable: an unread processor is unknown, and a
+        // reading of it could stand as evidence of "unhealthy". The model can call read_health later.
+        var healthReading = snapshot.Unavailable is null
+            ? ledger.Add("redis", "health", snapshot.At, snapshot.At, JsonSerializer.Serialize(snapshot, Json))
+            : null;
 
         if (EvidenceSources.All(down.Contains))
         {
@@ -158,7 +171,10 @@ internal sealed class AnalystProcessor(
 
         var byPanel = ledger.All.GroupBy(r => r.Subject, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => g.Last(), StringComparer.Ordinal);
-        var rules = SeedFlags.Rules(byPanel, snapshot, healthReading.Id);
+        // Rule breaks rest on a citable reading; with no health reading, health's own rules (#15, #16)
+        // would cite nothing and are left out.
+        IReadOnlyList<RuleBreak> rules = [.. SeedFlags.Rules(byPanel, snapshot, healthReading?.Id ?? "")
+            .Where(r => r.ReadingId.Length > 0)];
         var seeds = SeedFlags.Statistics(byPanel);
 
         var outcome = await new AgentLoop(model, panels, lineage, health, Clock)
@@ -170,7 +186,20 @@ internal sealed class AnalystProcessor(
         }
 
         var now = Clock.GetUtcNow();
-        var memoryState = Settle(recalled ?? [], outcome, ledger, ids, now);
+        var memoryState = Settle(recalled ?? [], outcome, seeds, ledger, ids, now);
+        var proven = memoryState.Items(ItemKind.Proven);
+        var stillProven = memoryState.Items(ItemKind.StillProven);
+        var open = memoryState.Items(ItemKind.Open);
+        var resolved = memoryState.Items(ItemKind.Resolved);
+        var disproved = memoryState.Items(ItemKind.Disproved);
+        var expired = memoryState.Items(ItemKind.Expired);
+
+        // Each cited reading once, in mint order.
+        var cited = new[] { proven, stillProven, open, resolved, disproved, expired }
+            .SelectMany(items => items).SelectMany(i => i.EvidenceIds)
+            .Concat(rules.Select(r => r.ReadingId))
+            .ToHashSet(StringComparer.Ordinal);
+        IReadOnlyList<ReportReading> readings = [.. ledger.All.Where(r => cited.Contains(r.Id)).Select(ReportReading.Of)];
 
         var report = new AnalystReport(
             new FindingTarget(ids.Target, await TargetNameAsync(ids.Target, graph).ConfigureAwait(false)),
@@ -179,16 +208,17 @@ internal sealed class AnalystProcessor(
             now,
             SpansOf(ledger),
             outcome.Narrative,
-            memoryState.Items(ItemKind.Proven),
-            memoryState.Items(ItemKind.StillProven),
-            memoryState.Items(ItemKind.Open),
-            memoryState.Items(ItemKind.Resolved),
-            memoryState.Items(ItemKind.Disproved),
-            memoryState.Items(ItemKind.Expired),
+            proven,
+            stillProven,
+            open,
+            resolved,
+            disproved,
+            expired,
             rules,
             [.. down],
             outcome.LimitReached,
-            new ReportUsage(outcome.Turns, outcome.InputTokens, outcome.OutputTokens, (int)(now - started).TotalSeconds));
+            new ReportUsage(outcome.Turns, outcome.InputTokens, outcome.OutputTokens, (int)(now - started).TotalSeconds),
+            readings);
 
         if (recalled is null)
         {
@@ -292,8 +322,9 @@ internal sealed class AnalystProcessor(
     private enum ItemKind { Proven, StillProven, Open, Resolved, Disproved, Expired }
 
     /// <summary>
-    /// The memory as it stands after this run: recalled entries with this run's conclusions merged
-    /// over them by id, aged, and projections checked. <see cref="Changed"/> are the entries to write.
+    /// The memory as it stands after this run: recalled entries with this run's conclusions, remembered
+    /// behaviours/trends and code-written projections merged over them by id, aged, and due projections
+    /// checked. <see cref="Changed"/> are the entries to write.
     /// </summary>
     private sealed class Settled(
         IReadOnlyDictionary<Guid, Recalled> recalled,
@@ -327,29 +358,29 @@ internal sealed class AnalystProcessor(
         {
             var reexamined = examined.Contains(e.Id);
             return new ReportItem(e.Id, e.Subject, e.State?.ToString() ?? "", e.Summary, e.FirstSeen, e.LastExamined,
-                reexamined ? Evidence(e) : [], e.WhatWouldSettleIt, reexamined);
+                reexamined ? EvidenceIds(e) : [], e.WhatWouldSettleIt, reexamined);
         }
 
         /// <summary>
-        /// The readings this run cited for <paramref name="e"/>. Evidence summaries carried over from
-        /// an earlier run (a conclusion citing nothing keeps the old ones) name ids of THAT run's
-        /// ledger, and an id like "r3" exists in this one too: they are never resolved here.
+        /// The ids of the readings this run cited for <paramref name="e"/>, once each. Evidence summaries
+        /// carried over from an earlier run (a conclusion citing nothing keeps the old ones) name ids of
+        /// THAT run's ledger, and an id like "r3" exists in this one too: they are never resolved here.
         /// </summary>
-        private IReadOnlyList<Reading> Evidence(MemoryEntry e)
+        private IReadOnlyList<string> EvidenceIds(MemoryEntry e)
         {
             if (recalled.TryGetValue(e.Id, out var r) && ReferenceEquals(r.Entry.EvidenceSummaries, e.EvidenceSummaries))
             {
                 return [];
             }
 
-            var cited = new List<Reading>();
+            var cited = new List<string>();
             foreach (var summary in e.EvidenceSummaries)
             {
                 var at = summary.IndexOf(':', StringComparison.Ordinal);
                 if (at > 0 && ledger.Find(summary[..at]) is { } reading
-                    && summary == $"{reading.Id}: {reading.Source}/{reading.Subject}")
+                    && summary == Summary(reading) && !cited.Contains(reading.Id, StringComparer.Ordinal))
                 {
-                    cited.Add(reading);
+                    cited.Add(reading.Id);
                 }
             }
 
@@ -357,26 +388,37 @@ internal sealed class AnalystProcessor(
         }
     }
 
-    private static Settled Settle(IReadOnlyList<Recalled> recalled, AgentOutcome outcome, ReadingLedger ledger, RunIds ids, DateTimeOffset now)
+    /// <summary>How an entry names a reading it rests on (MemoryLifecycle's convention).</summary>
+    private static string Summary(Reading r) => $"{r.Id}: {r.Source}/{r.Subject}";
+
+    private static Settled Settle(
+        IReadOnlyList<Recalled> recalled, AgentOutcome outcome, IReadOnlyList<Seed> seeds, ReadingLedger ledger,
+        RunIds ids, DateTimeOffset now)
     {
         var byId = recalled.ToDictionary(r => r.Entry.Id);
         var updated = outcome.Updated.ToDictionary(e => e.Id);
+        foreach (var p in Projections(recalled, seeds, ledger, ids, now))
+        {
+            updated[p.Id] = p;
+        }
 
-        // The entries as they stand after the loop's Apply calls (Age expects exactly that).
+        // The entries as they stand after this run's changes (Age expects exactly that).
         List<MemoryEntry> merged =
         [
             .. recalled.Select(r => updated.GetValueOrDefault(r.Entry.Id) ?? r.Entry),
-            .. outcome.Updated.Where(e => !byId.ContainsKey(e.Id)),
+            .. updated.Values.Where(e => !byId.ContainsKey(e.Id)),
         ];
 
-        var examined = updated.Keys.ToHashSet();
+        var examined = outcome.Updated.Select(e => e.Id).ToHashSet();
         var aged = MemoryLifecycle.Age(merged, examined, ids, now);
 
-        // Guard 5: a due projection is compared with what happened, from this run's fresh reading.
-        var actual = ledger.All.LastOrDefault(r => r.Subject == "memory-vs-limit");
-        if (actual is not null)
+        // Guard 5: a due projection is compared with what happened, from this run's fresh reading of
+        // the same series.
+        var memoryReading = ledger.All.LastOrDefault(r => r.Subject == MemoryPanel);
+        if (memoryReading is not null)
         {
             aged = [.. aged.Select(e => e.Kind == MemoryKind.Projection && e.ProjectionHit is null
+                    && e.DueAt is { } due && now >= due && SeriesReading(memoryReading, e.Subject) is { } actual
                 ? MemoryLifecycle.CheckProjection(e, actual, now)
                 : e)];
         }
@@ -384,60 +426,161 @@ internal sealed class AnalystProcessor(
         return new Settled(byId, aged, examined, ledger);
     }
 
+    private const string MemoryPanel = "memory-vs-limit";
+
+    /// <summary>
+    /// The projections this run's seeds make, written by code (never the model): one per subject, due
+    /// at now + time to limit, carrying "limit=&lt;value&gt;" and the seed's reading. A recalled projection
+    /// of the same subject that is not yet due is moved rather than duplicated.
+    /// </summary>
+    private static IEnumerable<MemoryEntry> Projections(
+        IReadOnlyList<Recalled> recalled, IReadOnlyList<Seed> seeds, ReadingLedger ledger, RunIds ids, DateTimeOffset now)
+    {
+        foreach (var seed in seeds.Where(s => s.Kind == "projection" && s.TimeToLimit > TimeSpan.Zero && s.Limit is not null)
+                     .DistinctBy(s => s.Subject, StringComparer.Ordinal))
+        {
+            var due = now + seed.TimeToLimit!.Value;
+            var evidence = new List<string>
+            {
+                MemoryLifecycle.LimitPrefix + seed.Limit!.Value.ToString("R", CultureInfo.InvariantCulture),
+            };
+            if (ledger.Find(seed.ReadingId) is { } r)
+            {
+                evidence.Add(Summary(r));
+            }
+
+            var pending = recalled.Select(x => x.Entry).FirstOrDefault(e => e.Kind == MemoryKind.Projection
+                && e.Subject == seed.Subject && e.ProjectionHit is null && e.DueAt > now);
+            yield return pending is not null
+                ? pending with
+                {
+                    MonitorWorkflowId = ids.Monitor, CorrelationId = ids.CorrelationId, ExecutionId = ids.ExecutionId,
+                    LastExamined = now, DueAt = due, Summary = seed.What, EvidenceSummaries = evidence,
+                }
+                : new MemoryEntry(Guid.NewGuid(), MemoryKind.Projection, ids.Target, ids.Monitor, ids.CorrelationId,
+                    ids.ExecutionId, now, now, null, seed.Subject, seed.What, null, evidence, 0, due, null, null);
+        }
+    }
+
+    /// <summary>
+    /// The memory-vs-limit reading narrowed to the one series a projection's subject names
+    /// ("memory-vs-limit &lt;labels&gt;", labels as SeedFlags joins them), so the check reads that
+    /// replica's charge, not another series' last point. Null when the series is not in the reading.
+    /// </summary>
+    private static Reading? SeriesReading(Reading reading, string subject)
+    {
+        var prefix = MemoryPanel + " ";
+        if (!subject.StartsWith(prefix, StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        var name = subject[prefix.Length..];
+        try
+        {
+            if (JsonNode.Parse(reading.ValueJson)?["series"] is not JsonArray series)
+            {
+                return null;
+            }
+
+            var kept = new JsonArray();
+            foreach (var s in series)
+            {
+                var labels = s?["labels"] as JsonObject;
+                var label = labels is null || labels.Count == 0
+                    ? "(unlabelled)"
+                    : string.Join(",", labels.Select(kv => $"{kv.Key}={kv.Value}"));
+                if (label == name)
+                {
+                    kept.Add(s!.DeepClone());
+                }
+            }
+
+            return kept.Count == 0
+                ? null
+                : reading with { ValueJson = new JsonObject { ["series"] = kept }.ToJsonString() };
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
     private async Task WriteMemoryAsync(
         Settled state, HealthSnapshot snapshot, AnalystReport report, RunIds ids, DateTimeOffset now, CancellationToken ct)
     {
+        var writes = new List<(MemoryEntry Entry, Recalled? Previous, Func<MemoryEntry, MemoryEntry>? Reapply)>();
         foreach (var entry in state.Changed)
         {
             // Guard 3: an entry from recall is updated under its own id and version, never duplicated.
             var previous = state.Recalled.GetValueOrDefault(entry.Id);
-            Func<MemoryEntry, MemoryEntry>? reapply = previous is null ? null : current => Reapply(previous.Entry, entry, current);
-            await MemoryCallAsync(c => memory.UpsertAsync(entry, previous, reapply, c), $"write {entry.Id:D}", ct).ConfigureAwait(false);
+            writes.Add((entry, previous, previous is null ? null : current => Reapply(previous.Entry, entry, current)));
         }
 
-        var healthEntry = new MemoryEntry(Guid.NewGuid(), MemoryKind.HealthSnapshot, ids.Target, ids.Monitor, ids.CorrelationId,
-            ids.ExecutionId, snapshot.At, snapshot.At, null, "health", JsonSerializer.Serialize(snapshot, Json), null, [], 0, null, null, null);
-        await MemoryCallAsync(c => memory.UpsertAsync(healthEntry, null, null, c), "write health snapshot", ct).ConfigureAwait(false);
+        writes.Add((new MemoryEntry(Guid.NewGuid(), MemoryKind.HealthSnapshot, ids.Target, ids.Monitor, ids.CorrelationId,
+            ids.ExecutionId, snapshot.At, snapshot.At, null, "health", JsonSerializer.Serialize(snapshot, Json), null, [], 0, null, null, null),
+            null, null));
 
         IEnumerable<string> Lines(string section, IReadOnlyList<ReportItem> items) => items.Select(i => $"{section}: {i.Subject}");
-        var reportEntry = new MemoryEntry(Guid.NewGuid(), MemoryKind.Report, ids.Target, ids.Monitor, ids.CorrelationId,
+        writes.Add((new MemoryEntry(Guid.NewGuid(), MemoryKind.Report, ids.Target, ids.Monitor, ids.CorrelationId,
             ids.ExecutionId, now, now, null, "report",
             report.Narrative ?? "(no narrative: a limit ended the run before the model finished)", null,
             [.. Lines("proven", report.Proven), .. Lines("still proven", report.StillProven), .. Lines("open", report.Open),
              .. Lines("resolved", report.Resolved), .. Lines("disproved", report.Disproved), .. Lines("expired", report.Expired)],
-            0, null, null, null);
-        await MemoryCallAsync(c => memory.UpsertAsync(reportEntry, null, null, c), "write report", ct).ConfigureAwait(false);
+            0, null, null, null), null, null));
+
+        // In parallel under ONE budget for all of them, so a degraded Elasticsearch costs the run at most
+        // MemoryCallBudget here, never one budget per entry (which could push it past the 300 s cron).
+        using var budget = new CancellationTokenSource(MemoryCallBudget, Clock);
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, budget.Token);
+        await Task.WhenAll(writes.Select(w => WriteAsync(w.Entry, w.Previous, w.Reapply, linked.Token, ct))).ConfigureAwait(false);
+    }
+
+    private async Task WriteAsync(
+        MemoryEntry entry, Recalled? previous, Func<MemoryEntry, MemoryEntry>? reapply, CancellationToken budget, CancellationToken ct)
+    {
+        try
+        {
+            await memory.UpsertAsync(entry, previous, reapply, budget).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            logger.LogWarning("Analyst memory write for {Id} ran past the {Budget} write budget; skipped.", entry.Id, MemoryCallBudget);
+        }
     }
 
     /// <summary>
     /// Re-applies this run's change (<paramref name="original"/> to <paramref name="ours"/>) onto the
-    /// document another run wrote meanwhile: a field this run left alone keeps the other run's value.
-    /// A suspicion the other run made final stays final.
+    /// document an overlapping run wrote meanwhile. <b>If that run changed the state, its state wins</b>
+    /// (a Proven it wrote must not be overwritten by this run's system-set Expired), and with it its
+    /// summary, what would settle it and its evidence. Either way RunsOpen and LastExamined take the
+    /// larger value, and the run ids become this run's.
     /// </summary>
     internal static MemoryEntry Reapply(MemoryEntry original, MemoryEntry ours, MemoryEntry current)
     {
-        if (current.State is SuspicionState.Resolved or SuspicionState.Disproved or SuspicionState.Expired
-            && current.State != original.State)
-        {
-            return current;
-        }
+        ArgumentNullException.ThrowIfNull(original);
+        ArgumentNullException.ThrowIfNull(ours);
+        ArgumentNullException.ThrowIfNull(current);
 
         static T Pick<T>(T before, T mine, T theirs) => EqualityComparer<T>.Default.Equals(before, mine) ? theirs : mine;
 
+        var theirsChangedState = current.State != original.State;
         return current with
         {
             MonitorWorkflowId = ours.MonitorWorkflowId,
             CorrelationId = ours.CorrelationId,
             ExecutionId = ours.ExecutionId,
             LastExamined = ours.LastExamined > current.LastExamined ? ours.LastExamined : current.LastExamined,
-            State = Pick(original.State, ours.State, current.State),
-            Subject = Pick(original.Subject, ours.Subject, current.Subject),
-            Summary = Pick(original.Summary, ours.Summary, current.Summary),
-            WhatWouldSettleIt = Pick(original.WhatWouldSettleIt, ours.WhatWouldSettleIt, current.WhatWouldSettleIt),
-            EvidenceSummaries = ReferenceEquals(original.EvidenceSummaries, ours.EvidenceSummaries)
+            RunsOpen = Math.Max(ours.RunsOpen, current.RunsOpen),
+            State = theirsChangedState ? current.State : ours.State,
+            Summary = theirsChangedState ? current.Summary : Pick(original.Summary, ours.Summary, current.Summary),
+            WhatWouldSettleIt = theirsChangedState
+                ? current.WhatWouldSettleIt
+                : Pick(original.WhatWouldSettleIt, ours.WhatWouldSettleIt, current.WhatWouldSettleIt),
+            EvidenceSummaries = theirsChangedState || ReferenceEquals(original.EvidenceSummaries, ours.EvidenceSummaries)
                 ? current.EvidenceSummaries
                 : ours.EvidenceSummaries,
-            RunsOpen = current.RunsOpen + (ours.RunsOpen - original.RunsOpen),
+            Subject = Pick(original.Subject, ours.Subject, current.Subject),
             DueAt = Pick(original.DueAt, ours.DueAt, current.DueAt),
             ProjectionHit = Pick(original.ProjectionHit, ours.ProjectionHit, current.ProjectionHit),
             CitesLeadId = Pick(original.CitesLeadId, ours.CitesLeadId, current.CitesLeadId),
