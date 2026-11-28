@@ -16,18 +16,21 @@ internal interface IPanelReader
     /// <summary>What this panel is, for the system prompt.</summary>
     PanelDescriptor Describe(string panelId);
 
+    /// <summary>Every panel this reader can serve, for the tool description.</summary>
+    IReadOnlyList<PanelDescriptor> All { get; }
+
     /// <summary>
-    /// Reads one panel over one window, scoped to the workflow under investigation. Throws
-    /// <see cref="PanelUnavailableException"/> if the source cannot be reached.
+    /// Reads one panel over the range the caller chose, scoped to the workflow under investigation and
+    /// the processors its graph uses. Throws <see cref="PanelUnavailableException"/> if the source
+    /// cannot be reached.
     /// <para>
-    /// <b><paramref name="targetWorkflowId"/> only narrows a business-layer (Elasticsearch) panel.</b>
-    /// An ops-layer (Prometheus) panel carries no workflow dimension at all -- <c>pipeline_*</c>
-    /// series are labelled by queue, destination and replica, never by workflow, and a single
-    /// processor replica ordinarily serves several workflows -- so a Prometheus panel ignores this id
-    /// and reads host-level telemetry for the whole replica.
+    /// <b>The workflow id only narrows a business-layer (Elasticsearch) panel; the processor ids only
+    /// narrow an ops-layer (Prometheus) panel.</b> <c>pipeline_*</c> series are labelled by queue,
+    /// destination, replica and processor, never by workflow, and a single processor replica
+    /// ordinarily serves several workflows -- so an ops panel reads the telemetry of the workflow's
+    /// processors, whatever else those processors serve. The step (Prometheus) or bucket
+    /// (Elasticsearch) always fits the range within 48 points.
     /// </para>
     /// </summary>
-    /// <param name="history">A since-start read rather than the window: sources shape the result to
-    /// fit the token budget (spec 4.3).</param>
-    Task<PanelReading> ReadAsync(string panelId, Guid targetWorkflowId, TimeRange range, bool history, CancellationToken ct);
+    Task<PanelReading> ReadAsync(string panelId, PanelScope scope, TimeRange range, CancellationToken ct);
 }

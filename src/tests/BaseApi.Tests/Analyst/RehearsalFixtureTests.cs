@@ -32,7 +32,7 @@ public sealed class RehearsalFixtureTests
 
     private static JsonElement Value(IPanelReader reader, string panelId)
     {
-        var reading = reader.ReadAsync(panelId, RehearsalGraph.Graph.WorkflowId, Window, history: false, CancellationToken.None)
+        var reading = reader.ReadAsync(panelId, new PanelScope(RehearsalGraph.Graph.WorkflowId, []), Window, CancellationToken.None)
             .GetAwaiter().GetResult();
         return JsonDocument.Parse(reading.ValueJson).RootElement;
     }
@@ -250,7 +250,7 @@ public sealed class RehearsalFixtureTests
         var definition = PanelRegistry.All.Single(p => p.PanelId == "failure-causes");
         var range = new TimeRange(new DateTimeOffset(2026, 10, 3, 7, 10, 0, TimeSpan.Zero), new DateTimeOffset(2026, 10, 3, 7, 25, 0, TimeSpan.Zero));
 
-        var reading = source.ReadEsqlAsync(definition, RehearsalGraph.WorkflowId, range, CancellationToken.None).GetAwaiter().GetResult();
+        var reading = source.ReadEsqlAsync(definition, new PanelScope(RehearsalGraph.WorkflowId, []), range, CancellationToken.None).GetAwaiter().GetResult();
         return JsonDocument.Parse(reading.ValueJson).RootElement;
     }
 
@@ -317,7 +317,7 @@ public sealed class RehearsalFixtureTests
     {
         var panels = RehearsalPanels.RejectingBadInput();
         var history = new TimeRange(RehearsalGraph.RunFor(To).HistoryLimit!.Value, To);
-        var reading = await panels.ReadAsync("failure-causes", RehearsalGraph.WorkflowId, history, true, CancellationToken.None);
+        var reading = await panels.ReadAsync("failure-causes", new PanelScope(RehearsalGraph.WorkflowId, []), history, CancellationToken.None);
 
         var root = JsonDocument.Parse(reading.ValueJson).RootElement;
         var buckets = root.GetProperty("buckets").EnumerateArray().ToList();
@@ -390,15 +390,15 @@ public sealed class RehearsalFixtureTests
         var panels = RehearsalPanels.RejectingBadInput();
         var history = new TimeRange(RehearsalGraph.RunFor(To).HistoryLimit!.Value, To);
 
-        var window = await panels.ReadAsync(panelId, RehearsalGraph.WorkflowId, Window, false, CancellationToken.None);
-        var read = await panels.ReadAsync(panelId, RehearsalGraph.WorkflowId, history, true, CancellationToken.None);
+        var window = await panels.ReadAsync(panelId, new PanelScope(RehearsalGraph.WorkflowId, []), Window, CancellationToken.None);
+        var read = await panels.ReadAsync(panelId, new PanelScope(RehearsalGraph.WorkflowId, []), history, CancellationToken.None);
 
         Assert.Equal(window, read);
     }
 
     private static async Task<JsonElement> ValueAsync(IPanelReader reader, string panelId, TimeRange range, bool history)
     {
-        var reading = await reader.ReadAsync(panelId, RehearsalGraph.WorkflowId, range, history, CancellationToken.None);
+        var reading = await reader.ReadAsync(panelId, new PanelScope(RehearsalGraph.WorkflowId, []), range, CancellationToken.None);
         return JsonDocument.Parse(reading.ValueJson).RootElement;
     }
 
@@ -505,8 +505,8 @@ public sealed class RehearsalFixtureTests
         var panels = RehearsalPanels.EdgeSkewed();
         var short7 = new TimeRange(To.AddMinutes(-7), To);
 
-        var window = await panels.ReadAsync(panelId, RehearsalGraph.WorkflowId, Window, false, CancellationToken.None);
-        var read = await panels.ReadAsync(panelId, RehearsalGraph.WorkflowId, short7, true, CancellationToken.None);
+        var window = await panels.ReadAsync(panelId, new PanelScope(RehearsalGraph.WorkflowId, []), Window, CancellationToken.None);
+        var read = await panels.ReadAsync(panelId, new PanelScope(RehearsalGraph.WorkflowId, []), short7, CancellationToken.None);
 
         Assert.Equal(window, read);
     }

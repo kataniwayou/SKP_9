@@ -14,7 +14,7 @@ internal sealed class FixturePanelReader : IPanelReader
     private readonly Dictionary<string, PanelDescriptor> _descriptors = [];
 
     /// <summary>Every read served, in order, so a test can see what range the loop asked for.</summary>
-    internal List<(TimeRange Range, bool History)> Requests { get; } = [];
+    internal List<(TimeRange Range, PanelScope Scope)> Requests { get; } = [];
 
     internal FixturePanelReader Reading(string panelId, string layer, string valueJson, int samples)
     {
@@ -81,13 +81,13 @@ internal sealed class FixturePanelReader : IPanelReader
             ? d
             : new PanelDescriptor(panelId, "unknown", "not configured in this fixture");
 
-    public Task<PanelReading> ReadAsync(string panelId, Guid targetWorkflowId, TimeRange range, bool history, CancellationToken ct)
+    public IReadOnlyList<PanelDescriptor> All => _descriptors.Values.ToArray();
+
+    public Task<PanelReading> ReadAsync(string panelId, PanelScope scope, TimeRange range, CancellationToken ct)
     {
-        Requests.Add((range, history));
+        Requests.Add((range, scope));
         // Fixture readings are keyed on panelId alone -- a fixture-driven test has no live workflow
-        // to scope against, so the id is accepted (matching the real IPanelReader signature) and
-        // ignored, same as PrometheusPanelSource ignores it for its own, real reason.
-        _ = targetWorkflowId;
+        // to scope against, so the scope is recorded in Requests and otherwise ignored.
 
         if (_failures.TryGetValue(panelId, out var why))
         {

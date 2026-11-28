@@ -29,6 +29,8 @@ public sealed class PanelTrustTests
         DateTimeOffset.FromUnixTimeSeconds(1790208000), // 2026-09-24T00:00:00Z
         DateTimeOffset.FromUnixTimeSeconds(1790229600)); // 2026-09-24T06:00:00Z
 
+    private static readonly Guid[] Processors = [Guid.Parse("c0ffee00-0000-4000-8000-000000000001")];
+
     private static readonly Guid TargetWorkflowId = Guid.Parse("1a56b3ca-2222-4f0a-9c2a-000000000002");
 
     private static PanelDefinition Def(string panelId) => PanelRegistry.All.Single(p => p.PanelId == panelId);
@@ -367,7 +369,7 @@ public sealed class PanelTrustTests
     public async Task TheEdgesCarryEntryAndEveryTerminalStep()
     {
         var reading = await ElasticSource(Fixture("esql-fires.json"), Fixture("esql-edges-healthy.json"), Fixture("esql-polls.json"))
-            .ReadAsync(RunBoundaries, W, Range, CancellationToken.None);
+            .ReadAsync(RunBoundaries, new PanelScope(W, []), Range, CancellationToken.None);
 
         using var value = JsonDocument.Parse(reading.ValueJson);
         var root = value.RootElement;
@@ -393,7 +395,7 @@ public sealed class PanelTrustTests
             """{"columns":[{"name":"importerPolls","type":"long"},{"name":"drainedPolls","type":"long"},{"name":"recordsImported","type":"long"}],"values":[[15,15,0]]}""";
 
         var reading = await ElasticSource(Fixture("esql-fires.json"), Fixture("esql-edges-stalled.json"), drained)
-            .ReadAsync(RunBoundaries, W, Range, CancellationToken.None);
+            .ReadAsync(RunBoundaries, new PanelScope(W, []), Range, CancellationToken.None);
 
         using var value = JsonDocument.Parse(reading.ValueJson);
         Assert.Equal(0, value.RootElement.GetProperty("recordsImported").GetInt64());
@@ -408,7 +410,7 @@ public sealed class PanelTrustTests
             """{"columns":[{"name":"records","type":"long"},{"name":"attributes.StepRole","type":"keyword"},{"name":"attributes.StepName","type":"keyword"}],"values":[[15,"entry","importer-a"],[15,"entry","importer-b"]]}""";
 
         var reading = await ElasticSource(Fixture("esql-fires.json"), twoEntries, Fixture("esql-polls.json"))
-            .ReadAsync(RunBoundaries, W, Range, CancellationToken.None);
+            .ReadAsync(RunBoundaries, new PanelScope(W, []), Range, CancellationToken.None);
 
         using var value = JsonDocument.Parse(reading.ValueJson);
         Assert.Equal(15, value.RootElement.GetProperty("fires").GetInt64());
@@ -419,7 +421,7 @@ public sealed class PanelTrustTests
     public async Task TheEdgesCarryTheWorkflowsScopeCount()
     {
         var reading = await ElasticSource(Fixture("esql-fires.json"), Fixture("esql-edges-healthy.json"), Fixture("esql-polls.json"))
-            .ReadAsync(RunBoundaries, W, Range, CancellationToken.None);
+            .ReadAsync(RunBoundaries, new PanelScope(W, []), Range, CancellationToken.None);
 
         using var value = JsonDocument.Parse(reading.ValueJson);
         Assert.Equal(6213, value.RootElement.GetProperty("totalWorkflowRecords").GetInt64());
@@ -438,7 +440,7 @@ public sealed class PanelTrustTests
             """{"columns":[{"name":"importerPolls","type":"long"},{"name":"drainedPolls","type":"long"},{"name":"recordsImported","type":"long"}],"values":[[0,null,null]]}""";
 
         var reading = await ElasticSource(Fixture("esql-fires-no-records.json"), noEdges, noPolls)
-            .ReadAsync(RunBoundaries, W, Range, CancellationToken.None);
+            .ReadAsync(RunBoundaries, new PanelScope(W, []), Range, CancellationToken.None);
 
         using var value = JsonDocument.Parse(reading.ValueJson);
         Assert.Equal(0, value.RootElement.GetProperty("totalWorkflowRecords").GetInt64());
@@ -455,7 +457,7 @@ public sealed class PanelTrustTests
         // would read as a trusted stall; the _search path refuses the same case (failed shards).
         var ex = await Assert.ThrowsAsync<PanelUnavailableException>(
             () => ElasticSource(Fixture("esql-fires.json"), Fixture("esql-edges-partial.json"), Fixture("esql-polls.json"))
-                .ReadAsync(RunBoundaries, W, Range, CancellationToken.None));
+                .ReadAsync(RunBoundaries, new PanelScope(W, []), Range, CancellationToken.None));
 
         Assert.Contains("partial", ex.Message, StringComparison.OrdinalIgnoreCase);
     }
@@ -464,7 +466,7 @@ public sealed class PanelTrustTests
     public async Task AStalledWindowIsATrustedEntryOnlyReading()
     {
         var reading = await ElasticSource(Fixture("esql-fires.json"), Fixture("esql-edges-stalled.json"), Fixture("esql-polls.json"))
-            .ReadAsync(RunBoundaries, W, Range, CancellationToken.None);
+            .ReadAsync(RunBoundaries, new PanelScope(W, []), Range, CancellationToken.None);
 
         using var value = JsonDocument.Parse(reading.ValueJson);
         Assert.Equal("entry", Assert.Single(value.RootElement.GetProperty("byStep").EnumerateArray()).GetProperty("role").GetString());
@@ -476,7 +478,7 @@ public sealed class PanelTrustTests
     public async Task TheEdgesKeepEachStepsNameAndCountAndSumThemAsTheSampleCount()
     {
         var reading = await ElasticSource(Fixture("esql-fires.json"), Fixture("esql-edges-healthy.json"), Fixture("esql-polls.json"))
-            .ReadAsync(RunBoundaries, W, Range, CancellationToken.None);
+            .ReadAsync(RunBoundaries, new PanelScope(W, []), Range, CancellationToken.None);
 
         using var value = JsonDocument.Parse(reading.ValueJson);
         var first = value.RootElement.GetProperty("byStep")[0];
@@ -497,7 +499,7 @@ public sealed class PanelTrustTests
             """{"columns":[{"name":"totalWorkflowRecords","type":"long"},{"name":"fires","type":"long"},{"name":"earliest","type":"date"}],"values":[[4100,9,"2026-10-01T19:14:00.000Z"]]}""";
 
         var reading = await ElasticSource(lateFires, Fixture("esql-edges-healthy.json"), Fixture("esql-polls.json"))
-            .ReadAsync(RunBoundaries, W, Range, CancellationToken.None);
+            .ReadAsync(RunBoundaries, new PanelScope(W, []), Range, CancellationToken.None);
 
         Assert.False(reading.Trust.WindowFullyCovered);
     }
@@ -514,7 +516,7 @@ public sealed class PanelTrustTests
         const string noPolls =
             """{"columns":[{"name":"importerPolls","type":"long"},{"name":"drainedPolls","type":"long"},{"name":"recordsImported","type":"long"}],"values":[[0,null,null]]}""";
 
-        var reading = await ElasticSource(noFires, noEdges, noPolls).ReadAsync(RunBoundaries, W, Range, CancellationToken.None);
+        var reading = await ElasticSource(noFires, noEdges, noPolls).ReadAsync(RunBoundaries, new PanelScope(W, []), Range, CancellationToken.None);
 
         using var value = JsonDocument.Parse(reading.ValueJson);
         Assert.Equal(0, value.RootElement.GetProperty("fires").GetInt64());
@@ -531,7 +533,7 @@ public sealed class PanelTrustTests
         var handler = new SequencedHandler(
             Fixture("esql-fires.json"), Fixture("esql-edges-healthy.json"), Fixture("esql-polls.json"));
 
-        await ElasticSource(handler).ReadAsync(RunBoundaries, W, Range, CancellationToken.None);
+        await ElasticSource(handler).ReadAsync(RunBoundaries, new PanelScope(W, []), Range, CancellationToken.None);
 
         Assert.Equal(3, handler.Requests.Count);
         Assert.All(handler.Requests, r =>
@@ -565,7 +567,7 @@ public sealed class PanelTrustTests
         };
 
         var ex = await Assert.ThrowsAsync<PanelUnavailableException>(
-            () => ElasticSource(handler).ReadAsync(RunBoundaries, W, Range, CancellationToken.None));
+            () => ElasticSource(handler).ReadAsync(RunBoundaries, new PanelScope(W, []), Range, CancellationToken.None));
 
         Assert.Contains("elasticsearch", ex.Message, StringComparison.OrdinalIgnoreCase);
     }
@@ -578,7 +580,7 @@ public sealed class PanelTrustTests
     {
         await Assert.ThrowsAsync<PanelUnavailableException>(
             () => ElasticSource(fires, Fixture("esql-edges-healthy.json"), Fixture("esql-polls.json"))
-                .ReadAsync(RunBoundaries, W, Range, CancellationToken.None));
+                .ReadAsync(RunBoundaries, new PanelScope(W, []), Range, CancellationToken.None));
     }
 
     [Fact]
@@ -608,7 +610,7 @@ public sealed class PanelTrustTests
                 new HttpClient(new RecordingHandler(HttpStatusCode.OK, "{}"), disposeHandler: false),
                 Options.Create(new PanelSourceOptions { PrometheusBaseUrl = "http://prometheus:9090" })));
 
-        var reading = await reader.ReadAsync("run-boundaries", W, Range, history: false, CancellationToken.None);
+        var reading = await reader.ReadAsync("run-boundaries", new PanelScope(W, []), Range, CancellationToken.None);
 
         Assert.Equal("business", reading.Layer);
         Assert.Equal(3, handler.Requests.Count);
@@ -635,7 +637,7 @@ public sealed class PanelTrustTests
             new HttpClient(handler, disposeHandler: false),
             Options.Create(new PanelSourceOptions { ElasticBaseUrl = "http://elasticsearch:9200" }));
 
-        await source.ReadAsync(Def("step-outcomes"), TargetWorkflowId, Window, CancellationToken.None);
+        await source.ReadAsync(Def("step-outcomes"), new PanelScope(TargetWorkflowId, Processors), Window, CancellationToken.None);
 
         Assert.Equal(HttpMethod.Post, handler.LastMethod);
         Assert.EndsWith($"/{PanelRegistry.ElasticIndex}/_search", handler.LastPath, StringComparison.Ordinal);
@@ -658,7 +660,7 @@ public sealed class PanelTrustTests
             new HttpClient(handler, disposeHandler: false),
             Options.Create(new PanelSourceOptions { ElasticBaseUrl = "http://elasticsearch:9200" }));
 
-        await source.ReadAsync(Def("step-failures"), TargetWorkflowId, Window, CancellationToken.None);
+        await source.ReadAsync(Def("step-failures"), new PanelScope(TargetWorkflowId, Processors), Window, CancellationToken.None);
 
         Assert.Contains(TargetWorkflowId.ToString("D"), handler.LastBody, StringComparison.Ordinal);
         Assert.DoesNotContain("{{WORKFLOW}}", handler.LastBody, StringComparison.Ordinal);
@@ -673,7 +675,7 @@ public sealed class PanelTrustTests
             Options.Create(new PanelSourceOptions { ElasticBaseUrl = "http://elasticsearch:9200" }));
 
         var ex = await Assert.ThrowsAsync<PanelUnavailableException>(
-            () => source.ReadAsync(Def("step-outcomes"), TargetWorkflowId, Window, CancellationToken.None));
+            () => source.ReadAsync(Def("step-outcomes"), new PanelScope(TargetWorkflowId, Processors), Window, CancellationToken.None));
 
         Assert.Contains("elasticsearch", ex.Message, StringComparison.OrdinalIgnoreCase);
     }
@@ -690,7 +692,7 @@ public sealed class PanelTrustTests
             Options.Create(new PanelSourceOptions { ElasticBaseUrl = null }));
 
         var ex = await Assert.ThrowsAsync<PanelUnavailableException>(
-            () => source.ReadAsync(Def("step-outcomes"), TargetWorkflowId, Window, CancellationToken.None));
+            () => source.ReadAsync(Def("step-outcomes"), new PanelScope(TargetWorkflowId, Processors), Window, CancellationToken.None));
 
         Assert.Contains("elasticsearch", ex.Message, StringComparison.OrdinalIgnoreCase);
     }
@@ -703,7 +705,7 @@ public sealed class PanelTrustTests
             new HttpClient(handler, disposeHandler: false),
             Options.Create(new PanelSourceOptions { PrometheusBaseUrl = "http://prometheus:9090" }));
 
-        await source.ReadAsync(Def("queue-wait"), TargetWorkflowId, Window, history: false, CancellationToken.None);
+        await source.ReadAsync(Def("queue-wait"), new PanelScope(TargetWorkflowId, Processors), Window, CancellationToken.None);
 
         Assert.Equal(HttpMethod.Get, handler.LastMethod);
         Assert.Contains("/api/v1/query_range?", handler.LastPath, StringComparison.Ordinal);
@@ -729,7 +731,7 @@ public sealed class PanelTrustTests
             new HttpClient(handler, disposeHandler: false),
             Options.Create(new PanelSourceOptions { PrometheusBaseUrl = "http://prometheus:9090" }));
 
-        await source.ReadAsync(Def("consumer-duration-mean"), TargetWorkflowId, Window, history: false, CancellationToken.None);
+        await source.ReadAsync(Def("consumer-duration-mean"), new PanelScope(TargetWorkflowId, Processors), Window, CancellationToken.None);
 
         var decodedQuery = Uri.UnescapeDataString(handler.LastPath);
         Assert.Contains("disposition", decodedQuery, StringComparison.Ordinal);
@@ -747,7 +749,7 @@ public sealed class PanelTrustTests
             Options.Create(new PanelSourceOptions { PrometheusBaseUrl = "http://prometheus:9090" }));
 
         var ex = await Assert.ThrowsAsync<PanelUnavailableException>(
-            () => source.ReadAsync(Def("queue-wait"), TargetWorkflowId, Window, history: false, CancellationToken.None));
+            () => source.ReadAsync(Def("queue-wait"), new PanelScope(TargetWorkflowId, Processors), Window, CancellationToken.None));
 
         Assert.Contains("prometheus", ex.Message, StringComparison.OrdinalIgnoreCase);
     }
@@ -761,7 +763,7 @@ public sealed class PanelTrustTests
             Options.Create(new PanelSourceOptions { PrometheusBaseUrl = null }));
 
         var ex = await Assert.ThrowsAsync<PanelUnavailableException>(
-            () => source.ReadAsync(Def("queue-wait"), TargetWorkflowId, Window, history: false, CancellationToken.None));
+            () => source.ReadAsync(Def("queue-wait"), new PanelScope(TargetWorkflowId, Processors), Window, CancellationToken.None));
 
         Assert.Contains("prometheus", ex.Message, StringComparison.OrdinalIgnoreCase);
     }
@@ -777,8 +779,8 @@ public sealed class PanelTrustTests
         var prometheusHandler = new RecordingHandler(HttpStatusCode.OK, Fixture("prometheus-present-covering.json"));
         var reader = BuildReader(elasticHandler, prometheusHandler);
 
-        var businessReading = await reader.ReadAsync("step-outcomes", TargetWorkflowId, Window, history: false, CancellationToken.None);
-        var opsReading = await reader.ReadAsync("queue-wait", TargetWorkflowId, Window, history: false, CancellationToken.None);
+        var businessReading = await reader.ReadAsync("step-outcomes", new PanelScope(TargetWorkflowId, Processors), Window, CancellationToken.None);
+        var opsReading = await reader.ReadAsync("queue-wait", new PanelScope(TargetWorkflowId, Processors), Window, CancellationToken.None);
 
         Assert.Equal("business", businessReading.Layer);
         Assert.Equal("ops", opsReading.Layer);
@@ -787,20 +789,25 @@ public sealed class PanelTrustTests
     }
 
     [Fact]
-    public async Task LivePanelReader_PassesHistoryThroughToThePrometheusStep()
+    public async Task LivePanelReader_FitsThePrometheusStepToTheRangeTheModelChose()
     {
         var handler = new RecordingHandler(HttpStatusCode.OK, Fixture("prometheus-present-covering.json"));
         var reader = BuildReader(new RecordingHandler(HttpStatusCode.OK, "{}"), handler);
         var thirtyDays = new TimeRange(Window.To.AddDays(-30), Window.To);
 
-        await reader.ReadAsync("queue-wait", TargetWorkflowId, thirtyDays, history: true, CancellationToken.None);
-        var historyStep = handler.LastPath;
-        await reader.ReadAsync("queue-wait", TargetWorkflowId, thirtyDays, history: false, CancellationToken.None);
-        var windowStep = handler.LastPath;
+        await reader.ReadAsync("queue-wait", new PanelScope(TargetWorkflowId, Processors), thirtyDays, CancellationToken.None);
 
-        // ceil(30d / 47 / 1min) = 920 minutes; the window read keeps the 300-point step (8640s).
-        Assert.Contains("&step=55200s", historyStep, StringComparison.Ordinal);
-        Assert.Contains("&step=8640s", windowStep, StringComparison.Ordinal);
+        // ceil(30d / 47 / 1min) = 920 minutes: at most 48 points whatever the range.
+        Assert.Contains("&step=55200s", handler.LastPath, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void LivePanelReader_ListsEveryRegisteredPanel()
+    {
+        var reader = BuildReader(
+            new RecordingHandler(HttpStatusCode.OK, "{}"), new RecordingHandler(HttpStatusCode.OK, "{}"));
+
+        Assert.Equal(PanelRegistry.All.Select(p => p.PanelId), reader.All.Select(p => p.PanelId));
     }
 
     [Fact]
@@ -894,7 +901,7 @@ public sealed class PanelTrustTests
     public async Task FailureCausesCarryEachCauseAndTheSharePerBucket()
     {
         var reading = await ElasticSource(Fixture("esql-causes.json"), Fixture("esql-cause-buckets.json"))
-            .ReadEsqlAsync(Def("failure-causes"), W, Range, CancellationToken.None);
+            .ReadEsqlAsync(Def("failure-causes"), new PanelScope(W, []), Range, CancellationToken.None);
 
         using var value = JsonDocument.Parse(reading.ValueJson);
         var causes = value.RootElement.GetProperty("causes").EnumerateArray().ToList();
@@ -920,7 +927,7 @@ public sealed class PanelTrustTests
                  "values":[[2,"2026-10-03T07:20:00.000Z","2026-10-03T07:24:00.000Z",null,"other",null]]}
                 """,
                 Fixture("esql-cause-buckets.json"))
-            .ReadEsqlAsync(Def("failure-causes"), W, Range, CancellationToken.None);
+            .ReadEsqlAsync(Def("failure-causes"), new PanelScope(W, []), Range, CancellationToken.None);
 
         using var value = JsonDocument.Parse(reading.ValueJson);
         var cause = Assert.Single(value.RootElement.GetProperty("causes").EnumerateArray());
@@ -940,7 +947,7 @@ public sealed class PanelTrustTests
                 {"columns":[{"name":"imported","type":"long"},{"name":"failed","type":"long"},{"name":"cancelled","type":"long"},{"name":"bucket","type":"date"}],
                  "values":[[10,2,0,"2026-10-03T07:10:00.000Z"],[0,3,0,"2026-10-03T07:15:00.000Z"]]}
                 """)
-            .ReadEsqlAsync(Def("failure-causes"), W, Range, CancellationToken.None);
+            .ReadEsqlAsync(Def("failure-causes"), new PanelScope(W, []), Range, CancellationToken.None);
 
         using var value = JsonDocument.Parse(reading.ValueJson);
         var buckets = value.RootElement.GetProperty("buckets").EnumerateArray().ToList();
@@ -958,7 +965,7 @@ public sealed class PanelTrustTests
                 {"columns":[{"name":"imported","type":"long"},{"name":"failed","type":"long"},{"name":"cancelled","type":"long"},{"name":"bucket","type":"date"}],
                  "values":[[0,3,0,"2026-10-03T07:15:00.000Z"]]}
                 """)
-            .ReadEsqlAsync(Def("failure-causes"), W, Range, CancellationToken.None);
+            .ReadEsqlAsync(Def("failure-causes"), new PanelScope(W, []), Range, CancellationToken.None);
 
         using var value = JsonDocument.Parse(reading.ValueJson);
         Assert.Equal(JsonValueKind.Null, value.RootElement.GetProperty("failedShare").ValueKind);
@@ -970,7 +977,7 @@ public sealed class PanelTrustTests
         var reading = await ElasticSource(
                 """{"columns":[{"name":"count","type":"long"}],"values":[]}""",
                 Fixture("esql-cause-buckets.json"))
-            .ReadEsqlAsync(Def("failure-causes"), W, Range, CancellationToken.None);
+            .ReadEsqlAsync(Def("failure-causes"), new PanelScope(W, []), Range, CancellationToken.None);
 
         Assert.Equal(0, reading.SampleCount);
         Assert.True(reading.Trust.NoDataDistinguishable);

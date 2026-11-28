@@ -16,15 +16,18 @@ internal sealed class LivePanelReader(ElasticPanelSource elastic, PrometheusPane
         return new PanelDescriptor(definition.PanelId, definition.Layer, definition.Description);
     }
 
-    public Task<PanelReading> ReadAsync(string panelId, Guid targetWorkflowId, TimeRange range, bool history, CancellationToken ct)
+    public IReadOnlyList<PanelDescriptor> All { get; } =
+        PanelRegistry.All.Select(p => new PanelDescriptor(p.PanelId, p.Layer, p.Description)).ToArray();
+
+    public Task<PanelReading> ReadAsync(string panelId, PanelScope scope, TimeRange range, CancellationToken ct)
     {
         var definition = Find(panelId);
 
         return definition.Kind switch
         {
-            PanelKind.Elastic => elastic.ReadAsync(definition, targetWorkflowId, range, ct),
-            PanelKind.Prometheus => prometheus.ReadAsync(definition, targetWorkflowId, range, history, ct),
-            PanelKind.Esql => elastic.ReadEsqlAsync(definition, targetWorkflowId, range, ct),
+            PanelKind.Elastic => elastic.ReadAsync(definition, scope, range, ct),
+            PanelKind.Prometheus => prometheus.ReadAsync(definition, scope, range, ct),
+            PanelKind.Esql => elastic.ReadEsqlAsync(definition, scope, range, ct),
             _ => throw new PanelUnavailableException(panelId, $"panel kind {definition.Kind} has no source"),
         };
     }

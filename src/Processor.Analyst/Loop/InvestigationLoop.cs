@@ -224,7 +224,7 @@ internal sealed class InvestigationLoop(
                 PanelReading reading;
                 try
                 {
-                    reading = await panels.ReadAsync(panelId, config.TargetWorkflowId, range, history, ct).ConfigureAwait(false);
+                    reading = await panels.ReadAsync(panelId, new PanelScope(config.TargetWorkflowId, []), range, ct).ConfigureAwait(false);
                 }
                 catch (PanelUnavailableException ex)
                 {

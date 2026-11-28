@@ -109,6 +109,14 @@ internal static class PanelRegistry
     /// </summary>
     private const string RateWindow = "60s";
 
+    /// <summary>
+    /// The label matcher that narrows a Prometheus ops query to the processors the target workflow's
+    /// graph uses: <see cref="PrometheusPanelSource"/> replaces <c>{{PROCESSORS}}</c> with the ids,
+    /// <c>|</c>-joined. The series carry a <c>processorId</c> label (grafana/dashboards/skp-processor.json
+    /// selects on it the same way). Panels about the framework itself (orchestrator) carry no placeholder.
+    /// </summary>
+    private const string ProcessorSelector = "{processorId=~\"{{PROCESSORS}}\"}";
+
     internal static IReadOnlyList<PanelDefinition> All { get; } =
     [
         new PanelDefinition(
@@ -239,9 +247,9 @@ internal static class PanelRegistry
             Kind: PanelKind.Prometheus,
             Query:
                 $"sum by (service_instance_id) " +
-                $"(rate(pipeline_queue_wait_seconds_sum[{RateWindow}])) / " +
+                $"(rate(pipeline_queue_wait_seconds_sum{ProcessorSelector}[{RateWindow}])) / " +
                 $"sum by (service_instance_id) " +
-                $"(rate(pipeline_queue_wait_seconds_count[{RateWindow}]))"),
+                $"(rate(pipeline_queue_wait_seconds_count{ProcessorSelector}[{RateWindow}]))"),
 
         new PanelDefinition(
             PanelId: "produce-duration",
@@ -266,9 +274,9 @@ internal static class PanelRegistry
             Kind: PanelKind.Prometheus,
             Query:
                 $"sum by (service_instance_id) " +
-                $"(rate(pipeline_produce_duration_seconds_sum[{RateWindow}])) / " +
+                $"(rate(pipeline_produce_duration_seconds_sum{ProcessorSelector}[{RateWindow}])) / " +
                 $"sum by (service_instance_id) " +
-                $"(rate(pipeline_produce_duration_seconds_count[{RateWindow}]))"),
+                $"(rate(pipeline_produce_duration_seconds_count{ProcessorSelector}[{RateWindow}]))"),
 
         new PanelDefinition(
             PanelId: "consumer-duration-mean",
@@ -293,9 +301,9 @@ internal static class PanelRegistry
             Kind: PanelKind.Prometheus,
             Query:
                 $"sum by (queue, disposition, service_instance_id) " +
-                $"(rate(pipeline_consumer_duration_seconds_sum[{RateWindow}])) / " +
+                $"(rate(pipeline_consumer_duration_seconds_sum{ProcessorSelector}[{RateWindow}])) / " +
                 $"sum by (queue, disposition, service_instance_id) " +
-                $"(rate(pipeline_consumer_duration_seconds_count[{RateWindow}]))"),
+                $"(rate(pipeline_consumer_duration_seconds_count{ProcessorSelector}[{RateWindow}]))"),
 
         new PanelDefinition(
             PanelId: "processor-liveness",
@@ -315,7 +323,7 @@ internal static class PanelRegistry
                 " Scope: each replica's identity / the worst value over the trailing 40 seconds, evaluated " +
                 "every 15 seconds / so the first 40 seconds of the window include state from before it.",
             Kind: PanelKind.Prometheus,
-            Query: "min by (service_instance_id) (last_over_time(pipeline_identity_ready_ratio[40s]))"),
+            Query: $"min by (service_instance_id) (last_over_time(pipeline_identity_ready_ratio{ProcessorSelector}[40s]))"),
 
         // THE ONE PANEL THAT SHOWS WORK THAT WAS THROWN AWAY. Every other panel here reports what
         // the pipeline DID -- an outcome it recorded, a latency it measured. A message refused by
@@ -356,7 +364,7 @@ internal static class PanelRegistry
                 " Scope: queue depth across every workflow / a level sampled every 15 seconds across the " +
                 "window / so its first sample already includes anything parked before the window.",
             Kind: PanelKind.Prometheus,
-            Query: "max by (queue) (pipeline_deadletter_depth)"),
+            Query: $"max by (queue) (pipeline_deadletter_depth{ProcessorSelector})"),
 
         // THE BUSINESS COUNTERPART TO dead-letter-depth, AND THE ONLY PANEL THAT CAN SAY WHOSE WORK
         // WAS LOST. The two are deliberately not redundant: depth is a level with no attribution,

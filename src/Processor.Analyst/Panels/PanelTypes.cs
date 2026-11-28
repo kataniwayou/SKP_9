@@ -3,6 +3,12 @@ namespace Processor.Analyst.Panels;
 /// <summary>The window a reading covers.</summary>
 internal sealed record TimeRange(DateTimeOffset From, DateTimeOffset To);
 
+/// <summary>
+/// What a panel read is scoped to: the target workflow (narrows a business-layer panel) and the
+/// processors its graph uses (narrows an ops-layer panel through the <c>processorId</c> label).
+/// </summary>
+internal sealed record PanelScope(Guid WorkflowId, IReadOnlyList<Guid> ProcessorIds);
+
 /// <summary>What a panel is, as the model is told about it. <paramref name="Layer"/> is "business" or "ops".</summary>
 internal sealed record PanelDescriptor(string PanelId, string Layer, string Description);
 

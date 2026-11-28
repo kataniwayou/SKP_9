@@ -193,6 +193,8 @@ internal sealed class RehearsalPanels : IPanelReader
         return new PanelDescriptor(definition.PanelId, definition.Layer, definition.Description);
     }
 
+    public IReadOnlyList<PanelDescriptor> All => PanelIds.Select(Describe).ToArray();
+
     /// <summary>
     /// failure-causes, step-outcomes, run-boundaries and step-failures are served from the range when it
     /// is at least <see cref="WindowLength"/> long. Every other panel, and any history read shorter than
@@ -204,9 +206,11 @@ internal sealed class RehearsalPanels : IPanelReader
     /// itself (series timestamps included) is the window's. The live loop is not changed to
     /// accommodate the rehearsal.
     /// </summary>
-    public Task<PanelReading> ReadAsync(
-        string panelId, Guid targetWorkflowId, TimeRange range, bool history, CancellationToken ct)
+    public Task<PanelReading> ReadAsync(string panelId, PanelScope scope, TimeRange range, CancellationToken ct)
     {
+        // A range other than the window's own length is the history read the loop asked for.
+        var history = range.To - range.From != WindowLength;
+
         if (!PanelIds.Contains(panelId))
         {
             throw new PanelUnavailableException(panelId, "not part of the rehearsal");

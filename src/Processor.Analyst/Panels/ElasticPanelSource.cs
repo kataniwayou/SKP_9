@@ -75,16 +75,16 @@ internal sealed class ElasticPanelSource
     }
 
     internal async Task<PanelReading> ReadAsync(
-        PanelDefinition definition, Guid targetWorkflowId, TimeRange range, CancellationToken ct)
+        PanelDefinition definition, PanelScope scope, TimeRange range, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(definition);
 
         if (definition.Kind == PanelKind.Esql)
         {
-            return await ReadEsqlAsync(definition, targetWorkflowId, range, ct).ConfigureAwait(false);
+            return await ReadEsqlAsync(definition, scope, range, ct).ConfigureAwait(false);
         }
 
-        var body = Substitute(definition.Query, targetWorkflowId, range);
+        var body = Substitute(definition.Query, scope.WorkflowId, range);
         var text = await PostAsync(definition, $"/{PanelRegistry.ElasticIndex}/_search", body, ct).ConfigureAwait(false);
 
         return Parse(definition, range, text);
@@ -97,7 +97,7 @@ internal sealed class ElasticPanelSource
     /// <c>{"columns":[...],"values":[[...]]}</c> response is read by COLUMN NAME, never by position.
     /// </summary>
     internal async Task<PanelReading> ReadEsqlAsync(
-        PanelDefinition definition, Guid targetWorkflowId, TimeRange range, CancellationToken ct)
+        PanelDefinition definition, PanelScope scope, TimeRange range, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(definition);
 
@@ -110,7 +110,7 @@ internal sealed class ElasticPanelSource
         {
             // Serialized, not spliced: the statement carries double quotes and the backticked
             // {OriginalFormat} field, and must reach Elasticsearch as one JSON string.
-            var body = JsonSerializer.Serialize(new { query = Substitute(statement.Trim(), targetWorkflowId, range) });
+            var body = JsonSerializer.Serialize(new { query = Substitute(statement.Trim(), scope.WorkflowId, range) });
             // allow_partial_results=false: a shard that cannot answer fails the request instead of
             // silently shrinking the counts. ParseEsqlRows still refuses is_partial as a second guard.
             var text = await PostAsync(definition, "/_query?allow_partial_results=false", body, ct).ConfigureAwait(false);
@@ -131,7 +131,7 @@ internal sealed class ElasticPanelSource
     /// <para>
     /// Divides by 47, not 48: DATE_TRUNC aligns buckets to the clock, not to the range start, so a range
     /// that does not begin on a bucket boundary spans one bucket more than range/width. 47 intervals keep
-    /// any alignment within 48. The same rule as the Prometheus history step.
+    /// any alignment within 48. The same rule as the Prometheus step.
     /// </para>
     /// </summary>
     internal static string BucketFor(TimeRange range)

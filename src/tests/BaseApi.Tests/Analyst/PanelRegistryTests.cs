@@ -7,6 +7,22 @@ namespace BaseApi.Tests.Analyst;
 public sealed class PanelRegistryTests
 {
     [Fact]
+    public void EveryOpsPanelExceptOrchestratorCarriesTheProcessorsPlaceholder()
+    {
+        Assert.All(
+            PanelRegistry.All.Where(p => p.Layer == "ops" && !p.PanelId.StartsWith("orchestrator-", StringComparison.Ordinal)),
+            p => Assert.Contains("processorId=~\"{{PROCESSORS}}\"", p.Query, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void NoPanelCarriesTheHistoryNotion()
+    {
+        Assert.All(
+            PanelRegistry.All,
+            p => Assert.DoesNotContain("since-start", p.Description, StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
     public void EveryPanelIdIsUnique()
     {
         var ids = PanelRegistry.All.Select(p => p.PanelId).ToArray();

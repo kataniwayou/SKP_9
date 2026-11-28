@@ -46,14 +46,14 @@ namespace Processor.Analyst.Panels;
 /// </summary>
 internal sealed class PrometheusPanelSource
 {
-    /// <summary>Floor for query_range's step, matching the telemetry resolution floor (15s scrape).</summary>
+    /// <summary>Step for a degenerate (empty or inverted) range, matching the telemetry resolution floor (15s scrape).</summary>
     private static readonly TimeSpan MinStep = TimeSpan.FromSeconds(15);
 
-    /// <summary>Caps the number of points a wide window returns; see <see cref="ComputeStep"/>.</summary>
-    private const int MaxPointsPerSeries = 300;
+    /// <summary>Points per series a read may return (spec 4.3); see <see cref="ComputeStep"/>.</summary>
+    internal const int MaxPoints = 48;
 
-    /// <summary>Points per series on a history read (spec 4.3).</summary>
-    internal const int HistoryPoints = 48;
+    /// <summary>Replaced by the scope's processor ids, <c>|</c>-joined, before the query is sent.</summary>
+    internal const string ProcessorsPlaceholder = "{{PROCESSORS}}";
 
     private readonly HttpClient _http;
 
@@ -83,26 +83,37 @@ internal sealed class PrometheusPanelSource
     }
 
     /// <param name="definition">The panel to read.</param>
-    /// <param name="targetWorkflowId">
-    /// Unused. <c>pipeline_*</c> series carry no workflow label and a replica ordinarily serves
-    /// several workflows at once, so no Prometheus query in <see cref="PanelRegistry"/> can be scoped
-    /// by it -- see <see cref="IPanelReader.ReadAsync"/>'s own doc comment. Accepted only so this
-    /// source's signature matches <see cref="ElasticPanelSource.ReadAsync"/>, which
-    /// <see cref="LivePanelReader"/> dispatches to uniformly.
+    /// <param name="scope">
+    /// Only its processor ids are used: they replace <c>{{PROCESSORS}}</c> in the query. A panel that
+    /// carries the placeholder and is given no processors is skipped without a request -- an empty
+    /// regex would match every series, which is the opposite of the narrowing asked for.
     /// </param>
-    /// <param name="range">The window to read.</param>
-    /// <param name="history">A since-start read: the step is widened to fit <see cref="HistoryPoints"/>.</param>
+    /// <param name="range">The range to read; the step always fits it within <see cref="MaxPoints"/> points.</param>
     /// <param name="ct">Cancellation.</param>
     internal async Task<PanelReading> ReadAsync(
-        PanelDefinition definition, Guid targetWorkflowId, TimeRange range, bool history, CancellationToken ct)
+        PanelDefinition definition, PanelScope scope, TimeRange range, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(definition);
-        _ = targetWorkflowId;
+        ArgumentNullException.ThrowIfNull(scope);
 
-        var step = ComputeStep(range, history);
+        var query = definition.Query;
+        if (query.Contains(ProcessorsPlaceholder, StringComparison.Ordinal))
+        {
+            if (scope.ProcessorIds.Count == 0)
+            {
+                return new PanelReading(
+                    definition.PanelId, definition.Layer, """{"skipped":"no processors in scope"}""", SampleCount: 0,
+                    new PanelTrust(SeriesPresent: false, WindowFullyCovered: false, NoDataDistinguishable: false));
+            }
+
+            query = query.Replace(
+                ProcessorsPlaceholder, string.Join("|", scope.ProcessorIds.Select(i => i.ToString("D"))), StringComparison.Ordinal);
+        }
+
+        var step = ComputeStep(range);
         var url =
             "/api/v1/query_range" +
-            $"?query={Uri.EscapeDataString(definition.Query)}" +
+            $"?query={Uri.EscapeDataString(query)}" +
             $"&start={range.From.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture)}" +
             $"&end={range.To.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture)}" +
             $"&step={step.TotalSeconds.ToString(CultureInfo.InvariantCulture)}s";
@@ -262,11 +273,14 @@ internal sealed class PrometheusPanelSource
     }
 
     /// <summary>
-    /// A step no finer than the telemetry resolution floor, no coarser than what keeps a wide window
-    /// under <see cref="MaxPointsPerSeries"/> points -- wide enough to see a six-hour drift, without
-    /// asking Prometheus for tens of thousands of points a monitoring window has no use for.
+    /// The step that keeps a range within <see cref="MaxPoints"/> points, in whole minutes and never
+    /// below one: wide enough to see a six-hour drift, narrow enough for a model to read.
+    /// <para>
+    /// <c>query_range</c> returns floor(range/step)+1 points, so dividing by <see cref="MaxPoints"/>
+    /// exactly would return one too many. Dividing by one fewer keeps the read at or under it.
+    /// </para>
     /// </summary>
-    internal static TimeSpan ComputeStep(TimeRange range, bool history = false)
+    internal static TimeSpan ComputeStep(TimeRange range)
     {
         var duration = range.To - range.From;
         if (duration <= TimeSpan.Zero)
@@ -274,18 +288,8 @@ internal sealed class PrometheusPanelSource
             return MinStep;
         }
 
-        if (history)
-        {
-            // query_range returns floor(range/step)+1 points, so dividing by HistoryPoints exactly would
-            // return one too many. Dividing by one fewer and rounding up to whole minutes keeps the
-            // read at or under HistoryPoints, on a step an operator would recognise.
-            var minutes = Math.Ceiling(duration.TotalSeconds / (HistoryPoints - 1) / 60);
-            return TimeSpan.FromMinutes(Math.Max(1, minutes));
-        }
-
-        var points = MaxPointsPerSeries;
-        var evenStep = TimeSpan.FromSeconds(Math.Ceiling(duration.TotalSeconds / points));
-        return evenStep > MinStep ? evenStep : MinStep;
+        var minutes = Math.Ceiling(duration.TotalSeconds / (MaxPoints - 1) / 60);
+        return TimeSpan.FromMinutes(Math.Max(1, minutes));
     }
 
     private static JsonDocument ParseJson(string panelId, string responseJson)
