@@ -1,0 +1,151 @@
+using Processor.Analyst.Memory;
+using Processor.Analyst.Readings;
+using Xunit;
+
+namespace BaseApi.Tests.Analyst;
+
+public sealed class MemoryLifecycleTests
+{
+    private static readonly DateTimeOffset Now = new(2026, 11, 28, 12, 0, 0, TimeSpan.Zero);
+    private static readonly RunIds Ids = new(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+
+    private static ReadingLedger Ledger()
+    {
+        var l = new ReadingLedger();
+        l.Add("prometheus", "arrival-mean", Now.AddHours(-1), Now, """{"v":1}""");
+        l.Add("elastic", "health", Now.AddHours(-1), Now, """{"v":2}""");
+        return l;
+    }
+
+    private static MemoryEntry Entry(SuspicionState? state, int runsOpen = 1, DateTimeOffset? firstSeen = null,
+        MemoryKind kind = MemoryKind.Suspicion, DateTimeOffset? lastExamined = null) =>
+        new(Guid.NewGuid(), kind, Ids.Target, Ids.Monitor, Guid.NewGuid(), Guid.NewGuid(),
+            firstSeen ?? Now.AddHours(-1), lastExamined ?? Now.AddHours(-1), state, "subj", "old", null, [], runsOpen, null, null, null);
+
+    private static Conclusion Conc(Guid? id, SuspicionState v, params string[] cited) =>
+        new(id, "subj", v, "because", cited, "wait", null);
+
+    [Fact]
+    public void AProvenConclusionCitingAMemoryIdIsRejected()
+    {
+        var (updated, rejected) = MemoryLifecycle.Apply(null, Conc(null, SuspicionState.Proven, "mem-123"), Ledger(), Ids, Now);
+        Assert.Null(updated);
+        Assert.Contains("mem-123", rejected);
+    }
+
+    [Fact]
+    public void AProvenConclusionCitingFreshReadingsIsAccepted()
+    {
+        var (updated, rejected) = MemoryLifecycle.Apply(null, Conc(null, SuspicionState.Proven, "r1", "r2"), Ledger(), Ids, Now);
+        Assert.Null(rejected);
+        Assert.Equal(SuspicionState.Proven, updated!.State);
+        Assert.NotEqual(Guid.Empty, updated.Id);
+        Assert.Equal(Now, updated.LastExamined);
+        Assert.Equal(Ids.CorrelationId, updated.CorrelationId);
+    }
+
+    [Fact]
+    public void AProvenConclusionWithNoCitationsIsRejectedAndEntryStays()
+    {
+        var existing = Entry(SuspicionState.Open);
+        var (updated, rejected) = MemoryLifecycle.Apply(existing, Conc(existing.Id, SuspicionState.Proven), Ledger(), Ids, Now);
+        Assert.Null(updated);
+        Assert.NotNull(rejected);
+    }
+
+    [Fact]
+    public void ResolvedIsOnlyReachableFromProven()
+    {
+        var open = Entry(SuspicionState.Open);
+        Assert.NotNull(MemoryLifecycle.Apply(open, Conc(open.Id, SuspicionState.Resolved, "r1"), Ledger(), Ids, Now).Rejected);
+
+        var proven = Entry(SuspicionState.Proven);
+        var (updated, rejected) = MemoryLifecycle.Apply(proven, Conc(proven.Id, SuspicionState.Resolved, "r1"), Ledger(), Ids, Now);
+        Assert.Null(rejected);
+        Assert.Equal(SuspicionState.Resolved, updated!.State);
+    }
+
+    [Fact]
+    public void AFinalEntryCannotBeReopened()
+    {
+        foreach (var final in new[] { SuspicionState.Resolved, SuspicionState.Disproved, SuspicionState.Expired })
+        {
+            var existing = Entry(final);
+            var (updated, rejected) = MemoryLifecycle.Apply(existing, Conc(existing.Id, SuspicionState.Open), Ledger(), Ids, Now);
+            Assert.Null(updated);
+            Assert.NotNull(rejected);
+        }
+    }
+
+    [Fact]
+    public void AnUnknownIdIsRejectedAndAnExistingOneIsNeverDuplicated()
+    {
+        Assert.NotNull(MemoryLifecycle.Apply(null, Conc(Guid.NewGuid(), SuspicionState.Open), Ledger(), Ids, Now).Rejected);
+        var existing = Entry(SuspicionState.Open);
+        Assert.NotNull(MemoryLifecycle.Apply(existing, Conc(null, SuspicionState.Open), Ledger(), Ids, Now).Rejected);
+    }
+
+    [Fact]
+    public void OpenIncrementsRunsOpenAndRefreshesLastExamined()
+    {
+        var existing = Entry(SuspicionState.Open, runsOpen: 3);
+        var (updated, _) = MemoryLifecycle.Apply(existing, Conc(existing.Id, SuspicionState.Open), Ledger(), Ids, Now);
+        Assert.Equal(4, updated!.RunsOpen);
+        Assert.Equal(Now, updated.LastExamined);
+        Assert.Equal(existing.FirstSeen, updated.FirstSeen);
+    }
+
+    [Fact]
+    public void AnOpenSuspicionExpiresAfter12Runs()
+    {
+        var e = Entry(SuspicionState.Open, runsOpen: 12);
+        var aged = MemoryLifecycle.Age([e], new HashSet<Guid>(), Ids, Now);
+        Assert.Equal(SuspicionState.Expired, Assert.Single(aged).State);
+        Assert.Equal(e.LastExamined, aged[0].LastExamined);
+    }
+
+    [Fact]
+    public void AnOpenSuspicionExpiresAfter24Hours()
+    {
+        var e = Entry(SuspicionState.Open, firstSeen: Now.AddHours(-24));
+        Assert.Equal(SuspicionState.Expired, Assert.Single(MemoryLifecycle.Age([e], new HashSet<Guid>(), Ids, Now)).State);
+    }
+
+    [Fact]
+    public void AnExaminedOpenSuspicionDoesNotExpire()
+    {
+        var e = Entry(SuspicionState.Open, runsOpen: 12, firstSeen: Now.AddHours(-30));
+        Assert.Equal(SuspicionState.Open, Assert.Single(MemoryLifecycle.Age([e], new HashSet<Guid> { e.Id }, Ids, Now)).State);
+    }
+
+    [Fact]
+    public void AProvenSuspicionNotExaminedStaysProven()
+    {
+        var e = Entry(SuspicionState.Proven, runsOpen: 50, firstSeen: Now.AddDays(-20), lastExamined: Now.AddDays(-20));
+        Assert.Equal(SuspicionState.Proven, Assert.Single(MemoryLifecycle.Age([e], new HashSet<Guid>(), Ids, Now)).State);
+    }
+
+    [Fact]
+    public void ABehaviourIsDroppedAfter72HoursUnconfirmed()
+    {
+        var old = Entry(null, kind: MemoryKind.Behaviour, lastExamined: Now.AddHours(-72));
+        var fresh = Entry(null, kind: MemoryKind.Behaviour, lastExamined: Now.AddHours(-71));
+        var aged = MemoryLifecycle.Age([old, fresh], new HashSet<Guid>(), Ids, Now);
+        Assert.Equal(fresh.Id, Assert.Single(aged).Id);
+    }
+
+    private static MemoryEntry Projection(double limit, DateTimeOffset due) =>
+        Entry(null, kind: MemoryKind.Projection) with { DueAt = due, EvidenceSummaries = [$"limit={limit}"] };
+
+    private static Reading Actual(double last) => new("r9", "prometheus", "memory-vs-limit", Now.AddHours(-1), Now,
+        "{\"seriesCount\":1,\"series\":[{\"labels\":{},\"points\":[{\"timestamp\":\"2026-11-28T10:00:00.0000000+00:00\",\"value\":1},{\"timestamp\":\"2026-11-28T11:00:00.0000000+00:00\",\"value\":" + last + "}]}]}");
+
+    [Fact]
+    public void AProjectionPastDueIsCheckedHitOrMiss()
+    {
+        Assert.True(MemoryLifecycle.CheckProjection(Projection(100, Now.AddMinutes(-1)), Actual(95), Now).ProjectionHit);
+        Assert.True(MemoryLifecycle.CheckProjection(Projection(100, Now.AddMinutes(-1)), Actual(130), Now).ProjectionHit);
+        Assert.False(MemoryLifecycle.CheckProjection(Projection(100, Now.AddMinutes(-1)), Actual(50), Now).ProjectionHit);
+        Assert.Null(MemoryLifecycle.CheckProjection(Projection(100, Now.AddHours(1)), Actual(130), Now).ProjectionHit);
+    }
+}
