@@ -9,7 +9,11 @@ namespace Processor.Analyst.Health;
 /// <param name="Summary">The entry's per-schema outcomes (inputSchema, outputSchema, configSchema); empty when the entry has none.</param>
 internal sealed record ReplicaState(string InstanceId, ReplicaLiveness Liveness, IReadOnlyDictionary<string, string> Summary);
 
-internal sealed record ProcessorHealth(Guid ProcessorId, string? Name, IReadOnlyList<ReplicaState> Replicas, bool AnyHealthy);
+/// <param name="Read">False when this processor's Redis read faulted: its replicas are unknown, so
+/// <c>Replicas</c> is empty and <c>AnyHealthy</c> false do NOT mean "no healthy replica". Only a read
+/// processor's AnyHealthy is a finding.</param>
+internal sealed record ProcessorHealth(
+    Guid ProcessorId, string? Name, IReadOnlyList<ReplicaState> Replicas, bool AnyHealthy, bool Read = true);
 
 /// <param name="WorkflowLive">The workflow is in the live set.</param>
 /// <param name="ProjectionPresent">The running graph could be read; false means no processors are listed.</param>
@@ -52,12 +56,14 @@ internal sealed class RedisHealthSource(IHealthReads reads, TimeProvider clock) 
             return new HealthSnapshot(now, false, false, [], null);
         }
 
-        try
+        var processors = new List<ProcessorHealth>();
+        var fault = false;
+        foreach (var id in g.Steps.Select(s => s.ProcessorId).Distinct())
         {
-            var processors = new List<ProcessorHealth>();
-            foreach (var id in g.Steps.Select(s => s.ProcessorId).Distinct())
+            ct.ThrowIfCancellationRequested();
+            g.Names.TryGetValue(id, out var name);
+            try
             {
-                ct.ThrowIfCancellationRequested();
                 var instances = await reads.Instances(id).ConfigureAwait(false);
                 var replicas = new List<ReplicaState>(instances.Length);
                 foreach (var instance in instances.Order(StringComparer.Ordinal))
@@ -69,21 +75,21 @@ internal sealed class RedisHealthSource(IHealthReads reads, TimeProvider clock) 
                         SummaryOf(raw)));
                 }
 
-                g.Names.TryGetValue(id, out var name);
                 processors.Add(new ProcessorHealth(
                     id, name, replicas, replicas.Any(r => r.Liveness == ReplicaLiveness.Healthy)));
             }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception)
+            {
+                fault = true;
+                processors.Add(new ProcessorHealth(id, name, [], false, Read: false));
+            }
+        }
 
-            return new HealthSnapshot(now, g.Live, true, processors, null);
-        }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested)
-        {
-            throw;
-        }
-        catch (Exception)
-        {
-            return new HealthSnapshot(now, g.Live, true, [], "redis");
-        }
+        return new HealthSnapshot(now, g.Live, true, processors, fault ? "redis" : null);
     }
 
     private static IReadOnlyDictionary<string, string> SummaryOf(string? raw)
@@ -105,11 +111,7 @@ internal sealed class RedisHealthSource(IHealthReads reads, TimeProvider clock) 
                     ["configSchema"] = s.ConfigSchema,
                 };
         }
-        catch (JsonException)
-        {
-            return new Dictionary<string, string>();
-        }
-        catch (NotSupportedException)
+        catch (Exception ex) when (ex is JsonException or NotSupportedException)
         {
             return new Dictionary<string, string>();
         }

@@ -19,6 +19,8 @@ public sealed class RedisHealthSourceTests
 
         public bool Fault { get; set; }
 
+        public HashSet<Guid> FaultEntryFor { get; } = [];
+
         public Task<string[]> Instances(Guid p)
         {
             if (Fault)
@@ -29,7 +31,8 @@ public sealed class RedisHealthSourceTests
             return Task.FromResult(Entries.Keys.Where(k => k.Item1 == p).Select(k => k.Item2).ToArray());
         }
 
-        public Task<string?> Entry(Guid p, string i) => Task.FromResult(Entries[(p, i)]);
+        public Task<string?> Entry(Guid p, string i)
+            => FaultEntryFor.Contains(p) ? throw new InvalidOperationException("boom") : Task.FromResult(Entries[(p, i)]);
     }
 
     private static string Entry(DateTimeOffset at, string status = "Healthy", string config = "SUCCESS")
@@ -101,6 +104,58 @@ public sealed class RedisHealthSourceTests
         var snap = await Source(new FakeReads { Fault = true }).ReadAsync(Graph(), TestContext.Current.CancellationToken);
 
         Assert.Equal("redis", snap.Unavailable);
-        Assert.Empty(snap.Processors);
+        var p = Assert.Single(snap.Processors);
+        Assert.False(p.Read);
+    }
+
+    [Fact]
+    public async Task AMidLoopFaultKeepsTheProcessorsAlreadyReadAndMarksTheUnreadOne()
+    {
+        var second = Guid.NewGuid();
+        var reads = new FakeReads();
+        reads.Entries[(Proc, "a")] = Entry(Now);
+        reads.Entries[(second, "b")] = Entry(Now);
+        reads.FaultEntryFor.Add(second);
+        var graph = GraphBriefing.Of(new RunningGraph(
+            Workflow, true, null, [],
+            [new StepL1(Guid.NewGuid(), 0, Proc, "{}", []), new StepL1(Guid.NewGuid(), 0, second, "{}", [])],
+            new Dictionary<Guid, string>()));
+
+        var snap = await Source(reads).ReadAsync(graph, TestContext.Current.CancellationToken);
+
+        Assert.Equal("redis", snap.Unavailable);
+        Assert.Equal(2, snap.Processors.Count);
+        var ok = snap.Processors.Single(x => x.ProcessorId == Proc);
+        Assert.True(ok.Read);
+        Assert.True(ok.AnyHealthy);
+        var unread = snap.Processors.Single(x => x.ProcessorId == second);
+        Assert.False(unread.Read);
+        Assert.False(unread.AnyHealthy);
+    }
+
+    [Fact]
+    public async Task ACancelledTokenPropagates()
+    {
+        var reads = new FakeReads();
+        reads.Entries[(Proc, "a")] = Entry(Now);
+        using var cts = new CancellationTokenSource();
+        await cts.CancelAsync();
+
+        await Assert.ThrowsAsync<OperationCanceledException>(() => Source(reads).ReadAsync(Graph(), cts.Token));
+    }
+
+    [Fact]
+    public async Task AnExpiredEntryIsAbsentNotHealthy()
+    {
+        var reads = new FakeReads();
+        reads.Entries[(Proc, "a")] = null;
+
+        var p = Assert.Single((await Source(reads).ReadAsync(Graph(), TestContext.Current.CancellationToken)).Processors);
+
+        Assert.True(p.Read);
+        Assert.False(p.AnyHealthy);
+        var r = Assert.Single(p.Replicas);
+        Assert.Equal(ReplicaLiveness.Absent, r.Liveness);
+        Assert.Empty(r.Summary);
     }
 }
