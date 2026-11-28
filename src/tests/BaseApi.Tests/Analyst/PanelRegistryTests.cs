@@ -153,6 +153,53 @@ public sealed class PanelRegistryTests
     }
 
     [Fact]
+    public void TheCounterPanelsReadAnIncreasePerStepNeverARawLevel()
+    {
+        // query_range has no $__range: a counter panel asks for increase(...[{{STEP}}]) so each point is the
+        // count in its bucket (reset-safe) and the points can be summed. A raw counter would need a
+        // subtraction that a pod restart silently corrupts.
+        foreach (var (id, metric) in new[]
+        {
+            ("not-acked", "pipeline_messages_consumed_total"),
+            ("produce-faults", "pipeline_messages_produced_total"),
+            ("gate-open", "pipeline_gate_trips_total"),
+        })
+        {
+            var query = PanelRegistry.All.Single(p => p.PanelId == id).Query;
+            Assert.Contains("increase(" + metric, query, StringComparison.Ordinal);
+            Assert.Contains("[{{STEP}}])", query, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void RestartsCountsReplicasStartedWithinEachStep()
+    {
+        var query = PanelRegistry.All.Single(p => p.PanelId == "restarts").Query;
+
+        Assert.Contains("max_over_time(pipeline_process_start_timestamp_seconds", query, StringComparison.Ordinal);
+        Assert.Contains(">= time() - {{STEP_SECONDS}}", query, StringComparison.Ordinal);
+        Assert.Contains("count by (processorId)", query, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void QueueDepthKeepsTheDashboardsZeroSeed()
+    {
+        var query = PanelRegistry.All.Single(p => p.PanelId == "queue-depth").Query;
+
+        Assert.Contains("group by (queue, service_instance_id)", query, StringComparison.Ordinal);
+        Assert.Contains("* 0", query, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void PerBucketPanelsSaySoInTheirDescription()
+    {
+        foreach (var id in new[] { "restarts", "not-acked", "produce-faults", "gate-open" })
+        {
+            Assert.Contains("per bucket", PanelRegistry.All.Single(p => p.PanelId == id).Description, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
     public void OrchestratorPanelsAreFrameworkWideAndCarryNoProcessorPlaceholder()
     {
         var orchestrator = PanelRegistry.All.Where(p => p.PanelId.StartsWith("orchestrator-", StringComparison.Ordinal)).ToList();

@@ -146,15 +146,15 @@ internal static class PanelRegistry
     private const string ProcessorQueueLabels = "queue=~\"processor-({{PROCESSORS}})\",processorId=~\"{{PROCESSORS}}\"";
 
     /// <summary>
-    /// A Prometheus counter, read as its cumulative level (not a rate and not a per-range increase):
-    /// the dashboard's range-wide <c>increase()</c> has no equivalent on a range query whose steps are
-    /// minutes wide, and the level is exact at every step. The count in the window is the last point
-    /// minus the first. The trailing <c>or</c> zero-seeds one series per replica that is reporting, so a
-    /// replica whose counter was never incremented reads 0 instead of vanishing -- as the dashboard does.
+    /// A Prometheus counter, read as its increase within each step bucket: <c>{{STEP}}</c> is replaced by
+    /// the step the read uses, so every point is the count in the bucket ending there and the points can be
+    /// summed over the window. <c>increase()</c> is reset-safe (a pod restart does not corrupt it). The
+    /// trailing <c>or</c> zero-seeds one series per replica that is reporting, so a replica whose counter
+    /// never moved reads 0 instead of vanishing -- as the dashboard does.
     /// </summary>
-    private static string CounterLevel(string metric, string labels) =>
-        $"sum by (service_instance_id) ({metric}{{{labels}}}) or " +
-        $"(group by (service_instance_id) (last_over_time(pipeline_gate_open_ratio{ProcessorSelector}[40s])) * 0)";
+    private static string CounterIncrease(string metric, string labels) =>
+        $"sum by (service_instance_id) (increase({metric}{{{labels}}}[{{{{STEP}}}}])) or " +
+        $"(group by (service_instance_id) (last_over_time(pipeline_gate_open_ratio{ProcessorSelector}[{{{{STEP}}}}])) * 0)";
 
     internal static IReadOnlyList<PanelDefinition> All { get; } =
     [
@@ -482,8 +482,8 @@ internal static class PanelRegistry
                 "seconds across the window / so its first sample already includes a backlog from before it.",
             Kind: PanelKind.Prometheus,
             Query:
-                $"max by (queue, service_instance_id) " +
-                $"(last_over_time(pipeline_queue_depth{{{ProcessorQueueLabels}}}[40s]))"),
+                $"(max by (queue, service_instance_id) (last_over_time(pipeline_queue_depth{{{ProcessorQueueLabels}}}[40s]))) or " +
+                $"(group by (queue, service_instance_id) (last_over_time(pipeline_queue_depth{{{ProcessorQueueLabels}}}[{{{{STEP}}}}])) * 0)"),
 
         new PanelDefinition(
             PanelId: "queue-consumers",
@@ -504,18 +504,18 @@ internal static class PanelRegistry
             PanelId: "restarts",
             Layer: "ops",
             Description:
-                "How long each replica's process has been up, in seconds, from Prometheus (now minus the " +
-                "process start timestamp). A restart inside the window shows as an uptime shorter than the " +
-                "window, or as a replica that first appears part-way through it. A Deployment gives every " +
-                "restart a new pod name (service_instance_id), so a restart arrives as a NEW series, not as " +
-                "a reset of an old one -- never compare a replica to itself across a restart. " + SharedSeries +
+                "How many replicas of each processor STARTED inside each bucket, from Prometheus: a bucket's value " +
+                "is the number of replicas whose process start timestamp falls within that bucket's width " +
+                "(0 = no restart). Each value is per bucket, so the points can be summed over the window. A " +
+                "Deployment gives every restart a new pod name (service_instance_id), so the count is by " +
+                "processorId, not by replica. " + SharedSeries +
                 SeriesCaveat +
-                " Scope: each replica of every processor in this workflow's graph / the uptime at each step " +
-                "of the window / so a replica that started before the window reads as uptime longer than the window.",
+                " Scope: the replicas of every processor in this workflow's graph / a count per bucket, " +
+                "evaluated at each step / so the first bucket can include a start from just before the window.",
             Kind: PanelKind.Prometheus,
             Query:
-                $"time() - max by (processorId, service_instance_id) " +
-                $"(pipeline_process_start_timestamp_seconds{ProcessorSelector})"),
+                $"count by (processorId) (max_over_time(pipeline_process_start_timestamp_seconds{ProcessorSelector}[{{{{STEP}}}}]) >= time() - {{{{STEP_SECONDS}}}}) or " +
+                $"(0 * count by (processorId) (max_over_time(pipeline_process_start_timestamp_seconds{ProcessorSelector}[{{{{STEP}}}}])))"),
 
         new PanelDefinition(
             PanelId: "gate-open",
@@ -523,30 +523,30 @@ internal static class PanelRegistry
             Description:
                 "Whether each replica's L2 gate is open (1) or shut (0), and how often it tripped, from " +
                 "Prometheus. Two series per replica: kind=\"gate\" is the last gate value over 40 seconds; " +
-                "kind=\"trips\" is the cumulative trip counter (its change across the window is the number " +
-                "of trips). A shut gate refuses work, which is why queue wait rises and messages are " +
+                "kind=\"trips\" is the number of trips in each bucket (per bucket, so the points can be " +
+                "summed over the window). A shut gate refuses work, which is why queue wait rises and messages are " +
                 "requeued while nothing is reported as failed. " + SharedSeries +
                 SeriesCaveat +
                 " Scope: each replica of every processor in this workflow's graph / the gate value sampled " +
-                "every 15 seconds and the trip counter's level / so a trip before the window is already in the counter's first value.",
+                "every 15 seconds and the trips per bucket / so the first bucket can include a trip from just before the window.",
             Kind: PanelKind.Prometheus,
             Query:
                 $"label_replace(last_over_time(pipeline_gate_open_ratio{ProcessorSelector}[40s]), \"kind\", \"gate\", \"\", \"\") or " +
-                $"label_replace(sum by (service_instance_id) (pipeline_gate_trips_total{ProcessorSelector}), \"kind\", \"trips\", \"\", \"\")"),
+                $"label_replace(sum by (service_instance_id) (increase(pipeline_gate_trips_total{ProcessorSelector}[{{{{STEP}}}}])), \"kind\", \"trips\", \"\", \"\")"),
 
         new PanelDefinition(
             PanelId: "not-acked",
             Layer: "ops",
             Description:
                 "Deliveries a consumer did NOT acknowledge -- disposition requeued or parked -- per replica, " +
-                "from Prometheus, as a cumulative count: the number in the window is the last point minus the " +
-                "first (a restart opens a new series for the new pod). Requeued is put back and retried; " +
+                "from Prometheus, as a count per bucket (each value is the increase within that bucket, reset-safe, " +
+                "so the points can be summed over the window). Requeued is put back and retried; " +
                 "parked is dead-lettered. A replica present at 0 is reporting and not refusing anything. " +
                 SharedSeries + SeriesCaveat +
                 " Scope: deliveries of every workflow that uses these processors, on each replica / a " +
-                "cumulative level sampled every 15 seconds / so earlier refusals are already in the first point.",
+                "count per bucket / so the first bucket can include a refusal from just before the window.",
             Kind: PanelKind.Prometheus,
-            Query: CounterLevel(
+            Query: CounterIncrease(
                 "pipeline_messages_consumed_total",
                 "processorId=~\"{{PROCESSORS}}\",processorId!=\"\",disposition=~\"requeued|parked\"")),
 
@@ -555,14 +555,14 @@ internal static class PanelRegistry
             Layer: "ops",
             Description:
                 "Publishes whose outcome was not accepted -- transient, unroutable or refused -- per " +
-                "replica, from Prometheus, as a cumulative count: the number in the window is the last point " +
-                "minus the first. A fault here is a message the sender failed to hand to the broker, so the " +
+                "replica, from Prometheus, as a count per bucket (each value is the increase within that bucket, reset-safe, " +
+                "so the points can be summed over the window). A fault here is a message the sender failed to hand to the broker, so the " +
                 "next step never saw it. A replica present at 0 is reporting and publishing cleanly. " +
                 SharedSeries + SeriesCaveat +
                 " Scope: publishes of every workflow that uses these processors, on each replica / a " +
-                "cumulative level sampled every 15 seconds / so earlier faults are already in the first point.",
+                "count per bucket / so the first bucket can include a fault from just before the window.",
             Kind: PanelKind.Prometheus,
-            Query: CounterLevel(
+            Query: CounterIncrease(
                 "pipeline_messages_produced_total",
                 "processorId=~\"{{PROCESSORS}}\",processorId!=\"\",outcome=~\"transient|unroutable|refused\"")),
 

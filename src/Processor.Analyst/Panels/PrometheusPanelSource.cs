@@ -55,6 +55,12 @@ internal sealed class PrometheusPanelSource
     /// <summary>Replaced by the scope's processor ids, <c>|</c>-joined, before the query is sent.</summary>
     internal const string ProcessorsPlaceholder = "{{PROCESSORS}}";
 
+    /// <summary>Replaced by the read's step as a PromQL duration, e.g. <c>120s</c>.</summary>
+    internal const string StepPlaceholder = "{{STEP}}";
+
+    /// <summary>Replaced by the read's step as a plain number of seconds, e.g. <c>120</c>.</summary>
+    internal const string StepSecondsPlaceholder = "{{STEP_SECONDS}}";
+
     private readonly HttpClient _http;
 
     public PrometheusPanelSource(HttpClient httpClient, IOptions<PanelSourceOptions> options)
@@ -111,6 +117,11 @@ internal sealed class PrometheusPanelSource
         }
 
         var step = ComputeStep(range);
+        // The step's width, for panels that count per bucket: query_range has no $__range, so a counter
+        // panel asks for increase(...[{{STEP}}]) and every point is the count in the bucket ending there.
+        query = query
+            .Replace(StepPlaceholder, $"{step.TotalSeconds.ToString(CultureInfo.InvariantCulture)}s", StringComparison.Ordinal)
+            .Replace(StepSecondsPlaceholder, step.TotalSeconds.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal);
         var url =
             "/api/v1/query_range" +
             $"?query={Uri.EscapeDataString(query)}" +

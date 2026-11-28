@@ -34,6 +34,25 @@ public sealed class PanelScopeTests
     }
 
     [Fact]
+    public async Task TheStepIsSubstitutedWhereACounterPanelNeedsItsBucketWidth()
+    {
+        var handler = new CountingHandler();
+        var source = Source(handler);
+        var scope = new PanelScope(Workflow, [Guid.Parse("aaaaaaaa-0000-4000-8000-000000000001")], []);
+        var step = PrometheusPanelSource.ComputeStep(Range).TotalSeconds;
+
+        await source.ReadAsync(Def("not-acked"), scope, Range, CancellationToken.None);
+        var notAcked = Uri.UnescapeDataString(handler.LastUrl);
+        await source.ReadAsync(Def("restarts"), scope, Range, CancellationToken.None);
+        var restarts = Uri.UnescapeDataString(handler.LastUrl);
+
+        Assert.Contains($"increase(pipeline_messages_consumed_total", notAcked, StringComparison.Ordinal);
+        Assert.Contains($"[{step}s])", notAcked, StringComparison.Ordinal);
+        Assert.Contains($">= time() - {step})", restarts, StringComparison.Ordinal);
+        Assert.DoesNotContain("{{STEP", notAcked + restarts, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task NoProcessorsSkipsWithoutCallingPrometheus()
     {
         var handler = new CountingHandler();
