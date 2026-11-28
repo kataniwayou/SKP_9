@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Messaging.Contracts.Projections;
 using Processor.Analyst.Graph;
 using StackExchange.Redis;
@@ -23,7 +24,16 @@ internal sealed record HealthSnapshot(
     bool WorkflowLive,
     bool ProjectionPresent,
     IReadOnlyList<ProcessorHealth> Processors,
-    string? Unavailable);
+    string? Unavailable)
+{
+    /// <summary>
+    /// Whether a reading of this snapshot may be cited: Redis answered, or at least one processor was
+    /// read (a partial read keeps the read processors' facts, e.g. rule #15). Only an entirely unread
+    /// snapshot is not citable, since an unread processor would stand as "unhealthy".
+    /// </summary>
+    [JsonIgnore]
+    internal bool Citable => Unavailable is null || Processors.Any(p => p.Read);
+}
 
 internal interface IHealthSource
 {
@@ -53,7 +63,9 @@ internal sealed class RedisHealthSource(IHealthReads reads, TimeProvider clock) 
 
         if (graph.Graph is not { } g)
         {
-            return new HealthSnapshot(now, false, false, [], null);
+            // No projection: the live flag still comes from the graph read. A faulted graph read is Redis
+            // down, not "not running".
+            return new HealthSnapshot(now, graph.Live, false, [], graph.Faulted ? "redis" : null);
         }
 
         var processors = new List<ProcessorHealth>();

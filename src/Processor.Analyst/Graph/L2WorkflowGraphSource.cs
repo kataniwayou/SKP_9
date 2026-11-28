@@ -25,7 +25,7 @@ internal sealed class L2WorkflowGraphSource(IConnectionMultiplexer redis, IEntit
     public async Task<GraphBriefing> ReadAsync(Guid workflowId, CancellationToken ct)
     {
         WorkflowStoreProjection? store;
-        bool live;
+        var live = false;
 
         try
         {
@@ -39,14 +39,14 @@ internal sealed class L2WorkflowGraphSource(IConnectionMultiplexer redis, IEntit
             {
                 return GraphBriefing.Missing(live
                     ? "the workflow is in the live set but has no projected graph"
-                    : "the workflow has no projected graph and is not in the live set: it is not started");
+                    : "the workflow has no projected graph and is not in the live set: it is not started", live);
             }
 
             store = JsonSerializer.Deserialize<WorkflowStoreProjection>(raw.ToString(), MessagingJson.Options);
         }
         catch (JsonException ex)
         {
-            return GraphBriefing.Missing($"the running graph could not be read: {ex.GetType().Name}: {ex.Message}");
+            return GraphBriefing.Missing($"the running graph could not be read: {ex.GetType().Name}: {ex.Message}", live);
         }
         catch (Exception ex) when (ex is RedisException or TimeoutException)
         {
@@ -55,7 +55,7 @@ internal sealed class L2WorkflowGraphSource(IConnectionMultiplexer redis, IEntit
 
         if (store is null)
         {
-            return GraphBriefing.Missing("the projected graph deserialized to nothing");
+            return GraphBriefing.Missing("the projected graph deserialized to nothing", live);
         }
 
         return GraphBriefing.Of(new RunningGraph(

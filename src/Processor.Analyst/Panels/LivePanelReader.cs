@@ -19,17 +19,29 @@ internal sealed class LivePanelReader(ElasticPanelSource elastic, PrometheusPane
     public IReadOnlyList<PanelDescriptor> All { get; } =
         PanelRegistry.All.Select(p => new PanelDescriptor(p.PanelId, p.Layer, p.Description)).ToArray();
 
-    public Task<PanelReading> ReadAsync(string panelId, PanelScope scope, TimeRange range, CancellationToken ct)
+    /// <summary>
+    /// Any failure but cancellation and out-of-memory comes out as <see cref="PanelUnavailableException"/>:
+    /// a parser meeting an answer of an unexpected shape (a <c>GetProperty</c> on a missing key) is the
+    /// panel not read, never a failed run.
+    /// </summary>
+    public async Task<PanelReading> ReadAsync(string panelId, PanelScope scope, TimeRange range, CancellationToken ct)
     {
         var definition = Find(panelId);
 
-        return definition.Kind switch
+        try
         {
-            PanelKind.Elastic => elastic.ReadAsync(definition, scope, range, ct),
-            PanelKind.Prometheus => prometheus.ReadAsync(definition, scope, range, ct),
-            PanelKind.Esql => elastic.ReadEsqlAsync(definition, scope, range, ct),
-            _ => throw new PanelUnavailableException(panelId, $"panel kind {definition.Kind} has no source"),
-        };
+            return await (definition.Kind switch
+            {
+                PanelKind.Elastic => elastic.ReadAsync(definition, scope, range, ct),
+                PanelKind.Prometheus => prometheus.ReadAsync(definition, scope, range, ct),
+                PanelKind.Esql => elastic.ReadEsqlAsync(definition, scope, range, ct),
+                _ => throw new PanelUnavailableException(panelId, $"panel kind {definition.Kind} has no source"),
+            }).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not (PanelUnavailableException or OperationCanceledException or OutOfMemoryException))
+        {
+            throw new PanelUnavailableException(panelId, $"unexpected answer: {ex.GetType().Name}: {ex.Message}");
+        }
     }
 
     /// <summary>

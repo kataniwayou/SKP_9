@@ -32,12 +32,14 @@ internal sealed record RunningGraph(
 /// What a dispatch knows about the target's graph: the graph itself, or why it could not be read.
 /// <paramref name="Faulted"/> tells "Redis could not be read" (the store is down: the workflow's state
 /// is unknown) from "there is no projection" (the store answered: the workflow is not running).
+/// <paramref name="Live"/> is the workflow's membership of the live set as read alongside the
+/// projection; with a graph, <see cref="RunningGraph.Live"/> says the same.
 /// </summary>
-internal sealed record GraphBriefing(RunningGraph? Graph, string? Unavailable, bool Faulted = false)
+internal sealed record GraphBriefing(RunningGraph? Graph, string? Unavailable, bool Faulted = false, bool Live = false)
 {
-    internal static GraphBriefing Of(RunningGraph graph) => new(graph, null);
+    internal static GraphBriefing Of(RunningGraph graph) => new(graph, null, Live: graph.Live);
 
-    internal static GraphBriefing Missing(string why) => new(null, why);
+    internal static GraphBriefing Missing(string why, bool live = false) => new(null, why, Live: live);
 
     internal static GraphBriefing Fault(string why) => new(null, why, Faulted: true);
 }

@@ -617,6 +617,25 @@ public sealed class PanelTrustTests
     }
 
     [Fact]
+    public async Task LivePanelReader_AnAnswerOfAnUnexpectedShapeIsPanelUnavailableNotACrash()
+    {
+        // A 200 whose body lacks what the parser GetProperty()s for: a total, but no aggregations.
+        var reader = new LivePanelReader(
+            new ElasticPanelSource(
+                new HttpClient(new RecordingHandler(HttpStatusCode.OK, "{\"hits\":{\"total\":{\"value\":5}}}"), disposeHandler: false),
+                Options.Create(new PanelSourceOptions { ElasticBaseUrl = "http://elasticsearch:9200" })),
+            new PrometheusPanelSource(
+                new HttpClient(new RecordingHandler(HttpStatusCode.OK, "{}"), disposeHandler: false),
+                Options.Create(new PanelSourceOptions { PrometheusBaseUrl = "http://prometheus:9090" })));
+
+        var ex = await Assert.ThrowsAsync<PanelUnavailableException>(
+            () => reader.ReadAsync("step-outcomes", new PanelScope(W, [], []), Range, CancellationToken.None));
+
+        Assert.Equal("step-outcomes", ex.PanelId);
+        Assert.Contains("unexpected answer", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Elastic_PartialShardFailure_ThrowsPanelUnavailableRatherThanReturningAnUndercount()
     {
         var ex = Assert.Throws<PanelUnavailableException>(() =>

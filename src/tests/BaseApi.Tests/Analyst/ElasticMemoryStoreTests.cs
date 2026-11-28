@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Time.Testing;
 using Processor.Analyst.Memory;
 using Xunit;
 
@@ -42,7 +43,8 @@ public sealed class ElasticMemoryStoreTests
     }
 
     private static ElasticMemoryStore Store(HttpMessageHandler h)
-        => new(new HttpClient(h) { BaseAddress = new Uri("http://elasticsearch:9200") }, NullLogger<ElasticMemoryStore>.Instance);
+        => new(new HttpClient(h) { BaseAddress = new Uri("http://elasticsearch:9200") }, NullLogger<ElasticMemoryStore>.Instance,
+            new FakeTimeProvider(Now));
 
     private static MemoryEntry Entry(string subject = "s") => new(
         Guid.NewGuid(), MemoryKind.Suspicion, Target, Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(),
@@ -215,19 +217,50 @@ public sealed class ElasticMemoryStoreTests
     }
 
     [Fact]
-    public async Task TheReportSurvivesTheCap()
+    public async Task ProvenSuspicionsLeadsAndTheReportAreRecalledSeparatelySoNoneIsCrowdedOut()
     {
-        string Hit(MemoryKind k, int minute) => "{\"_seq_no\":1,\"_primary_term\":1,\"_source\":"
-            + JsonSerializer.Serialize(Entry("x") with { Kind = k, LastExamined = Now.AddMinutes(-minute) }, Json) + "}";
-        var many = string.Join(",", Enumerable.Range(1, 200).Select(i => Hit(MemoryKind.Behaviour, i)));
-        var h = new Routed(s => s.Body.Contains("\"Report\"")
-            ? (HttpStatusCode.OK, "{\"hits\":{\"hits\":[" + Hit(MemoryKind.Report, 500) + "]}}")
-            : (HttpStatusCode.OK, "{\"hits\":{\"hits\":[" + many + "]}}"));
+        static string Hit(MemoryEntry e) => "{\"_seq_no\":1,\"_primary_term\":1,\"_source\":" + JsonSerializer.Serialize(e, Json) + "}";
+        static string Hits(IEnumerable<MemoryEntry> es) => "{\"hits\":{\"hits\":[" + string.Join(",", es.Select(Hit)) + "]}}";
+
+        // 200 Proven suspicions, all OLDER than 50 fresh behaviours: one capped query would drop them.
+        var proven = Enumerable.Range(1, 200)
+            .Select(i => Entry("p") with { Id = Guid.NewGuid(), State = SuspicionState.Proven, LastExamined = Now.AddDays(-5).AddMinutes(-i) })
+            .ToArray();
+        var behaviours = Enumerable.Range(1, 50)
+            .Select(i => Entry("b") with { Id = Guid.NewGuid(), Kind = MemoryKind.Behaviour, State = null, LastExamined = Now.AddMinutes(-i) })
+            .ToArray();
+        var report = Entry("report") with { Kind = MemoryKind.Report, State = null, LastExamined = Now.AddDays(-9) };
+        var h = new Routed(s =>
+            !s.Url.Contains("_search") ? (HttpStatusCode.OK, "{}")
+            : s.Body.Contains("\"Report\"") ? (HttpStatusCode.OK, Hits([report]))
+            : s.Body.Contains("\"Suspicion\"") ? (HttpStatusCode.OK, Hits(proven))
+            : (HttpStatusCode.OK, Hits(behaviours)));
 
         var recalled = await Store(h).RecallAsync(Target, CancellationToken.None);
 
-        Assert.Equal(200, recalled!.Count);
+        Assert.Equal(251, recalled!.Count);
+        Assert.Equal(200, recalled.Count(r => r.Entry.State == SuspicionState.Proven));
         Assert.Contains(recalled, r => r.Entry.Kind == MemoryKind.Report);
+        Assert.Equal(3, h.Requests.Count(x => x.Url.Contains("_search")));
+    }
+
+    [Fact]
+    public async Task LeadsAreLiveBehavioursAndTrendsAndUncheckedProjectionsUpTo50()
+    {
+        var h = new Routed(_ => (HttpStatusCode.OK, "{\"hits\":{\"hits\":[]}}"));
+
+        await Store(h).RecallAsync(Target, CancellationToken.None);
+
+        var searches = h.Requests.Where(x => x.Url.Contains("_search")).ToList();
+        var suspicions = searches.Single(x => x.Body.Contains("\"Suspicion\""));
+        Assert.Contains("\"size\":200", suspicions.Body);
+        Assert.Contains("{\"state\":\"desc\"}", suspicions.Body);   // Proven sorts before Open
+        var leads = searches.Single(x => x.Body.Contains("\"Behaviour\""));
+        Assert.Contains("\"size\":50", leads.Body);
+        Assert.Contains("\"Trend\"", leads.Body);
+        Assert.Contains($"\"gte\":\"{Now.AddHours(-72).UtcDateTime:O}\"", leads.Body);
+        Assert.Contains("\"must_not\":[{\"exists\":{\"field\":\"projectionHit\"}}]", leads.Body);
+        Assert.DoesNotContain("\"Suspicion\"", leads.Body);
     }
 
     [Fact]

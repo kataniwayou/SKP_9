@@ -158,4 +158,26 @@ public sealed class RedisHealthSourceTests
         Assert.Equal(ReplicaLiveness.Absent, r.Liveness);
         Assert.Empty(r.Summary);
     }
+
+    [Fact]
+    public async Task WithTheProjectionMissingLiveComesFromTheGraphRead()
+    {
+        var live = await Source(new FakeReads()).ReadAsync(
+            GraphBriefing.Missing("the workflow is in the live set but has no projected graph", live: true),
+            TestContext.Current.CancellationToken);
+        var notLive = await Source(new FakeReads()).ReadAsync(GraphBriefing.Missing("not started"), TestContext.Current.CancellationToken);
+
+        Assert.True(live.WorkflowLive);
+        Assert.False(live.ProjectionPresent);
+        Assert.False(notLive.WorkflowLive);
+    }
+
+    [Fact]
+    public async Task AFaultedGraphReadIsRedisUnavailableAndNotCitable()
+    {
+        var snap = await Source(new FakeReads()).ReadAsync(GraphBriefing.Fault("RedisConnectionException"), TestContext.Current.CancellationToken);
+
+        Assert.Equal("redis", snap.Unavailable);
+        Assert.False(snap.Citable);
+    }
 }

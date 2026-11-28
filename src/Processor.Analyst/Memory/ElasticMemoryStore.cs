@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -17,7 +18,12 @@ namespace Processor.Analyst.Memory;
 internal sealed class ElasticMemoryStore : IMemoryStore
 {
     internal const string Index = "skp-analyst-memory";
-    private const int RecallLimit = 200;
+
+    /// <summary>Open and Proven suspicions recalled: all of them, up to this many (Proven first).</summary>
+    internal const int SuspicionLimit = 200;
+
+    /// <summary>Leads recalled: live behaviours and trends, and projections not yet checked.</summary>
+    internal const int LeadLimit = 50;
 
     private static readonly JsonSerializerOptions Json = new()
     {
@@ -35,20 +41,23 @@ internal sealed class ElasticMemoryStore : IMemoryStore
           "state":{"type":"keyword"},"subject":{"type":"keyword","ignore_above":512},
           "summary":{"type":"text"},"whatWouldSettleIt":{"type":"text"},
           "evidenceSummaries":{"type":"text"},"runsOpen":{"type":"integer"},
-          "projectionHit":{"type":"boolean"},"citesLeadId":{"type":"keyword"}}}}
+          "projectionHit":{"type":"boolean"},"citesLeadId":{"type":"keyword"},
+          "unverifiedNumbers":{"type":"keyword"}}}}
         """;
 
     private readonly HttpClient _http;
     private readonly ILogger<ElasticMemoryStore> _log;
+    private readonly TimeProvider _clock;
     private readonly SemaphoreSlim _indexGate = new(1, 1);
     private volatile bool _indexReady;
 
-    public ElasticMemoryStore(HttpClient http, ILogger<ElasticMemoryStore> log)
+    public ElasticMemoryStore(HttpClient http, ILogger<ElasticMemoryStore> log, TimeProvider? clock = null)
     {
         ArgumentNullException.ThrowIfNull(http);
         ArgumentNullException.ThrowIfNull(log);
         _http = http;
         _log = log;
+        _clock = clock ?? TimeProvider.System;
     }
 
     public async Task<IReadOnlyList<Recalled>?> RecallAsync(Guid target, CancellationToken ct)
@@ -57,25 +66,37 @@ internal sealed class ElasticMemoryStore : IMemoryStore
         {
             await EnsureIndexAsync(ct);
             var t = target.ToString("D");
-            var query = """
-                {"size":200,"seq_no_primary_term":true,"sort":[{"lastExamined":"desc"}],
+
+            // Three queries, so no kind crowds another out: every Open/Proven suspicion (Proven first: a
+            // Proven one never expires and must never be dropped), the leads, and the newest report.
+            var suspicionQuery = """
+                {"size":__N__,"seq_no_primary_term":true,"sort":[{"state":"desc"},{"lastExamined":"desc"}],
+                 "query":{"bool":{"filter":[{"term":{"targetWorkflowId":"__T__"}},{"term":{"kind":"Suspicion"}},
+                  {"terms":{"state":["Open","Proven"]}}]}}}
+                """.Replace("__T__", t).Replace("__N__", SuspicionLimit.ToString(CultureInfo.InvariantCulture));
+            var suspicions = await SearchAsync(suspicionQuery, ct);
+
+            // Leads: behaviours and trends confirmed within their 72 h life, projections not yet checked.
+            // Stale ones may stay in the index until retention prunes them; they are just not recalled.
+            var since = (_clock.GetUtcNow() - MemoryLifecycle.BehaviourLife).UtcDateTime.ToString("O");
+            var leadQuery = """
+                {"size":__N__,"seq_no_primary_term":true,"sort":[{"lastExamined":"desc"}],
                  "query":{"bool":{"filter":[{"term":{"targetWorkflowId":"__T__"}}],
                   "should":[
-                   {"bool":{"filter":[{"term":{"kind":"Suspicion"}},{"terms":{"state":["Open","Proven"]}}]}},
-                   {"terms":{"kind":["Behaviour","Trend","Projection"]}}],
+                   {"bool":{"filter":[{"terms":{"kind":["Behaviour","Trend"]}},{"range":{"lastExamined":{"gte":"__S__"}}}]}},
+                   {"bool":{"filter":[{"term":{"kind":"Projection"}}],"must_not":[{"exists":{"field":"projectionHit"}}]}}],
                   "minimum_should_match":1}}}
-                """.Replace("__T__", t);
-            var entries = await SearchAsync(query, ct);
+                """.Replace("__T__", t).Replace("__S__", since)
+                .Replace("__N__", LeadLimit.ToString(CultureInfo.InvariantCulture));
+            var leads = await SearchAsync(leadQuery, ct);
 
-            // The single newest report, fetched separately so it is never crowded out by the 200 cap.
             var reportQuery = """
                 {"size":1,"seq_no_primary_term":true,"sort":[{"lastExamined":"desc"}],
                  "query":{"bool":{"filter":[{"term":{"targetWorkflowId":"__T__"}},{"term":{"kind":"Report"}}]}}}
                 """.Replace("__T__", t);
             var report = await SearchAsync(reportQuery, ct);
 
-            // At most 199 entries, then the report: the cap of 200 never crowds the report out.
-            return entries.OrderByDescending(r => r.Entry.LastExamined).Take(RecallLimit - 1).Concat(report)
+            return suspicions.Concat(leads).Concat(report).DistinctBy(r => r.Entry.Id)
                 .OrderByDescending(r => r.Entry.LastExamined).ToList();
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
