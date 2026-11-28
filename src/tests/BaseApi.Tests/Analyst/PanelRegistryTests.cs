@@ -108,7 +108,7 @@ public sealed class PanelRegistryTests
         Assert.All(
             new[]
             {
-                "step-outcomes", "step-failures", "entry-throughput", "dead-letter-depth", "queue-consumers",
+                "step-outcomes", "step-failures", "step-outcomes-by-step", "entry-throughput", "dead-letter-depth", "queue-consumers",
                 "queue-depth", "memory-vs-limit", "restarts", "gate-open", "not-acked", "produce-faults",
                 "queue-wait", "consumer-duration-mean", "orchestrator-leader", "orchestrator-hydration",
             },

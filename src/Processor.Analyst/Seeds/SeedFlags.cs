@@ -8,7 +8,7 @@ namespace Processor.Analyst.Seeds;
 /// <summary>A spec §7 rule that tripped. <paramref name="SpecItem"/> is the §7 row number; <paramref name="ReadingId"/> the reading it was computed from.</summary>
 internal sealed record RuleBreak(int SpecItem, string What, string ReadingId);
 
-/// <summary>A statistical lead for the model to investigate. <paramref name="Kind"/> is <c>burst</c>, <c>trend</c>, <c>projection</c> or <c>new-cause</c>.</summary>
+/// <summary>A statistical lead for the model to investigate. <paramref name="Kind"/> is <c>burst</c>, <c>trend</c> or <c>projection</c>.</summary>
 internal sealed record Seed(string Kind, string Subject, string What, string ReadingId);
 
 /// <summary>
@@ -23,6 +23,7 @@ internal sealed record Seed(string Kind, string Subject, string What, string Rea
 /// <c>{"seriesCount":N,"series":[{"labels":{...},"points":[{"timestamp":"O","value":x}]}]}</c>. Counter panels
 /// (not-acked, produce-faults, restarts, gate-open <c>kind=trips</c>) are per-bucket increases, so rules sum them.
 /// <c>gate-open</c> carries <c>kind=gate|trips</c>; <c>memory-vs-limit</c> carries <c>kind=charge|limit</c>.</item>
+/// <item><c>step-outcomes-by-step</c>: <c>{"totalOutcomeRecords":n,"bucket":"1h","steps":[{"stepId","buckets":[{"start","count","completed","failed","cancelled"}]}]}</c>.</item>
 /// <item><c>entry-throughput</c>: <c>{"totalOutcomeRecords":n,"entryRecords":n,"bucket":"1h","buckets":[{"start","count","completed","failed","cancelled"}]}</c>.</item>
 /// <item><c>lineage:unfinished</c>: <c>{"unfinished":N}</c>.</item>
 /// <item><c>lineage:reasons</c>: <c>[{"reason":"...","firstSeen":"O","count":N}]</c> (a JSON array, from
@@ -125,9 +126,9 @@ internal static class SeedFlags
         if (byPanel.TryGetValue("lineage:unfinished", out var unfinished)
             && TryRoot(unfinished, out var root) && root.ValueKind == JsonValueKind.Object
             && root.TryGetProperty("unfinished", out var n) && n.ValueKind == JsonValueKind.Number
-            && n.GetInt64() > 0)
+            && n.TryGetInt64(out var unfinishedCount) && unfinishedCount > 0)
         {
-            breaks.Add(new RuleBreak(4, $"{n.GetInt64()} execution(s) started in the window and never finished", unfinished.Id));
+            breaks.Add(new RuleBreak(4, $"{unfinishedCount} execution(s) started in the window and never finished", unfinished.Id));
         }
 
         if (byPanel.TryGetValue("lineage:reasons", out var reasons))
@@ -151,6 +152,7 @@ internal static class SeedFlags
 
         if (Series(byPanel, "queue-consumers") is { Count: > 0 } qc)
         {
+            // Last point only: a queue that had no consumer earlier but recovered is not flagged.
             var none = qc.Where(s => s.Last == 0).Select(s => s.Name).ToArray();
             if (none.Length > 0)
             {
@@ -266,6 +268,23 @@ internal static class SeedFlags
             }
         }
 
+        if (byPanel.TryGetValue("step-outcomes-by-step", out var byStep))
+        {
+            foreach (var (stepId, failedSeries, cancelledSeries) in StepSeries(byStep))
+            {
+                foreach (var (what, series) in new[] { ("failed", failedSeries), ("cancelled", cancelledSeries) })
+                {
+                    var peak = series.Count == 0 ? 0 : series.Max();
+                    if (IsBurst(peak, series))
+                    {
+                        seeds.Add(new Seed("burst", $"step {stepId} {what}",
+                            $"{what}: peak {Fmt(peak)} in one bucket against a median of {Fmt(Median(series))} over {series.Count} buckets",
+                            byStep.Id));
+                    }
+                }
+            }
+        }
+
         foreach (var panel in TrendPanels)
         {
             foreach (var s in Series(byPanel, panel) ?? [])
@@ -304,15 +323,6 @@ internal static class SeedFlags
                         $"charge {Fmt(charge.Last)} B climbing {Fmt(slope)} B per {charge.BucketWidth.TotalMinutes:0.#} min reaches the limit {Fmt(limit.Last)} B in about {left.TotalMinutes:0} min",
                         byPanel["memory-vs-limit"].Id));
                 }
-            }
-        }
-
-        if (byPanel.TryGetValue("lineage:reasons", out var reasons))
-        {
-            foreach (var (reason, firstSeen, count) in NewCauses(reasons))
-            {
-                seeds.Add(new Seed("new-cause", "lineage:reasons",
-                    $"\"{reason}\" first seen {firstSeen:O}, {count}x, within the last hour", reasons.Id));
             }
         }
 
@@ -439,6 +449,34 @@ internal static class SeedFlags
         return result;
     }
 
+    private static IEnumerable<(string StepId, List<double> Failed, List<double> Cancelled)> StepSeries(Reading reading)
+    {
+        if (!TryRoot(reading, out var root) || root.ValueKind != JsonValueKind.Object
+            || !root.TryGetProperty("steps", out var steps) || steps.ValueKind != JsonValueKind.Array)
+        {
+            yield break;
+        }
+
+        foreach (var step in steps.EnumerateArray())
+        {
+            if (step.ValueKind != JsonValueKind.Object || !step.TryGetProperty("stepId", out var id)
+                || !step.TryGetProperty("buckets", out var buckets) || buckets.ValueKind != JsonValueKind.Array)
+            {
+                continue;
+            }
+
+            var failed = new List<double>();
+            var cancelled = new List<double>();
+            foreach (var b in buckets.EnumerateArray())
+            {
+                failed.Add(b.TryGetProperty("failed", out var f) && f.ValueKind == JsonValueKind.Number ? f.GetDouble() : 0);
+                cancelled.Add(b.TryGetProperty("cancelled", out var c) && c.ValueKind == JsonValueKind.Number ? c.GetDouble() : 0);
+            }
+
+            yield return (id.ToString(), failed, cancelled);
+        }
+    }
+
     private static IEnumerable<(string Reason, DateTimeOffset FirstSeen, long Count)> NewCauses(Reading reasons)
     {
         if (!TryRoot(reasons, out var root) || root.ValueKind != JsonValueKind.Array)
@@ -454,7 +492,7 @@ internal static class SeedFlags
                 && DateTimeOffset.TryParse(f.GetString(), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var first)
                 && first >= reasons.To - NewCauseWindow && first <= reasons.To)
             {
-                var count = row.TryGetProperty("count", out var c) && c.ValueKind == JsonValueKind.Number ? c.GetInt64() : 0;
+                var count = row.TryGetProperty("count", out var c) && c.ValueKind == JsonValueKind.Number && c.TryGetInt64(out var cn) ? cn : 0;
                 yield return (r.GetString()!, first, count);
             }
         }

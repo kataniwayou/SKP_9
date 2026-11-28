@@ -339,6 +339,7 @@ internal sealed class ElasticPanelSource
             "step-failures" => BuildStepFailures(definition, total, aggregations, windowFullyCovered),
             "refused-messages" => BuildRefusedMessages(definition, total, aggregations, windowFullyCovered),
             "entry-throughput" => BuildEntryThroughput(definition, range, total, aggregations, windowFullyCovered),
+            "step-outcomes-by-step" => BuildStepOutcomesByStep(definition, range, total, aggregations, windowFullyCovered),
             _ => throw new PanelUnavailableException(
                 definition.PanelId, $"no elasticsearch response parser registered for panel '{definition.PanelId}'"),
         };
@@ -449,6 +450,59 @@ internal sealed class ElasticPanelSource
             entryRecords = entry.GetProperty("doc_count").GetInt64(),
             bucket = BucketFor(range),
             buckets,
+        });
+
+        return new PanelReading(
+            definition.PanelId, definition.Layer, valueJson, SampleCount: checked((int)total),
+            new PanelTrust(SeriesPresent: true, windowFullyCovered, NoDataDistinguishable: true));
+    }
+
+    /// <summary>
+    /// Outcome records per step per time bucket: <c>steps[{stepId, buckets[{start,count,completed,failed,cancelled}]}]</c>.
+    /// Every step has the same bucket list (a step absent from a time bucket gets zeros), in time order.
+    /// </summary>
+    private static PanelReading BuildStepOutcomesByStep(
+        PanelDefinition definition, TimeRange range, long total, JsonElement aggregations, bool windowFullyCovered)
+    {
+        var starts = new List<string>();
+        var rows = new List<(string Start, string Step, long Count, long Completed, long Failed, long Cancelled)>();
+
+        if (aggregations.TryGetProperty("over_time", out var overTime) && overTime.TryGetProperty("buckets", out var timeBuckets))
+        {
+            foreach (var tb in timeBuckets.EnumerateArray())
+            {
+                var start = tb.GetProperty("key_as_string").GetString() ?? string.Empty;
+                starts.Add(start);
+                if (!tb.TryGetProperty("by_step", out var byStep) || !byStep.TryGetProperty("buckets", out var stepBuckets))
+                {
+                    continue;
+                }
+
+                foreach (var sb in stepBuckets.EnumerateArray())
+                {
+                    var byResult = sb.GetProperty("by_result").GetProperty("buckets");
+                    rows.Add((start, sb.GetProperty("key").ToString(), sb.GetProperty("doc_count").GetInt64(),
+                        BucketCount(byResult, "Completed"), BucketCount(byResult, "Failed"), BucketCount(byResult, "Cancelled")));
+                }
+            }
+        }
+
+        var steps = rows.Select(r => r.Step).Distinct(StringComparer.Ordinal).OrderBy(s => s, StringComparer.Ordinal)
+            .Select(step => new
+            {
+                stepId = step,
+                buckets = starts.Select(start =>
+                {
+                    var r = rows.FirstOrDefault(x => x.Step == step && x.Start == start);
+                    return new { start, count = r.Count, completed = r.Completed, failed = r.Failed, cancelled = r.Cancelled };
+                }).ToList(),
+            }).ToList();
+
+        var valueJson = JsonSerializer.Serialize(new
+        {
+            totalOutcomeRecords = total,
+            bucket = BucketFor(range),
+            steps,
         });
 
         return new PanelReading(

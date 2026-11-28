@@ -320,6 +320,68 @@ internal static class PanelRegistry
                 }
                 """),
 
+        new PanelDefinition(
+            PanelId: "step-outcomes-by-step",
+            Layer: "business",
+            Description:
+                "Outcome records (Completed, Failed, Cancelled) of the target workflow per STEP and per time " +
+                "bucket, from Elasticsearch: the bucketed counterpart of step-outcomes, which only totals " +
+                "the window. Use it to see WHICH step a burst of failures or cancellations came from and " +
+                "WHEN: each step lists its buckets in order, bucket names the width. A step with no record in " +
+                "a bucket shows zeros; a step that wrote nothing in the whole window is absent. totalOutcomeRecords is " +
+                "every outcome record of the workflow in the window (the trust scope: above zero the workflow " +
+                "was reporting, so a zero bucket is a fact, not a silence). At most 50 steps are listed." +
+                " Scope: outcome records of any fire / stamped in the window, whatever fire they belong to / " +
+                "so it includes records of fires that entered before the window began, and misses records " +
+                "stamped after the window end.",
+            Kind: PanelKind.Elastic,
+            Query:
+                """
+                {
+                  "size": 0,
+                  "track_total_hits": true,
+                  "query": {
+                    "bool": {
+                      "filter": [
+                        { "range": { "@timestamp": { "gte": "{{FROM}}", "lte": "{{TO}}" } } },
+                        { "exists": { "field": "attributes.Result" } },
+                        { "term": { "attributes.WorkflowId": "{{WORKFLOW}}" } }
+                      ],
+                      "must_not": [
+                        { "term": { "resource.attributes.service.name": "orchestrator" } }
+                      ]
+                    }
+                  },
+                  "aggs": {
+                    "over_time": {
+                      "date_histogram": {
+                        "field": "@timestamp",
+                        "fixed_interval": "{{BUCKET_FIXED}}",
+                        "min_doc_count": 0,
+                        "extended_bounds": { "min": "{{FROM}}", "max": "{{TO}}" }
+                      },
+                      "aggs": {
+                        "by_step": {
+                          "terms": { "field": "attributes.StepId", "size": 50 },
+                          "aggs": {
+                            "by_result": {
+                              "filters": {
+                                "filters": {
+                                  "Completed": { "term": { "attributes.Result": "Completed" } },
+                                  "Failed": { "term": { "attributes.Result": "Failed" } },
+                                  "Cancelled": { "term": { "attributes.Result": "Cancelled" } }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "earliest": { "min": { "field": "@timestamp" } }
+                  }
+                }
+                """),
+
         // queue-wait and produce-duration are a matched pair: same estimator (a count-weighted mean,
         // rate(sum)/rate(count) -- never avg() of per-series ratios), same single grouping key
         // (service_instance_id alone). "queue" and "destination" are different label spaces with no

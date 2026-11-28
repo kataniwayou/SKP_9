@@ -156,13 +156,46 @@ public sealed class SeedFlagsTests
         Assert.Empty(SeedFlags.Statistics(by));
     }
 
+    private static Reading ByStep(params (string Step, int[] Failed, int[] Cancelled)[] steps)
+    {
+        var body = string.Join(",", steps.Select(st =>
+            $"{{\"stepId\":\"{st.Step}\",\"buckets\":[" + string.Join(",", st.Failed.Select((f, i) =>
+                $"{{\"start\":\"{From.AddHours(i):O}\",\"count\":{f + st.Cancelled[i]},\"completed\":0,\"failed\":{f},\"cancelled\":{st.Cancelled[i]}}}")) + "]}"));
+        return new Reading("r-steps", "elastic", "step-outcomes-by-step", From, To,
+            $"{{\"totalOutcomeRecords\":400,\"bucket\":\"1h\",\"steps\":[{body}]}}");
+    }
+
     [Fact]
-    public void ANewCauseInTheLastHourIsSeeded()
+    public void AStepFailureBurstIsSeededOnTheLiveBucket()
+    {
+        var by = By(ByStep(
+            ("file-fetcher", [4, 0, 0, 0, 0, 0, 96, 0, 0, 0, 0, 243], new int[12]),
+            ("quiet-step", Enumerable.Repeat(4, 12).ToArray(), new int[12])));
+        var seeds = SeedFlags.Statistics(by);
+        var seed = Assert.Single(seeds, s => s.Kind == "burst");
+        Assert.Contains("file-fetcher", seed.Subject);
+        Assert.Contains("failed", seed.What);
+        Assert.Contains("243", seed.What);
+        Assert.Equal("r-steps", seed.ReadingId);
+    }
+
+    [Fact]
+    public void AStepCancelledBurstIsSeeded()
+    {
+        var by = By(ByStep(("expander", new int[12], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 137])));
+        var seed = Assert.Single(SeedFlags.Statistics(by));
+        Assert.Contains("expander", seed.Subject);
+        Assert.Contains("cancelled", seed.What);
+        Assert.Contains("137", seed.What);
+    }
+
+    [Fact]
+    public void ANewCauseIsARuleBreakOnlyNeverASeed()
     {
         var by = By(Reasons(("old", To.AddHours(-5), 9), ("fresh", To.AddMinutes(-20), 2)));
-        var seed = Assert.Single(SeedFlags.Statistics(by), s => s.Kind == "new-cause");
-        Assert.Contains("fresh", seed.What);
-        Assert.Equal("r-reasons", seed.ReadingId);
+        Assert.Empty(SeedFlags.Statistics(by));
+        var rule = Assert.Single(Rules(by), r => r.SpecItem == 5);
+        Assert.Contains("fresh", rule.What);
     }
 
     // ---- rules ----------------------------------------------------------------------------
