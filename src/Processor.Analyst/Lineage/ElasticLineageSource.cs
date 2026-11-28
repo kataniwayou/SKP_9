@@ -19,6 +19,12 @@ internal sealed record LineageSummary(
     int Executions, int Capped, double TopReasonShare, int DistinctReasons,
     IReadOnlyList<(string Reason, int Count)> Reasons, IReadOnlyList<ExecutionTrail> Sample);
 
+/// <summary>The lineage trace the agent loop calls, behind a seam so the loop is testable without Elasticsearch.</summary>
+internal interface ILineageSource
+{
+    Task<LineageSummary> TraceAsync(LineageRequest r, CancellationToken ct);
+}
+
 /// <summary>
 /// Which executions failed, and whether they failed for one reason or many: the evidence that tells
 /// noise from a real failure. ES|QL against <c>/_query</c>, in the style of Napole's trail source.
@@ -28,7 +34,7 @@ internal sealed record LineageSummary(
 /// so "the same reason" survives a different schema id or count. "An input" is one execution.
 /// </para>
 /// </summary>
-internal sealed partial class ElasticLineageSource(HttpClient http, TimeProvider? clock = null)
+internal sealed partial class ElasticLineageSource(HttpClient http, TimeProvider? clock = null) : ILineageSource
 {
     internal const int Cap = 200;
     internal const int SampleSize = 10;
@@ -48,7 +54,7 @@ internal sealed partial class ElasticLineageSource(HttpClient http, TimeProvider
     private const string ReasonOf =
         "| EVAL reason = COALESCE(TO_STRING(attributes.Reason), TO_STRING(`exception.message`), TO_STRING(body.text), \"<none>\")";
 
-    internal async Task<LineageSummary> TraceAsync(LineageRequest r, CancellationToken ct)
+    public async Task<LineageSummary> TraceAsync(LineageRequest r, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(r);
 
