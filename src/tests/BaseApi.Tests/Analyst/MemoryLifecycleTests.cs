@@ -86,22 +86,61 @@ public sealed class MemoryLifecycleTests
     }
 
     [Fact]
-    public void OpenIncrementsRunsOpenAndRefreshesLastExamined()
+    public void ApplyDoesNotTouchRunsOpenAndRefreshesLastExamined()
     {
         var existing = Entry(SuspicionState.Open, runsOpen: 3);
         var (updated, _) = MemoryLifecycle.Apply(existing, Conc(existing.Id, SuspicionState.Open), Ledger(), Ids, Now);
-        Assert.Equal(4, updated!.RunsOpen);
+        Assert.Equal(3, updated!.RunsOpen);
         Assert.Equal(Now, updated.LastExamined);
         Assert.Equal(existing.FirstSeen, updated.FirstSeen);
+        Assert.Equal(0, MemoryLifecycle.Apply(null, Conc(null, SuspicionState.Open), Ledger(), Ids, Now).Updated!.RunsOpen);
     }
 
     [Fact]
-    public void AnOpenSuspicionExpiresAfter12Runs()
+    public void AnUnexaminedOpenSuspicionExpiresAfter12AgeCalls()
     {
-        var e = Entry(SuspicionState.Open, runsOpen: 12);
-        var aged = MemoryLifecycle.Age([e], new HashSet<Guid>(), Ids, Now);
-        Assert.Equal(SuspicionState.Expired, Assert.Single(aged).State);
-        Assert.Equal(e.LastExamined, aged[0].LastExamined);
+        var list = new[] { Entry(SuspicionState.Open, runsOpen: 0) };
+        for (var i = 1; i <= 11; i++)
+        {
+            list = MemoryLifecycle.Age(list, new HashSet<Guid>(), Ids, Now).ToArray();
+            Assert.Equal(SuspicionState.Open, list[0].State);
+            Assert.Equal(i, list[0].RunsOpen);
+        }
+        list = MemoryLifecycle.Age(list, new HashSet<Guid>(), Ids, Now).ToArray();
+        Assert.Equal(SuspicionState.Expired, list[0].State);
+        Assert.Equal(Now.AddHours(-1), list[0].LastExamined);
+    }
+
+    [Fact]
+    public void AnExaminedOpenSuspicionStillExpiresAt12RunsAndAt24Hours()
+    {
+        var e = Entry(SuspicionState.Open, runsOpen: 11);
+        Assert.Equal(SuspicionState.Expired, Assert.Single(MemoryLifecycle.Age([e], new HashSet<Guid> { e.Id }, Ids, Now)).State);
+        var ten = Entry(SuspicionState.Open, runsOpen: 10);
+        Assert.Equal(SuspicionState.Open, Assert.Single(MemoryLifecycle.Age([ten], new HashSet<Guid> { ten.Id }, Ids, Now)).State);
+        var old = Entry(SuspicionState.Open, runsOpen: 1, firstSeen: Now.AddHours(-24));
+        Assert.Equal(SuspicionState.Expired, Assert.Single(MemoryLifecycle.Age([old], new HashSet<Guid> { old.Id }, Ids, Now)).State);
+    }
+
+    [Fact]
+    public void AProvenSuspicionCannotBeDisproved()
+    {
+        var proven = Entry(SuspicionState.Proven);
+        Assert.NotNull(MemoryLifecycle.Apply(proven, Conc(proven.Id, SuspicionState.Disproved, "r1"), Ledger(), Ids, Now).Rejected);
+    }
+
+    [Fact]
+    public void ANonSuspicionEntryIsRejected()
+    {
+        var b = Entry(null, kind: MemoryKind.Behaviour);
+        Assert.NotNull(MemoryLifecycle.Apply(b, Conc(b.Id, SuspicionState.Open), Ledger(), Ids, Now).Rejected);
+    }
+
+    [Fact]
+    public void AProjectionWithABadTimestampDoesNotThrow()
+    {
+        var bad = new Reading("r9", "prometheus", "m", Now, Now, "{\"series\":[{\"points\":[{\"timestamp\":null,\"value\":5}]}]}");
+        Assert.Null(MemoryLifecycle.CheckProjection(Projection(100, Now.AddMinutes(-1)), bad, Now).ProjectionHit);
     }
 
     [Fact]
@@ -109,13 +148,6 @@ public sealed class MemoryLifecycleTests
     {
         var e = Entry(SuspicionState.Open, firstSeen: Now.AddHours(-24));
         Assert.Equal(SuspicionState.Expired, Assert.Single(MemoryLifecycle.Age([e], new HashSet<Guid>(), Ids, Now)).State);
-    }
-
-    [Fact]
-    public void AnExaminedOpenSuspicionDoesNotExpire()
-    {
-        var e = Entry(SuspicionState.Open, runsOpen: 12, firstSeen: Now.AddHours(-30));
-        Assert.Equal(SuspicionState.Open, Assert.Single(MemoryLifecycle.Age([e], new HashSet<Guid> { e.Id }, Ids, Now)).State);
     }
 
     [Fact]
