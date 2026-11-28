@@ -25,9 +25,14 @@ namespace Processor.Analyst;
 /// age the memory, write it back and send one report.
 /// <para>
 /// <b>The disposition describes whether the analysis ran — never what it concluded.</b> Only a missing
-/// payload, the model being unreachable (<see cref="AgentLoop"/>) or every evidence source being down
-/// fails the step. A limit ending the loop, memory being down, one source being down: the report is
-/// still sent, saying so.
+/// payload, the model being unreachable (<see cref="AgentLoop"/>) or the seeding pass minting no reading
+/// at all (every evidence source down) fails the step. A limit ending the loop, memory being down, some
+/// reads failing: the report is still sent, saying so.
+/// </para>
+/// <para>
+/// <b>Bounded below the 300 s cron.</b> The whole run has <see cref="RunDeadline"/> from dispatch start;
+/// the loop gets what is left of it minus <see cref="MemoryWriteReserve"/>, at most
+/// <see cref="AgentLimits.WallClock"/>.
 /// </para>
 /// </summary>
 internal sealed class AnalystProcessor(
@@ -58,9 +63,13 @@ internal sealed class AnalystProcessor(
     /// </summary>
     internal static readonly TimeSpan MemoryCallBudget = TimeSpan.FromSeconds(20);
 
-    internal const string NoSourceReachable = "no evidence source reachable";
+    /// <summary>The whole run, from dispatch start: below the monitor's 300 s cron.</summary>
+    internal static readonly TimeSpan RunDeadline = TimeSpan.FromSeconds(270);
 
-    private static readonly string[] EvidenceSources = ["elastic", "prometheus", "redis"];
+    /// <summary>Kept back from the loop for the end-of-run memory writes (one <see cref="MemoryCallBudget"/>, with slack).</summary>
+    internal static readonly TimeSpan MemoryWriteReserve = TimeSpan.FromSeconds(25);
+
+    internal const string NoSourceReachable = "no evidence source reachable";
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
@@ -113,7 +122,7 @@ internal sealed class AnalystProcessor(
     private async Task<AnalystReport> RunAsync(RunIds ids, CancellationToken ct)
     {
         var started = Clock.GetUtcNow();
-        var down = new SortedSet<string>(StringComparer.Ordinal);
+        var sources = new SourceTally();
 
         // Graph -> scope. A faulted read means Redis is down and the workflow's state is unknown;
         // an absent projection means it is not running (rule #16).
@@ -132,39 +141,45 @@ internal sealed class AnalystProcessor(
             snapshot = snapshot with { Unavailable = "redis" };
         }
 
-        if (snapshot.Unavailable is { } healthDown)
-        {
-            down.Add(healthDown);
-        }
+        sources.Read("redis", snapshot.Citable);
 
         // Memory: retention first, then recall. Null is "memory is down": the run starts fresh.
         await MemoryCallAsync(async c => { await memory.PruneAsync(started - Retention, c).ConfigureAwait(false); return true; },
             "prune", ct).ConfigureAwait(false);
+        // Memory is not an evidence source: its being down is reported as memoryUnavailable, never as
+        // "elastic", and never counts toward the all-sources-down check.
         var recalled = await MemoryCallAsync(c => memory.RecallAsync(ids.Target, c), "recall", ct).ConfigureAwait(false);
-        if (recalled is null)
+        var memoryUnavailable = recalled is null;
+        if (recalled is not null)
         {
-            down.Add("elastic");
-        }
-        else
-        {
-            // A behaviour unconfirmed for 72 h has expired: it is not offered to the model as a lead
-            // (and, not being in this run's set, it is not written back either).
-            recalled = [.. recalled.Where(r => !(r.Entry.Kind == MemoryKind.Behaviour
+            // A behaviour or trend unconfirmed for 72 h has expired: it is not offered to the model as a
+            // lead (and, not being in this run's set, it is not written back either).
+            recalled = [.. recalled.Where(r => !(r.Entry.Kind is MemoryKind.Behaviour or MemoryKind.Trend
                 && started - r.Entry.LastExamined >= MemoryLifecycle.BehaviourLife))];
         }
 
-        // The seeding pass: every panel, plus the two lineage reads, over the last 6 h, into this run's ledger.
+        // The seeding pass: every panel, plus the two lineage reads, over the last 6 h, into this run's
+        // ledger. Bounded by the run deadline too: a read still out when it fires is a failed read.
         var ledger = new ReadingLedger();
         var seedRange = new TimeRange(started - SeedSpan, started);
-        await SeedAsync(scope, seedRange, ledger, down, ct).ConfigureAwait(false);
+        using (var seedBudget = new CancellationTokenSource(Positive(started + RunDeadline - MemoryWriteReserve - Clock.GetUtcNow()), Clock))
+        using (var seedCt = CancellationTokenSource.CreateLinkedTokenSource(ct, seedBudget.Token))
+        {
+            await SeedAsync(scope, seedRange, ledger, sources, seedCt.Token, ct).ConfigureAwait(false);
+        }
 
-        // A snapshot Redis could not fully read is not citable: an unread processor is unknown, and a
-        // reading of it could stand as evidence of "unhealthy". The model can call read_health later.
-        var healthReading = snapshot.Unavailable is null
+        // Guard 5 compares a due projection with the SEEDING pass's reading: the span ending now.
+        var seedMemory = ledger.All.FirstOrDefault(r => r.Subject == MemoryPanel && r.From == seedRange.From && r.To == seedRange.To);
+
+        // A snapshot Redis could not read at all is not citable: an unread processor is unknown, and a
+        // reading of it could stand as evidence of "unhealthy". A partial read is: its read processors
+        // keep their facts (rule #15). The model can call read_health later.
+        var healthReading = snapshot.Citable
             ? ledger.Add("redis", "health", snapshot.At, snapshot.At, JsonSerializer.Serialize(snapshot, Json))
             : null;
 
-        if (EvidenceSources.All(down.Contains))
+        // Only when no reading at all was minted from elastic, prometheus and redis.
+        if (ledger.All.Count == 0)
         {
             throw new FailedException(NoSourceReachable);
         }
@@ -177,16 +192,13 @@ internal sealed class AnalystProcessor(
             .Where(r => r.ReadingId.Length > 0)];
         var seeds = SeedFlags.Statistics(byPanel);
 
+        var loopBudget = started + RunDeadline - MemoryWriteReserve - Clock.GetUtcNow();
         var outcome = await new AgentLoop(model, panels, lineage, health, Clock)
-            .RunAsync(new AgentInput(ids, scope, briefing, snapshot, rules, seeds, recalled, ledger), ct)
+            .RunAsync(new AgentInput(ids, scope, briefing, snapshot, rules, seeds, recalled, ledger, sources), ct, loopBudget)
             .ConfigureAwait(false);
-        foreach (var s in outcome.UnavailableSources)
-        {
-            down.Add(s);
-        }
 
         var now = Clock.GetUtcNow();
-        var memoryState = Settle(recalled ?? [], outcome, seeds, ledger, ids, now);
+        var memoryState = Settle(recalled ?? [], outcome, seeds, ledger, seedMemory, ids, now);
         var proven = memoryState.Items(ItemKind.Proven);
         var stillProven = memoryState.Items(ItemKind.StillProven);
         var open = memoryState.Items(ItemKind.Open);
@@ -215,10 +227,12 @@ internal sealed class AnalystProcessor(
             disproved,
             expired,
             rules,
-            [.. down],
+            sources.Down,
             outcome.LimitReached,
             new ReportUsage(outcome.Turns, outcome.InputTokens, outcome.OutputTokens, (int)(now - started).TotalSeconds),
-            readings);
+            readings,
+            MemoryUnavailable: memoryUnavailable,
+            UnverifiedNumbers: NumberCheck.Unverified(outcome.Narrative, ledger.All));
 
         if (recalled is null)
         {
@@ -236,75 +250,102 @@ internal sealed class AnalystProcessor(
     // Seeding
     // ---------------------------------------------------------------------------------------------
 
-    private async Task SeedAsync(PanelScope scope, TimeRange range, ReadingLedger ledger, ISet<string> down, CancellationToken ct)
+    /// <param name="seedCt">The dispatch's token linked to the run deadline: a read it cancels is a failed read.</param>
+    /// <param name="ct">The dispatch's own token: its cancellation propagates.</param>
+    private async Task SeedAsync(
+        PanelScope scope, TimeRange range, ReadingLedger ledger, SourceTally sources, CancellationToken seedCt, CancellationToken ct)
     {
         // In parallel (one hung source must not cost 20 s per panel), minted afterwards in registry
         // order so reading ids are deterministic.
         var descriptors = panels.All;
-        var reads = descriptors.Select(d => ReadPanelAsync(d.PanelId, scope, range, ct)).ToArray();
-        var unfinished = LineageAsync(() => lineage.UnfinishedAsync(scope.WorkflowId, range, UnfinishedAfter, ct));
-        var reasons = LineageAsync(() => lineage.ReasonsAsync(scope.WorkflowId, range, ct));
+        var reads = descriptors.Select(d => ReadPanelAsync(d.PanelId, scope, range, seedCt, ct)).ToArray();
+        var unfinished = LineageAsync(() => lineage.UnfinishedAsync(scope.WorkflowId, range, UnfinishedAfter, seedCt), ct);
+        var reasons = LineageAsync(() => lineage.ReasonsAsync(scope.WorkflowId, range, seedCt), ct);
 
         await Task.WhenAll(new List<Task>(reads) { unfinished, reasons }).ConfigureAwait(false);
 
         for (var i = 0; i < descriptors.Count; i++)
         {
-            if (reads[i].Result is { } reading)
+            var reading = reads[i].Result;
+            sources.Read(SourceOf(descriptors[i].Layer), reading is not null);
+            if (reading is not null)
             {
                 ledger.Add(SourceOf(reading.Layer), descriptors[i].PanelId, range.From, range.To, reading.ValueJson);
             }
-            else
-            {
-                down.Add(SourceOf(descriptors[i].Layer));
-            }
         }
 
+        sources.Read("elastic", unfinished.Result is not null);
         if (unfinished.Result is { } n)
         {
             ledger.Add("lineage", "lineage:unfinished", range.From, range.To, new JsonObject { ["unfinished"] = n.Value }.ToJsonString(Json));
         }
 
-        if (reasons.Result is { } list)
+        sources.Read("elastic", reasons.Result is not null);
+        if (reasons.Result is { } found)
         {
-            var array = new JsonArray([.. list.Value.Select(r => (JsonNode)new JsonObject
+            var array = new JsonArray([.. found.Value.Reasons.Select(r => (JsonNode)new JsonObject
             {
                 ["reason"] = r.Reason, ["firstSeen"] = r.FirstSeen.ToString("O"), ["count"] = r.Count,
             })]);
-            ledger.Add("lineage", "lineage:reasons", range.From, range.To, array.ToJsonString(Json));
-        }
 
-        if (unfinished.Result is null || reasons.Result is null)
-        {
-            down.Add("elastic");
+            // A truncated list is not complete: a rare cause may be missing and a "first seen" may be
+            // late, so it is marked and rule #5 (new cause) is skipped on it (SeedFlags).
+            if (found.Value.Truncated)
+            {
+                logger.LogWarning("the failure-reason read hit its {Limit}-row limit; rule #5 is skipped this run", ElasticLineageSource.ReasonRowLimit);
+            }
+
+            var value = found.Value.Truncated
+                ? new JsonObject { ["truncated"] = true, ["reasons"] = array }.ToJsonString(Json)
+                : array.ToJsonString(Json);
+            ledger.Add("lineage", "lineage:reasons", range.From, range.To, value);
         }
     }
 
-    /// <summary>Null when the source is down. Any other exception is a programming error and surfaces.</summary>
-    private async Task<PanelReading?> ReadPanelAsync(string panelId, PanelScope scope, TimeRange range, CancellationToken ct)
+    /// <summary>Null when the source could not be read, or the run deadline cancelled the read.</summary>
+    private async Task<PanelReading?> ReadPanelAsync(
+        string panelId, PanelScope scope, TimeRange range, CancellationToken seedCt, CancellationToken ct)
     {
         try
         {
-            return await panels.ReadAsync(panelId, scope, range, ct).ConfigureAwait(false);
+            return await panels.ReadAsync(panelId, scope, range, seedCt).ConfigureAwait(false);
         }
         catch (PanelUnavailableException ex)
         {
             logger.LogWarning("seeding read of {Panel} failed: {Why}", panelId, ex.Message);
             return null;
         }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            logger.LogWarning("seeding read of {Panel} ran past the run deadline", panelId);
+            return null;
+        }
     }
 
-    private async Task<Box<T>?> LineageAsync<T>(Func<Task<T>> read)
+    /// <summary>
+    /// Null when the read failed. Any exception but cancellation and out-of-memory counts: an answer of
+    /// a shape the parser did not expect (a Guid.Parse, a missing column) is the source not read, not a
+    /// failed run.
+    /// </summary>
+    private async Task<Box<T>?> LineageAsync<T>(Func<Task<T>> read, CancellationToken ct)
     {
         try
         {
             return new Box<T>(await read().ConfigureAwait(false));
         }
-        catch (PanelUnavailableException ex)
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            logger.LogWarning("seeding lineage read ran past the run deadline");
+            return null;
+        }
+        catch (Exception ex) when (ex is not (OperationCanceledException or OutOfMemoryException))
         {
             logger.LogWarning("seeding lineage read failed: {Why}", ex.Message);
             return null;
         }
     }
+
+    private static TimeSpan Positive(TimeSpan t) => t > TimeSpan.Zero ? t : TimeSpan.Zero;
 
     /// <summary>A non-null wrapper, so a value-type result can say "not read" as null.</summary>
     private sealed record Box<T>(T Value);
@@ -358,7 +399,7 @@ internal sealed class AnalystProcessor(
         {
             var reexamined = examined.Contains(e.Id);
             return new ReportItem(e.Id, e.Subject, e.State?.ToString() ?? "", e.Summary, e.FirstSeen, e.LastExamined,
-                reexamined ? EvidenceIds(e) : [], e.WhatWouldSettleIt, reexamined);
+                reexamined ? EvidenceIds(e) : [], e.WhatWouldSettleIt, reexamined, e.UnverifiedNumbers);
         }
 
         /// <summary>
@@ -393,7 +434,7 @@ internal sealed class AnalystProcessor(
 
     private static Settled Settle(
         IReadOnlyList<Recalled> recalled, AgentOutcome outcome, IReadOnlyList<Seed> seeds, ReadingLedger ledger,
-        RunIds ids, DateTimeOffset now)
+        Reading? seedMemory, RunIds ids, DateTimeOffset now)
     {
         var byId = recalled.ToDictionary(r => r.Entry.Id);
         var updated = outcome.Updated.ToDictionary(e => e.Id);
@@ -412,13 +453,12 @@ internal sealed class AnalystProcessor(
         var examined = outcome.Updated.Select(e => e.Id).ToHashSet();
         var aged = MemoryLifecycle.Age(merged, examined, ids, now);
 
-        // Guard 5: a due projection is compared with what happened, from this run's fresh reading of
-        // the same series.
-        var memoryReading = ledger.All.LastOrDefault(r => r.Subject == MemoryPanel);
-        if (memoryReading is not null)
+        // Guard 5: a due projection is compared with what happened, from the seeding pass's reading of
+        // the same series (the span ending now), never a narrower or older span the model chose.
+        if (seedMemory is not null)
         {
             aged = [.. aged.Select(e => e.Kind == MemoryKind.Projection && e.ProjectionHit is null
-                    && e.DueAt is { } due && now >= due && SeriesReading(memoryReading, e.Subject) is { } actual
+                    && e.DueAt is { } due && now >= due && SeriesReading(seedMemory, e.Subject) is { } actual
                 ? MemoryLifecycle.CheckProjection(e, actual, now)
                 : e)];
         }
@@ -431,7 +471,8 @@ internal sealed class AnalystProcessor(
     /// <summary>
     /// The projections this run's seeds make, written by code (never the model): one per subject, due
     /// at now + time to limit, carrying "limit=&lt;value&gt;" and the seed's reading. A recalled projection
-    /// of the same subject that is not yet due is moved rather than duplicated.
+    /// of the same subject that is still pending is never moved (its due time and limit are the
+    /// prediction being tested): the re-seed only appends its reading to the evidence.
     /// </summary>
     private static IEnumerable<MemoryEntry> Projections(
         IReadOnlyList<Recalled> recalled, IReadOnlyList<Seed> seeds, ReadingLedger ledger, RunIds ids, DateTimeOffset now)
@@ -455,11 +496,23 @@ internal sealed class AnalystProcessor(
                 ? pending with
                 {
                     MonitorWorkflowId = ids.Monitor, CorrelationId = ids.CorrelationId, ExecutionId = ids.ExecutionId,
-                    LastExamined = now, DueAt = due, Summary = seed.What, EvidenceSummaries = evidence,
+                    LastExamined = now, EvidenceSummaries = Appended(pending.EvidenceSummaries, evidence.Skip(1)),
                 }
                 : new MemoryEntry(Guid.NewGuid(), MemoryKind.Projection, ids.Target, ids.Monitor, ids.CorrelationId,
                     ids.ExecutionId, now, now, null, seed.Subject, seed.What, null, evidence, 0, due, null, null);
         }
+    }
+
+    /// <summary>Most readings a pending projection keeps besides its limit (one is added per run).</summary>
+    private const int MaxProjectionEvidence = 20;
+
+    /// <summary><paramref name="evidence"/> with <paramref name="more"/> appended, the limit line kept and only the newest readings.</summary>
+    private static IReadOnlyList<string> Appended(IReadOnlyList<string> evidence, IEnumerable<string> more)
+    {
+        var limit = evidence.Where(e => e.StartsWith(MemoryLifecycle.LimitPrefix, StringComparison.Ordinal));
+        var readings = evidence.Where(e => !e.StartsWith(MemoryLifecycle.LimitPrefix, StringComparison.Ordinal))
+            .Concat(more).Distinct(StringComparer.Ordinal).TakeLast(MaxProjectionEvidence);
+        return [.. limit, .. readings];
     }
 
     /// <summary>
@@ -551,10 +604,12 @@ internal sealed class AnalystProcessor(
 
     /// <summary>
     /// Re-applies this run's change (<paramref name="original"/> to <paramref name="ours"/>) onto the
-    /// document an overlapping run wrote meanwhile. <b>If that run changed the state, its state wins</b>
-    /// (a Proven it wrote must not be overwritten by this run's system-set Expired), and with it its
-    /// summary, what would settle it and its evidence. Either way RunsOpen and LastExamined take the
-    /// larger value, and the run ids become this run's.
+    /// document an overlapping run wrote meanwhile. When both runs changed the state, the higher-ranked
+    /// one wins whichever wrote first: a model conclusion with fresh evidence (Proven, Resolved,
+    /// Disproved) over a system Expired over Open; equal rank keeps the current document's. When only
+    /// one run changed it, that change stands. The winning state brings its summary, what would settle
+    /// it, its evidence and its unverified numbers. Either way RunsOpen and LastExamined take the larger
+    /// value, and the run ids become this run's.
     /// </summary>
     internal static MemoryEntry Reapply(MemoryEntry original, MemoryEntry ours, MemoryEntry current)
     {
@@ -564,7 +619,9 @@ internal sealed class AnalystProcessor(
 
         static T Pick<T>(T before, T mine, T theirs) => EqualityComparer<T>.Default.Equals(before, mine) ? theirs : mine;
 
-        var theirsChangedState = current.State != original.State;
+        var oursChangedState = ours.State != original.State;
+        var theirsChangedState = current.State != original.State
+            && (!oursChangedState || Rank(current.State) >= Rank(ours.State));
         return current with
         {
             MonitorWorkflowId = ours.MonitorWorkflowId,
@@ -584,8 +641,19 @@ internal sealed class AnalystProcessor(
             DueAt = Pick(original.DueAt, ours.DueAt, current.DueAt),
             ProjectionHit = Pick(original.ProjectionHit, ours.ProjectionHit, current.ProjectionHit),
             CitesLeadId = Pick(original.CitesLeadId, ours.CitesLeadId, current.CitesLeadId),
+            UnverifiedNumbers = theirsChangedState
+                ? current.UnverifiedNumbers
+                : Pick(original.UnverifiedNumbers, ours.UnverifiedNumbers, current.UnverifiedNumbers),
         };
     }
+
+    /// <summary>Overlap precedence: a model conclusion with fresh evidence, then a system expiry, then open.</summary>
+    private static int Rank(SuspicionState? state) => state switch
+    {
+        SuspicionState.Proven or SuspicionState.Resolved or SuspicionState.Disproved => 2,
+        SuspicionState.Expired => 1,
+        _ => 0,
+    };
 
     /// <summary>
     /// One memory call under its own <see cref="MemoryCallBudget"/>, linked only to the dispatch's token.

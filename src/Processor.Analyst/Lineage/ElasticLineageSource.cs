@@ -15,6 +15,12 @@ internal sealed record ExecutionTrail(Guid ExecutionId, IReadOnlyList<(Guid Step
 /// <c>Executions</c> is every failing execution found; <c>Capped</c> those beyond <see cref="ElasticLineageSource.Cap"/>
 /// that were not traced. Share and reasons are computed over the traced ones.
 /// </summary>
+/// <summary>
+/// The failure reasons of a window, most frequent first. <c>Truncated</c>: the query hit its row limit,
+/// so the list is not complete (a rare cause may be missing, a "first seen" may be late).
+/// </summary>
+internal sealed record LineageReasons(IReadOnlyList<(string Reason, DateTimeOffset FirstSeen, int Count)> Reasons, bool Truncated);
+
 internal sealed record LineageSummary(
     int Executions, int Capped, double TopReasonShare, int DistinctReasons,
     IReadOnlyList<(string Reason, int Count)> Reasons, IReadOnlyList<ExecutionTrail> Sample);
@@ -32,8 +38,7 @@ internal interface ILineageSource
     Task<int> UnfinishedAsync(Guid workflowId, TimeRange range, TimeSpan olderThan, CancellationToken ct);
 
     /// <inheritdoc cref="ElasticLineageSource.ReasonsAsync"/>
-    Task<IReadOnlyList<(string Reason, DateTimeOffset FirstSeen, int Count)>> ReasonsAsync(
-        Guid workflowId, TimeRange range, CancellationToken ct);
+    Task<LineageReasons> ReasonsAsync(Guid workflowId, TimeRange range, CancellationToken ct);
 }
 
 /// <summary>
@@ -49,6 +54,9 @@ internal sealed partial class ElasticLineageSource(HttpClient http, TimeProvider
 {
     internal const int Cap = 200;
     internal const int SampleSize = 10;
+
+    /// <summary>Raw (pre-normalization) reason groups read at most; exactly this many means truncated.</summary>
+    internal const int ReasonRowLimit = 1000;
     private const int RowLimit = 10_000;
     private const string Source = "lineage";
     private const string Path = "/_query?allow_partial_results=false";
@@ -161,24 +169,28 @@ internal sealed partial class ElasticLineageSource(HttpClient http, TimeProvider
         return (int)Long(Single(rows), "unfinished");
     }
 
-    /// <summary>Normalized failure reasons of the workflow in the window, most frequent first, with when each first appeared.</summary>
-    public async Task<IReadOnlyList<(string Reason, DateTimeOffset FirstSeen, int Count)>> ReasonsAsync(
-        Guid workflowId, TimeRange range, CancellationToken ct)
+    /// <summary>
+    /// Normalized failure reasons of the workflow in the window, most frequent first, with when each first
+    /// appeared. The most frequent <see cref="ReasonRowLimit"/> raw groups are read; hitting the limit marks
+    /// the result truncated.
+    /// </summary>
+    public async Task<LineageReasons> ReasonsAsync(Guid workflowId, TimeRange range, CancellationToken ct)
     {
         var rows = await QueryAsync($"""
             FROM {Index}
             {ProcessorScope} AND attributes.Result IN ("Failed", "Cancelled")
             {ReasonOf}
             | STATS n = COUNT(*), firstAt = MIN(@timestamp) BY reason
-            | LIMIT 1000
+            | SORT n DESC
+            | LIMIT {ReasonRowLimit}
             """, ct,
             ("workflow", workflowId.ToString("D")), ("from", Iso(range.From)), ("to", Iso(range.To)));
 
-        return [.. rows
+        return new LineageReasons([.. rows
             .Select(row => (Reason: Normalize(Text(row, "reason")), At: Date(row, "firstAt"), N: (int)Long(row, "n")))
             .GroupBy(x => x.Reason, StringComparer.Ordinal)
             .Select(g => (Reason: g.Key, FirstSeen: g.Min(x => x.At), Count: g.Sum(x => x.N)))
-            .OrderByDescending(x => x.Count).ThenBy(x => x.Reason, StringComparer.Ordinal)];
+            .OrderByDescending(x => x.Count).ThenBy(x => x.Reason, StringComparer.Ordinal)], rows.Count >= ReasonRowLimit);
     }
 
     /// <summary>Ids first (so a different id is the same reason), then every digit run.</summary>

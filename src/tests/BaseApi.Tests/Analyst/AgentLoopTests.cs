@@ -47,9 +47,21 @@ public sealed class AgentLoopTests
         public Task<int> UnfinishedAsync(Guid workflowId, TimeRange range, TimeSpan olderThan, CancellationToken ct)
             => Task.FromResult(0);
 
-        public Task<IReadOnlyList<(string Reason, DateTimeOffset FirstSeen, int Count)>> ReasonsAsync(
-            Guid workflowId, TimeRange range, CancellationToken ct)
-            => Task.FromResult<IReadOnlyList<(string, DateTimeOffset, int)>>([]);
+        public Task<LineageReasons> ReasonsAsync(Guid workflowId, TimeRange range, CancellationToken ct)
+            => Task.FromResult(new LineageReasons([], false));
+    }
+
+    /// <summary>An Elasticsearch answer of a shape the parser did not expect (a Guid.Parse on a bad id).</summary>
+    private sealed class MalformedLineage : ILineageSource
+    {
+        public Task<LineageSummary> TraceAsync(LineageRequest r, CancellationToken ct)
+            => Task.FromResult(new LineageSummary(0, 0, 0, 0, [], [new ExecutionTrail(Guid.Parse("not-a-guid"), [])]));
+
+        public Task<int> UnfinishedAsync(Guid workflowId, TimeRange range, TimeSpan olderThan, CancellationToken ct)
+            => throw new KeyNotFoundException("The given key was not present");
+
+        public Task<LineageReasons> ReasonsAsync(Guid workflowId, TimeRange range, CancellationToken ct)
+            => throw new InvalidOperationException("The requested operation requires an element of type 'Object'");
     }
 
     private sealed class FailingModel : IAnalystModel
@@ -209,20 +221,207 @@ public sealed class AgentLoopTests
     }
 
     [Fact]
-    public async Task HittingMaxTurnsIsNotAFailure()
+    public async Task HittingMaxTurnsIsNotAFailureAndTheLastTurnOffersOnlyFinish()
     {
-        var reads = Enumerable.Range(0, AgentLimits.MaxTurns + 1)
-            .Select(_ => Read("step-outcomes-by-step", Now.AddHours(-1), Now)).ToArray();
-        var model = new ScriptedModel(reads);
+        var reads = Enumerable.Range(0, AgentLimits.MaxTurns - 1)
+            .Select(_ => Read("step-outcomes-by-step", Now.AddHours(-1), Now)).ToList();
+        var model = new ScriptedModel([.. reads, Finish("ran out of turns; the bursts stay open")]);
         var input = Input();
 
         var outcome = await Loop(model).RunAsync(input, TestContext.Current.CancellationToken);
 
         Assert.True(outcome.LimitReached);
-        Assert.Null(outcome.Narrative);
+        Assert.Equal("ran out of turns; the bursts stay open", outcome.Narrative);
         Assert.Equal(AgentLimits.MaxTurns, outcome.Turns);
         Assert.Equal(AgentLimits.MaxTurns, model.Received.Count);
-        Assert.Equal(AgentLimits.MaxTurns, input.Ledger.All.Count);
+        Assert.Equal(AgentLimits.MaxTurns - 1, input.Ledger.All.Count);
+        var last = model.Received[^1];
+        Assert.Equal(AgentTools.Finish, Assert.Single(last.Tools).Name);
+        Assert.Contains(AgentLoop.BudgetEnding, last.Transcript[^1].Text, StringComparison.Ordinal);
+        Assert.True(model.Received[^2].Tools.Count > 1);
+    }
+
+    [Fact]
+    public async Task ATokenBudgetAboutToBeCrossedForcesAFinishOnlyTurnAndTheNarrativeIsKept()
+    {
+        // Each turn reports ~100k input tokens: after one, a normal turn plus one more would pass 300k.
+        static ModelReply Big(ModelReply r) => r with { InputTokens = 100_000, OutputTokens = 1_000 };
+        var model = new ScriptedModel(
+            Big(Read("step-outcomes-by-step", Now.AddHours(-1), Now)),
+            Big(Finish("the bursts are still open; the token budget ended the run")));
+
+        var outcome = await Loop(model).RunAsync(Input(), TestContext.Current.CancellationToken);
+
+        Assert.True(outcome.LimitReached);
+        Assert.Equal("the bursts are still open; the token budget ended the run", outcome.Narrative);
+        Assert.Equal(2, outcome.Turns);
+        Assert.True(outcome.InputTokens + outcome.OutputTokens <= AgentLimits.MaxTokens);
+        Assert.Equal(AgentTools.Finish, Assert.Single(model.Received[1].Tools).Name);
+        var last = model.Received[1].Transcript[^1];
+        Assert.Single(last.ToolResults);   // the read's result still goes back, with the budget message
+        Assert.Equal(AgentLoop.BudgetEnding, last.Text);
+    }
+
+    [Fact]
+    public async Task AForcedLastTurnAnsweredInTextKeepsTheTextAsTheNarrative()
+    {
+        var model = new ScriptedModel(
+            Read("step-outcomes-by-step", Now.AddHours(-1), Now) with { InputTokens = 100_000 },
+            new ModelReply([], "Nothing is proven; the bursts remain open.", 100_000, 500));
+
+        var outcome = await Loop(model).RunAsync(Input(), TestContext.Current.CancellationToken);
+
+        Assert.True(outcome.LimitReached);
+        Assert.Equal("Nothing is proven; the bursts remain open.", outcome.Narrative);
+    }
+
+    /// <summary>A model whose calls take the given fake times in turn, then return the next reply.</summary>
+    private sealed class SlowModel(FakeTimeProvider clock, TimeSpan[] takes, params ModelReply[] script) : IAnalystModel
+    {
+        private readonly ScriptedModel _inner = new(script);
+        private int _call;
+
+        internal ScriptedModel Inner => _inner;
+
+        public Task<ModelReply> SendAsync(string system, IReadOnlyList<ModelTurn> transcript, IReadOnlyList<ToolSpec> tools, CancellationToken ct)
+        {
+            clock.Advance(takes[_call++]);
+            ct.ThrowIfCancellationRequested();
+            return _inner.SendAsync(system, transcript, tools, ct);
+        }
+    }
+
+    [Fact]
+    public async Task WhenTheNextCallWouldNotFitTheWallClockTheLastTurnOffersOnlyFinish()
+    {
+        // 240 s budget; the first call takes 150 s, so the 90 s left is less than the slowest call seen.
+        // The forced finish then fits (20 s).
+        var clock = new FakeTimeProvider(Now);
+        var model = new SlowModel(clock, [TimeSpan.FromSeconds(150), TimeSpan.FromSeconds(20)],
+            Read("step-outcomes-by-step", Now.AddHours(-1), Now),
+            Finish("time ran short; the bursts stay open"));
+        var loop = new AgentLoop(model, new FixturePanelReader().Reading("step-outcomes-by-step", "business", Outcomes, 12),
+            new FakeLineage(), new FakeHealth(), clock);
+
+        var outcome = await loop.RunAsync(Input(), TestContext.Current.CancellationToken, TimeSpan.FromSeconds(240));
+
+        Assert.True(outcome.LimitReached);
+        Assert.Equal("time ran short; the bursts stay open", outcome.Narrative);
+        Assert.Equal(AgentTools.Finish, Assert.Single(model.Inner.Received[1].Tools).Name);
+    }
+
+    /// <summary>A model whose call is in flight when the deadline fires: it moves the fake clock past it and waits.</summary>
+    private sealed class HangingModel(FakeTimeProvider clock, TimeSpan advance) : IAnalystModel
+    {
+        internal int Calls;
+
+        public async Task<ModelReply> SendAsync(string system, IReadOnlyList<ModelTurn> transcript, IReadOnlyList<ToolSpec> tools, CancellationToken ct)
+        {
+            Calls++;
+            clock.Advance(advance);
+            await Task.Delay(Timeout.Infinite, ct);
+            throw new InvalidOperationException("not reached");
+        }
+    }
+
+    [Fact]
+    public async Task AModelCallInFlightWhenTheDeadlineFiresEndsLimitReachedWithoutAnException()
+    {
+        var clock = new FakeTimeProvider(Now);
+        var model = new HangingModel(clock, TimeSpan.FromSeconds(500));
+        var loop = new AgentLoop(model, new FixturePanelReader(), new FakeLineage(), new FakeHealth(), clock);
+
+        var outcome = await loop.RunAsync(Input(), TestContext.Current.CancellationToken, TimeSpan.FromSeconds(200))
+            .WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        Assert.True(outcome.LimitReached);
+        Assert.Null(outcome.Narrative);
+        Assert.Equal(1, model.Calls);
+    }
+
+    [Fact]
+    public async Task ABudgetThatIsAlreadySpentCallsNoModel()
+    {
+        var model = new ScriptedModel();
+
+        var outcome = await Loop(model).RunAsync(Input(), TestContext.Current.CancellationToken, TimeSpan.Zero);
+
+        Assert.True(outcome.LimitReached);
+        Assert.Empty(model.Received);
+    }
+
+    [Fact]
+    public async Task AMalformedLineageAnswerIsAToolErrorAndTheRunGoesOn()
+    {
+        var step = Guid.NewGuid();
+        var model = new ScriptedModel(
+            ModelReply.Of(ScriptedModel.Call(AgentTools.TraceLineage, new { stepId = step.ToString("D"), result = "Failed", from = Iso(Now.AddHours(-2)), to = Iso(Now) })),
+            Finish());
+        var loop = new AgentLoop(model, new FixturePanelReader(), new MalformedLineage(), new FakeHealth(), new FakeTimeProvider(Now));
+
+        var outcome = await loop.RunAsync(Input(), TestContext.Current.CancellationToken);
+
+        var error = Assert.Single(ResultsSeenOn(model, 1));
+        Assert.True(error.IsError);
+        Assert.Equal(["elastic"], outcome.UnavailableSources);
+        Assert.NotNull(outcome.Narrative);
+    }
+
+    [Fact]
+    public async Task NumbersInReasoningThatNoCitedReadingHoldsAreFlaggedNotRejected()
+    {
+        var model = new ScriptedModel(
+            Read("step-outcomes-by-step", Now.AddHours(-6), Now),
+            ModelReply.Of(ScriptedModel.Call(AgentTools.Conclude, new
+            {
+                subject = "expander failure bursts",
+                verdict = "proven",
+                reasoning = "12 outcome records over 6 h, and a burst of 146 failures at 08:00 (r1)",
+                citedReadingIds = new[] { "r1" },
+            })),
+            Finish());
+
+        var outcome = await Loop(model).RunAsync(Input(), TestContext.Current.CancellationToken);
+
+        var proven = Assert.Single(outcome.Updated);
+        Assert.Equal(SuspicionState.Proven, proven.State);
+        Assert.Equal(["146"], proven.UnverifiedNumbers);
+        var accepted = Assert.Single(ResultsSeenOn(model, 2));
+        Assert.False(accepted.IsError);
+        Assert.Contains("\"unverifiedNumbers\":[\"146\"]", accepted.Content, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task RememberingAnAlreadyRememberedSubjectUpdatesItInsteadOfDuplicating()
+    {
+        var recalled = new Recalled(new MemoryEntry(Guid.NewGuid(), MemoryKind.Trend, Ids.Target, Ids.Monitor, Guid.NewGuid(),
+            Guid.NewGuid(), Now.AddHours(-30), Now.AddHours(-20), null, "collapser failures rising", "4/h to 8/h", null, [],
+            0, null, null, null), 3, 1);
+        var model = new ScriptedModel(
+            Read("step-outcomes-by-step", Now.AddHours(-6), Now),
+            ModelReply.Of(
+                ScriptedModel.Call(AgentTools.Remember, new
+                {
+                    kind = "trend", subject = "Collapser failures rising ", summary = "4/h to 9/h", citedReadingIds = new[] { "r1" },
+                }),
+                ScriptedModel.Call(AgentTools.Remember, new
+                {
+                    kind = "behaviour", subject = "nightly lull", summary = "quiet at night", citedReadingIds = new[] { "r1" },
+                }),
+                ScriptedModel.Call(AgentTools.Remember, new
+                {
+                    kind = "behaviour", subject = "nightly lull", summary = "quiet at night, again", citedReadingIds = new[] { "r1" },
+                })),
+            Finish());
+
+        var outcome = await Loop(model).RunAsync(Input(memory: [recalled]), TestContext.Current.CancellationToken);
+
+        Assert.All(ResultsSeenOn(model, 2), r => Assert.False(r.IsError, r.Content));
+        Assert.Equal(2, outcome.Updated.Count);
+        var trend = Assert.Single(outcome.Updated, e => e.Kind == MemoryKind.Trend);
+        Assert.Equal(recalled.Entry.Id, trend.Id);
+        Assert.Equal("4/h to 9/h", trend.Summary);
+        Assert.Equal("quiet at night, again", Assert.Single(outcome.Updated, e => e.Kind == MemoryKind.Behaviour).Summary);
     }
 
     [Fact]

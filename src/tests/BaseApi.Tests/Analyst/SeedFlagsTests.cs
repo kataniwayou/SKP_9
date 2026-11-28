@@ -323,4 +323,14 @@ public sealed class SeedFlagsTests
             R("c", "lineage:unfinished", "{\"skipped\":\"x\"}"), R("d", "orchestrator-leader", "{\"seriesCount\":0,\"series\":[]}"));
         Assert.Empty(Rules(by));
     }
+
+    [Fact]
+    public void ATruncatedReasonsReadingFiresNoNewCause()
+    {
+        // The same fresh cause as a complete list would flag, but the list hit its row limit.
+        var truncated = R("r-reasons", "lineage:reasons",
+            $"{{\"truncated\":true,\"reasons\":[{{\"reason\":\"fresh\",\"firstSeen\":\"{To.AddMinutes(-30):O}\",\"count\":1}}]}}");
+
+        Assert.DoesNotContain(Rules(By(truncated)), r => r.SpecItem == 5);
+    }
 }

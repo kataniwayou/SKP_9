@@ -32,7 +32,9 @@ internal sealed record Seed(string Kind, string Subject, string What, string Rea
 /// <item><c>entry-throughput</c>: <c>{"totalOutcomeRecords":n,"entryRecords":n,"bucket":"1h","buckets":[{"start","count","completed","failed","cancelled"}]}</c>.</item>
 /// <item><c>lineage:unfinished</c>: <c>{"unfinished":N}</c>.</item>
 /// <item><c>lineage:reasons</c>: <c>[{"reason":"...","firstSeen":"O","count":N}]</c> (a JSON array, from
-/// <c>ElasticLineageSource.ReasonsAsync</c>); <c>firstSeen</c> is compared with the reading's <c>To</c>.</item>
+/// <c>ElasticLineageSource.ReasonsAsync</c>); <c>firstSeen</c> is compared with the reading's <c>To</c>. A list
+/// that hit its row limit comes as <c>{"truncated":true,"reasons":[...]}</c> and rule #5 is skipped on it: an
+/// incomplete list can make an old cause look new.</item>
 /// </list>
 /// A reading that reports absence (<c>{"skipped":...}</c>, <c>{"totalOutcomeRecords":0}</c>, zero series) fires
 /// nothing: absence is not evidence.
@@ -484,6 +486,7 @@ internal static class SeedFlags
 
     private static IEnumerable<(string Reason, DateTimeOffset FirstSeen, long Count)> NewCauses(Reading reasons)
     {
+        // A truncated list ({"truncated":true,...}) is not complete: rule #5 is skipped on it.
         if (!TryRoot(reasons, out var root) || root.ValueKind != JsonValueKind.Array)
         {
             yield break;

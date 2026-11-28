@@ -74,8 +74,10 @@ public sealed class ElasticLineageSourceTests
             $"[2,\"2026-11-28T01:00:00.000Z\",\"input failed its schema {b} — 7 errors\"]",
             "[1,\"2026-11-28T03:00:00.000Z\",\"skp-paths was not ready within 00:00:10\"]"));
 
-        var rows = await Source(h).ReasonsAsync(W, Range, CancellationToken.None);
+        var result = await Source(h).ReasonsAsync(W, Range, CancellationToken.None);
+        var rows = result.Reasons;
 
+        Assert.False(result.Truncated);
         Assert.Equal(2, rows.Count);
         Assert.Equal(("input failed its schema # — # errors", DateTimeOffset.Parse("2026-11-28T01:00:00Z"), 5), rows[0]);
         Assert.Equal(("skp-paths was not ready within #:#:#", DateTimeOffset.Parse("2026-11-28T03:00:00Z"), 1), rows[1]);
@@ -137,5 +139,23 @@ public sealed class ElasticLineageSourceTests
         var ex = await Assert.ThrowsAsync<PanelUnavailableException>(
             () => src.TraceAsync(new LineageRequest(W, Step, "Failed", Range), CancellationToken.None));
         Assert.Equal("lineage", ex.PanelId);
+    }
+
+    [Fact]
+    public async Task ReasonsReadTheMostFrequentFirstAndAFullPageIsTruncated()
+    {
+        var full = Table(["n", "firstAt", "reason"],
+            [.. Enumerable.Range(1, ElasticLineageSource.ReasonRowLimit).Select(i => $"[{2000 - i},\"2026-11-28T02:00:00.000Z\",\"cause {Id(i)}\"]")]);
+        var h = new Sequenced(full);
+
+        var result = await Source(h).ReasonsAsync(W, Range, CancellationToken.None);
+
+        Assert.True(result.Truncated);
+        var query = h.Requests[0];
+        Assert.True(query.IndexOf("SORT n DESC", StringComparison.Ordinal) is var sort && sort > 0
+            && sort < query.IndexOf("LIMIT 1000", StringComparison.Ordinal), query);
+
+        var partial = new Sequenced(Table(["n", "firstAt", "reason"], "[3,\"2026-11-28T02:00:00.000Z\",\"x\"]"));
+        Assert.False((await Source(partial).ReasonsAsync(W, Range, CancellationToken.None)).Truncated);
     }
 }

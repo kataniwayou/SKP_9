@@ -47,10 +47,9 @@ public sealed class AnalystProcessorTests
         public Task<int> UnfinishedAsync(Guid workflowId, TimeRange range, TimeSpan olderThan, CancellationToken ct)
             => down ? throw new PanelUnavailableException("lineage", "elasticsearch could not be reached") : Task.FromResult(0);
 
-        public Task<IReadOnlyList<(string Reason, DateTimeOffset FirstSeen, int Count)>> ReasonsAsync(
-            Guid workflowId, TimeRange range, CancellationToken ct)
+        public Task<LineageReasons> ReasonsAsync(Guid workflowId, TimeRange range, CancellationToken ct)
             => down ? throw new PanelUnavailableException("lineage", "elasticsearch could not be reached")
-                    : Task.FromResult<IReadOnlyList<(string, DateTimeOffset, int)>>([]);
+                    : Task.FromResult(new LineageReasons([], false));
     }
 
     internal sealed class FixedGraph(GraphBriefing briefing) : IWorkflowGraphSource
@@ -152,7 +151,9 @@ public sealed class AnalystProcessorTests
         var sent = Assert.Single(sends);
         using var report = JsonDocument.Parse(sent.Data);
         Assert.Equal("nothing is wrong with this workflow", report.RootElement.GetProperty("narrative").GetString());
-        Assert.Contains("elastic", report.RootElement.GetProperty("unavailableSources").EnumerateArray().Select(e => e.GetString()));
+        // Memory is not an evidence source: its being down is its own flag, never "elastic".
+        Assert.True(report.RootElement.GetProperty("memoryUnavailable").GetBoolean());
+        Assert.Empty(report.RootElement.GetProperty("unavailableSources").EnumerateArray());
         Assert.Equal(sent.ExecutionId, report.RootElement.GetProperty("executionId").GetGuid());
         Assert.Equal(Target, report.RootElement.GetProperty("target").GetProperty("workflowId").GetGuid());
     }
@@ -360,9 +361,9 @@ public sealed class AnalystProcessorTests
     }
 
     [Fact]
-    public async Task AnUnavailableHealthSnapshotIsNotCitable()
+    public async Task AnEntirelyUnreadHealthSnapshotIsNotCitable()
     {
-        var unhealthy = new ProcessorHealth(Guid.NewGuid(), "expander", [], AnyHealthy: false);
+        var unhealthy = new ProcessorHealth(Guid.NewGuid(), "expander", [], AnyHealthy: false, Read: false);
         var model = new ScriptedModel(Finish());
         var processor = Processor(model, health: new FakeHealth(new HealthSnapshot(Now, true, true, [unhealthy], "redis")));
 
@@ -436,5 +437,230 @@ public sealed class AnalystProcessorTests
 
         Assert.NotNull(report);
         Assert.Equal(2, memory.Attempts);   // the health snapshot and the report
+    }
+
+    // ── final review fixes ────────────────────────────────────────────────────────────────────────
+
+    [Fact]
+    public async Task OneFailedReadPerSourceIsNotThatSourceDownAndTheReportIsSent()
+    {
+        // One Elasticsearch panel 400s, one Prometheus panel errors, Redis faults on one processor; every
+        // source still answered other reads.
+        var read = new ProcessorHealth(Guid.NewGuid(), "expander", [], AnyHealthy: false, Read: true);
+        var unread = new ProcessorHealth(Guid.NewGuid(), "fetcher", [], AnyHealthy: false, Read: false);
+        var panels = Panels()
+            .Failing("entry-throughput", "elasticsearch returned 400", layer: "business")
+            .Failing("restarts", "prometheus returned an error");
+        var processor = Processor(new ScriptedModel(Finish()), panels,
+            new FakeHealth(new HealthSnapshot(Now, true, true, [read, unread], "redis")));
+
+        var report = await processor.AnalyseAsync(Ids, TestContext.Current.CancellationToken);
+
+        Assert.Empty(report.UnavailableSources);
+        Assert.False(report.MemoryUnavailable);
+        // The partial Redis read is citable: rule #15 holds for the processor that WAS read, not the other.
+        var rule = Assert.Single(report.RuleBreaks, r => r.SpecItem == 15);
+        Assert.Contains("expander", rule.What, StringComparison.Ordinal);
+        Assert.Contains(report.Readings, r => r.Id == rule.ReadingId && r.Subject == "health");
+    }
+
+    [Fact]
+    public async Task ASourceEveryReadOfWhichFailedIsListedAndMemoryDownIsNot()
+    {
+        var panels = new FixturePanelReader()
+            .Reading("step-outcomes-by-step", "business", Outcomes, 12)
+            .Failing("queue-depth", "prometheus could not be reached")
+            .Failing("restarts", "prometheus could not be reached");
+        var processor = Processor(new ScriptedModel(Finish()), panels, memory: new FakeMemory(null));
+
+        var report = await processor.AnalyseAsync(Ids, TestContext.Current.CancellationToken);
+
+        Assert.Equal(["prometheus"], report.UnavailableSources);
+        Assert.True(report.MemoryUnavailable);
+    }
+
+    /// <summary>Lineage whose answers had a shape its parser did not expect.</summary>
+    private sealed class MalformedLineage : ILineageSource
+    {
+        public Task<LineageSummary> TraceAsync(LineageRequest r, CancellationToken ct) => throw new FormatException("Unrecognized Guid format.");
+
+        public Task<int> UnfinishedAsync(Guid workflowId, TimeRange range, TimeSpan olderThan, CancellationToken ct)
+            => throw new KeyNotFoundException("The given key was not present in the dictionary.");
+
+        public Task<LineageReasons> ReasonsAsync(Guid workflowId, TimeRange range, CancellationToken ct)
+            => throw new InvalidOperationException("The requested operation requires an element of type 'Array'.");
+    }
+
+    [Fact]
+    public async Task AMalformedLineageAnswerInTheSeedingPassIsAnUnreadSourceNotAFailedRun()
+    {
+        var processor = Processor(new ScriptedModel(Finish()), lineage: new MalformedLineage());
+
+        var report = await processor.AnalyseAsync(Ids, TestContext.Current.CancellationToken);
+
+        Assert.Equal("nothing is wrong with this workflow", report.Narrative);
+        // The business panel still read: Elasticsearch is not down for one bad answer.
+        Assert.Empty(report.UnavailableSources);
+    }
+
+    [Fact]
+    public async Task NumbersInTheNarrativeThatNoReadingHoldsAreFlagged()
+    {
+        var processor = Processor(new ScriptedModel(Finish("12 outcome records in 6 h; 999 of them failed")));
+
+        var report = await processor.AnalyseAsync(Ids, TestContext.Current.CancellationToken);
+
+        Assert.Equal(["999"], report.UnverifiedNumbers);
+    }
+
+    [Fact]
+    public async Task AStaleTrendIsNotOfferedToTheModel()
+    {
+        var stale = new Recalled(Entry(MemoryKind.Trend, null, "stale collapser trend", Now.AddHours(-73)), 1, 1);
+        var model = new ScriptedModel(Finish());
+
+        await Processor(model, memory: new FakeMemory([stale])).AnalyseAsync(Ids, TestContext.Current.CancellationToken);
+
+        Assert.DoesNotContain("stale collapser trend", model.Received[0].Transcript[0].Text!, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ReapplyLetsAModelProvenBeatASystemExpiredWhicheverRunWroteFirst()
+    {
+        var original = Entry(MemoryKind.Suspicion, SuspicionState.Open, "s", Now.AddHours(-1), runsOpen: 11);
+        var expired = original with { State = SuspicionState.Expired, RunsOpen = 12 };
+        var proven = original with { State = SuspicionState.Proven, Summary = "proven with fresh readings", LastExamined = Now };
+
+        // The expiring run wrote first; the proving run re-applies onto it.
+        var provingSecond = AnalystProcessor.Reapply(original, proven, expired);
+        // The proving run wrote first; the expiring run re-applies onto it.
+        var expiringSecond = AnalystProcessor.Reapply(original, expired, proven);
+
+        Assert.Equal(SuspicionState.Proven, provingSecond.State);
+        Assert.Equal("proven with fresh readings", provingSecond.Summary);
+        Assert.Equal(SuspicionState.Proven, expiringSecond.State);
+        Assert.Equal("proven with fresh readings", expiringSecond.Summary);
+    }
+
+    [Fact]
+    public void ReapplyOfEqualRankKeepsTheCurrentState()
+    {
+        var original = Entry(MemoryKind.Suspicion, SuspicionState.Proven, "s", Now.AddHours(-1));
+        var ours = original with { State = SuspicionState.Resolved, Summary = "stopped" };
+        var current = original with { State = SuspicionState.Resolved, Summary = "stopped, said the other run" };
+
+        Assert.Equal("stopped, said the other run", AnalystProcessor.Reapply(original, ours, current).Summary);
+    }
+
+    [Fact]
+    public async Task ARePendingProjectionIsNeverMovedOnlyItsEvidenceGrows()
+    {
+        var limit = (384 * Mi).ToString("R", System.Globalization.CultureInfo.InvariantCulture);
+        var due = Now.AddHours(2);
+        var pending = new Recalled(Entry(MemoryKind.Projection, null, ChargeSubject, Now.AddHours(-1),
+            dueAt: due, evidence: [$"limit={limit}", "r4: prometheus/memory-vs-limit"]) with { Summary = "first prediction" }, 3, 1);
+        // Climbing faster now: the fresh seed alone would predict ~37 minutes.
+        var panels = Panels().Reading("memory-vs-limit", "ops", MemoryVsLimit(i => (200 + 10 * i) * Mi, 384 * Mi), 24);
+        var memory = new FakeMemory([pending]);
+
+        await Processor(new ScriptedModel(Finish()), panels, memory: memory).AnalyseAsync(Ids, TestContext.Current.CancellationToken);
+
+        var write = Assert.Single(memory.Upserts, u => u.Entry.Kind == MemoryKind.Projection);
+        Assert.Equal(pending.Entry.Id, write.Entry.Id);
+        Assert.Equal(due, write.Entry.DueAt);
+        Assert.Equal("first prediction", write.Entry.Summary);
+        Assert.Equal($"limit={limit}", write.Entry.EvidenceSummaries[0]);
+        Assert.Contains("r4: prometheus/memory-vs-limit", write.Entry.EvidenceSummaries);
+        Assert.Equal(3, write.Entry.EvidenceSummaries.Count);
+    }
+
+    /// <summary>Serves <paramref name="later"/> for a panel after its first read (the seeding pass's).</summary>
+    private sealed class LaterValue(FixturePanelReader inner, string panelId, string later) : IPanelReader
+    {
+        private int _reads;
+
+        public PanelDescriptor Describe(string id) => inner.Describe(id);
+
+        public IReadOnlyList<PanelDescriptor> All => inner.All;
+
+        public async Task<PanelReading> ReadAsync(string id, PanelScope scope, TimeRange range, CancellationToken ct)
+        {
+            var reading = await inner.ReadAsync(id, scope, range, ct);
+            return id == panelId && Interlocked.Increment(ref _reads) > 1 ? reading with { ValueJson = later } : reading;
+        }
+    }
+
+    [Fact]
+    public async Task ADueProjectionIsCheckedAgainstTheSeedingPassNotALaterNarrowRead()
+    {
+        var limit = (384 * Mi).ToString("R", System.Globalization.CultureInfo.InvariantCulture);
+        var due = new Recalled(Entry(MemoryKind.Projection, null, ChargeSubject, Now.AddHours(-2),
+            dueAt: Now.AddMinutes(-1), evidence: [$"limit={limit}"]), 3, 1);
+        // The 6 h seeding read: flat 300 Mi, a miss. The model's later 5-minute read: at the limit.
+        var panels = new LaterValue(
+            Panels().Reading("memory-vs-limit", "ops", MemoryVsLimit(_ => 300 * Mi, 384 * Mi), 24),
+            "memory-vs-limit", MemoryVsLimit(_ => 384 * Mi, 384 * Mi));
+        var model = new ScriptedModel(
+            ModelReply.Of(ScriptedModel.Call(AgentTools.ReadPanel, new
+            {
+                panelId = "memory-vs-limit", from = Now.AddMinutes(-5).ToString("O"), to = Now.ToString("O"),
+            })),
+            Finish());
+        var memory = new FakeMemory([due]);
+
+        await Processor(model, panels, memory: memory).AnalyseAsync(Ids, TestContext.Current.CancellationToken);
+
+        Assert.False(Assert.Single(memory.Upserts, u => u.Entry.Id == due.Entry.Id).Entry.ProjectionHit);
+    }
+
+    /// <summary>A model call that is in flight when the deadline fires: it moves the clock and waits.</summary>
+    private sealed class HangingModel(FakeTimeProvider clock, TimeSpan advance) : IAnalystModel
+    {
+        public async Task<ModelReply> SendAsync(string system, IReadOnlyList<ModelTurn> transcript, IReadOnlyList<ToolSpec> tools, CancellationToken ct)
+        {
+            clock.Advance(advance);
+            await Task.Delay(Timeout.Infinite, ct);
+            throw new InvalidOperationException("not reached");
+        }
+    }
+
+    /// <summary>A seeding pass that takes <paramref name="slow"/> of fake time on its first read.</summary>
+    private sealed class SlowPanels(FixturePanelReader inner, FakeTimeProvider clock, TimeSpan slow) : IPanelReader
+    {
+        private int _reads;
+
+        public PanelDescriptor Describe(string id) => inner.Describe(id);
+
+        public IReadOnlyList<PanelDescriptor> All => inner.All;
+
+        public Task<PanelReading> ReadAsync(string id, PanelScope scope, TimeRange range, CancellationToken ct)
+        {
+            if (Interlocked.Increment(ref _reads) == 1)
+            {
+                clock.Advance(slow);
+            }
+
+            return inner.ReadAsync(id, scope, range, ct);
+        }
+    }
+
+    [Fact]
+    public async Task TheLoopGetsWhatIsLeftOfTheRunDeadlineAndADeadlineMidCallIsALimitNotAFailure()
+    {
+        // Seeding takes 100 s, so the loop has 270 - 25 - 100 = 145 s, not 240: a call that runs 146 s
+        // is cut by the run deadline, and the run still reports.
+        var clock = new FakeTimeProvider(Now);
+        var panels = new SlowPanels(Panels(), clock, TimeSpan.FromSeconds(100));
+        var memory = new FakeMemory([]);
+        var processor = new AnalystProcessor(new HangingModel(clock, TimeSpan.FromSeconds(146)), panels, new FakeLineage(),
+            new FakeHealth(), new FixedGraph(GraphBriefing.Missing("no graph")), memory, NullLogger<AnalystProcessor>.Instance, clock);
+
+        var report = await processor.AnalyseAsync(Ids, TestContext.Current.CancellationToken)
+            .WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        Assert.True(report.LimitReached);
+        Assert.Null(report.Narrative);
+        Assert.True(report.Usage.ElapsedSeconds < (int)AnalystProcessor.RunDeadline.TotalSeconds);
+        Assert.Contains(memory.Upserts, u => u.Entry.Kind == MemoryKind.Report);
     }
 }

@@ -17,7 +17,8 @@ namespace Processor.Analyst.Agent;
 /// <summary>
 /// What one run hands the loop. <paramref name="Memory"/> null means memory could not be read (the run
 /// starts fresh). <paramref name="Ledger"/> already holds the readings the rules and seeds were computed
-/// from; the loop adds every read it makes.
+/// from; the loop adds every read it makes. <paramref name="Sources"/> is the run's tally of evidence
+/// reads (the seeding pass's already in it); the loop adds its own. Null: the loop keeps its own.
 /// </summary>
 internal sealed record AgentInput(
     RunIds Ids,
@@ -27,14 +28,16 @@ internal sealed record AgentInput(
     IReadOnlyList<RuleBreak> Rules,
     IReadOnlyList<Seed> Seeds,
     IReadOnlyList<Recalled>? Memory,
-    ReadingLedger Ledger);
+    ReadingLedger Ledger,
+    SourceTally? Sources = null);
 
 /// <summary>
 /// How the loop ended. <paramref name="Updated"/> is every memory entry a conclusion or a remember changed or opened,
 /// latest version, in first-concluded order (ageing is the caller's). <paramref name="UnavailableSources"/>
-/// are the sources ("elastic", "prometheus", "redis") a tool call in this loop found unreachable.
-/// <paramref name="LimitReached"/> is true, and <paramref name="Narrative"/> null, when a limit ended the
-/// run before <c>finish</c>: not a failure.
+/// are the sources ("elastic", "prometheus", "redis") every read of which failed, seeding included when
+/// the tally was shared. <paramref name="LimitReached"/> is true when a limit ended the run: the loop then
+/// spent its last turn offering only <c>finish</c>, and <paramref name="Narrative"/> is that turn's
+/// narrative, or null when even that turn did not fit. Not a failure.
 /// </summary>
 internal sealed record AgentOutcome(
     IReadOnlyList<MemoryEntry> Updated,
@@ -70,48 +73,90 @@ internal sealed class AgentLoop(
         Converters = { new JsonStringEnumConverter() },
     };
 
-    public async Task<AgentOutcome> RunAsync(AgentInput input, CancellationToken ct)
+    /// <summary>A call never takes less than this in practice: the wall-clock reserve for the forced last turn.</summary>
+    internal static readonly TimeSpan MinCallReserve = TimeSpan.FromSeconds(60);
+
+    /// <summary>Conservative characters per token for estimating the next turn's input.</summary>
+    private const int CharsPerToken = 3;
+
+    internal const string BudgetEnding =
+        "The run's budget (turns, tokens or time) is ending: this is your last turn. Call " + AgentTools.Finish
+        + " now with your narrative of what you concluded; no other tool is available.";
+
+    /// <param name="wallClock">This run's wall clock, at most <see cref="AgentLimits.WallClock"/> (the
+    /// caller's whole-run deadline may leave less). Null: the full limit.</param>
+    public async Task<AgentOutcome> RunAsync(AgentInput input, CancellationToken ct, TimeSpan? wallClock = null)
     {
         ArgumentNullException.ThrowIfNull(input);
 
         var run = new RunState(input);
         var tools = AgentTools.Specs(panels.All);
+        var finishOnly = tools.Where(t => t.Name == AgentTools.Finish).ToArray();
         var start = clock.GetUtcNow();
+        var budget = wallClock is { } w && w < AgentLimits.WallClock ? w : AgentLimits.WallClock;
+        if (budget <= TimeSpan.Zero)
+        {
+            return new AgentOutcome(run.Updated, run.Rejections, null, run.Sources.Down, LimitReached: true, 0, 0, 0);
+        }
+
         var transcript = new List<ModelTurn> { new(ModelRole.User, AgentPrompt.FirstTurn(input, start), [], []) };
 
         // Bounds a single model call or read too, not only the gap between turns (the model client has
         // no timeout of its own). `ct` stays untouched so a caller's cancellation is told apart.
-        using var deadline = new CancellationTokenSource(AgentLimits.WallClock, clock);
+        using var deadline = new CancellationTokenSource(budget, clock);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, deadline.Token);
         var runCt = linked.Token;
 
         var turns = 0;
         long inTokens = 0, outTokens = 0;
         string? narrative = null;
+        var limitReached = false;
+
+        // For the next turn's estimate: its input is about the last input, plus the last output, plus
+        // whatever went back since.
+        long lastIn = 0, lastOut = 0, maxOut = 0;
+        long pendingChars = transcript[0].Text!.Length;
+        var slowest = TimeSpan.Zero;
 
         try
         {
-            while (narrative is null && turns < AgentLimits.MaxTurns
-                   && inTokens + outTokens < AgentLimits.MaxTokens
-                   && clock.GetUtcNow() - start < AgentLimits.WallClock)
+            while (narrative is null)
             {
-                ModelReply reply;
-                try
+                var remaining = budget - (clock.GetUtcNow() - start);
+                if (remaining <= TimeSpan.Zero)
                 {
-                    reply = await model.SendAsync(AgentPrompt.System, transcript, tools, runCt).ConfigureAwait(false);
+                    limitReached = true;
+                    break;
                 }
-                catch (OperationCanceledException) when (ct.IsCancellationRequested || deadline.IsCancellationRequested)
+
+                // The last turn is the one after which no further turn would fit (turns, tokens: this turn
+                // and one more of the same size; time: the slowest call so far, at least a minute). It
+                // offers only finish, so a limit never ends the run without the model's narrative.
+                var estimate = lastIn + lastOut + (pendingChars / CharsPerToken) + maxOut;
+                if (turns + 1 >= AgentLimits.MaxTurns
+                    || inTokens + outTokens + (2 * estimate) > AgentLimits.MaxTokens
+                    || remaining < (slowest > MinCallReserve ? slowest : MinCallReserve))
                 {
-                    throw;
+                    limitReached = true;
+                    var final = await FinalTurnAsync(transcript, finishOnly, runCt, ct, deadline).ConfigureAwait(false);
+                    turns++;
+                    inTokens += final.InputTokens;
+                    outTokens += final.OutputTokens;
+                    narrative = NarrativeOf(final);
+                    break;
                 }
-                catch (Exception ex) when (ex is not OutOfMemoryException)
-                {
-                    throw new FailedException($"the model could not be reached: {ex.Message}", ex);
-                }
+
+                var called = clock.GetUtcNow();
+                var reply = await SendAsync(transcript, tools, runCt, ct, deadline).ConfigureAwait(false);
+                var took = clock.GetUtcNow() - called;
+                slowest = took > slowest ? took : slowest;
 
                 turns++;
                 inTokens += reply.InputTokens;
                 outTokens += reply.OutputTokens;
+                lastIn = reply.InputTokens;
+                lastOut = reply.OutputTokens;
+                maxOut = Math.Max(maxOut, reply.OutputTokens);
 
                 if (reply.ToolCalls.Count == 0)
                 {
@@ -121,6 +166,7 @@ internal sealed class AgentLoop(
                     }
 
                     transcript.Add(new ModelTurn(ModelRole.User, Nudge, [], []));
+                    pendingChars = Nudge.Length;
                     continue;
                 }
 
@@ -143,16 +189,71 @@ internal sealed class AgentLoop(
                 }
 
                 transcript.Add(new ModelTurn(ModelRole.User, null, [], results));
+                pendingChars = results.Sum(r => (long)r.Content.Length);
             }
         }
         catch (OperationCanceledException) when (deadline.IsCancellationRequested && !ct.IsCancellationRequested)
         {
-            // The wall clock ran out mid-call: a limit, not a failure.
+            // The wall clock ran out mid-call or mid-read: a limit, not a failure.
+            limitReached = true;
         }
 
         return new AgentOutcome(
-            run.Updated, run.Rejections, narrative, run.Unavailable, LimitReached: narrative is null,
+            run.Updated, run.Rejections, narrative, run.Sources.Down, limitReached || narrative is null,
             turns, inTokens, outTokens);
+    }
+
+    private async Task<ModelReply> SendAsync(
+        IReadOnlyList<ModelTurn> transcript, IReadOnlyList<ToolSpec> tools, CancellationToken runCt,
+        CancellationToken ct, CancellationTokenSource deadline)
+    {
+        try
+        {
+            return await model.SendAsync(AgentPrompt.System, transcript, tools, runCt).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested || deadline.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            throw new FailedException($"the model could not be reached: {ex.Message}", ex);
+        }
+    }
+
+    /// <summary>The forced last turn: the budget message rides on the last user turn, and only finish is offered.</summary>
+    private Task<ModelReply> FinalTurnAsync(
+        List<ModelTurn> transcript, IReadOnlyList<ToolSpec> finishOnly, CancellationToken runCt,
+        CancellationToken ct, CancellationTokenSource deadline)
+    {
+        var last = transcript[^1];
+        if (last.Role == ModelRole.User)
+        {
+            transcript[^1] = last with
+            {
+                Text = string.IsNullOrEmpty(last.Text) ? BudgetEnding : last.Text + "\n\n" + BudgetEnding,
+            };
+        }
+        else
+        {
+            transcript.Add(new ModelTurn(ModelRole.User, BudgetEnding, [], []));
+        }
+
+        return SendAsync(transcript, finishOnly, runCt, ct, deadline);
+    }
+
+    /// <summary>The narrative of the forced last turn: its finish call's, else its text, else null.</summary>
+    private static string? NarrativeOf(ModelReply reply)
+    {
+        foreach (var call in reply.ToolCalls.Where(c => c.ToolName == AgentTools.Finish))
+        {
+            if (AgentTools.Bind(call).Input is FinishInput f)
+            {
+                return f.Narrative;
+            }
+        }
+
+        return string.IsNullOrWhiteSpace(reply.Text) ? null : reply.Text.Trim();
     }
 
     private async Task<(ModelToolResult Result, string? Narrative)> ExecuteAsync(ModelToolCall call, RunState run, CancellationToken ct)
@@ -197,10 +298,11 @@ internal sealed class AgentLoop(
         }
         catch (PanelUnavailableException ex)
         {
-            run.Down(SourceOf(panels.Describe(p.PanelId).Layer));
+            run.Sources.Read(SourceOf(panels.Describe(p.PanelId).Layer), ok: false);
             return Error(call, $"{ex.Message}. That source is down for now; carry on with the others.");
         }
 
+        run.Sources.Read(SourceOf(reading.Layer), ok: true);
         var minted = run.Input.Ledger.Add(SourceOf(reading.Layer), p.PanelId, range.From, range.To, reading.ValueJson);
         return Ok(call, new JsonObject
         {
@@ -233,12 +335,14 @@ internal sealed class AgentLoop(
             summary = await lineage.TraceAsync(new LineageRequest(run.Input.Scope.WorkflowId, l.StepId, l.Result, range), ct)
                 .ConfigureAwait(false);
         }
-        catch (PanelUnavailableException ex)
+        catch (Exception ex) when (ex is not (OperationCanceledException or OutOfMemoryException))
         {
-            run.Down("elastic");
+            // Unreachable, or an answer of a shape the parser did not expect: either way not read.
+            run.Sources.Read("elastic", ok: false);
             return Error(call, $"{ex.Message}. That source is down for now; carry on with the others.");
         }
 
+        run.Sources.Read("elastic", ok: true);
         var value = new JsonObject
         {
             ["stepId"] = l.StepId.ToString("D"),
@@ -271,9 +375,11 @@ internal sealed class AgentLoop(
     private async Task<ModelToolResult> ReadHealthAsync(ModelToolCall call, RunState run, DateTimeOffset now, CancellationToken ct)
     {
         var snapshot = await health.ReadAsync(run.Input.Graph, ct).ConfigureAwait(false);
-        if (snapshot.Unavailable is { } down)
+        run.Sources.Read("redis", snapshot.Citable);
+        if (!snapshot.Citable)
         {
-            run.Down(down);
+            // Nothing was read: a reading of it would make every processor look unhealthy.
+            return Error(call, "Redis could not be read; health is unknown, not unhealthy. Carry on with the others.");
         }
 
         var valueJson = JsonSerializer.Serialize(snapshot, Json);
@@ -296,11 +402,6 @@ internal sealed class AgentLoop(
 
     private static ModelToolResult Recall(ModelToolCall call, RunState run)
     {
-        if (run.Input.Memory is null)
-        {
-            run.Down("elastic");
-        }
-
         var b = new System.Text.StringBuilder("Memory (leads, not evidence):\n");
         AgentPrompt.AppendMemory(b, run.Input.Memory);
         return new ModelToolResult(call.CallId, b.ToString(), IsError: false);
@@ -335,12 +436,20 @@ internal sealed class AgentLoop(
         }
 
         run.Put(updated);
-        return Ok(call, new JsonObject
+        var result = new JsonObject
         {
             ["suspicionId"] = updated.Id.ToString("D"),
             ["state"] = updated.State?.ToString(),
             ["evidence"] = new JsonArray([.. updated.EvidenceSummaries.Select(e => (JsonNode)e)]),
-        });
+        };
+        if (updated.UnverifiedNumbers is { Count: > 0 } unverified)
+        {
+            // A flag, not a rejection: the report shows these against the item.
+            result["unverifiedNumbers"] = new JsonArray([.. unverified.Select(n => (JsonNode)n)]);
+            result["note"] = "these numbers in your reasoning match no value of the readings you cited";
+        }
+
+        return Ok(call, result);
     }
 
     private static ModelToolResult RememberEntry(ModelToolCall call, RememberInput m, RunState run, DateTimeOffset now)
@@ -350,9 +459,11 @@ internal sealed class AgentLoop(
             return Error(call, $"the run already remembered {AgentLimits.MaxRemembersPerRun} entries, the most one run may; call {AgentTools.Finish}");
         }
 
-        var existing = m.EntryId is { } id ? run.Current(id) : null;
+        // Upsert by (kind, subject): remembering again what is already remembered reconfirms it.
+        var existing = m.EntryId is { } id ? run.Current(id) : run.Same(m.Kind, m.Subject);
         var (updated, rejected) = MemoryLifecycle.Remember(
-            existing, new RememberRequest(m.EntryId, m.Kind, m.Subject, m.Summary, m.CitedReadingIds), run.Input.Ledger, run.Input.Ids, now);
+            existing, new RememberRequest(m.EntryId ?? existing?.Id, m.Kind, m.Subject, m.Summary, m.CitedReadingIds),
+            run.Input.Ledger, run.Input.Ids, now);
         if (rejected is not null || updated is null)
         {
             var why = rejected ?? "nothing was remembered";
@@ -401,14 +512,15 @@ internal sealed class AgentLoop(
     private static ModelToolResult Error(ModelToolCall call, string message)
         => new(call.CallId, message, IsError: true);
 
-    /// <summary>One run's mutable state: conclusions so far, rejections, sources found down.</summary>
+    /// <summary>One run's mutable state: conclusions so far, rejections, the source tally.</summary>
     private sealed class RunState(AgentInput input)
     {
         private readonly List<MemoryEntry> _updated = [];
         private readonly Dictionary<Guid, int> _index = [];
-        private readonly List<string> _unavailable = [];
 
         internal AgentInput Input { get; } = input;
+
+        internal SourceTally Sources { get; } = input.Sources ?? new SourceTally();
 
         internal List<string> Rejections { get; } = [];
 
@@ -418,13 +530,21 @@ internal sealed class AgentLoop(
 
         internal IReadOnlyList<MemoryEntry> Updated => _updated.ToArray();
 
-        internal IReadOnlyList<string> Unavailable => _unavailable.ToArray();
-
         /// <summary>The latest version of an entry: as concluded earlier this run, else as recalled.</summary>
         internal MemoryEntry? Current(Guid id)
             => _index.TryGetValue(id, out var i)
                 ? _updated[i]
                 : Input.Memory?.FirstOrDefault(m => m.Entry.Id == id)?.Entry;
+
+        /// <summary>The latest version of an entry of <paramref name="kind"/> about <paramref name="subject"/> (trimmed, any case), or null.</summary>
+        internal MemoryEntry? Same(MemoryKind kind, string subject)
+        {
+            bool Matches(MemoryEntry e) => e.Kind == kind
+                && string.Equals(e.Subject.Trim(), subject.Trim(), StringComparison.OrdinalIgnoreCase);
+
+            return _updated.LastOrDefault(Matches)
+                ?? (Input.Memory?.Select(m => m.Entry).FirstOrDefault(Matches) is { } recalled ? Current(recalled.Id) : null);
+        }
 
         internal void Put(MemoryEntry entry, bool conclusion = true)
         {
@@ -445,14 +565,6 @@ internal sealed class AgentLoop(
             {
                 _index[entry.Id] = _updated.Count;
                 _updated.Add(entry);
-            }
-        }
-
-        internal void Down(string source)
-        {
-            if (!_unavailable.Contains(source, StringComparer.Ordinal))
-            {
-                _unavailable.Add(source);
             }
         }
     }
