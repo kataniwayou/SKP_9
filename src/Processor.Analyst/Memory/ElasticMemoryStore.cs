@@ -74,7 +74,9 @@ internal sealed class ElasticMemoryStore : IMemoryStore
                 """.Replace("__T__", t);
             var report = await SearchAsync(reportQuery, ct);
 
-            return entries.Concat(report).OrderByDescending(r => r.Entry.LastExamined).Take(RecallLimit).ToList();
+            // At most 199 entries, then the report: the cap of 200 never crowds the report out.
+            return entries.OrderByDescending(r => r.Entry.LastExamined).Take(RecallLimit - 1).Concat(report)
+                .OrderByDescending(r => r.Entry.LastExamined).ToList();
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
         catch (Exception ex)
@@ -168,13 +170,14 @@ internal sealed class ElasticMemoryStore : IMemoryStore
             : new Recalled(entry, root.GetProperty("_seq_no").GetInt64(), root.GetProperty("_primary_term").GetInt64());
     }
 
+    /// <summary>Retention delete. Proven suspicions are kept until they are resolved: they never expire.</summary>
     public async Task PruneAsync(DateTimeOffset olderThan, CancellationToken ct)
     {
         try
         {
             await EnsureIndexAsync(ct);
             var cutoff = olderThan.UtcDateTime.ToString("O");
-            var body = """{"query":{"range":{"lastExamined":{"lt":"__C__"}}}}""".Replace("__C__", cutoff);
+            var body = """{"query":{"bool":{"filter":[{"range":{"lastExamined":{"lt":"__C__"}}}],"must_not":[{"term":{"state":"Proven"}}]}}}""".Replace("__C__", cutoff);
             using var content = new StringContent(body, Encoding.UTF8, "application/json");
             using var resp = await _http.PostAsync($"/{Index}/_delete_by_query?conflicts=proceed", content, ct);
             if (!resp.IsSuccessStatusCode)

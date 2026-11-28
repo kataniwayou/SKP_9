@@ -187,4 +187,68 @@ public sealed class ElasticMemoryStoreTests
 
         Assert.Single(h.Requests, x => x.Url == "/skp-analyst-memory");
     }
+
+    [Fact]
+    public async Task PruneKeepsProvenSuspicions()
+    {
+        var h = new Routed(_ => (HttpStatusCode.OK, "{}"));
+
+        await Store(h).PruneAsync(Now.AddDays(-30), CancellationToken.None);
+
+        var del = h.Requests.Single(x => x.Url.Contains("_delete_by_query"));
+        Assert.Contains("\"must_not\":[{\"term\":{\"state\":\"Proven\"}}]", del.Body);
+    }
+
+    [Fact]
+    public async Task RecallAsksOnlyForOpenAndProvenSuspicionsUpTo200()
+    {
+        var h = new Routed(_ => (HttpStatusCode.OK, "{\"hits\":{\"hits\":[]}}"));
+
+        await Store(h).RecallAsync(Target, CancellationToken.None);
+
+        var main = h.Requests.First(x => x.Url.Contains("_search"));
+        Assert.Contains("\"size\":200", main.Body);
+        Assert.Contains("\"state\":[\"Open\",\"Proven\"]", main.Body);
+        Assert.DoesNotContain("Resolved", main.Body);
+        Assert.DoesNotContain("Disproved", main.Body);
+        Assert.DoesNotContain("Expired", main.Body);
+    }
+
+    [Fact]
+    public async Task TheReportSurvivesTheCap()
+    {
+        string Hit(MemoryKind k, int minute) => "{\"_seq_no\":1,\"_primary_term\":1,\"_source\":"
+            + JsonSerializer.Serialize(Entry("x") with { Kind = k, LastExamined = Now.AddMinutes(-minute) }, Json) + "}";
+        var many = string.Join(",", Enumerable.Range(1, 200).Select(i => Hit(MemoryKind.Behaviour, i)));
+        var h = new Routed(s => s.Body.Contains("\"Report\"")
+            ? (HttpStatusCode.OK, "{\"hits\":{\"hits\":[" + Hit(MemoryKind.Report, 500) + "]}}")
+            : (HttpStatusCode.OK, "{\"hits\":{\"hits\":[" + many + "]}}"));
+
+        var recalled = await Store(h).RecallAsync(Target, CancellationToken.None);
+
+        Assert.Equal(200, recalled!.Count);
+        Assert.Contains(recalled, r => r.Entry.Kind == MemoryKind.Report);
+    }
+
+    [Fact]
+    public async Task AConflictOnCreateReReadsReappliesAndUpdatesConditionally()
+    {
+        var puts = 0;
+        var h = new Routed(s =>
+        {
+            if (s.Method == HttpMethod.Put && s.Url.Contains("_doc"))
+                return ++puts == 1 ? (HttpStatusCode.Conflict, "{}") : (HttpStatusCode.OK, "{}");
+            if (s.Method == HttpMethod.Get) return (HttpStatusCode.OK, GetDoc(3, 1, "theirs"));
+            return (HttpStatusCode.OK, "{}");
+        });
+        var calls = 0;
+
+        var ok = await Store(h).UpsertAsync(Entry("mine"), null, cur => { calls++; return cur; }, CancellationToken.None);
+
+        Assert.True(ok);
+        Assert.Equal(1, calls);
+        var puts2 = h.Requests.Where(x => x.Method == HttpMethod.Put && x.Url.Contains("_doc")).ToList();
+        Assert.Contains("op_type=create", puts2[0].Url);
+        Assert.Contains("if_seq_no=3&if_primary_term=1", puts2[1].Url);
+    }
 }
