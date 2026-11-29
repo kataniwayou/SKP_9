@@ -69,7 +69,11 @@ internal sealed class AnalystProcessor(
     /// <summary>Kept back from the loop for the end-of-run memory writes (one <see cref="MemoryCallBudget"/>, with slack).</summary>
     internal static readonly TimeSpan MemoryWriteReserve = TimeSpan.FromSeconds(25);
 
-    internal const string NoSourceReachable = "no evidence source reachable";
+    /// <summary>Failed: an evidence source every read of which failed. The source names follow.</summary>
+    internal const string SourceDown = "an evidence source could not be reached";
+
+    /// <summary>Cancelled: everything was reachable and the report holds nothing for an operator.</summary>
+    internal const string NothingToReport = "nothing to report";
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
@@ -96,6 +100,14 @@ internal sealed class AnalystProcessor(
         var ids = new RunIds(config.TargetWorkflowId, WorkflowId, CorrelationId, branchExecutionId);
 
         var report = await AnalyseAsync(ids, ct).ConfigureAwait(false);
+
+        // Step outcomes (user ruling 2026-11-29): an unreachable source or model has already failed the
+        // step; reachable but nothing to report cancels it (memory is already written, nothing is sent,
+        // so the exporter does not run); anything else completes it with the report.
+        if (!report.HasSomethingToReport)
+        {
+            throw new CancelledException(NothingToReport);
+        }
 
         await SendToPostAsync(AnalystReport.Serialize(report), branchExecutionId, ct).ConfigureAwait(false);
     }
@@ -178,10 +190,13 @@ internal sealed class AnalystProcessor(
             ? ledger.Add("redis", "health", snapshot.At, snapshot.At, JsonSerializer.Serialize(snapshot, Json))
             : null;
 
-        // Only when no reading at all was minted from elastic, prometheus and redis.
-        if (ledger.All.Count == 0)
+        // Any of elastic, prometheus and redis down fails the step, before the model is asked: a run
+        // blind to one source could find nothing and wrongly report nothing (user ruling 2026-11-29).
+        // One failed read of a source that answered others is not that source down. Memory is not an
+        // evidence source: its being down runs the agent fresh and never fails the step.
+        if (sources.Down is { Count: > 0 } down)
         {
-            throw new FailedException(NoSourceReachable);
+            throw new FailedException($"{SourceDown}: {string.Join(", ", down)}");
         }
 
         var byPanel = ledger.All.GroupBy(r => r.Subject, StringComparer.Ordinal)

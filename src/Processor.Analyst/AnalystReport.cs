@@ -1,5 +1,6 @@
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Processor.Analyst.Panels;
 using Processor.Analyst.Readings;
 using Processor.Analyst.Seeds;
@@ -58,6 +59,14 @@ internal sealed record AnalystReport(
 {
     // Never null once constructed: the schema requires an array.
     public IReadOnlyList<string>? UnverifiedNumbers { get; init; } = UnverifiedNumbers ?? [];
+
+    /// <summary>
+    /// Whether an operator has anything to read: a problem (new or still proven), an open suspicion, a
+    /// rule break, or a problem resolved. A disproved or expired suspicion alone is internal.
+    /// </summary>
+    [JsonIgnore]
+    public bool HasSomethingToReport
+        => Proven.Count + StillProven.Count + Open.Count + Resolved.Count + RuleBreaks.Count > 0;
 
     /// <summary>Kept under Kafka's ~1 MB default with room for the envelope.</summary>
     internal const int MaxBytes = 900 * 1024;

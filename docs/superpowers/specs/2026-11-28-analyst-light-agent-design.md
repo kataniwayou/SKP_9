@@ -151,8 +151,15 @@ Deterministic enforcement:
   by code and the suspicion stays open.
 - **Limits.** Maximum turns, tokens and wall-clock time are compiled constants (builder's call:
   constants rather than payload, so the payload stays one field; see §9). Exhaustion closes the run
-  normally with every unresolved suspicion reported as open — it is not a failed step. Only a facility
-  failure (model unreachable, every source unreachable, invalid payload) fails the step.
+  normally with every unresolved suspicion reported as open — it is not a failed step.
+- **Step outcomes (user ruling 2026-11-29).** **Failed** — infrastructure: the model unreachable, any
+  of Elasticsearch, Prometheus or Redis unreachable (every read of it failed; one failed read of a
+  source that answered others is not), or an invalid payload; nothing is sent and no memory written.
+  **Cancelled** — everything reachable but nothing for an operator (no proven or still-proven
+  problem, open suspicion, rule break or resolved problem; disproved/expired alone are internal);
+  memory is written, nothing is sent, so the exporter does not run. **Completed** — anything else,
+  with the report. The memory index is the agent's internal store, not an evidence source: its
+  being unreachable runs the agent fresh and never fails the step (guard 4 kept).
 
 ## 7. Bad things for the running chain (seed list, from the live chain 8cfdbcdb)
 

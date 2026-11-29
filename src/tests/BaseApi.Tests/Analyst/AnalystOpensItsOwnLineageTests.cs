@@ -3,6 +3,7 @@ using BaseApi.Tests.Support;
 using Messaging.Contracts;
 using Messaging.Transport;
 using NSubstitute;
+using Processor.Analyst.Health;
 using Xunit;
 
 namespace BaseApi.Tests.Analyst;
@@ -32,7 +33,9 @@ public sealed class AnalystOpensItsOwnLineageTests
         await sender.SendAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Do<ProcessedData>(sends.Add),
                                Arg.Any<CancellationToken>(), Arg.Any<string?>());
 
-        var processor = AnalystProcessorTests.Processor(new ScriptedModel(AnalystProcessorTests.Finish()));
+        // Out of the live set (rule break #16): something to report, so the report is sent.
+        var processor = AnalystProcessorTests.Processor(new ScriptedModel(AnalystProcessorTests.Finish()),
+            health: new AnalystProcessorTests.FakeHealth(new HealthSnapshot(AnalystProcessorTests.Now, false, true, [], null)));
 
         processor.BeginDispatch(TestDispatch.State(sender, C, W, S, P));
 

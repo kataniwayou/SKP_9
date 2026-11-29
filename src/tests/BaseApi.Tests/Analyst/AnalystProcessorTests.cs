@@ -131,8 +131,85 @@ public sealed class AnalystProcessorTests
         var ex = await Assert.ThrowsAsync<FailedException>(
             () => processor.AnalyseAsync(Ids, TestContext.Current.CancellationToken));
 
-        Assert.Contains("no evidence source reachable", ex.Message, StringComparison.Ordinal);
+        Assert.StartsWith(AnalystProcessor.SourceDown, ex.Message, StringComparison.Ordinal);
         Assert.Empty(model.Received);
+    }
+
+    [Fact]
+    public async Task OneSourceDownFailsTheStepBeforeTheModelIsAsked()
+    {
+        var model = new ScriptedModel(Finish());
+        var panels = Panels().Failing("step-outcomes-by-step", "elasticsearch could not be reached", layer: "business");
+        var processor = Processor(model, panels, lineage: new FakeLineage(down: true));
+
+        var ex = await Assert.ThrowsAsync<FailedException>(
+            () => processor.AnalyseAsync(Ids, TestContext.Current.CancellationToken));
+
+        Assert.Equal($"{AnalystProcessor.SourceDown}: elastic", ex.Message);
+        Assert.Empty(model.Received);
+    }
+
+    [Fact]
+    public async Task AnUnreachableModelFailsTheStepAndWritesNoMemory()
+    {
+        var memory = new FakeMemory([]);
+        var processor = Processor(new ThrowingModel(), memory: memory);
+
+        await Assert.ThrowsAsync<FailedException>(
+            () => processor.AnalyseAsync(Ids, TestContext.Current.CancellationToken));
+
+        Assert.Empty(memory.Upserts);
+    }
+
+    private sealed class ThrowingModel : IAnalystModel
+    {
+        public Task<ModelReply> SendAsync(string system, IReadOnlyList<ModelTurn> transcript, IReadOnlyList<ToolSpec> tools, CancellationToken ct)
+            => throw new HttpRequestException("kimi could not be reached");
+    }
+
+    private static async Task<List<ProcessedData>> DispatchAsync(AnalystProcessor processor)
+    {
+        var sender = Substitute.For<IQueueSender>();
+        var sends = new List<ProcessedData>();
+        await sender.SendAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Do<ProcessedData>(sends.Add),
+                               Arg.Any<CancellationToken>(), Arg.Any<string?>());
+        processor.BeginDispatch(TestDispatch.State(sender, Guid.NewGuid(), Monitor, Guid.NewGuid(), Guid.NewGuid()));
+        await processor.ExecuteAsync([], JsonSerializer.Serialize(new { targetWorkflowId = Target }), Guid.Empty,
+            TestContext.Current.CancellationToken);
+        return sends;
+    }
+
+    [Fact]
+    public async Task NothingToReportCancelsTheStepSendsNothingAndStillWritesMemory()
+    {
+        var memory = new FakeMemory([]);
+        var processor = Processor(new ScriptedModel(Finish()), memory: memory);
+
+        var ex = await Assert.ThrowsAsync<CancelledException>(() => DispatchAsync(processor));
+
+        Assert.Equal(AnalystProcessor.NothingToReport, ex.Message);
+        Assert.Contains(memory.Upserts, u => u.Entry.Kind == MemoryKind.Report);
+    }
+
+    [Fact]
+    public async Task AnOpenSuspicionIsSomethingToReportAndCompletesTheStep()
+    {
+        var processor = Processor(new ScriptedModel(Finish()), memory: new FakeMemory([Remembered(SuspicionState.Open)]));
+
+        var sends = await DispatchAsync(processor);
+
+        Assert.Single(sends);
+    }
+
+    [Fact]
+    public async Task OnlyDisprovedOrExpiredIsNothingToReport()
+    {
+        var processor = Processor(new ScriptedModel(Finish()), memory: new FakeMemory([Remembered(SuspicionState.Open, runsOpen: 11)]));
+
+        var report = await processor.AnalyseAsync(Ids, TestContext.Current.CancellationToken);
+
+        Assert.Single(report.Expired);
+        Assert.False(report.HasSomethingToReport);
     }
 
     [Fact]
@@ -142,7 +219,9 @@ public sealed class AnalystProcessorTests
         var sends = new List<ProcessedData>();
         await sender.SendAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Do<ProcessedData>(sends.Add),
                                Arg.Any<CancellationToken>(), Arg.Any<string?>());
-        var processor = Processor(new ScriptedModel(Finish()), memory: new FakeMemory(null));
+        // A workflow out of the live set is rule break #16: something to report, so the report is sent.
+        var processor = Processor(new ScriptedModel(Finish()),
+            health: new FakeHealth(new HealthSnapshot(Now, false, true, [], null)), memory: new FakeMemory(null));
         processor.BeginDispatch(TestDispatch.State(sender, Guid.NewGuid(), Monitor, Guid.NewGuid(), Guid.NewGuid()));
 
         await processor.ExecuteAsync([], JsonSerializer.Serialize(new { targetWorkflowId = Target }), Guid.Empty,
@@ -348,31 +427,32 @@ public sealed class AnalystProcessorTests
     }
 
     [Fact]
-    public async Task AFaultedGraphReadIsRedisDownNotRuleBreak16()
+    public async Task AFaultedGraphReadIsRedisDownAndFailsTheStep()
     {
         var processor = Processor(new ScriptedModel(Finish()),
             health: new RedisHealthSource(new ThrowingReads(), new FakeTimeProvider(Now)),
             graph: GraphBriefing.Fault("the running graph could not be read: RedisConnectionException: down"));
 
-        var report = await processor.AnalyseAsync(Ids, TestContext.Current.CancellationToken);
+        // Redis is down, not "the workflow is not running": the step fails, it does not report rule #16.
+        var ex = await Assert.ThrowsAsync<FailedException>(
+            () => processor.AnalyseAsync(Ids, TestContext.Current.CancellationToken));
 
-        Assert.Contains("redis", report.UnavailableSources);
-        Assert.DoesNotContain(report.RuleBreaks, r => r.SpecItem == 16);
+        Assert.Equal($"{AnalystProcessor.SourceDown}: redis", ex.Message);
     }
 
     [Fact]
-    public async Task AnEntirelyUnreadHealthSnapshotIsNotCitable()
+    public async Task AnEntirelyUnreadHealthSnapshotIsRedisDownAndFailsTheStep()
     {
         var unhealthy = new ProcessorHealth(Guid.NewGuid(), "expander", [], AnyHealthy: false, Read: false);
         var model = new ScriptedModel(Finish());
         var processor = Processor(model, health: new FakeHealth(new HealthSnapshot(Now, true, true, [unhealthy], "redis")));
 
-        var report = await processor.AnalyseAsync(Ids, TestContext.Current.CancellationToken);
+        var ex = await Assert.ThrowsAsync<FailedException>(
+            () => processor.AnalyseAsync(Ids, TestContext.Current.CancellationToken));
 
-        Assert.DoesNotContain(report.RuleBreaks, r => r.SpecItem is 15 or 16);
-        var first = model.Received[0].Transcript[0].Text!;
-        var healthSection = first[first.IndexOf("## Health", StringComparison.Ordinal)..first.IndexOf("## Rule breaks", StringComparison.Ordinal)];
-        Assert.DoesNotContain("[reading", healthSection, StringComparison.Ordinal);
+        // An unread processor is unknown, never "unhealthy": the step fails rather than report rule #15.
+        Assert.Equal($"{AnalystProcessor.SourceDown}: redis", ex.Message);
+        Assert.Empty(model.Received);
     }
 
     [Fact]
@@ -465,18 +545,21 @@ public sealed class AnalystProcessorTests
     }
 
     [Fact]
-    public async Task ASourceEveryReadOfWhichFailedIsListedAndMemoryDownIsNot()
+    public async Task ASourceEveryReadOfWhichFailedFailsTheStepAndMemoryDownIsNotElastic()
     {
         var panels = new FixturePanelReader()
             .Reading("step-outcomes-by-step", "business", Outcomes, 12)
             .Failing("queue-depth", "prometheus could not be reached")
             .Failing("restarts", "prometheus could not be reached");
-        var processor = Processor(new ScriptedModel(Finish()), panels, memory: new FakeMemory(null));
+        var model = new ScriptedModel(Finish());
+        var processor = Processor(model, panels, memory: new FakeMemory(null));
 
-        var report = await processor.AnalyseAsync(Ids, TestContext.Current.CancellationToken);
+        var ex = await Assert.ThrowsAsync<FailedException>(
+            () => processor.AnalyseAsync(Ids, TestContext.Current.CancellationToken));
 
-        Assert.Equal(["prometheus"], report.UnavailableSources);
-        Assert.True(report.MemoryUnavailable);
+        // Prometheus is down; memory being down too is not "elastic".
+        Assert.Equal($"{AnalystProcessor.SourceDown}: prometheus", ex.Message);
+        Assert.Empty(model.Received);
     }
 
     /// <summary>Lineage whose answers had a shape its parser did not expect.</summary>
