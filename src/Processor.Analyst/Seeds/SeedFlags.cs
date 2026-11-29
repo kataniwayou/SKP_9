@@ -49,8 +49,13 @@ internal static class SeedFlags
     private static readonly TimeSpan NewCauseWindow = TimeSpan.FromHours(1);
     private static readonly TimeSpan DefaultBucket = TimeSpan.FromMinutes(5);
 
-    private static readonly string[] BurstPanels = ["not-acked", "produce-faults", "restarts", "gate-open"];
-    private static readonly string[] TrendPanels = ["queue-depth", "dead-letter-depth"];
+    private static readonly string[] BurstPanels =
+    [
+        "not-acked", "produce-faults", "restarts", "gate-open",
+        "orchestrator-not-acked", "orchestrator-produce-faults", "orchestrator-restarts", "orchestrator-gate-open",
+    ];
+
+    private static readonly string[] TrendPanels = ["queue-depth", "dead-letter-depth", "orchestrator-queue-depth", "orchestrator-dead-letter-depth"];
 
     // ----------------------------------------------------------------------------------------
     // Pure statistics
@@ -152,40 +157,48 @@ internal static class SeedFlags
             breaks.Add(new RuleBreak(3, "no outcome record from the entry steps in the last 3 buckets", entry.Id));
         }
 
-        if (Series(byPanel, "dead-letter-depth") is { Count: > 0 } dl && dl.Max(s => s.Max) > 0)
+        // Each rule holds for the processors' panel and for its orchestrator twin (prefix "orchestrator-").
+        foreach (var (prefix, who) in new[] { ("", ""), ("orchestrator-", "orchestrator ") })
         {
-            breaks.Add(new RuleBreak(6, $"dead-letter depth peaked at {Fmt(dl.Max(s => s.Max))}", byPanel["dead-letter-depth"].Id));
-        }
-
-        if (Series(byPanel, "queue-consumers") is { Count: > 0 } qc)
-        {
-            // Last point only: a queue that had no consumer earlier but recovered is not flagged.
-            var none = qc.Where(s => s.Last == 0).Select(s => s.Name).ToArray();
-            if (none.Length > 0)
+            var dlPanel = prefix + "dead-letter-depth";
+            if (Series(byPanel, dlPanel) is { Count: > 0 } dl && dl.Max(s => s.Max) > 0)
             {
-                breaks.Add(new RuleBreak(7, $"no consumers attached on: {string.Join(", ", none)}", byPanel["queue-consumers"].Id));
+                breaks.Add(new RuleBreak(6, $"{who}dead-letter depth peaked at {Fmt(dl.Max(s => s.Max))}", byPanel[dlPanel].Id));
             }
-        }
 
-        if (Series(byPanel, "restarts") is { Count: > 0 } rs && rs.Sum(s => s.Sum) > 0)
-        {
-            breaks.Add(new RuleBreak(10, $"{Fmt(rs.Sum(s => s.Sum))} replica start(s) in the window", byPanel["restarts"].Id));
-        }
-
-        if (Series(byPanel, "gate-open") is { Count: > 0 } gates)
-        {
-            var shut = gates.Where(s => s.Label("kind") != "trips" && s.Min < 1).Select(s => s.Name).ToArray();
-            if (shut.Length > 0)
+            var qcPanel = prefix + "queue-consumers";
+            if (Series(byPanel, qcPanel) is { Count: > 0 } qc)
             {
-                breaks.Add(new RuleBreak(11, $"L2 gate below 1 on: {string.Join(", ", shut)}", byPanel["gate-open"].Id));
+                // Last point only: a queue that had no consumer earlier but recovered is not flagged.
+                var none = qc.Where(s => s.Last == 0).Select(s => s.Name).ToArray();
+                if (none.Length > 0)
+                {
+                    breaks.Add(new RuleBreak(7, $"no consumers attached on: {string.Join(", ", none)}", byPanel[qcPanel].Id));
+                }
             }
-        }
 
-        foreach (var panel in new[] { "not-acked", "produce-faults" })
-        {
-            if (Series(byPanel, panel) is { Count: > 0 } s && s.Sum(x => x.Sum) > 0)
+            var rsPanel = prefix + "restarts";
+            if (Series(byPanel, rsPanel) is { Count: > 0 } rs && rs.Sum(s => s.Sum) > 0)
             {
-                breaks.Add(new RuleBreak(12, $"{panel}: {Fmt(s.Sum(x => x.Sum))} in the window", byPanel[panel].Id));
+                breaks.Add(new RuleBreak(10, $"{Fmt(rs.Sum(s => s.Sum))} {who}replica start(s) in the window", byPanel[rsPanel].Id));
+            }
+
+            var gatePanel = prefix + "gate-open";
+            if (Series(byPanel, gatePanel) is { Count: > 0 } gates)
+            {
+                var shut = gates.Where(s => s.Label("kind") != "trips" && s.Min < 1).Select(s => s.Name).ToArray();
+                if (shut.Length > 0)
+                {
+                    breaks.Add(new RuleBreak(11, $"{who}L2 gate below 1 on: {string.Join(", ", shut)}", byPanel[gatePanel].Id));
+                }
+            }
+
+            foreach (var panel in new[] { prefix + "not-acked", prefix + "produce-faults" })
+            {
+                if (Series(byPanel, panel) is { Count: > 0 } s && s.Sum(x => x.Sum) > 0)
+                {
+                    breaks.Add(new RuleBreak(12, $"{panel}: {Fmt(s.Sum(x => x.Sum))} in the window", byPanel[panel].Id));
+                }
             }
         }
 
@@ -303,8 +316,13 @@ internal static class SeedFlags
             }
         }
 
-        if (Series(byPanel, "memory-vs-limit") is { } mem)
+        foreach (var memPanel in new[] { "memory-vs-limit", "orchestrator-memory-vs-limit" })
         {
+            if (Series(byPanel, memPanel) is not { } mem)
+            {
+                continue;
+            }
+
             foreach (var charge in mem.Where(s => s.Label("kind") == "charge"))
             {
                 if (TrendOf(charge) is not { } t)
@@ -312,8 +330,8 @@ internal static class SeedFlags
                     continue;
                 }
 
-                var subject = $"memory-vs-limit {charge.Name}";
-                seeds.Add(new Seed("trend", subject, t, byPanel["memory-vs-limit"].Id));
+                var subject = $"{memPanel} {charge.Name}";
+                seeds.Add(new Seed("trend", subject, t, byPanel[memPanel].Id));
 
                 var limit = mem.FirstOrDefault(s => s.Label("kind") == "limit"
                     && s.Label("service_instance_id") == charge.Label("service_instance_id"));
@@ -328,7 +346,7 @@ internal static class SeedFlags
                 {
                     seeds.Add(new Seed("projection", subject,
                         $"charge {Fmt(charge.Last)} B climbing {Fmt(slope)} B per {charge.BucketWidth.TotalMinutes:0.#} min reaches the limit {Fmt(limit.Last)} B in about {left.TotalMinutes:0} min",
-                        byPanel["memory-vs-limit"].Id, left, limit.Last));
+                        byPanel[memPanel].Id, left, limit.Last));
                 }
             }
         }

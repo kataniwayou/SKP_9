@@ -333,4 +333,35 @@ public sealed class SeedFlagsTests
 
         Assert.DoesNotContain(Rules(By(truncated)), r => r.SpecItem == 5);
     }
+
+    [Fact]
+    public void TheOrchestratorTwinsBreakTheSameRules()
+    {
+        var rules = Rules(By(
+            Prom("orchestrator-dead-letter-depth", ("\"queue\":\"orchestrator-dlq\"", [0, 0, 3])),
+            Prom("orchestrator-restarts", ("\"service_name\":\"orchestrator\"", [0, 1, 0])),
+            Prom("orchestrator-gate-open", ("\"kind\":\"gate\",\"service_instance_id\":\"o1\"", [1, 0, 1])),
+            Prom("orchestrator-not-acked", ("\"service_instance_id\":\"o1\"", [0, 2, 0])),
+            Prom("orchestrator-queue-consumers", ("\"queue\":\"orchestrator-results\"", [1, 1, 0]))));
+
+        Assert.Contains(rules, r => r.SpecItem == 6 && r.What.StartsWith("orchestrator dead-letter", StringComparison.Ordinal) && r.ReadingId == "r-orchestrator-dead-letter-depth");
+        Assert.Contains(rules, r => r.SpecItem == 10 && r.What.Contains("orchestrator replica", StringComparison.Ordinal));
+        Assert.Contains(rules, r => r.SpecItem == 11 && r.What.StartsWith("orchestrator L2 gate", StringComparison.Ordinal));
+        Assert.Contains(rules, r => r.SpecItem == 12 && r.What.StartsWith("orchestrator-not-acked", StringComparison.Ordinal));
+        Assert.Contains(rules, r => r.SpecItem == 7 && r.ReadingId == "r-orchestrator-queue-consumers");
+    }
+
+    [Fact]
+    public void ClimbingOrchestratorMemoryIsProjectedUnderItsOwnPanel()
+    {
+        const double Mi = 1024 * 1024;
+        var charge = Enumerable.Range(0, 12).Select(i => (200 + 10 * i) * Mi).ToArray();
+        var seeds = SeedFlags.Statistics(By(Prom("orchestrator-memory-vs-limit",
+            ("\"kind\":\"charge\",\"service_instance_id\":\"o1\"", charge),
+            ("\"kind\":\"limit\",\"service_instance_id\":\"o1\"", Flat(384 * Mi)))));
+
+        var p = Assert.Single(seeds, s => s.Kind == "projection");
+        Assert.Equal("orchestrator-memory-vs-limit kind=charge,service_instance_id=o1", p.Subject);
+        Assert.Equal("r-orchestrator-memory-vs-limit", p.ReadingId);
+    }
 }

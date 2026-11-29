@@ -190,7 +190,7 @@ internal sealed class AnalystProcessor(
         }
 
         // Guard 5 compares a due projection with the SEEDING pass's reading: the span ending now.
-        var seedMemory = ledger.All.FirstOrDefault(r => r.Subject == MemoryPanel && r.From == seedRange.From && r.To == seedRange.To);
+        IReadOnlyList<Reading> seedMemory = [.. ledger.All.Where(r => MemoryPanels.Contains(r.Subject) && r.From == seedRange.From && r.To == seedRange.To)];
 
         // A snapshot Redis could not read at all is not citable: an unread processor is unknown, and a
         // reading of it could stand as evidence of "unhealthy". A partial read is: its read processors
@@ -494,7 +494,7 @@ internal sealed class AnalystProcessor(
 
     private static Settled Settle(
         IReadOnlyList<Recalled> recalled, AgentOutcome outcome, IReadOnlyList<Seed> seeds, ReadingLedger ledger,
-        Reading? seedMemory, RunIds ids, DateTimeOffset now)
+        IReadOnlyList<Reading> seedMemory, RunIds ids, DateTimeOffset now)
     {
         var byId = recalled.ToDictionary(r => r.Entry.Id);
         var updated = outcome.Updated.ToDictionary(e => e.Id);
@@ -515,7 +515,7 @@ internal sealed class AnalystProcessor(
 
         // Guard 5: a due projection is compared with what happened, from the seeding pass's reading of
         // the same series (the span ending now), never a narrower or older span the model chose.
-        if (seedMemory is not null)
+        if (seedMemory.Count > 0)
         {
             aged = [.. aged.Select(e => e.Kind == MemoryKind.Projection && e.ProjectionHit is null
                     && e.DueAt is { } due && now >= due && SeriesReading(seedMemory, e.Subject) is { } actual
@@ -526,7 +526,8 @@ internal sealed class AnalystProcessor(
         return new Settled(byId, aged, examined, ledger);
     }
 
-    private const string MemoryPanel = "memory-vs-limit";
+    /// <summary>The panels whose charge series a projection is made from, and checked against.</summary>
+    private static readonly string[] MemoryPanels = ["memory-vs-limit", "orchestrator-memory-vs-limit"];
 
     /// <summary>
     /// The projections this run's seeds make, written by code (never the model): one per subject, due
@@ -580,13 +581,16 @@ internal sealed class AnalystProcessor(
     /// ("memory-vs-limit &lt;labels&gt;", labels as SeedFlags joins them), so the check reads that
     /// replica's charge, not another series' last point. Null when the series is not in the reading.
     /// </summary>
-    private static Reading? SeriesReading(Reading reading, string subject)
+    private static Reading? SeriesReading(IReadOnlyList<Reading> readings, string subject)
     {
-        var prefix = MemoryPanel + " ";
-        if (!subject.StartsWith(prefix, StringComparison.Ordinal))
+        // The subject names its panel first: "orchestrator-memory-vs-limit x" must not match "memory-vs-limit".
+        var reading = readings.FirstOrDefault(r => subject.StartsWith(r.Subject + " ", StringComparison.Ordinal));
+        if (reading is null)
         {
             return null;
         }
+
+        var prefix = reading.Subject + " ";
 
         var name = subject[prefix.Length..];
         try

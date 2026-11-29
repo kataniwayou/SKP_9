@@ -135,6 +135,19 @@ public sealed class PanelRegistryTests
             ["memory-vs-limit"] = ["pipeline_container_memory_bytes", "pipeline_container_memory_limit_bytes"],
             ["orchestrator-leader"] = ["pipeline_leader_ratio"],
             ["orchestrator-hydration"] = ["pipeline_hydration_admitted_ratio"],
+            ["orchestrator-gate-open"] = ["pipeline_gate_open_ratio", "pipeline_gate_trips_total"],
+            ["orchestrator-not-acked"] = ["pipeline_messages_consumed_total"],
+            ["orchestrator-produce-faults"] = ["pipeline_messages_produced_total"],
+            ["orchestrator-dead-letter-depth"] = ["pipeline_deadletter_depth"],
+            ["orchestrator-restarts"] = ["pipeline_process_start_timestamp_seconds"],
+            ["orchestrator-memory-vs-limit"] = ["pipeline_container_memory_bytes", "pipeline_container_memory_limit_bytes"],
+            ["orchestrator-memory-worst-replica"] = ["pipeline_container_memory_bytes", "pipeline_container_memory_limit_bytes"],
+            ["orchestrator-queue-depth"] = ["pipeline_queue_depth"],
+            ["orchestrator-queue-consumers"] = ["pipeline_queue_consumers"],
+            ["orchestrator-queue-wait"] = ["pipeline_queue_wait_seconds"],
+            ["orchestrator-consumer-duration-mean"] = ["pipeline_consumer_duration_seconds"],
+            ["orchestrator-produce-duration"] = ["pipeline_produce_duration_seconds"],
+            ["memory-worst-replica"] = ["pipeline_container_memory_bytes", "pipeline_container_memory_limit_bytes"],
         };
 
         var ops = PanelRegistry.All.Where(p => p.Layer == "ops").ToList();
@@ -163,6 +176,9 @@ public sealed class PanelRegistryTests
             ("not-acked", "pipeline_messages_consumed_total"),
             ("produce-faults", "pipeline_messages_produced_total"),
             ("gate-open", "pipeline_gate_trips_total"),
+            ("orchestrator-not-acked", "pipeline_messages_consumed_total"),
+            ("orchestrator-produce-faults", "pipeline_messages_produced_total"),
+            ("orchestrator-gate-open", "pipeline_gate_trips_total"),
         })
         {
             var query = PanelRegistry.All.Single(p => p.PanelId == id).Query;
@@ -193,7 +209,8 @@ public sealed class PanelRegistryTests
     [Fact]
     public void PerBucketPanelsSaySoInTheirDescription()
     {
-        foreach (var id in new[] { "restarts", "not-acked", "produce-faults", "gate-open" })
+        foreach (var id in new[] { "restarts", "not-acked", "produce-faults", "gate-open",
+                     "orchestrator-restarts", "orchestrator-not-acked", "orchestrator-produce-faults", "orchestrator-gate-open" })
         {
             Assert.Contains("per bucket", PanelRegistry.All.Single(p => p.PanelId == id).Description, StringComparison.Ordinal);
         }
@@ -204,7 +221,7 @@ public sealed class PanelRegistryTests
     {
         var orchestrator = PanelRegistry.All.Where(p => p.PanelId.StartsWith("orchestrator-", StringComparison.Ordinal)).ToList();
 
-        Assert.Equal(2, orchestrator.Count);
+        Assert.Equal(14, orchestrator.Count);
         Assert.All(orchestrator, p => Assert.DoesNotContain("{{PROCESSORS}}", p.Query, StringComparison.Ordinal));
         Assert.All(orchestrator, p => Assert.Contains("service_name=\"orchestrator\"", p.Query, StringComparison.Ordinal));
     }
@@ -536,5 +553,28 @@ public sealed class PanelRegistryTests
         Assert.Contains("entered before the window is never counted", description, StringComparison.Ordinal);
         Assert.Contains("later terminal records dropped", description, StringComparison.Ordinal);
         Assert.Contains("not the same population as step-outcomes", description, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheWorstReplicaPanelsDivideChargeByLimitPerReplicaThenTakeTheMax()
+    {
+        var processors = PanelRegistry.All.Single(p => p.PanelId == "memory-worst-replica").Query;
+        var orchestrator = PanelRegistry.All.Single(p => p.PanelId == "orchestrator-memory-worst-replica").Query;
+
+        // As the dashboards' "Memory vs limit" stat: per replica charge / limit, then the max -- per processor here.
+        Assert.StartsWith("max by (processorId) (max by (processorId, service_instance_id) (last_over_time(pipeline_container_memory_bytes{processorId=~\"{{PROCESSORS}}\"}[40s])) / ", processors, StringComparison.Ordinal);
+        Assert.Equal(
+            "max (max by (service_instance_id) (last_over_time(pipeline_container_memory_bytes{service_name=\"orchestrator\"}[40s])) / "
+            + "max by (service_instance_id) (last_over_time(pipeline_container_memory_limit_bytes{service_name=\"orchestrator\"}[40s])))",
+            orchestrator);
+    }
+
+    [Fact]
+    public void OrchestratorQueuesAreTheOrchestratorsOwn()
+    {
+        foreach (var id in new[] { "orchestrator-queue-depth", "orchestrator-queue-consumers" })
+        {
+            Assert.Contains("queue=~\"orchestrator-.*\"", PanelRegistry.All.Single(p => p.PanelId == id).Query, StringComparison.Ordinal);
+        }
     }
 }

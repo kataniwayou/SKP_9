@@ -153,9 +153,22 @@ internal static class PanelRegistry
     /// trailing <c>or</c> zero-seeds one series per replica that is reporting, so a replica whose counter
     /// never moved reads 0 instead of vanishing -- as the dashboard does.
     /// </summary>
-    private static string CounterIncrease(string metric, string labels) =>
+    private static string CounterIncrease(string metric, string labels, string zeroSelector = ProcessorSelector) =>
         $"sum by (service_instance_id) (increase({metric}{{{labels}}}[{{{{STEP}}}}])) or " +
-        $"(group by (service_instance_id) (last_over_time(pipeline_gate_open_ratio{ProcessorSelector}[{{{{STEP}}}}])) * 0)";
+        $"(group by (service_instance_id) (last_over_time(pipeline_gate_open_ratio{zeroSelector}[{{{{STEP}}}}])) * 0)";
+
+    /// <summary>The orchestrator's own series (skp-orchestrator dashboard, $service_name = orchestrator).</summary>
+    private const string OrchestratorSelector = "{service_name=\"orchestrator\"}";
+
+    private const string OrchestratorQueueLabels = "queue=~\"orchestrator-.*\",service_name=\"orchestrator\"";
+
+    /// <summary>
+    /// The worst replica's memory charge as a share of its limit (0..1), as the dashboards' "Memory vs limit"
+    /// stat computes it: per replica charge / limit, then the max.
+    /// </summary>
+    private static string WorstMemoryShare(string selector, string by) =>
+        $"max{by} (max by ({(by.Length == 0 ? "" : "processorId, ")}service_instance_id) (last_over_time(pipeline_container_memory_bytes{selector}[40s])) / " +
+        $"max by ({(by.Length == 0 ? "" : "processorId, ")}service_instance_id) (last_over_time(pipeline_container_memory_limit_bytes{selector}[40s])))";
 
     internal static IReadOnlyList<PanelDefinition> All { get; } =
     [
@@ -670,6 +683,196 @@ internal static class PanelRegistry
                 "sample reflects state from before the window.",
             Kind: PanelKind.Prometheus,
             Query: "last_over_time(pipeline_hydration_admitted_ratio{service_name=\"orchestrator\"}[40s])"),
+
+        // THE ORCHESTRATOR'S OWN HEALTH (user ruling 2026-11-29): the processor panels above are narrowed by
+        // processorId, which the orchestrator's series do not carry, so until these were added the agent was
+        // blind to the one service every workflow depends on. Each is the processor panel's twin over
+        // service_name="orchestrator", copied from the skp-orchestrator dashboard.
+        new PanelDefinition(
+            PanelId: "orchestrator-gate-open",
+            Layer: "ops",
+            Description:
+                "The orchestrator's own L2 gate, from Prometheus, per replica: kind=\"gate\" is whether the gate is " +
+                "open over the trailing 40 seconds (1 = open, 0 = shut), kind=\"trips\" is the number of trips per " +
+                "bucket (per bucket, so the points can be summed over the window). A shut orchestrator gate stops " +
+                "dispatching for every workflow while nothing is reported as failed. " + FrameworkWide + SeriesCaveat +
+                " Scope: every orchestrator replica / the gate sampled every 15 seconds and the trips per bucket / so " +
+                "the first bucket can include a trip from just before the window.",
+            Kind: PanelKind.Prometheus,
+            Query:
+                $"label_replace(last_over_time(pipeline_gate_open_ratio{OrchestratorSelector}[40s]), \"kind\", \"gate\", \"\", \"\") or " +
+                $"label_replace(sum by (service_instance_id) (increase(pipeline_gate_trips_total{OrchestratorSelector}[{{{{STEP}}}}])), \"kind\", \"trips\", \"\", \"\")"),
+
+        new PanelDefinition(
+            PanelId: "orchestrator-not-acked",
+            Layer: "ops",
+            Description:
+                "Deliveries the orchestrator did not acknowledge (requeued or parked), per replica, from Prometheus, " +
+                "as a count per bucket (each value is the increase within that bucket, reset-safe, so the points can " +
+                "be summed over the window). These are step results and dispatch messages the orchestrator itself " +
+                "refused. A replica present at 0 is reporting and not refusing anything. " + FrameworkWide + SeriesCaveat +
+                " Scope: every orchestrator replica / count per bucket / so the first bucket can include a refusal " +
+                "from just before the window.",
+            Kind: PanelKind.Prometheus,
+            Query: CounterIncrease("pipeline_messages_consumed_total",
+                "service_name=\"orchestrator\",disposition=~\"requeued|parked\"", OrchestratorSelector)),
+
+        new PanelDefinition(
+            PanelId: "orchestrator-produce-faults",
+            Layer: "ops",
+            Description:
+                "Messages the orchestrator failed to hand to the broker (transient, unroutable or refused), per " +
+                "replica, from Prometheus, as a count per bucket (each value is the increase within that bucket, " +
+                "reset-safe, so the points can be summed over the window). A fault here is a dispatch or a result " +
+                "that never left the orchestrator. A replica present at 0 is publishing cleanly. " + FrameworkWide + SeriesCaveat +
+                " Scope: every orchestrator replica / count per bucket / so the first bucket can include a fault from " +
+                "just before the window.",
+            Kind: PanelKind.Prometheus,
+            Query: CounterIncrease("pipeline_messages_produced_total",
+                "service_name=\"orchestrator\",outcome=~\"transient|unroutable|refused\"", OrchestratorSelector)),
+
+        new PanelDefinition(
+            PanelId: "orchestrator-dead-letter-depth",
+            Layer: "ops",
+            Description:
+                "How many messages sit in each dead-letter queue the orchestrator probes, from Prometheus, grouped " +
+                "by queue: a LEVEL, not a rate. Grouped with max because every orchestrator replica probes the same " +
+                "shared queue. ZERO HERE IS A REPORT: the probe publishes 0 for a queue it read and found empty, so " +
+                "a series present at 0 is a confirmed all-clear; an ABSENT series means nothing is probing that queue. " +
+                FrameworkWide + SeriesCaveat +
+                " Scope: every dead-letter queue the orchestrator probes / a level sampled across the window / so its " +
+                "first sample already includes anything parked before the window.",
+            Kind: PanelKind.Prometheus,
+            Query: $"max by (queue) (pipeline_deadletter_depth{OrchestratorSelector})"),
+
+        new PanelDefinition(
+            PanelId: "orchestrator-restarts",
+            Layer: "ops",
+            Description:
+                "Orchestrator restarts, from Prometheus: each value is the number of orchestrator replicas whose " +
+                "process start timestamp falls within that bucket's width (0 = no restart). Each value is per bucket, " +
+                "so the points can be summed over the window. " + FrameworkWide + SeriesCaveat +
+                " Scope: the orchestrator as a whole / count per bucket, evaluated at each step / so the first bucket " +
+                "can include a start from just before the window.",
+            Kind: PanelKind.Prometheus,
+            Query:
+                $"count by (service_name) (max_over_time(pipeline_process_start_timestamp_seconds{OrchestratorSelector}[{{{{STEP}}}}]) >= time() - {{{{STEP_SECONDS}}}}) or " +
+                $"(0 * count by (service_name) (max_over_time(pipeline_process_start_timestamp_seconds{OrchestratorSelector}[{{{{STEP}}}}])))"),
+
+        new PanelDefinition(
+            PanelId: "orchestrator-memory-vs-limit",
+            Layer: "ops",
+            Description:
+                "Each orchestrator replica's container memory charge against its limit, in bytes, from Prometheus: " +
+                "kind=\"charge\" and kind=\"limit\". A charge climbing toward its limit predicts an OOM kill, which " +
+                "stops dispatching for every workflow until the replica is back. " + FrameworkWide + SeriesCaveat +
+                " Scope: every orchestrator replica / a level sampled every 15 seconds across the window / so the " +
+                "first sample already includes memory held from before it.",
+            Kind: PanelKind.Prometheus,
+            Query:
+                $"label_replace(max by (service_instance_id) (pipeline_container_memory_bytes{OrchestratorSelector}), \"kind\", \"charge\", \"\", \"\") or " +
+                $"label_replace(max by (service_instance_id) (pipeline_container_memory_limit_bytes{OrchestratorSelector}), \"kind\", \"limit\", \"\", \"\")"),
+
+        new PanelDefinition(
+            PanelId: "orchestrator-memory-worst-replica",
+            Layer: "ops",
+            Description:
+                "The orchestrator's worst replica: the highest memory charge as a share of its own limit across its " +
+                "replicas (0..1; 1 = at the limit), from Prometheus, as the skp-orchestrator dashboard's Memory vs " +
+                "limit stat computes it. One series. " + FrameworkWide + SeriesCaveat +
+                " Scope: the orchestrator as a whole / a level sampled every 15 seconds / so the first sample already " +
+                "reflects memory held from before the window.",
+            Kind: PanelKind.Prometheus,
+            Query: WorstMemoryShare(OrchestratorSelector, "")),
+
+        new PanelDefinition(
+            PanelId: "orchestrator-queue-depth",
+            Layer: "ops",
+            Description:
+                "How many messages are waiting in each orchestrator queue (orchestrator-*), per replica, from " +
+                "Prometheus. A LEVEL, not a rate: a depth that keeps rising means the orchestrator is not keeping " +
+                "up with step results or dispatch requests. " + FrameworkWide + SeriesCaveat +
+                " Scope: every orchestrator queue / a level sampled every 15 seconds across the window / so its first " +
+                "sample already includes a backlog from before it.",
+            Kind: PanelKind.Prometheus,
+            Query:
+                $"(max by (queue, service_instance_id) (last_over_time(pipeline_queue_depth{{{OrchestratorQueueLabels}}}[40s]))) or " +
+                $"(group by (queue, service_instance_id) (last_over_time(pipeline_queue_depth{{{OrchestratorQueueLabels}}}[{{{{STEP}}}}])) * 0)"),
+
+        new PanelDefinition(
+            PanelId: "orchestrator-queue-consumers",
+            Layer: "ops",
+            Description:
+                "How many consumers are attached to each orchestrator queue (orchestrator-*), per replica, from " +
+                "Prometheus. A LEVEL, not a rate: 0 on a queue means nothing is taking its messages. " + FrameworkWide + SeriesCaveat +
+                " Scope: every orchestrator queue / a level sampled every 15 seconds across the window / so its first " +
+                "sample already reflects state from before it.",
+            Kind: PanelKind.Prometheus,
+            Query:
+                $"max by (queue, service_instance_id) " +
+                $"(last_over_time(pipeline_queue_consumers{{{OrchestratorQueueLabels}}}[40s]))"),
+
+        new PanelDefinition(
+            PanelId: "orchestrator-queue-wait",
+            Layer: "ops",
+            Description:
+                "Mean seconds a message sat in the broker before an orchestrator replica picked it up, from " +
+                "Prometheus, per replica (service_instance_id). It includes the sender's own publisher confirm; " +
+                "subtract orchestrator-produce-duration's mean for an approximation of the true broker wait. " +
+                FrameworkWide + SeriesCaveat +
+                " Scope: every orchestrator replica / a rate over the trailing 60 seconds, evaluated every 15 seconds " +
+                "/ so the first minute of the window includes traffic from before it.",
+            Kind: PanelKind.Prometheus,
+            Query:
+                $"sum by (service_instance_id) " +
+                $"(rate(pipeline_queue_wait_seconds_sum{OrchestratorSelector}[{RateWindow}])) / " +
+                $"sum by (service_instance_id) " +
+                $"(rate(pipeline_queue_wait_seconds_count{OrchestratorSelector}[{RateWindow}]))"),
+
+        new PanelDefinition(
+            PanelId: "orchestrator-consumer-duration-mean",
+            Layer: "ops",
+            Description:
+                "Mean seconds the orchestrator held a delivery end to end, from Prometheus, grouped by queue, " +
+                "disposition and replica: a slow success and a slow requeue are different things, so disposition is " +
+                "kept. Read the mean, not a quantile. " + FrameworkWide + SeriesCaveat +
+                " Scope: every orchestrator replica / a rate over the trailing 60 seconds, evaluated every 15 seconds " +
+                "/ so the first minute of the window includes traffic from before it.",
+            Kind: PanelKind.Prometheus,
+            Query:
+                $"sum by (queue, disposition, service_instance_id) " +
+                $"(rate(pipeline_consumer_duration_seconds_sum{OrchestratorSelector}[{RateWindow}])) / " +
+                $"sum by (queue, disposition, service_instance_id) " +
+                $"(rate(pipeline_consumer_duration_seconds_count{OrchestratorSelector}[{RateWindow}]))"),
+
+        new PanelDefinition(
+            PanelId: "orchestrator-produce-duration",
+            Layer: "ops",
+            Description:
+                "Mean seconds an orchestrator publish waited on its own broker confirm, from Prometheus, per replica " +
+                "-- the same estimator and grouping as orchestrator-queue-wait, so the two can be subtracted as an " +
+                "approximation. " + FrameworkWide + SeriesCaveat +
+                " Scope: every orchestrator replica / a rate over the trailing 60 seconds, evaluated every 15 seconds " +
+                "/ so the first minute of the window includes traffic from before it.",
+            Kind: PanelKind.Prometheus,
+            Query:
+                $"sum by (service_instance_id) " +
+                $"(rate(pipeline_produce_duration_seconds_sum{OrchestratorSelector}[{RateWindow}])) / " +
+                $"sum by (service_instance_id) " +
+                $"(rate(pipeline_produce_duration_seconds_count{OrchestratorSelector}[{RateWindow}]))"),
+
+        new PanelDefinition(
+            PanelId: "memory-worst-replica",
+            Layer: "ops",
+            Description:
+                "Each processor's worst replica: the highest memory charge as a share of its own limit (0..1; 1 = at " +
+                "the limit), from Prometheus, one series per processorId, as the skp-processor dashboard's Memory vs " +
+                "limit stat computes it for the selected processor. Use it to see at a glance which processor is " +
+                "closest to an OOM kill; memory-vs-limit has the bytes behind it. " + SharedSeries + SeriesCaveat +
+                " Scope: each processor in this workflow's graph / a level sampled every 15 seconds / so the first " +
+                "sample already reflects memory held from before the window.",
+            Kind: PanelKind.Prometheus,
+            Query: WorstMemoryShare(ProcessorSelector, " by (processorId)")),
 
         // THE BUSINESS COUNTERPART TO dead-letter-depth, AND THE ONLY PANEL THAT CAN SAY WHOSE WORK
         // WAS LOST. The two are deliberately not redundant: depth is a level with no attribution,
