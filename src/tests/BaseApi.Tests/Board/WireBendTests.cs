@@ -91,10 +91,14 @@ public sealed class WireBendTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task ABendOnAWireTheStepDoesNotHaveIsRefused()
+    public async Task ABendOnAWireTheStepDoesNotHaveIsDropped()
     {
-        await Assert.ThrowsAsync<ValidationException>(() =>
-            _steps.CreateAsync(Create("a", [_b], [new(_c, 1, 1)]), Ct));
+        // what a read-modify-write caller sends after removing a wire: the read bends ride along untouched
+        var a = (await _steps.CreateAsync(Create("a", [_b, _c], [new(_b, 1, 1), new(_c, 2, 2)]), Ct)).Id;
+
+        await _steps.UpdateAsync(a, Update([_c], [new(_b, 1, 1), new(_c, 2, 2)]), Ct);
+
+        Assert.Equal([new WireBendDto(_c, 2, 2)], (await _steps.GetByIdAsync(a, Ct)).WireBends);
     }
 
     [Fact]

@@ -18,7 +18,7 @@ public sealed class StepCreateDtoValidator : AbstractValidator<StepCreateDto>
     public StepCreateDtoValidator()
     {
         Include(new BaseDtoValidator<StepCreateDto>());
-        Include(new WireBendsValidator<StepCreateDto>(x => x.NextStepIds, x => x.WireBends));
+        Include(new WireBendsValidator<StepCreateDto>(x => x.WireBends));
 
         RuleFor(x => x.ProcessorId)
             .NotEqual(Guid.Empty)
@@ -53,7 +53,7 @@ public sealed class StepUpdateDtoValidator : AbstractValidator<StepUpdateDto>
     public StepUpdateDtoValidator()
     {
         Include(new BaseDtoValidator<StepUpdateDto>());
-        Include(new WireBendsValidator<StepUpdateDto>(x => x.NextStepIds, x => x.WireBends));
+        Include(new WireBendsValidator<StepUpdateDto>(x => x.WireBends));
 
         RuleFor(x => x.ProcessorId)
             .NotEqual(Guid.Empty)
@@ -76,13 +76,16 @@ public sealed class StepUpdateDtoValidator : AbstractValidator<StepUpdateDto>
 }
 
 /// <summary>
-/// The bend rules, the same for create and update: each bend names one of the step's own wires, once,
-/// and carries finite numbers. A bend with no wire under it would be stored nowhere, so it is refused
-/// rather than dropped.
+/// The bend rules, the same for create and update: a wire is bent at most once, by finite numbers.
+/// <para>
+/// A bend naming a wire the step does not have is <b>not</b> refused: it is dropped (there is no link row to
+/// hold it). A caller that reads a step, removes a wire and writes the step back carries the read bends along
+/// untouched; refusing that write would break every read-modify-write client over a field it never edited.
+/// </para>
 /// </summary>
 internal sealed class WireBendsValidator<T> : AbstractValidator<T>
 {
-    public WireBendsValidator(Func<T, List<Guid>?> nextStepIds, Func<T, List<WireBendDto>?> wireBends)
+    public WireBendsValidator(Func<T, List<WireBendDto>?> wireBends)
     {
         RuleFor(x => wireBends(x))
             .Must(b => b is null || b.Select(w => w.NextStepId).Distinct().Count() == b.Count)
@@ -91,10 +94,5 @@ internal sealed class WireBendsValidator<T> : AbstractValidator<T>
             .Must(b => b is null || b.All(w => double.IsFinite(w.X) && double.IsFinite(w.Y)))
             .WithName("WireBends")
             .WithMessage("WireBends must carry finite numbers.");
-
-        RuleFor(x => x)
-            .Must(x => wireBends(x) is not { } b || b.All(w => (nextStepIds(x) ?? []).Contains(w.NextStepId)))
-            .WithName("WireBends")
-            .WithMessage("WireBends may only bend the step's own wires: every NextStepId must be in NextStepIds.");
     }
 }

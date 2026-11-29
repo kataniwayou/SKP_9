@@ -68,7 +68,8 @@ public sealed record StepReadDto(
 /// <para>
 /// On a write, <c>WireBends</c> null means "keep the bends stored", so a caller that does not know bends
 /// (a chat tool, an older client) never straightens wires. A list, even an empty one, is the whole set for
-/// the step: wires it leaves out are straight. On a read it lists only the bent wires, empty when none is.
+/// the step: wires it leaves out are straight, and a bend naming a wire the step does not have is dropped. On a
+/// read it lists only the bent wires, empty when none is.
 /// </para>
 /// </summary>
 public sealed record WireBendDto(Guid NextStepId, double X, double Y);
