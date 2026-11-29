@@ -72,6 +72,23 @@ a workflow the run made, and the teardown fails the run if a real row changed be
 Evidence from the live runs: `src/Acto/test-results/cron-live-evidence.json` (6), `src/Acto/test-results/regression-12-evidence.json` (12), and `src/Acto/test-results/regression-14-evidence.json` (14): per-tick
 dispatch stamps, step ids and correlation ids from Elasticsearch.
 
+## Wire bends, 2026-11-29
+
+`16-wire-bends.spec.ts` (commits `0b4f3e8b`, `b00a846f` and the rule fix after them). Besides Playwright, it reads Postgres
+directly (`e2e/db.ts`: `psql` in the `postgres-0` pod, SELECT only) to check what `step_next_steps.bend_x/bend_y` hold.
+The chat test talks to the real model and runs only with the `KIMI_*` settings in the environment.
+
+| # | Change | Pinned by |
+|---|---|---|
+| WB1 | The gesture: an open hand over a wire, a closed one while dragging, the grabbed spot under the cursor, the dashed natural curve, a level head; a still press still picks; a drag picks nothing | 16 · the gesture |
+| WB2 | One drag is one undo step (Ctrl+Z / Ctrl+Y); dropped on the natural curve, the wire snaps straight | 16 · the gesture |
+| WB3 | A moved step keeps its wires' bends; a deleted wire's ghost is drawn bent and Restore brings the bend back; a wire drawn anew starts straight | 16 · the bend lives with its wire |
+| WB4 | Save stores the bend on the link row (API and Postgres agree), the published Kibana diagram draws it, a reload draws it; straightened and saved, the row's bend is null | 16 · Save stores the bend |
+| WB5 | A bend changes nothing a workflow runs: the stored workflow's check is the same bent and straight | 16 · Save stores the bend |
+| WB6 | BaseAPI `wireBends`: null keeps, a list is the whole set, `[]` straightens, `/model/apply` carries it, a removed wire takes its bend with it | 16 · null keeps |
+| WB7 | A wire bent twice or a non-number is refused (4xx, nothing changes); a bend naming a wire the step no longer has is dropped, so a read-modify-write caller removing a wire is not refused | 16 · refused / dropped |
+| WB8 | The chat: `read_board` gives the bend, `bend_wire` bends and straightens, each one undo step, nothing saved | 16 · the chat (real model) |
+
 ## Big cache, 2026-11-27
 
 `15-big-cache.spec.ts` (A1-A5) runs only with `SKP_SCALE=1`: it builds a 1,000,000-item `e2e-` cache over HTTP (about 30 s each test), and A3 starts a workflow on it. Results of the whole big-data proof (S1-S10, R1-R7, A1-A5), the dev limits it needed and what it found: [BIG-CACHE-REPORT.md](BIG-CACHE-REPORT.md).

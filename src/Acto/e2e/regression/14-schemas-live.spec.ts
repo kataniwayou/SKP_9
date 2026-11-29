@@ -252,7 +252,10 @@ test('real workflows keep running after their schema and processor cards are mov
     const end = Math.max(...awaited.filter((a) => a.ok1).flatMap((a) => [a.n1! + 60_000, ...(a.ok2 ? [a.n2! + 60_000] : [])]));
     await sleep(Math.max(0, end - Date.now()));
     for (const a of awaited.filter((x) => x.ok1)) {
-      const all = await settledLogs({ 'attributes.WorkflowId': a.w.id }, t1, end, { floorMs: 15_000 });
+      // one read per record kind: a busy real workflow logs thousands of records a minute, and one read of them all (capped
+      // at 5,000, oldest first) never reaches the fires after the stop
+      const all = (await Promise.all([ENTRY_DISPATCHED, ENTRY_COMPLETED, HANDED_OFF].map((tpl) =>
+        settledLogs({ 'attributes.WorkflowId': a.w.id, 'attributes.{OriginalFormat}': tpl }, t1, end, { floorMs: 15_000 })))).flat();
       const sinceT1 = fires(all, t1), sinceStop = fires(all, tStop);
       real4[a.w.name] = {
         awaited: true, id: a.w.id, nextFireAfterT1: iso(a.n1!), nextFireAfterE2eStop: a.n2 ? iso(a.n2) : null, windowEnd: iso(end),
