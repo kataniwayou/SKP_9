@@ -45,4 +45,11 @@ internal interface IMemoryStore
     Task<bool> UpsertAsync(MemoryEntry entry, Recalled? previous, Func<MemoryEntry, MemoryEntry>? reapply, CancellationToken ct);
 
     Task PruneAsync(DateTimeOffset olderThan, CancellationToken ct);
+
+    /// <summary>
+    /// Suspicions of <paramref name="target"/> that expired unproven and were last examined at or after
+    /// <paramref name="since"/>. Empty when the store cannot say: the cooldown then does not apply.
+    /// </summary>
+    Task<IReadOnlyList<MemoryEntry>> RecentlyExpiredAsync(Guid target, DateTimeOffset since, CancellationToken ct)
+        => Task.FromResult<IReadOnlyList<MemoryEntry>>([]);
 }

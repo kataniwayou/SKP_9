@@ -166,6 +166,11 @@ internal sealed class AnalystProcessor(
         // "elastic", and never counts toward the all-sources-down check.
         var recalled = await MemoryCallAsync(c => memory.RecallAsync(ids.Target, c), "recall", ct).ConfigureAwait(false);
         var memoryUnavailable = recalled is null;
+        // Expired suspicions still in their reopen cooldown: the agent may not file them again (MemoryLifecycle.ReopenCooldown).
+        IReadOnlyList<MemoryEntry> recentlyExpired = recalled is null
+            ? []
+            : await MemoryCallAsync(c => memory.RecentlyExpiredAsync(ids.Target, started - MemoryLifecycle.ReopenCooldown, c),
+                "recently expired", ct).ConfigureAwait(false) ?? [];
         if (recalled is not null)
         {
             // A behaviour or trend unconfirmed for 72 h has expired: it is not offered to the model as a
@@ -213,7 +218,7 @@ internal sealed class AnalystProcessor(
 
         var loopBudget = started + RunDeadline - MemoryWriteReserve - Clock.GetUtcNow();
         var outcome = await new AgentLoop(model, panels, lineage, health, Clock)
-            .RunAsync(new AgentInput(ids, scope, briefing, snapshot, rules, seeds, recalled, ledger, sources), ct, loopBudget)
+            .RunAsync(new AgentInput(ids, scope, briefing, snapshot, rules, seeds, recalled, ledger, sources, recentlyExpired), ct, loopBudget)
             .ConfigureAwait(false);
 
         var now = Clock.GetUtcNow();

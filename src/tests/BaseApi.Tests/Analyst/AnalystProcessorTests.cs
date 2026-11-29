@@ -746,4 +746,35 @@ public sealed class AnalystProcessorTests
         Assert.True(report.Usage.ElapsedSeconds < (int)AnalystProcessor.RunDeadline.TotalSeconds);
         Assert.Contains(memory.Upserts, u => u.Entry.Kind == MemoryKind.Report);
     }
+
+    private sealed class ExpiringMemory(MemoryEntry expired) : IMemoryStore
+    {
+        internal DateTimeOffset? AskedSince;
+
+        public Task<IReadOnlyList<Recalled>?> RecallAsync(Guid target, CancellationToken ct) => Task.FromResult<IReadOnlyList<Recalled>?>([]);
+
+        public Task<bool> UpsertAsync(MemoryEntry entry, Recalled? previous, Func<MemoryEntry, MemoryEntry>? reapply, CancellationToken ct)
+            => Task.FromResult(true);
+
+        public Task PruneAsync(DateTimeOffset olderThan, CancellationToken ct) => Task.CompletedTask;
+
+        public Task<IReadOnlyList<MemoryEntry>> RecentlyExpiredAsync(Guid target, DateTimeOffset since, CancellationToken ct)
+        {
+            AskedSince = since;
+            return Task.FromResult<IReadOnlyList<MemoryEntry>>([expired]);
+        }
+    }
+
+    [Fact]
+    public async Task RecentlyExpiredSuspicionsReachTheModelWithTheirCooldown()
+    {
+        var expired = Remembered(SuspicionState.Expired, runsOpen: 12).Entry;
+        var memory = new ExpiringMemory(expired);
+        var model = new ScriptedModel(Finish());
+
+        await Processor(model, memory: memory).AnalyseAsync(Ids, TestContext.Current.CancellationToken);
+
+        Assert.Equal(Now - MemoryLifecycle.ReopenCooldown, memory.AskedSince);
+        Assert.Contains(expired.Id.ToString("D"), model.Received[0].Transcript[0].Text!, StringComparison.Ordinal);
+    }
 }

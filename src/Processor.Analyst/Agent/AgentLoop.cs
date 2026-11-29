@@ -29,7 +29,8 @@ internal sealed record AgentInput(
     IReadOnlyList<Seed> Seeds,
     IReadOnlyList<Recalled>? Memory,
     ReadingLedger Ledger,
-    SourceTally? Sources = null);
+    SourceTally? Sources = null,
+    IReadOnlyList<MemoryEntry>? RecentlyExpired = null);
 
 /// <summary>
 /// How the loop ended. <paramref name="Updated"/> is every memory entry a conclusion or a remember changed or opened,
@@ -426,6 +427,15 @@ internal sealed class AgentLoop(
         }
 
         var existing = c.SuspicionId is { } id ? run.Current(id) : null;
+        if (existing is null && c.SuspicionId is null
+            && MemoryLifecycle.Repeats(c.Subject, c.CitesLeadId, run.Input.RecentlyExpired ?? []) is { } expired)
+        {
+            var why = $"this repeats suspicion {expired.Id:D} (\"{expired.Subject}\"), which expired unproven at "
+                + $"{expired.LastExamined:O}; it may not be reopened before {expired.LastExamined + MemoryLifecycle.ReopenCooldown:O}";
+            run.Rejections.Add($"{c.Subject}: {why}");
+            return Error(call, $"REJECTED: {why}.");
+        }
+
         var conclusion = new Conclusion(c.SuspicionId, c.Subject, c.Verdict, c.Reasoning, c.CitedReadingIds, c.WhatWouldSettleIt, lead);
         var (updated, rejected) = MemoryLifecycle.Apply(existing, conclusion, run.Input.Ledger, run.Input.Ids, now);
         if (rejected is not null || updated is null)
@@ -457,6 +467,14 @@ internal sealed class AgentLoop(
         if (run.Remembered >= AgentLimits.MaxRemembersPerRun)
         {
             return Error(call, $"the run already remembered {AgentLimits.MaxRemembersPerRun} entries, the most one run may; call {AgentTools.Finish}");
+        }
+
+        var suspicionIds = (run.Input.Memory ?? []).Select(r => r.Entry).Concat(run.Updated)
+            .Concat(run.Input.RecentlyExpired ?? []).Where(e => e.Kind == MemoryKind.Suspicion).Select(e => e.Id);
+        if (MemoryLifecycle.RollUp(m.Subject, m.Summary, suspicionIds) is { } rollUp)
+        {
+            run.Rejections.Add($"{m.Subject}: {rollUp}");
+            return Error(call, $"REJECTED: {rollUp}.");
         }
 
         // Upsert by (kind, subject): remembering again what is already remembered reconfirms it.

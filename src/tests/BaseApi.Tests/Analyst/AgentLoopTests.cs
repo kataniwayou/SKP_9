@@ -586,4 +586,71 @@ public sealed class AgentLoopTests
 
         Assert.Equal(before, GlobalRegistrations());
     }
+
+    // ── live-test fixes 2026-11-29 ───────────────────────────────────────────────────────────────
+
+    private static MemoryEntry Expired(string subject, DateTimeOffset at)
+        => new(Guid.NewGuid(), MemoryKind.Suspicion, Ids.Target, Ids.Monitor, Guid.NewGuid(), Guid.NewGuid(),
+            at.AddHours(-3), at, SuspicionState.Expired, subject, "no recurrence", null, [], 12, null, null, null);
+
+    [Fact]
+    public async Task ARecentlyExpiredSuspicionCannotBeReopenedUnderANewSubjectOfTheSameWords()
+    {
+        var expired = Expired("Environment-wide recurring pauses silencing all business and ops series simultaneously (episodes 04:14-04:38)", Now.AddHours(-1));
+        var model = new ScriptedModel(
+            Read("step-outcomes-by-step", Now.AddHours(-6), Now),
+            ModelReply.Of(ScriptedModel.Call(AgentTools.Conclude, new
+            {
+                subject = "Environment-wide recurring pauses silencing business and ops telemetry simultaneously",
+                verdict = "open", reasoning = "no fourth recurrence", citedReadingIds = new[] { "r1" },
+                whatWouldSettleIt = "a fourth silence",
+            })),
+            ModelReply.Of(ScriptedModel.Call(AgentTools.Conclude, new
+            {
+                subject = "expander failure bursts", verdict = "open", reasoning = "a handful an hour",
+                citedReadingIds = new[] { "r1" }, whatWouldSettleIt = "a cause",
+            })),
+            Finish());
+
+        var outcome = await Loop(model).RunAsync(Input() with { RecentlyExpired = [expired] }, TestContext.Current.CancellationToken);
+
+        var rejected = Assert.Single(ResultsSeenOn(model, 2));
+        Assert.True(rejected.IsError);
+        Assert.Contains(expired.Id.ToString("D"), rejected.Content, StringComparison.Ordinal);
+        Assert.Contains((Now.AddHours(-1) + MemoryLifecycle.ReopenCooldown).ToString("O"), rejected.Content, StringComparison.Ordinal);
+        // An unrelated new suspicion is still accepted.
+        Assert.False(Assert.Single(ResultsSeenOn(model, 3)).IsError);
+        Assert.Equal("expander failure bursts", Assert.Single(outcome.Updated).Subject);
+        // The model is told which ones are cooling down.
+        Assert.Contains("Recently expired", model.Received[0].Transcript[0].Text!, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ARememberThatNamesTwoSuspicionsIsARollUpAndIsRejected()
+    {
+        var a = Guid.Parse("387deb46-5c74-473c-8885-9d43081d5f4e");
+        var b = Guid.Parse("36d3ae56-288d-4c2e-9c1a-8e6b69ce636b");
+        var model = new ScriptedModel(
+            Read("step-outcomes-by-step", Now.AddHours(-6), Now),
+            ModelReply.Of(
+                ScriptedModel.Call(AgentTools.Remember, new
+                {
+                    kind = "behaviour", subject = "report: all suspicions re-examined",
+                    summary = "1) PROVEN -- burst (387deb46) ... 2) PROVEN -- leak (36d3ae56) ...", citedReadingIds = new[] { "r1" },
+                }),
+                ScriptedModel.Call(AgentTools.Remember, new
+                {
+                    kind = "behaviour", subject = "importer drained-poll cancel cadence",
+                    summary = "one Cancelled every 6-7 minutes; part of the leak picture (36d3ae56)", citedReadingIds = new[] { "r1" },
+                })),
+            Finish());
+
+        var outcome = await Loop(model).RunAsync(Input([OpenSuspicion(a), OpenSuspicion(b)]), TestContext.Current.CancellationToken);
+
+        var results = ResultsSeenOn(model, 2);
+        Assert.True(results[0].IsError);
+        Assert.Contains("names 2 suspicions", results[0].Content, StringComparison.Ordinal);
+        Assert.False(results[1].IsError, results[1].Content);
+        Assert.Equal("importer drained-poll cancel cadence", Assert.Single(outcome.Updated).Subject);
+    }
 }

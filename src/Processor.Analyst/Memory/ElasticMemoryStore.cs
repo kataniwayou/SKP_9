@@ -107,6 +107,26 @@ internal sealed class ElasticMemoryStore : IMemoryStore
         }
     }
 
+    public async Task<IReadOnlyList<MemoryEntry>> RecentlyExpiredAsync(Guid target, DateTimeOffset since, CancellationToken ct)
+    {
+        try
+        {
+            var query = """
+                {"size":__N__,"seq_no_primary_term":true,"sort":[{"lastExamined":"desc"}],
+                 "query":{"bool":{"filter":[{"term":{"targetWorkflowId":"__T__"}},{"term":{"kind":"Suspicion"}},
+                  {"term":{"state":"Expired"}},{"range":{"lastExamined":{"gte":"__S__"}}}]}}}
+                """.Replace("__T__", target.ToString("D")).Replace("__S__", since.UtcDateTime.ToString("O"))
+                .Replace("__N__", SuspicionLimit.ToString(CultureInfo.InvariantCulture));
+            return [.. (await SearchAsync(query, ct)).Select(r => r.Entry)];
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (Exception ex)
+        {
+            _log.LogWarning(ex, "recently expired suspicions could not be read; the reopen cooldown is skipped this run.");
+            return [];
+        }
+    }
+
     private async Task<List<Recalled>> SearchAsync(string query, CancellationToken ct)
     {
         using var content = new StringContent(query, Encoding.UTF8, "application/json");

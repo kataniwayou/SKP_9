@@ -28,6 +28,60 @@ internal static class MemoryLifecycle
     internal static readonly TimeSpan BehaviourLife = TimeSpan.FromHours(72);
     internal const double ProjectionTolerance = 0.10;
 
+    /// <summary>
+    /// How long an expired suspicion may not be reopened (user ruling 2026-11-29: the agent kept re-filing
+    /// an expired suspicion under a new id, so expiry never stuck). Counted from its LastExamined.
+    /// </summary>
+    internal static readonly TimeSpan ReopenCooldown = TimeSpan.FromHours(6);
+
+    /// <summary>The share of subject words two suspicions must have in common to be the same thing.</summary>
+    internal const double SameSubjectOverlap = 0.5;
+
+    private static readonly HashSet<string> StopWords = new(StringComparer.Ordinal)
+    {
+        "the", "and", "all", "for", "with", "from", "into", "after", "since", "between", "per", "its", "are", "was", "not",
+    };
+
+    /// <summary>
+    /// The recently expired suspicion a new one repeats, or null: it names one as its lead, or its subject
+    /// shares at least <see cref="SameSubjectOverlap"/> of its words with one.
+    /// </summary>
+    public static MemoryEntry? Repeats(string subject, Guid? citesLeadId, IReadOnlyList<MemoryEntry> recentlyExpired)
+    {
+        ArgumentNullException.ThrowIfNull(recentlyExpired);
+        return recentlyExpired.FirstOrDefault(e => e.Id == citesLeadId)
+            ?? recentlyExpired.FirstOrDefault(e => Overlap(subject ?? "", e.Subject) >= SameSubjectOverlap);
+    }
+
+    /// <summary>Jaccard overlap of the two texts' words (letters only, 3+ long, lower case, no stop words).</summary>
+    internal static double Overlap(string a, string b)
+    {
+        static HashSet<string> Words(string s) => [.. System.Text.RegularExpressions.Regex.Split(s.ToLowerInvariant(), "[^a-z]+")
+            .Where(w => w.Length >= 3 && !StopWords.Contains(w))];
+
+        var x = Words(a);
+        var y = Words(b);
+        if (x.Count == 0 || y.Count == 0)
+            return 0;
+        var common = x.Count(y.Contains);
+        return (double)common / (x.Count + y.Count - common);
+    }
+
+    /// <summary>
+    /// Why a remember is a roll-up of suspicions rather than one behaviour or trend, or null. The agent
+    /// kept filing its own run summary as a behaviour; code stores the report already, and each copy came
+    /// back as a lead. Naming two or more suspicions (by full id or 8-character prefix) makes it a roll-up.
+    /// </summary>
+    public static string? RollUp(string subject, string summary, IEnumerable<Guid> suspicionIds)
+    {
+        ArgumentNullException.ThrowIfNull(suspicionIds);
+        var text = $"{subject}\n{summary}";
+        var named = suspicionIds.Distinct().Count(id => text.Contains(id.ToString("D")[..8], StringComparison.OrdinalIgnoreCase));
+        return named >= 2
+            ? $"this names {named} suspicions: a behaviour or trend is one pattern of the workflow, not a summary of the run (code stores the run's report itself)"
+            : null;
+    }
+
     /// <summary>Prefix of the EvidenceSummaries element on a Projection entry that carries the predicted limit.</summary>
     internal const string LimitPrefix = "limit=";
 

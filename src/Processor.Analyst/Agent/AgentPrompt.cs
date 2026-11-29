@@ -42,7 +42,12 @@ internal static class AgentPrompt
 
         Remember (with the remember tool) durable behaviours and trends of this workflow worth knowing next
         time, and reconfirm remembered ones that still hold by their mem- id. Cite fresh readings; an
-        unconfirmed behaviour is forgotten after 72 hours.
+        unconfirmed behaviour is forgotten after 72 hours. One entry is one pattern (a cadence, a rate, a
+        recurring cause); never your run summary or a list of suspicions: code stores the report itself and
+        rejects a remember that names two or more suspicions.
+
+        A suspicion that expired unproven may not be reopened for 6 hours, under its own lead or a new
+        subject of the same words: code rejects it. Those are listed as recently expired.
 
         End with finish. The narrative states your conclusions: what is proven, what is still open, what
         was resolved or disproved, and why. Never describe panels or what a chart shows. No severity, no
@@ -88,10 +93,26 @@ internal static class AgentPrompt
 
         b.Append("\n## ").Append(LeadsHeading).Append('\n');
         AppendMemory(b, input.Memory);
+        AppendExpired(b, input.RecentlyExpired);
         return b.ToString();
     }
 
     /// <summary>Memory as the model sees it, in the first turn and from the recall tool.</summary>
+    internal static void AppendExpired(StringBuilder b, IReadOnlyList<MemoryEntry>? expired)
+    {
+        if (expired is not { Count: > 0 })
+        {
+            return;
+        }
+
+        b.Append("\nRecently expired, never proven (may not be reopened until the time given):\n");
+        foreach (var e in expired.OrderBy(e => e.LastExamined))
+        {
+            b.Append(CultureInfo.InvariantCulture,
+                $"- {e.Id:D} expired {e.LastExamined:O}, reopenable after {e.LastExamined + MemoryLifecycle.ReopenCooldown:O}: {e.Subject}\n");
+        }
+    }
+
     internal static void AppendMemory(StringBuilder b, IReadOnlyList<Recalled>? memory)
     {
         if (memory is null)

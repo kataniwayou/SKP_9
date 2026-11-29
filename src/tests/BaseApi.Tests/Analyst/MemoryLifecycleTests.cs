@@ -271,4 +271,28 @@ public sealed class MemoryLifecycleTests
         Assert.Null(rejected);
         Assert.Equal(["2870"], updated!.UnverifiedNumbers);
     }
+
+    [Theory]
+    [InlineData("Environment-wide recurring pauses silencing business and ops telemetry simultaneously", true)]
+    [InlineData("expander failure bursts at the archive step", false)]
+    public void ASubjectOfTheSameWordsRepeatsAnExpiredSuspicion(string subject, bool repeats)
+    {
+        var expired = new MemoryEntry(Guid.NewGuid(), MemoryKind.Suspicion, Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(),
+            DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch, SuspicionState.Expired,
+            "Environment-wide recurring pauses silencing all business and ops series simultaneously (episodes 04:14-04:38, 04:50-04:55)",
+            "", null, [], 12, null, null, null);
+
+        Assert.Equal(repeats, MemoryLifecycle.Repeats(subject, null, [expired]) is not null);
+        Assert.Same(expired, MemoryLifecycle.Repeats("anything", expired.Id, [expired]));
+    }
+
+    [Fact]
+    public void ARememberNamingOneSuspicionIsNotARollUp()
+    {
+        var a = Guid.NewGuid();
+        var b = Guid.NewGuid();
+
+        Assert.Null(MemoryLifecycle.RollUp("cadence", $"see {a:D}", [a, b]));
+        Assert.NotNull(MemoryLifecycle.RollUp("cadence", $"see {a.ToString("D")[..8]} and {b.ToString("D")[..8].ToUpperInvariant()}", [a, b]));
+    }
 }
