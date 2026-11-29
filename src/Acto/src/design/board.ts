@@ -8,6 +8,12 @@ export interface RowAudit { createdAt: string | null; createdBy: string | null; 
 export interface StepRow extends RowAudit {
   id: Id; name: string; version: string; description: string | null; processorId: Id | null;
   nextStepIds: Id[]; entryCondition: number; at: Point | null; updatedAt: string | null;
+  /**
+   * The bent outgoing wires, by the step each leads into: how far the wire's middle is pulled from its natural curve.
+   * Absent (a step drawn here, an older draft) is the same as none. A bend may outlive its wire in the draft, so
+   * restoring a deleted wire's ghost brings its bend back; Save sends only the bends of wires that exist.
+   */
+  bends?: Record<Id, Point>;
 }
 /** The unsaved item changes of a cache: pairs to set (added or overwritten) and keys to remove. */
 export interface ItemEdits { set: Record<string, string>; removed: string[] }

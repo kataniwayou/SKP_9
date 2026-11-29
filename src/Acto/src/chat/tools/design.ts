@@ -3,7 +3,7 @@ import { pickKey, livePicks, deletePicks, deleteRefusal } from '../../board/pick
 import { statusOf } from '../../live/liveState';
 import type { Pick } from '../../board/selection';
 import type { BoardState, ItemRef } from '../../design/board';
-import { addCache, addEntry, addStep, addWire, linkCache, moveItems, removeEntries, removeWires, setCacheField, setEntryCron, unlinkCaches } from '../../design/edits';
+import { addCache, addEntry, addStep, addWire, bendWire, linkCache, moveItems, removeEntries, removeWires, setCacheField, setEntryCron, unlinkCaches } from '../../design/edits';
 import { restoreGhosts, withTheirWires, type GhostItem } from '../../design/ghosts';
 import type { Rect } from '../../model/geometry';
 import type { Id } from '../../model/graph';
@@ -109,6 +109,27 @@ const disconnect: ToolDef = {
     if ('out' in e) return e.out;
     if (!ctx.store.state().steps[e.from]!.nextStepIds.includes(e.to)) return fail(`no wire ${e.from} > ${e.to} on the board`, 'disconnect');
     return applyState(ctx, (b) => removeWires(b, [[e.from, e.to]]), 'disconnect', `removed the wire ${e.from} > ${e.to}`);
+  },
+};
+
+const bendWireTool: ToolDef = {
+  name: 'bend_wire',
+  description: 'Bend a wire, as dragging it on the board does: x and y are how far its middle is pulled from its natural curve, in board units (y grows downward). Leave x and y out to straighten it. Layout only: nothing a workflow runs changes. One undoable edit.',
+  parameters: {
+    type: 'object',
+    properties: { ...FROM_TO.properties, x: { type: 'number', description: 'Pull to the right (negative: left).' }, y: { type: 'number', description: 'Pull downward (negative: up).' } },
+    required: ['from', 'to'], additionalProperties: false,
+  },
+  async run(ctx, args) {
+    const e = ends(ctx, args, 'bend wire');
+    if ('out' in e) return e.out;
+    if (!ctx.store.state().steps[e.from]!.nextStepIds.includes(e.to)) return fail(`no wire ${e.from} > ${e.to} on the board`, 'bend wire');
+    const hasX = typeof args.x === 'number', hasY = typeof args.y === 'number';
+    if (hasX !== hasY) return fail('give both x and y to bend the wire, or neither to straighten it', 'bend wire');
+    const bend = hasX ? { x: args.x as number, y: args.y as number } : null;
+    if (bend && !(Number.isFinite(bend.x) && Number.isFinite(bend.y))) return fail('x and y must be finite numbers', 'bend wire');
+    return applyState(ctx, (b) => bendWire(b, e.from, e.to, bend), 'bend wire',
+      bend ? `bent the wire ${e.from} > ${e.to} by (${bend.x}, ${bend.y})` : `straightened the wire ${e.from} > ${e.to}`);
   },
 };
 
@@ -449,6 +470,6 @@ const setSchemasModeTool: ToolDef = {
 };
 
 export const DESIGN_TOOLS: ToolDef[] = [
-  addStepTool, addCacheTool, connect, disconnect, setEntry, removeEntry, setEntryCronTool, linkCacheTool, unlinkCacheTool,
+  addStepTool, addCacheTool, connect, disconnect, bendWireTool, setEntry, removeEntry, setEntryCronTool, linkCacheTool, unlinkCacheTool,
   moveBlocks, pickTool, copy, paste, deletePicked, undo, redo, restoreGhostsTool, removeGhostsTool, setSchemasModeTool,
 ];

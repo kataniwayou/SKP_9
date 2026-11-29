@@ -91,6 +91,19 @@
 
 /* wires: the colour of the target step's entry condition (the g's color), no letter: the step's pill shows it [user, 2026-11-25] */
 .link-wire .wire-hit { fill: none; stroke: transparent; stroke-width: 14; cursor: pointer; pointer-events: stroke; }
+/* a wire you can bend: an open hand over it, a closed one while dragging (anywhere, the drag listens on the window) */
+.link-wire.bendable .wire-hit { cursor: grab; }
+body.wire-grabbing, body.wire-grabbing * { cursor: grabbing !important; }
+.link-wire:hover .wire { stroke-width: 3; }
+.link-wire.bending .wire { stroke-width: 3.2; animation: none; stroke-dasharray: none; }
+/* the natural curve while bending: a wire brought back onto it straightens */
+.link-wire .wire-guide { fill: none; stroke: var(--ghost-wire); stroke-width: 1.4; stroke-dasharray: 3 4; pointer-events: none; }
+.link-wire .wire-guide.near { stroke: var(--accent); stroke-dasharray: none; stroke-width: 2; opacity: .7; }
+.link-wire .wire-grip { fill: var(--b-node); stroke: currentColor; stroke-width: 2; pointer-events: none; }
+/* a bent wire's middle */
+.link-wire .wire-bent { fill: currentColor; pointer-events: none; }
+.link-wire.never .wire-bent { opacity: .45; }
+.link-wire.ghost .wire-bent { fill: var(--ghost-wire); }
 .link-wire .wire { fill: none; stroke: currentColor; stroke-width: 2.2; pointer-events: none; }
 .link-wire .wire-head { fill: currentColor; }
 .link-wire .wire.sel { stroke-width: 3.6; }

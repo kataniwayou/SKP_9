@@ -3,6 +3,8 @@ import { CONDITIONS } from '../model/entryConditions';
 import type { Id } from '../model/graph';
 import { distinctCrons, scheduleSummary } from '../model/scheduleSummary';
 import { reachOf, type BoardState } from './board';
+import { pointAlong, wireHalves, wirePath } from '../board/wirePath';
+import type { Point } from '../model/geometry';
 
 const FONT = "'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
 const MONO = "Consolas, 'Courier New', monospace";
@@ -156,7 +158,19 @@ export function diagramSvg(b: BoardState, workflowId: Id): string {
     placed.push(r);
   }
 
-  const all = placed;
+  // a bent wire can reach past the boxes: its curve counts toward the picture's bounds (with room for the stroke)
+  const bentAt = (from: Box, to: Box, bend: Point) =>
+    wireHalves({ x: from.x + from.w, y: from.y + HEAD_H / 2 }, { x: to.x + 9, y: to.y + HEAD_H / 2 }, bend);
+  const curvePoints: Box[] = [];
+  for (const id of stepIds) {
+    for (const next of b.steps[id]!.nextStepIds) {
+      const bend = b.steps[id]!.bends?.[next], from = steps.get(id), to = steps.get(next);
+      if (!bend || !from || !to) continue;
+      const h = bentAt(from, to, bend);
+      for (let i = 0; i <= 40; i++) { const q = pointAlong(h, i / 40); curvePoints.push({ x: q.x - 6, y: q.y - 6, w: 12, h: 12 }); }
+    }
+  }
+  const all = [...placed, ...curvePoints];
   const minX = Math.min(...all.map((r) => r.x));
   const minY = Math.min(...all.map((r) => r.y));
   const maxX = Math.max(...all.map((r) => r.x + r.w));
@@ -228,11 +242,13 @@ export function diagramSvg(b: BoardState, workflowId: Id): string {
   }
 
   // entry arrows from the tip, and wires between reached steps, at the middle of the box headers
-  const line = (from: { x: number; y: number }, to: Box, colour: string, idle: boolean, kind: 'entry' | 'wire') => {
+  // a bent wire is the board's bent curve (the same bend, in the same units); an unbent one is the plain curve
+  const line = (from: { x: number; y: number }, to: Box, colour: string, idle: boolean, kind: 'entry' | 'wire', bend?: Point) => {
     const x2 = to.x;
     const y2 = to.y + HEAD_H / 2;
     const m = arrow(colour, idle);
-    out.push(`<path data-part="${kind}" d="${curve(from.x, from.y, x2, y2)}" stroke="${colour}" stroke-width="2.2" fill="none"${idle ? ` opacity="${IDLE_OPACITY}"` : ''} marker-end="url(#${m})"/>`);
+    const d = bend ? wirePath(from, { x: x2 + 9, y: y2 }, bend).d : curve(from.x, from.y, x2, y2);
+    out.push(`<path data-part="${kind}" d="${d}" stroke="${colour}" stroke-width="2.2" fill="none"${idle ? ` opacity="${IDLE_OPACITY}"` : ''} marker-end="url(#${m})"/>`);
     return { mx: (from.x + x2) / 2, my: (from.y + y2) / 2 };
   };
   const never = conditionInfo(NEVER);
@@ -255,7 +271,7 @@ export function diagramSvg(b: BoardState, workflowId: Id): string {
     for (const next of b.steps[id]!.nextStepIds) {
       const to = S.get(next);
       const cond = b.steps[next]!.entryCondition;
-      if (to) line({ x: from.x + from.w, y: from.y + HEAD_H / 2 }, to, conditionInfo(cond).colour, cond === NEVER, 'wire');
+      if (to) line({ x: from.x + from.w, y: from.y + HEAD_H / 2 }, to, conditionInfo(cond).colour, cond === NEVER, 'wire', b.steps[id]!.bends?.[next]);
     }
   }
 

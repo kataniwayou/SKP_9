@@ -199,7 +199,7 @@ export function toFlow(b: BoardState, view: BoardView): { nodes: Node[]; edges: 
         id, type: 'wire', source: nodeId('step', s.id), sourceHandle: 'out', target: nodeId('step', to), targetHandle: 'in',
         selected: pick !== undefined,
         // a wire into a Never step never fires, so it never moves [user, 2026-11-23 item 4]
-        data: { condition: t.entryCondition, from: s.id, to, running: stepRuns(s.id) && t.entryCondition !== NEVER, ...(pick ? { pick } : {}) },
+        data: { condition: t.entryCondition, from: s.id, to, running: stepRuns(s.id) && t.entryCondition !== NEVER, bend: s.bends?.[to] ?? null, ...(pick ? { pick } : {}) },
       });
     }
   }
@@ -297,7 +297,7 @@ export function toFlow(b: BoardState, view: BoardView): { nodes: Node[]; edges: 
     if (g.kind === 'wire') {
       const source = endOf('step', g.from), target = endOf('step', g.to);
       if (!source || !target) continue;
-      edges.push({ id, type: 'wire', source, sourceHandle: 'out', target, targetHandle: 'in', ...ghostBase(g.key), data: { condition: g.condition, from: g.from, to: g.to, running: false, ...extra } });
+      edges.push({ id, type: 'wire', source, sourceHandle: 'out', target, targetHandle: 'in', ...ghostBase(g.key), data: { condition: g.condition, from: g.from, to: g.to, running: false, bend: b.steps[g.from]?.bends?.[g.to] ?? null, ...extra } });
     } else if (g.kind === 'entry') {
       const source = endOf('workflow', g.workflowId), target = endOf('step', g.stepId);
       if (!source || !target) continue;

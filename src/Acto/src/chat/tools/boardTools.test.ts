@@ -36,6 +36,18 @@ describe('graph edit tools', () => {
     expect(done(await call(ctx, 'disconnect', { from: 'expand', to: 'lonely' })).ok).toBe(false);
   });
 
+  it('bend_wire bends and straightens a wire as the drag does, one undoable edit each; it refuses a wire that is not there', async () => {
+    const { ctx, store } = setup();
+    expect(done(await call(ctx, 'bend_wire', { from: 'fetch', to: 'expand', x: 30, y: -40 })).ok).toBe(true);
+    expect(store.state().steps.fetch!.bends).toEqual({ expand: { x: 30, y: -40 } });
+    expect(done(await call(ctx, 'bend_wire', { from: 'fetch', to: 'expand' })).ok).toBe(true);
+    expect(store.state().steps.fetch!.bends).toEqual({});
+    store.undo();
+    expect(store.state().steps.fetch!.bends).toEqual({ expand: { x: 30, y: -40 } });
+    expect(done(await call(ctx, 'bend_wire', { from: 'fetch', to: 'lonely', x: 1, y: 1 }))).toMatchObject({ ok: false, result: 'no wire fetch > lonely on the board' });
+    expect(done(await call(ctx, 'bend_wire', { from: 'fetch', to: 'expand', x: 1 })).ok).toBe(false);
+  });
+
   it('setEntryCronSetsAndClears: one undoable edit per call', async () => {
     const { ctx, store } = setup();
     expect(done(await call(ctx, 'set_entry_cron', { workflow_id: 'daily', step_id: 'fetch', value: '*/10 * * * * *' })).ok).toBe(true);

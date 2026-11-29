@@ -7,7 +7,14 @@ describe('systemPrompt', () => {
   const prompt = systemPrompt();
 
   it('mentions none of WorkflowStudio\'s removed drawing and document notions', () => {
-    for (const word of ['junction', 'bend', 'hub', 'open_workflow', 'activate']) expect(prompt.toLowerCase()).not.toContain(word);
+    // 'bend' is no longer among them: Studio's bend points are gone, but a wire bent by dragging is Acto's own [user, 2026-11-29]
+    for (const word of ['junction', 'hub', 'open_workflow', 'activate']) expect(prompt.toLowerCase()).not.toContain(word);
+  });
+
+  it('says a bend is layout only, that the chat never bends a wire unasked, and where read_board shows bends', () => {
+    expect(prompt).toMatch(/A bend is layout only/);
+    expect(prompt).toMatch(/never bend or straighten a wire the user did not ask about/);
+    expect(prompt).toMatch(/read_board gives each step's bent wires under bends/);
   });
 
   it('names every family and every destructive tool, and says they ask the user', () => {
@@ -31,11 +38,11 @@ describe('systemPrompt', () => {
 
   it('names every tool', () => {
     for (const t of TOOL_DEFS) expect(prompt).toContain(t.name);
-    for (const name of ['list_workflows', 'read_board', 'read_entity', 'read_output', 'list_processors', 'list_caches', 'list_schemas', 'new_workflow', 'add_step', 'add_cache', 'connect', 'disconnect', 'set_entry', 'remove_entry', 'set_entry_cron', 'link_cache', 'unlink_cache', 'set_field', 'set_payload', 'remove_assignment', 'set_processor', 'move_blocks', 'pick', 'copy', 'paste', 'delete_picked', 'delete_workflow', 'save', 'undo', 'redo', 'start', 'stop', 'list_ghosts', 'read_selection', 'restore_ghosts', 'remove_ghosts', 'take_stored', 'check_workflow', 'set_schemas_mode']) {
+    for (const name of ['list_workflows', 'read_board', 'read_entity', 'read_output', 'list_processors', 'list_caches', 'list_schemas', 'new_workflow', 'add_step', 'add_cache', 'connect', 'disconnect', 'set_entry', 'remove_entry', 'set_entry_cron', 'link_cache', 'unlink_cache', 'set_field', 'set_payload', 'remove_assignment', 'set_processor', 'move_blocks', 'pick', 'copy', 'paste', 'delete_picked', 'delete_workflow', 'save', 'undo', 'redo', 'start', 'stop', 'list_ghosts', 'read_selection', 'restore_ghosts', 'remove_ghosts', 'take_stored', 'check_workflow', 'set_schemas_mode', 'bend_wire']) {
       expect(TOOL_DEFS.map((t) => t.name)).toContain(name);
       expect(prompt).toContain(name);
     }
-    expect(TOOL_DEFS).toHaveLength(42);
+    expect(TOOL_DEFS).toHaveLength(43);
   });
 
   it('says once that a workflow is scheduled only by its entry arrows, and names no workflow cron', () => {

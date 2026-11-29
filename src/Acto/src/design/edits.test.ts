@@ -2,11 +2,24 @@ import { describe, expect, it } from 'vitest';
 import { deepEqual, reachOf, type BoardState } from './board';
 import { board } from './boardFixtures';
 import {
-  addCache, addEntry, addStep, addWire, addWorkflow, deleteCaches, deleteSteps, linkCache, moveItems,
+  addCache, addEntry, addStep, addWire, addWorkflow, bendWire, deleteCaches, deleteSteps, linkCache, moveItems,
   removeCacheItem, removeEntries, removeWires, setCacheField, setCacheItem, setSlotSchema, setEntryCron, setStepField, setWorkflowField, unlinkCaches,
 } from './edits';
 
 describe('edits', () => {
+  it('bendWire bends one wire, null straightens it, and a wire the step does not have is left alone', () => {
+    const bent = bendWire(board(), 'fetch', 'expand', { x: 30, y: -40 });
+    expect(bent.steps.fetch!.bends).toEqual({ expand: { x: 30, y: -40 } });
+    expect(bendWire(bent, 'fetch', 'expand', null).steps.fetch!.bends).toEqual({});
+    expect(bendWire(board(), 'fetch', 'lonely', { x: 1, y: 1 })).toEqual(board());
+  });
+  it('a bend outlives its wire in the draft (a restored ghost gets it back), but a wire drawn anew starts straight', () => {
+    const bent = bendWire(board(), 'fetch', 'expand', { x: 30, y: -40 });
+    const cut = removeWires(bent, [['fetch', 'expand']]);
+    expect(cut.steps.fetch!.bends).toEqual({ expand: { x: 30, y: -40 } });
+    const redrawn = (addWire(cut, 'fetch', 'expand') as { state: BoardState }).state;
+    expect(redrawn.steps.fetch!.bends).toEqual({});
+  });
   it('setCacheItem refuses a key with a colon, an empty key and an over-long value', () => {
     expect(setCacheItem(board(), 'c1', 'a:b', 'v')).toEqual({ refused: "Key must not contain ':'" });
     expect(setCacheItem(board(), 'c1', '', 'v')).toEqual({ refused: 'Key is empty' });

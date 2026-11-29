@@ -178,6 +178,16 @@ WorkflowStudio's wiring complexity is drawing only. Acto draws the data:
 **Gone from WorkflowStudio**: junctions, nets, short circuits, open and direction-less wires, hand bends, Reset route,
 the toolbox Wire tile, the hub/sphere, the "Problems" list of wiring faults.
 
+**Wire bend** (added 2026-11-29 [user], replacing Studio's bend points with one gesture; mock
+https://claude.ai/artifact/FUPTDCr9TnV1aiJwy4JMAQ v5): grab a wire (open hand), drag (closed hand) and it bends; the
+grabbed spot stays under the cursor, a dashed line shows the natural curve, and a wire brought back near it snaps
+straight. One bend per wire, no reset button. The curve is today's curve split at its middle; the bend moves that middle,
+the ends stay level, so the arrowhead never turns. A still press is still a click. One drag is one undo step; moving a
+step keeps its wires' bends; a wire drawn anew starts straight; a deleted wire's ghost keeps its bend. Saved with the
+board on the step link (BaseAPI `step_next_steps.bend_x/bend_y`, `wireBends` on the step DTOs; null keeps the stored
+bends), drawn in the published diagram, and readable and settable by the chat (`read_board` bends, `bend_wire`).
+Layout only: orchestration never reads it.
+
 **Existing first steps** [user accepted]: WorkflowStudio stores `entryStepIds` separately (the wires from its
 sphere), so an old workflow's stored first steps can differ from what Acto derives from the wires (an entry step that
 also has an incoming wire; an entry step with no wires in a multi-step workflow; a wired chain not tied to the sphere).
@@ -281,8 +291,8 @@ plan.
 - **Chat**: WorkflowStudio's pane and Kimi proxy; header **New chat**, plus **Stop** while answering. Tools follow
   Acto's rules: removed `open_workflow`, `close_workflow`, `activate` (every tool takes a workflow id; the board scrolls
   to what the chat changes) and `revert_entity`; `add_step` must name a processor; `undo`/`redo` cover field edits;
-  `new_workflow` places a frame on free board; drawing tools for junctions, bends and wire shapes are removed; the rest
-  stays. Chat and user share each workflow's history [user].
+  `new_workflow` places a frame on free board; drawing tools for junctions, bends and wire shapes are removed (a wire's one bend came back
+  2026-11-29 as `bend_wire`, see §Wire bend); the rest stays. Chat and user share each workflow's history [user].
 
 ## 12. Code reuse [call]
 

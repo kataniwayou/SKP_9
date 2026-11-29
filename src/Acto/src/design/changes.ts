@@ -50,9 +50,14 @@ const workflowBody = (w: WorkflowRow): WorkflowCreateDto & WorkflowUpdateDto => 
   name: w.name, version: w.version, description: w.description,
   entryStepIds: [...w.entryStepIds], entryCrons: trimCrons(w.entryCrons), assignmentIds: [...w.assignmentIds], cacheIds: [...w.cacheIds], ...loc(w.at),
 });
-const stepBody = (s: StepRow): StepCreateDto & StepUpdateDto => ({
+/**
+ * A step's row as BaseAPI takes it, with the wires `next` (its own by default). The bends of exactly those wires go with
+ * it, as the whole set (a wire left out is straight); a row that never had bends sends none, so the stored ones stay.
+ */
+const stepBody = (s: StepRow, next: Id[] = s.nextStepIds): StepCreateDto & StepUpdateDto => ({
   name: s.name, version: s.version, description: s.description, processorId: s.processorId as string,
-  nextStepIds: [...s.nextStepIds], entryCondition: s.entryCondition as StepCreateDto['entryCondition'], ...loc(s.at),
+  nextStepIds: [...next], entryCondition: s.entryCondition as StepCreateDto['entryCondition'], ...loc(s.at),
+  ...(s.bends ? { wireBends: next.filter((to) => s.bends![to]).map((to) => ({ nextStepId: to, x: s.bends![to]!.x, y: s.bends![to]!.y })) } : {}),
 });
 const cacheBody = (c: CacheRow): CacheCreateDto & CacheUpdateDto => ({
   name: c.name, version: c.version, description: c.description, root: c.root, ...loc(c.at),
@@ -96,7 +101,7 @@ export function boardChanges(base: BoardState, cur: BoardState): ModelChange[] {
     const s = cur.steps[id]!;
     const persisted = s.nextStepIds.filter((n) => !newSteps.has(n));
     if (persisted.length !== s.nextStepIds.length) lateWires.push(id);
-    out.push(create('steps', id, { ...stepBody(s), nextStepIds: persisted }));
+    out.push(create('steps', id, stepBody(s, persisted)));
   }
   d.assignments.created.forEach((id) => out.push(create('assignments', id)));
   d.workflows.created.forEach((id) => out.push(create('workflows', id)));
@@ -110,7 +115,7 @@ export function boardChanges(base: BoardState, cur: BoardState): ModelChange[] {
   // checked against the stamp the board read; the delete after it keeps that stamp, which BaseAPI only checks on a row's first change
   for (const id of d.steps.deleted) {
     const was = base.steps[id]!;
-    if (was.nextStepIds.length) out.push({ op: 'update', table: 'steps', id, row: { ...stepBody(was), nextStepIds: [] }, ...(was.updatedAt ? { updatedAt: was.updatedAt } : {}) });
+    if (was.nextStepIds.length) out.push({ op: 'update', table: 'steps', id, row: stepBody(was, []), ...(was.updatedAt ? { updatedAt: was.updatedAt } : {}) });
   }
   d.caches.updated.forEach((id) => out.push(update('caches', id)));
   // item edits: after the cache exists (a new cache goes by its client id, which BaseApi remaps), before any delete

@@ -6116,6 +6116,13 @@
             "type": "number",
             "format": "double",
             "nullable": true
+          },
+          "wireBends": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WireBendDto"
+            },
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -6191,6 +6198,13 @@
             "type": "number",
             "format": "double",
             "nullable": true
+          },
+          "wireBends": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WireBendDto"
+            },
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -6234,6 +6248,13 @@
             "type": "number",
             "format": "double",
             "nullable": true
+          },
+          "wireBends": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WireBendDto"
+            },
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -6274,6 +6295,24 @@
           }
         },
         "additionalProperties": { }
+      },
+      "WireBendDto": {
+        "type": "object",
+        "properties": {
+          "nextStepId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "x": {
+            "type": "number",
+            "format": "double"
+          },
+          "y": {
+            "type": "number",
+            "format": "double"
+          }
+        },
+        "additionalProperties": false
       },
       "WorkflowCreateDto": {
         "type": "object",

@@ -3,15 +3,32 @@ import type { BoardState } from './board';
 import { NO_AUDIT } from './board';
 import { board } from './boardFixtures';
 import { affectedWorkflows, boardChanges, changedKeys, unsavedMarks } from './changes';
-import { addCache, addStep, addWire, deleteCaches, deleteSteps, moveItems, removeCacheItem, revertCacheItem, setCacheField, setCacheItem, setEntryCron } from './edits';
+import { addCache, addStep, addWire, bendWire, deleteCaches, deleteSteps, moveItems, removeCacheItem, revertCacheItem, setCacheField, setCacheItem, setEntryCron } from './edits';
 
 const b = board();
 const proc = b.processors.p1;
 const names = (cs: ReturnType<typeof boardChanges>) => cs.map((c) => `${c.op} ${c.table} ${c.id}`);
 const withStep = (s: BoardState, id: string) => addStep(s, proc, { x: 1, y: 2 }, id);
 const wire = (s: BoardState, from: string, to: string) => (addWire(s, from, to) as { state: BoardState }).state;
+const setStepFieldName = (s: BoardState): BoardState => ({ ...s, steps: { ...s.steps, fetch: { ...s.steps.fetch!, name: 'renamed' } } });
 
 describe('boardChanges', () => {
+  it('a bend updates its step, and the body carries the bends of exactly its wires as the whole set', () => {
+    const base = { ...b, steps: { ...b.steps, fetch: { ...b.steps.fetch!, bends: {} } } };
+    const cur = bendWire(base, 'fetch', 'expand', { x: 30, y: -40 });
+    const cs = boardChanges(base, cur);
+    expect(names(cs)).toEqual(['update steps fetch']);
+    expect((cs[0]!.row as Record<string, unknown>).wireBends).toEqual([{ nextStepId: 'expand', x: 30, y: -40 }]);
+    // straightened again: the step is back as stored, no change
+    expect(boardChanges(base, bendWire(cur, 'fetch', 'expand', null))).toEqual([]);
+  });
+  it('a bend whose wire was deleted is not sent; a row that never had bends sends none (the stored ones stay)', () => {
+    const base = { ...b, steps: { ...b.steps, fetch: { ...b.steps.fetch!, bends: { expand: { x: 1, y: 2 } } } } };
+    const cut = { ...base, steps: { ...base.steps, fetch: { ...base.steps.fetch!, nextStepIds: [] } } };
+    expect((boardChanges(base, cut)[0]!.row as Record<string, unknown>).wireBends).toEqual([]);
+    const plain = setStepFieldName(b);
+    expect('wireBends' in (boardChanges(b, plain)[0]!.row as Record<string, unknown>)).toBe(false);
+  });
   it('changing only an entry cron updates the workflow, and its body carries entryCrons', () => {
     const cur = setEntryCron(b, 'daily', 'fetch', '*/10 * * * * *');
     const cs = boardChanges(b, cur);

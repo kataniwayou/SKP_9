@@ -3435,6 +3435,7 @@ export interface components {
             boardX?: number | null;
             /** Format: double */
             boardY?: number | null;
+            wireBends?: components["schemas"]["WireBendDto"][] | null;
         };
         /**
          * Format: int32
@@ -3461,6 +3462,7 @@ export interface components {
             boardX?: number | null;
             /** Format: double */
             boardY?: number | null;
+            wireBends?: components["schemas"]["WireBendDto"][] | null;
         };
         StepUpdateDto: {
             name?: string | null;
@@ -3474,6 +3476,7 @@ export interface components {
             boardX?: number | null;
             /** Format: double */
             boardY?: number | null;
+            wireBends?: components["schemas"]["WireBendDto"][] | null;
         };
         ValidationProblemDetails: {
             type?: string | null;
@@ -3487,6 +3490,14 @@ export interface components {
             } | null;
         } & {
             [key: string]: unknown;
+        };
+        WireBendDto: {
+            /** Format: uuid */
+            nextStepId?: string;
+            /** Format: double */
+            x?: number;
+            /** Format: double */
+            y?: number;
         };
         WorkflowCreateDto: {
             name?: string | null;

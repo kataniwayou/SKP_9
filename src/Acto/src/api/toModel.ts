@@ -104,7 +104,17 @@ export function stepRowFromDto(dto: StepReadDto): StepRow {
     id: required(dto.id, 'step id'), name: text(dto.name), version: text(dto.version), description: optional(dto.description),
     processorId: dto.processorId ? dto.processorId : null, nextStepIds: list(dto.nextStepIds),
     entryCondition: typeof dto.entryCondition === 'number' ? dto.entryCondition : 0, at: atOf(dto), updatedAt: stamp(dto), ...rowAudit(dto),
+    bends: bendsOf(dto.wireBends),
   };
+}
+
+/** The stored bends, keyed by the step each wire leads into; a malformed entry is skipped. */
+function bendsOf(list: StepReadDto['wireBends']): Record<string, Point> {
+  const out: Record<string, Point> = {};
+  for (const w of list ?? []) {
+    if (w.nextStepId && typeof w.x === 'number' && typeof w.y === 'number') out[w.nextStepId] = { x: w.x, y: w.y };
+  }
+  return out;
 }
 
 export function cacheRowFromDto(dto: CacheReadDto): CacheRow {

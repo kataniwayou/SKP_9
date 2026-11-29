@@ -45,6 +45,19 @@ describe('diagramSvg', () => {
     expect(svg).toContain('a&lt;b&gt;&amp;&quot;c');
   });
 
+  it('draws a bent wire bent, as the board does, and keeps the whole curve inside the picture', () => {
+    const straight = doc.querySelector('path[data-part="wire"]')!.getAttribute('d')!;
+    const b = board();
+    b.steps.fetch!.bends = { expand: { x: -40, y: 900 } };
+    const bentDoc = parse(diagramSvg(b, 'daily'));
+    const bent = bentDoc.querySelector('path[data-part="wire"]')!.getAttribute('d')!;
+    expect(bent).not.toBe(straight);
+    expect(bent.match(/ C /g)).toHaveLength(2);
+    // the picture grew to hold the pulled curve: its viewBox is taller than the straight one's
+    const height = (d: Document) => Number(d.documentElement.getAttribute('viewBox')!.split(' ')[3]);
+    expect(height(bentDoc)).toBeGreaterThan(height(doc) + 300);
+  });
+
   it('keeps every rect inside the viewBox', () => {
     const [, , w, h] = doc.documentElement.getAttribute('viewBox')!.split(' ').map(Number);
     for (const r of doc.querySelectorAll('rect[x]')) {

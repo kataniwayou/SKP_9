@@ -1,4 +1,6 @@
 import { createContext, useContext } from 'react';
+import type { Id } from '../../model/graph';
+import type { Point } from '../../model/geometry';
 import type { Pick } from '../selection';
 
 /** One button of an item's toolbar. */
@@ -19,3 +21,11 @@ export interface ToolbarItem {
 export type ToolbarActions = (p: Pick) => ToolbarItem[] | null;
 export const ToolbarContext = createContext<ToolbarActions | null>(null);
 export const useToolbarActions = () => useContext(ToolbarContext);
+
+/**
+ * Bends the wire `from` → `to` (its middle pulled by `bend`; null straightens it): one drag, one undo step. Without a
+ * provider (a read-only board) wires do not bend.
+ */
+export type WireBend = (from: Id, to: Id, bend: Point | null) => void;
+export const WireBendContext = createContext<WireBend | null>(null);
+export const useWireBend = () => useContext(WireBendContext);

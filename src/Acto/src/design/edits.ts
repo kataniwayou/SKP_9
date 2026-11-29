@@ -84,7 +84,17 @@ export function addWire(b: BoardState, from: Id, to: Id): Edit {
   const s = b.steps[from];
   if (!s) return { state: b };
   if (s.nextStepIds.includes(to)) return { refused: 'That wire already exists' };
-  return { state: { ...b, steps: { ...b.steps, [from]: { ...s, nextStepIds: [...s.nextStepIds, to] } } } };
+  // a wire drawn anew starts straight, even where a deleted one between the same steps was bent
+  const { [to]: _old, ...bends } = s.bends ?? {};
+  return { state: { ...b, steps: { ...b.steps, [from]: { ...s, nextStepIds: [...s.nextStepIds, to], ...(s.bends ? { bends } : {}) } } } };
+}
+
+/** Bends the wire `from` → `to` by `bend` (its middle's pull from the natural curve); null straightens it. */
+export function bendWire(b: BoardState, from: Id, to: Id, bend: Point | null): BoardState {
+  const s = b.steps[from];
+  if (!s || !s.nextStepIds.includes(to)) return b;
+  const { [to]: _old, ...rest } = s.bends ?? {};
+  return { ...b, steps: { ...b.steps, [from]: { ...s, bends: bend ? { ...rest, [to]: { x: bend.x, y: bend.y } } : rest } } };
 }
 
 export function removeWires(b: BoardState, wires: [Id, Id][]): BoardState {

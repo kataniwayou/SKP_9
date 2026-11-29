@@ -101,6 +101,8 @@ const readBoard: ToolDef = {
         id: st.id, name: st.name, version: st.version,
         processor: st.processorId ? { id: st.processorId, name: p?.name ?? null, version: p?.version ?? null, health: healthOf(live, st.processorId) } : null,
         description: st.description, entryCondition: conditionInfo(st.entryCondition).name, next: st.nextStepIds, at: st.at,
+        // the bent wires (by the step each leads into): how far each one's middle is pulled; layout only
+        bends: Object.fromEntries(st.nextStepIds.filter((to) => st.bends?.[to]).map((to) => [to, st.bends![to]!])),
       };
     });
     const caches = Object.values(b.caches).map((c) => ({ id: c.id, name: c.name, version: c.version, description: c.description, root: c.root, item_count: c.itemCount, unsaved_items: { set: c.itemEdits.set, removed: c.itemEdits.removed }, at: c.at }));
