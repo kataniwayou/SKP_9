@@ -18,6 +18,7 @@ public sealed class StepCreateDtoValidator : AbstractValidator<StepCreateDto>
     public StepCreateDtoValidator()
     {
         Include(new BaseDtoValidator<StepCreateDto>());
+        Include(new WireBendsValidator<StepCreateDto>(x => x.NextStepIds, x => x.WireBends));
 
         RuleFor(x => x.ProcessorId)
             .NotEqual(Guid.Empty)
@@ -52,6 +53,7 @@ public sealed class StepUpdateDtoValidator : AbstractValidator<StepUpdateDto>
     public StepUpdateDtoValidator()
     {
         Include(new BaseDtoValidator<StepUpdateDto>());
+        Include(new WireBendsValidator<StepUpdateDto>(x => x.NextStepIds, x => x.WireBends));
 
         RuleFor(x => x.ProcessorId)
             .NotEqual(Guid.Empty)
@@ -70,5 +72,29 @@ public sealed class StepUpdateDtoValidator : AbstractValidator<StepUpdateDto>
                 "EntryCondition must not be PreviousProcessing: no step ever reports that result, " +
                 "so a successor gated on it can never be entered. Send an explicit value — omitting " +
                 "the field binds it to this one.");
+    }
+}
+
+/// <summary>
+/// The bend rules, the same for create and update: each bend names one of the step's own wires, once,
+/// and carries finite numbers. A bend with no wire under it would be stored nowhere, so it is refused
+/// rather than dropped.
+/// </summary>
+internal sealed class WireBendsValidator<T> : AbstractValidator<T>
+{
+    public WireBendsValidator(Func<T, List<Guid>?> nextStepIds, Func<T, List<WireBendDto>?> wireBends)
+    {
+        RuleFor(x => wireBends(x))
+            .Must(b => b is null || b.Select(w => w.NextStepId).Distinct().Count() == b.Count)
+            .WithName("WireBends")
+            .WithMessage("WireBends must name each wire at most once.")
+            .Must(b => b is null || b.All(w => double.IsFinite(w.X) && double.IsFinite(w.Y)))
+            .WithName("WireBends")
+            .WithMessage("WireBends must carry finite numbers.");
+
+        RuleFor(x => x)
+            .Must(x => wireBends(x) is not { } b || b.All(w => (nextStepIds(x) ?? []).Contains(w.NextStepId)))
+            .WithName("WireBends")
+            .WithMessage("WireBends may only bend the step's own wires: every NextStepId must be in NextStepIds.");
     }
 }

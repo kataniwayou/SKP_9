@@ -27,7 +27,7 @@ public sealed class JunctionHelperTests
         db.AddRange(new StepNextSteps { StepId = step, NextStepId = a }, new StepNextSteps { StepId = step, NextStepId = b });
         await db.SaveChangesAsync(ct);
 
-        await StepJunctions.SyncNextStepsAsync(db, step, [b, c], replaceExisting: true, ct);
+        await StepJunctions.SyncNextStepsAsync(db, step, [b, c], wireBends: null, replaceExisting: true, ct);
         await db.SaveChangesAsync(ct);
 
         var now = await db.StepNextSteps.Where(j => j.StepId == step).Select(j => j.NextStepId).ToListAsync(ct);
@@ -44,7 +44,7 @@ public sealed class JunctionHelperTests
         db.Add(new StepNextSteps { StepId = step, NextStepId = a });
         await db.SaveChangesAsync(ct);
 
-        await StepJunctions.SyncNextStepsAsync(db, step, [b], replaceExisting: false, ct);
+        await StepJunctions.SyncNextStepsAsync(db, step, [b], wireBends: null, replaceExisting: false, ct);
         await db.SaveChangesAsync(ct);
 
         Assert.Equal(2, await db.StepNextSteps.CountAsync(j => j.StepId == step, ct));

@@ -16,7 +16,8 @@ public sealed record StepCreateDto(
     List<Guid>? NextStepIds,
     StepEntryCondition EntryCondition,
     double? BoardX = null,
-    double? BoardY = null) : IBaseDto;
+    double? BoardY = null,
+    List<WireBendDto>? WireBends = null) : IBaseDto;
 
 /// <summary>
 /// Update-side DTO. On update the existing junction rows for this step are removed before the new
@@ -31,7 +32,8 @@ public sealed record StepUpdateDto(
     List<Guid>? NextStepIds,
     StepEntryCondition EntryCondition,
     double? BoardX = null,
-    double? BoardY = null) : IBaseDto;
+    double? BoardY = null,
+    List<WireBendDto>? WireBends = null) : IBaseDto;
 
 /// <summary>
 /// Read-side DTO returned to clients, carrying the id and the audit fields.
@@ -57,4 +59,16 @@ public sealed record StepReadDto(
     string? CreatedBy,
     string? UpdatedBy,
     double? BoardX = null,
-    double? BoardY = null) : IBaseDto, IHasId;
+    double? BoardY = null,
+    List<WireBendDto>? WireBends = null) : IBaseDto, IHasId;
+
+/// <summary>
+/// One bent outgoing wire of a step: how far Acto's user pulled the wire's middle from its natural curve,
+/// in board units. Layout only: orchestration never reads it.
+/// <para>
+/// On a write, <c>WireBends</c> null means "keep the bends stored", so a caller that does not know bends
+/// (a chat tool, an older client) never straightens wires. A list, even an empty one, is the whole set for
+/// the step: wires it leaves out are straight. On a read it lists only the bent wires, empty when none is.
+/// </para>
+/// </summary>
+public sealed record WireBendDto(Guid NextStepId, double X, double Y);

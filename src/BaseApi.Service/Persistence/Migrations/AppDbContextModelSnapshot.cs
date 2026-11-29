@@ -417,6 +417,14 @@ namespace BaseApi.Service.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("next_step_id");
 
+                    b.Property<double?>("BendX")
+                        .HasColumnType("double precision")
+                        .HasColumnName("bend_x");
+
+                    b.Property<double?>("BendY")
+                        .HasColumnType("double precision")
+                        .HasColumnName("bend_y");
+
                     b.HasKey("StepId", "NextStepId")
                         .HasName("pk_step_next_steps");
 

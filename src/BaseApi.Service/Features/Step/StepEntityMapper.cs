@@ -31,6 +31,7 @@ public sealed partial class StepEntityMapper :
     [MapperIgnoreTarget(nameof(StepEntity.CreatedBy))]
     [MapperIgnoreTarget(nameof(StepEntity.UpdatedBy))]
     [MapperIgnoreSource(nameof(StepCreateDto.NextStepIds))]
+    [MapperIgnoreSource(nameof(StepCreateDto.WireBends))]
     public partial StepEntity ToEntity(StepCreateDto dto);
 
     [MapperIgnoreTarget(nameof(StepEntity.Id))]
@@ -39,6 +40,7 @@ public sealed partial class StepEntityMapper :
     [MapperIgnoreTarget(nameof(StepEntity.CreatedBy))]
     [MapperIgnoreTarget(nameof(StepEntity.UpdatedBy))]
     [MapperIgnoreSource(nameof(StepUpdateDto.NextStepIds))]
+    [MapperIgnoreSource(nameof(StepUpdateDto.WireBends))]
     [MapperIgnoreTarget(nameof(StepEntity.BoardX))]
     [MapperIgnoreTarget(nameof(StepEntity.BoardY))]
     [MapperIgnoreSource(nameof(StepUpdateDto.BoardX))]
@@ -57,5 +59,6 @@ public sealed partial class StepEntityMapper :
     }
 
     [MapValue(nameof(StepReadDto.NextStepIds), null)]
+    [MapValue(nameof(StepReadDto.WireBends), null)]
     public partial StepReadDto ToRead(StepEntity entity);
 }
