@@ -32,3 +32,14 @@ Ship each one's `nugets/1.0.0/*.nupkg`. On the offline machine, clear `~/.nuget/
 ## 4. Tests (only if the offline machine runs them)
 
 `src/tests/BaseApi.Tests`, with new tests and its lock file.
+
+## 5. Dashboards: imported by hand, so re-import them (rebuilding does not bring them)
+
+| File | What changed |
+| --- | --- |
+| `grafana/dashboards/skp-processor.json` | Memory vs limit stat, Memory row, OS threads |
+| `grafana/dashboards/skp-orchestrator.json` | the same |
+| `grafana/dashboards/skp-baseapi.json` | the same, plus a new threads panel |
+| `kibana/kibana-export.ndjson` | "Step outcomes over time" stacks sk-normalizer-sample by outcome verdict |
+
+Re-import Grafana over the existing boards (same uid; overwrite). The memory panels stay empty until the services from sections 1–3 run with the new meter. Import the Kibana file with "overwrite" on. Both READMEs (`grafana/README.md`, `kibana/README.md`) changed with them.
