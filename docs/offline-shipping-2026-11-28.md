@@ -21,13 +21,16 @@ Ship each one's `nugets/1.0.0/*.nupkg`. On the offline machine, clear `~/.nuget/
 | BaseApi.Service | cache items (paging, the 413 for over-limit bodies, statements in slices), and the schema-registry leak fix |
 | Processor.SKNormalizer | `ArtistVerdict` (Listed / Unlisted) |
 | Acto | cache-items pages, jump to key, chat paging; its `openapi/baseapi.v1.json` is inside the project |
+| Processor.Analyst | the light agent replaces the BIT and the staged loop (commits f22d481e..0ec1014e); `appsettings.json` gains `Analyst:Memory:ElasticBaseUrl`, which falls back to `Analyst:Panels:ElasticBaseUrl` when blank, so the manifest needs no new setting. Only if the offline machine runs it |
+
+Roll out **BaseApi before Acto**, and BaseApi with no old pod beside the new one: scale it to 0, then back to 1. See `k8s/README.md`, "Rolling out the cache items change".
 
 ## 3. Services where only `packages.lock.json` changed: rebuild anyway, or they keep the old libraries without the leak fix and the meter
 
 - Orchestrator
 - Processor.KafkaImporter, FileFetcher, ArchiveExpander, ArchiveCollapser, FilePersister, KafkaExporter, OutcomeRecorder
 - Processor.ObjectFetcher, ObjectPersister, Napole
-- Processor.Analyst, EmsExporter, Sample, if the offline machine runs them
+- Processor.EmsExporter, Sample, if the offline machine runs them
 
 ## 4. Tests (only if the offline machine runs them)
 
