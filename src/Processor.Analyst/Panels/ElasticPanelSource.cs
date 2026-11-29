@@ -155,7 +155,31 @@ internal sealed class ElasticPanelSource
     /// <summary>Replaced by the scope's entry step ids, as a comma-separated list of quoted <c>"D"</c> ids.</summary>
     internal const string EntryStepsPlaceholder = "{{ENTRY_STEPS}}";
 
-    private static string Substitute(string query, PanelScope scope, TimeRange range) => query
+    private const string DslWorkflowTerm = """{ "term": { "attributes.WorkflowId": "{{WORKFLOW}}" } }""";
+    private const string EsqlWorkflowTerm = "attributes.WorkflowId == \"{{WORKFLOW}}\"";
+
+    /// <summary>
+    /// Narrows every workflow filter to leave the scope's excluded steps out: a DSL term becomes a bool
+    /// with a must_not, an ES|QL condition gains a NOT IN. A record with no StepId is kept.
+    /// </summary>
+    internal static string ExcludeSteps(string query, PanelScope scope)
+    {
+        if (scope.ExcludedStepIds.Count == 0)
+        {
+            return query;
+        }
+
+        var list = scope.ExcludedList;
+        return query
+            .Replace(DslWorkflowTerm,
+                $$"""{ "bool": { "filter": [ {{DslWorkflowTerm}} ], "must_not": [ { "terms": { "attributes.StepId": [ {{list}} ] } } ] } }""",
+                StringComparison.Ordinal)
+            .Replace(EsqlWorkflowTerm,
+                $"{EsqlWorkflowTerm} AND (attributes.StepId IS NULL OR NOT attributes.StepId IN ({list}))",
+                StringComparison.Ordinal);
+    }
+
+    private static string Substitute(string query, PanelScope scope, TimeRange range) => ExcludeSteps(query, scope)
         .Replace("{{FROM}}", range.From.UtcDateTime.ToString("o"), StringComparison.Ordinal)
         .Replace("{{TO}}", range.To.UtcDateTime.ToString("o"), StringComparison.Ordinal)
         .Replace("{{WORKFLOW}}", scope.WorkflowId.ToString("D"), StringComparison.Ordinal)

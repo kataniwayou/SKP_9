@@ -44,10 +44,10 @@ public sealed class AnalystProcessorTests
             => down ? throw new PanelUnavailableException("lineage", "elasticsearch could not be reached")
                     : Task.FromResult(new LineageSummary(0, 0, 0, 0, [], []));
 
-        public Task<int> UnfinishedAsync(Guid workflowId, TimeRange range, TimeSpan olderThan, CancellationToken ct)
+        public Task<int> UnfinishedAsync(Guid workflowId, TimeRange range, TimeSpan olderThan, CancellationToken ct, IReadOnlyList<Guid>? excludedSteps = null)
             => down ? throw new PanelUnavailableException("lineage", "elasticsearch could not be reached") : Task.FromResult(0);
 
-        public Task<LineageReasons> ReasonsAsync(Guid workflowId, TimeRange range, CancellationToken ct)
+        public Task<LineageReasons> ReasonsAsync(Guid workflowId, TimeRange range, CancellationToken ct, IReadOnlyList<Guid>? excludedSteps = null)
             => down ? throw new PanelUnavailableException("lineage", "elasticsearch could not be reached")
                     : Task.FromResult(new LineageReasons([], false));
     }
@@ -567,10 +567,10 @@ public sealed class AnalystProcessorTests
     {
         public Task<LineageSummary> TraceAsync(LineageRequest r, CancellationToken ct) => throw new FormatException("Unrecognized Guid format.");
 
-        public Task<int> UnfinishedAsync(Guid workflowId, TimeRange range, TimeSpan olderThan, CancellationToken ct)
+        public Task<int> UnfinishedAsync(Guid workflowId, TimeRange range, TimeSpan olderThan, CancellationToken ct, IReadOnlyList<Guid>? excludedSteps = null)
             => throw new KeyNotFoundException("The given key was not present in the dictionary.");
 
-        public Task<LineageReasons> ReasonsAsync(Guid workflowId, TimeRange range, CancellationToken ct)
+        public Task<LineageReasons> ReasonsAsync(Guid workflowId, TimeRange range, CancellationToken ct, IReadOnlyList<Guid>? excludedSteps = null)
             => throw new InvalidOperationException("The requested operation requires an element of type 'Array'.");
     }
 

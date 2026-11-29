@@ -35,10 +35,10 @@ internal interface ILineageSource
     Task<LineageSummary> TraceAsync(LineageRequest r, CancellationToken ct);
 
     /// <inheritdoc cref="ElasticLineageSource.UnfinishedAsync"/>
-    Task<int> UnfinishedAsync(Guid workflowId, TimeRange range, TimeSpan olderThan, CancellationToken ct);
+    Task<int> UnfinishedAsync(Guid workflowId, TimeRange range, TimeSpan olderThan, CancellationToken ct, IReadOnlyList<Guid>? excludedSteps = null);
 
     /// <inheritdoc cref="ElasticLineageSource.ReasonsAsync"/>
-    Task<LineageReasons> ReasonsAsync(Guid workflowId, TimeRange range, CancellationToken ct);
+    Task<LineageReasons> ReasonsAsync(Guid workflowId, TimeRange range, CancellationToken ct, IReadOnlyList<Guid>? excludedSteps = null);
 }
 
 /// <summary>
@@ -149,9 +149,9 @@ internal sealed partial class ElasticLineageSource(HttpClient http, TimeProvider
     /// Executions that entered in <paramref name="range"/>, did so more than <paramref name="olderThan"/> ago and
     /// have no end-of-branch record: they are still running or were lost.
     /// </summary>
-    public async Task<int> UnfinishedAsync(Guid workflowId, TimeRange range, TimeSpan olderThan, CancellationToken ct)
+    public async Task<int> UnfinishedAsync(Guid workflowId, TimeRange range, TimeSpan olderThan, CancellationToken ct, IReadOnlyList<Guid>? excludedSteps = null)
     {
-        var rows = await QueryAsync($$"""
+        var rows = await QueryAsync(Exclude(excludedSteps, $$"""
             FROM {{Index}}
             | WHERE attributes.WorkflowId == ?workflow AND resource.attributes.service.name == "orchestrator"
               AND attributes.ExecutionId IS NOT NULL AND @timestamp >= ?from
@@ -161,7 +161,7 @@ internal sealed partial class ElasticLineageSource(HttpClient http, TimeProvider
                     ended = SUM(CASE(fmt == ?branchEnds, 1, 0)) BY attributes.ExecutionId
             | WHERE entered IS NOT NULL AND entered >= ?from AND entered < ?to AND entered <= ?cutoff AND ended == 0
             | STATS unfinished = COUNT(*)
-            """, ct,
+            """), ct,
             ("workflow", workflowId.ToString("D")), ("from", Iso(range.From)), ("to", Iso(range.To)),
             ("cutoff", Iso(_clock.GetUtcNow() - olderThan)),
             ("root", OutcomeTemplates.EntryCompleted), ("branchEnds", OutcomeTemplates.BranchEnds));
@@ -174,16 +174,16 @@ internal sealed partial class ElasticLineageSource(HttpClient http, TimeProvider
     /// appeared. The most frequent <see cref="ReasonRowLimit"/> raw groups are read; hitting the limit marks
     /// the result truncated.
     /// </summary>
-    public async Task<LineageReasons> ReasonsAsync(Guid workflowId, TimeRange range, CancellationToken ct)
+    public async Task<LineageReasons> ReasonsAsync(Guid workflowId, TimeRange range, CancellationToken ct, IReadOnlyList<Guid>? excludedSteps = null)
     {
-        var rows = await QueryAsync($"""
+        var rows = await QueryAsync(Exclude(excludedSteps, $"""
             FROM {Index}
             {ProcessorScope} AND attributes.Result IN ("Failed", "Cancelled")
             {ReasonOf}
             | STATS n = COUNT(*), firstAt = MIN(@timestamp) BY reason
             | SORT n DESC
             | LIMIT {ReasonRowLimit}
-            """, ct,
+            """), ct,
             ("workflow", workflowId.ToString("D")), ("from", Iso(range.From)), ("to", Iso(range.To)));
 
         return new LineageReasons([.. rows
@@ -208,6 +208,20 @@ internal sealed partial class ElasticLineageSource(HttpClient http, TimeProvider
 
     private static string Iso(DateTimeOffset t)
         => t.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture);
+
+    /// <summary>Leaves the excluded steps' records out of a workflow-scoped query (a record with no StepId is kept).</summary>
+    internal static string Exclude(IReadOnlyList<Guid>? excludedSteps, string query)
+    {
+        if (excludedSteps is not { Count: > 0 })
+        {
+            return query;
+        }
+
+        var list = string.Join(", ", excludedSteps.Select(i => $"\"{i:D}\""));
+        return query.Replace("attributes.WorkflowId == ?workflow",
+            $"attributes.WorkflowId == ?workflow AND (attributes.StepId IS NULL OR NOT attributes.StepId IN ({list}))",
+            StringComparison.Ordinal);
+    }
 
     private async Task<IReadOnlyList<IReadOnlyDictionary<string, JsonElement>>> QueryAsync(
         string query, CancellationToken ct, params (string Name, string Value)[] parameters)

@@ -13,7 +13,9 @@ internal sealed record Conclusion(
 internal sealed record RememberRequest(
     Guid? EntryId, MemoryKind Kind, string Subject, string Summary, IReadOnlyList<string> CitedReadingIds);
 
-internal sealed record RunIds(Guid Target, Guid Monitor, Guid CorrelationId, Guid ExecutionId);
+/// <param name="StepId">The Analyst's own step. When it is a step of <paramref name="Target"/> (the agent
+/// watches the workflow it runs in), its branch is left out of every read.</param>
+internal sealed record RunIds(Guid Target, Guid Monitor, Guid CorrelationId, Guid ExecutionId, Guid StepId = default);
 
 /// <summary>
 /// Deterministic rules for how a suspicion may change, when memory expires, and whether a projection

@@ -44,10 +44,10 @@ public sealed class AgentLoopTests
         public Task<LineageSummary> TraceAsync(LineageRequest r, CancellationToken ct)
             => Task.FromResult(new LineageSummary(3, 0, 1.0, 1, [("disk full", 3)], []));
 
-        public Task<int> UnfinishedAsync(Guid workflowId, TimeRange range, TimeSpan olderThan, CancellationToken ct)
+        public Task<int> UnfinishedAsync(Guid workflowId, TimeRange range, TimeSpan olderThan, CancellationToken ct, IReadOnlyList<Guid>? excludedSteps = null)
             => Task.FromResult(0);
 
-        public Task<LineageReasons> ReasonsAsync(Guid workflowId, TimeRange range, CancellationToken ct)
+        public Task<LineageReasons> ReasonsAsync(Guid workflowId, TimeRange range, CancellationToken ct, IReadOnlyList<Guid>? excludedSteps = null)
             => Task.FromResult(new LineageReasons([], false));
     }
 
@@ -57,10 +57,10 @@ public sealed class AgentLoopTests
         public Task<LineageSummary> TraceAsync(LineageRequest r, CancellationToken ct)
             => Task.FromResult(new LineageSummary(0, 0, 0, 0, [], [new ExecutionTrail(Guid.Parse("not-a-guid"), [])]));
 
-        public Task<int> UnfinishedAsync(Guid workflowId, TimeRange range, TimeSpan olderThan, CancellationToken ct)
+        public Task<int> UnfinishedAsync(Guid workflowId, TimeRange range, TimeSpan olderThan, CancellationToken ct, IReadOnlyList<Guid>? excludedSteps = null)
             => throw new KeyNotFoundException("The given key was not present");
 
-        public Task<LineageReasons> ReasonsAsync(Guid workflowId, TimeRange range, CancellationToken ct)
+        public Task<LineageReasons> ReasonsAsync(Guid workflowId, TimeRange range, CancellationToken ct, IReadOnlyList<Guid>? excludedSteps = null)
             => throw new InvalidOperationException("The requested operation requires an element of type 'Object'");
     }
 

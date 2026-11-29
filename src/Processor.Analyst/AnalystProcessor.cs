@@ -97,7 +97,7 @@ internal sealed class AnalystProcessor(
         // entry step, with no execution to export"). A dispatch that does carry an execution is
         // continuing someone else's lineage and stays in it.
         var branchExecutionId = executionId == Guid.Empty ? NewExecutionId() : executionId;
-        var ids = new RunIds(config.TargetWorkflowId, WorkflowId, CorrelationId, branchExecutionId);
+        var ids = new RunIds(config.TargetWorkflowId, WorkflowId, CorrelationId, branchExecutionId, StepId);
 
         var report = await AnalyseAsync(ids, ct).ConfigureAwait(false);
 
@@ -140,10 +140,14 @@ internal sealed class AnalystProcessor(
         // an absent projection means it is not running (rule #16).
         var briefing = await graphs.ReadAsync(ids.Target, ct).ConfigureAwait(false);
         var graph = briefing.Graph;
+        // Running inside the workflow it watches, the agent leaves its own branch out of every read: its
+        // cancels on quiet runs would otherwise read as cancels of the workflow (user ruling 2026-11-29).
+        var own = graph is null ? [] : OwnBranch(graph, ids.StepId);
         var scope = new PanelScope(
             ids.Target,
-            graph?.Steps.Select(s => s.ProcessorId).Distinct().ToArray() ?? [],
-            graph?.EntryStepIds.ToArray() ?? []);
+            graph?.Steps.Where(s => !own.Contains(s.StepId)).Select(s => s.ProcessorId).Distinct().ToArray() ?? [],
+            graph?.EntryStepIds.Where(e => !own.Contains(e)).ToArray() ?? [],
+            [.. own]);
 
         var snapshot = await health.ReadAsync(briefing, ct).ConfigureAwait(false);
         if (briefing.Faulted && snapshot.Unavailable is null)
@@ -261,6 +265,42 @@ internal sealed class AnalystProcessor(
         return report;
     }
 
+    /// <summary>
+    /// The steps reachable from <paramref name="self"/> that no other entry step reaches: the Analyst's
+    /// own branch. Empty when <paramref name="self"/> is not a step of the graph (the agent watches
+    /// another workflow).
+    /// </summary>
+    internal static HashSet<Guid> OwnBranch(RunningGraph graph, Guid self)
+    {
+        var byId = graph.Steps.ToDictionary(s => s.StepId);
+        if (!byId.ContainsKey(self))
+        {
+            return [];
+        }
+
+        HashSet<Guid> Reach(IEnumerable<Guid> from)
+        {
+            var seen = new HashSet<Guid>();
+            var todo = new Stack<Guid>(from);
+            while (todo.TryPop(out var id))
+            {
+                if (seen.Add(id) && byId.TryGetValue(id, out var step))
+                {
+                    foreach (var next in step.NextStepIds)
+                    {
+                        todo.Push(next);
+                    }
+                }
+            }
+
+            return seen;
+        }
+
+        var mine = Reach([self]);
+        mine.ExceptWith(Reach(graph.EntryStepIds.Where(e => e != self)));
+        return mine;
+    }
+
     // ---------------------------------------------------------------------------------------------
     // Seeding
     // ---------------------------------------------------------------------------------------------
@@ -274,8 +314,8 @@ internal sealed class AnalystProcessor(
         // order so reading ids are deterministic.
         var descriptors = panels.All;
         var reads = descriptors.Select(d => ReadPanelAsync(d.PanelId, scope, range, seedCt, ct)).ToArray();
-        var unfinished = LineageAsync(() => lineage.UnfinishedAsync(scope.WorkflowId, range, UnfinishedAfter, seedCt), ct);
-        var reasons = LineageAsync(() => lineage.ReasonsAsync(scope.WorkflowId, range, seedCt), ct);
+        var unfinished = LineageAsync(() => lineage.UnfinishedAsync(scope.WorkflowId, range, UnfinishedAfter, seedCt, scope.ExcludedStepIds), ct);
+        var reasons = LineageAsync(() => lineage.ReasonsAsync(scope.WorkflowId, range, seedCt, scope.ExcludedStepIds), ct);
 
         await Task.WhenAll(new List<Task>(reads) { unfinished, reasons }).ConfigureAwait(false);
 

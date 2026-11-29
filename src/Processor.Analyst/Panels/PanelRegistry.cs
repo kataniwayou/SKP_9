@@ -46,7 +46,8 @@ internal sealed record PanelDefinition(
 /// liability the agent will report on with the same confidence as a real one.
 /// <para>
 /// <b>Only the business layer is scoped to the target workflow.</b> Both Elasticsearch queries filter
-/// on <c>attributes.WorkflowId</c>, which is also what keeps the Analyst's own dispatches out of its
+/// on <c>attributes.WorkflowId</c> (and, when the Analyst runs inside the workflow it watches, leave its
+/// own branch out by <c>attributes.StepId</c>: <c>PanelScope.ExcludedStepIds</c>), which is what keeps the Analyst's own dispatches out of its
 /// own mirror — this processor is `Service:Name "processor"` like every other, so its own step
 /// records would otherwise satisfy <c>attributes.Result:* and not service.name:"orchestrator"</c> and
 /// count itself. Ops-layer (Prometheus) panels have no workflow dimension to filter on at all; see

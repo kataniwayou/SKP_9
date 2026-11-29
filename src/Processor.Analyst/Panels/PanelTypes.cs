@@ -8,7 +8,16 @@ internal sealed record TimeRange(DateTimeOffset From, DateTimeOffset To);
 /// processors its graph uses (narrows an ops-layer panel through the <c>processorId</c> label) and its
 /// entry steps (the steps a fire enters through; <c>entry-throughput</c> counts outcomes at these).
 /// </summary>
-internal sealed record PanelScope(Guid WorkflowId, IReadOnlyList<Guid> ProcessorIds, IReadOnlyList<Guid> EntryStepIds);
+/// <param name="ExcludedStepIds">The Analyst's own branch, when it runs inside the workflow it watches:
+/// records of these steps are left out of every Elasticsearch read, so the agent never sees itself.</param>
+internal sealed record PanelScope(
+    Guid WorkflowId, IReadOnlyList<Guid> ProcessorIds, IReadOnlyList<Guid> EntryStepIds, IReadOnlyList<Guid>? ExcludedStepIds = null)
+{
+    public IReadOnlyList<Guid> ExcludedStepIds { get; init; } = ExcludedStepIds ?? [];
+
+    /// <summary>The excluded ids as a comma-separated list of quoted <c>"D"</c> ids.</summary>
+    internal string ExcludedList => string.Join(", ", ExcludedStepIds.Select(i => $"\"{i:D}\""));
+}
 
 /// <summary>What a panel is, as the model is told about it. <paramref name="Layer"/> is "business" or "ops".</summary>
 internal sealed record PanelDescriptor(string PanelId, string Layer, string Description);
