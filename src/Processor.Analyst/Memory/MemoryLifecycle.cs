@@ -15,7 +15,9 @@ internal sealed record RememberRequest(
 
 /// <param name="StepId">The Analyst's own step. When it is a step of <paramref name="Target"/> (the agent
 /// watches the workflow it runs in), its branch is left out of every read.</param>
-internal sealed record RunIds(Guid Target, Guid Monitor, Guid CorrelationId, Guid ExecutionId, Guid StepId = default);
+/// <param name="ProcessorId">The Analyst processor this replica runs: every step of it, or of another version
+/// of it, is left out of every read.</param>
+internal sealed record RunIds(Guid Target, Guid Monitor, Guid CorrelationId, Guid ExecutionId, Guid StepId = default, Guid ProcessorId = default);
 
 /// <summary>
 /// Deterministic rules for how a suspicion may change, when memory expires, and whether a projection

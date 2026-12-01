@@ -350,6 +350,12 @@ internal sealed class AgentLoop(
 
     private async Task<ModelToolResult> TraceAsync(ModelToolCall call, TraceLineageInput l, RunState run, DateTimeOffset now, CancellationToken ct)
     {
+        // A step that runs the Analyst is never traced: the Analyst is invisible to itself.
+        if (run.Input.Scope.ExcludedStepIds.Contains(l.StepId))
+        {
+            return Error(call, $"step {l.StepId:D} runs the Analyst; it is not part of the workflow you investigate");
+        }
+
         if (run.Input.Graph.Graph is { } g && !g.Steps.Any(s => s.StepId == l.StepId))
         {
             return Error(call, $"step {l.StepId:D} is not in the running graph");

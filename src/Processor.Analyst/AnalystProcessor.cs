@@ -92,7 +92,7 @@ internal sealed class AnalystProcessor(
         // continuing someone else's lineage and stays in it.
         var branchExecutionId = executionId == Guid.Empty ? NewExecutionId() : executionId;
         // The watched workflow is the one this step runs in: the dispatch's WorkflowId (no payload).
-        var ids = new RunIds(WorkflowId, WorkflowId, CorrelationId, branchExecutionId, StepId);
+        var ids = new RunIds(WorkflowId, WorkflowId, CorrelationId, branchExecutionId, StepId, ProcessorId);
 
         var report = await AnalyseAsync(ids, ct).ConfigureAwait(false);
 
@@ -135,16 +135,19 @@ internal sealed class AnalystProcessor(
         // an absent projection means it is not running (rule #16).
         var briefing = await graphs.ReadAsync(ids.Target, ct).ConfigureAwait(false);
         var graph = briefing.Graph;
-        // Running inside the workflow it watches, the agent leaves its own branch out of every read: its
-        // cancels on quiet runs would otherwise read as cancels of the workflow (user ruling 2026-11-29).
-        var own = graph is null ? [] : OwnBranch(graph, ids.StepId);
+        // Every step that runs an Analyst processor, of any version, is invisible to the Analyst (user ruling
+        // 2026-12-01): left out of every read, of the entry steps and of the graph it is shown; the steps
+        // after it (its exporter) are watched like any other. Its quiet-run cancels, its failures and its
+        // start-ups would otherwise read as the workflow's.
+        var own = graph is null ? [] : AnalystSteps(graph, ids.ProcessorId, ids.StepId);
         var scope = new PanelScope(
             ids.Target,
             graph?.Steps.Where(s => !own.Contains(s.StepId)).Select(s => s.ProcessorId).Distinct().ToArray() ?? [],
             graph?.EntryStepIds.Where(e => !own.Contains(e)).ToArray() ?? [],
             [.. own]);
+        var shown = Visible(briefing, own);
 
-        var snapshot = (await health.ReadAsync(briefing, ct).ConfigureAwait(false)).Only(briefing, scope.ProcessorIds);
+        var snapshot = (await health.ReadAsync(shown, ct).ConfigureAwait(false)).Only(shown, scope.ProcessorIds);
         if (briefing.Faulted && snapshot.Unavailable is null)
         {
             // The snapshot of a graph Redis could not read says "not live, no projection": unknown,
@@ -213,7 +216,7 @@ internal sealed class AnalystProcessor(
 
         var loopBudget = started + RunDeadline - MemoryWriteReserve - Clock.GetUtcNow();
         var outcome = await new AgentLoop(model, panels, lineage, health, Clock)
-            .RunAsync(new AgentInput(ids, scope, briefing, snapshot, rules, seeds, recalled, ledger, sources, recentlyClosed), ct, loopBudget)
+            .RunAsync(new AgentInput(ids, scope, shown, snapshot, rules, seeds, recalled, ledger, sources, recentlyClosed), ct, loopBudget)
             .ConfigureAwait(false);
 
         var now = Clock.GetUtcNow();
@@ -266,39 +269,58 @@ internal sealed class AnalystProcessor(
     }
 
     /// <summary>
-    /// The steps reachable from <paramref name="self"/> that no other entry step reaches: the Analyst's
-    /// own branch. Empty when <paramref name="self"/> is not a step of the graph (the agent watches
-    /// another workflow).
+    /// The steps that run an Analyst processor: <paramref name="processorId"/> (else the processor of
+    /// <paramref name="self"/>), and any other processor in the graph with the same name, so another
+    /// version of the Analyst is left out too. Names compare on what precedes the first '_' (a processor
+    /// name may carry its version after it). Empty when neither is in the graph.
     /// </summary>
-    internal static HashSet<Guid> OwnBranch(RunningGraph graph, Guid self)
+    internal static HashSet<Guid> AnalystSteps(RunningGraph graph, Guid processorId, Guid self)
     {
-        var byId = graph.Steps.ToDictionary(s => s.StepId);
-        if (!byId.ContainsKey(self))
+        if (processorId == Guid.Empty)
+        {
+            processorId = graph.Steps.FirstOrDefault(s => s.StepId == self)?.ProcessorId ?? Guid.Empty;
+        }
+
+        if (processorId == Guid.Empty)
         {
             return [];
         }
 
-        HashSet<Guid> Reach(IEnumerable<Guid> from)
+        static string Base(string name) => (name.Split('_', 2)[0]).Trim().ToLowerInvariant();
+
+        var analysts = new HashSet<Guid> { processorId };
+        if (graph.Names.TryGetValue(processorId, out var own) && Base(own).Length > 0)
         {
-            var seen = new HashSet<Guid>();
-            var todo = new Stack<Guid>(from);
-            while (todo.TryPop(out var id))
+            foreach (var p in graph.Steps.Select(s => s.ProcessorId).Distinct())
             {
-                if (seen.Add(id) && byId.TryGetValue(id, out var step))
+                if (graph.Names.TryGetValue(p, out var name) && Base(name) == Base(own))
                 {
-                    foreach (var next in step.NextStepIds)
-                    {
-                        todo.Push(next);
-                    }
+                    analysts.Add(p);
                 }
             }
-
-            return seen;
         }
 
-        var mine = Reach([self]);
-        mine.ExceptWith(Reach(graph.EntryStepIds.Where(e => e != self)));
-        return mine;
+        return [.. graph.Steps.Where(s => analysts.Contains(s.ProcessorId)).Select(s => s.StepId)];
+    }
+
+    /// <summary>The graph the Analyst is shown and reads health from: without <paramref name="hidden"/> steps.</summary>
+    internal static GraphBriefing Visible(GraphBriefing briefing, IReadOnlySet<Guid> hidden)
+    {
+        if (briefing.Graph is not { } g || hidden.Count == 0)
+        {
+            return briefing;
+        }
+
+        return briefing with
+        {
+            Graph = g with
+            {
+                EntryStepIds = [.. g.EntryStepIds.Where(e => !hidden.Contains(e))],
+                Steps = [.. g.Steps.Where(st => !hidden.Contains(st.StepId))
+                    .Select(st => st with { NextStepIds = [.. st.NextStepIds.Where(n => !hidden.Contains(n))] })],
+                EntryCrons = g.EntryCrons?.Where(kv => !hidden.Contains(kv.Key)).ToDictionary(kv => kv.Key, kv => kv.Value),
+            },
+        };
     }
 
     // ---------------------------------------------------------------------------------------------

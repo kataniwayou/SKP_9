@@ -26,25 +26,47 @@ public sealed class SelfExclusionTests
         [Step(Entry, Importer, ChainExport), Step(ChainExport, Exporter), Step(Self, Analyst, selfNext), Step(SelfExport, Exporter)],
         new Dictionary<Guid, string>());
 
-    [Fact]
-    public void TheOwnBranchIsTheSelfStepAndWhatOnlyItReaches()
-    {
-        var own = AnalystProcessor.OwnBranch(Graph(SelfExport), Self);
+    private static readonly Guid AnalystV2 = Guid.NewGuid(), AnalystV3 = Guid.NewGuid();
+    private static readonly Guid Other = Guid.NewGuid(), OtherExport = Guid.NewGuid();
 
-        Assert.Equal(new[] { Self, SelfExport }.Order(), own.Order());
+    /// <summary>The chain, plus two Analyst steps on two versions of the processor, each with its own exporter step.</summary>
+    private static RunningGraph TwoAnalysts() => new(W, true, null, [Entry, Self, Other],
+        [Step(Entry, Importer, ChainExport), Step(ChainExport, Exporter),
+         Step(Self, AnalystV2, SelfExport), Step(SelfExport, Exporter),
+         Step(Other, AnalystV3, OtherExport), Step(OtherExport, Exporter)],
+        new Dictionary<Guid, string>
+        {
+            [Importer] = "kafka-importer", [Exporter] = "kafka-exporter",
+            [AnalystV2] = "analyst_2.0.0-8599-051933c1ae4b", [AnalystV3] = "analyst_3.0.0-1111-222233334444",
+        });
+
+    [Fact]
+    public void EveryStepOfAnyAnalystVersionIsExcludedAndTheStepsAfterThemAreNot()
+    {
+        var own = AnalystProcessor.AnalystSteps(TwoAnalysts(), AnalystV2, Self);
+
+        Assert.Equal(new[] { Self, Other }.Order(), own.Order());
     }
 
     [Fact]
-    public void AStepAnotherEntryAlsoReachesIsNotExcluded()
-    {
-        var own = AnalystProcessor.OwnBranch(Graph(ChainExport), Self);
-
-        Assert.Equal([Self], own);
-    }
+    public void WithoutAProcessorIdTheSelfStepNamesTheProcessor()
+        => Assert.Equal(new[] { Self, Other }.Order(), AnalystProcessor.AnalystSteps(TwoAnalysts(), Guid.Empty, Self).Order());
 
     [Fact]
     public void WatchingAnotherWorkflowExcludesNothing()
-        => Assert.Empty(AnalystProcessor.OwnBranch(Graph(SelfExport), Guid.NewGuid()));
+        => Assert.Empty(AnalystProcessor.AnalystSteps(Graph(SelfExport) with { Steps = [Step(Entry, Importer, ChainExport)] }, Guid.NewGuid(), Guid.NewGuid()));
+
+    [Fact]
+    public void TheGraphTheAnalystIsShownHasNoAnalystStep()
+    {
+        var graph = TwoAnalysts();
+        var shown = AnalystProcessor.Visible(GraphBriefing.Of(graph), AnalystProcessor.AnalystSteps(graph, AnalystV2, Self)).Graph!;
+
+        Assert.Equal([Entry], shown.EntryStepIds);
+        Assert.DoesNotContain(shown.Steps, s => s.StepId == Self || s.StepId == Other);
+        Assert.Contains(shown.Steps, s => s.StepId == SelfExport);
+        Assert.All(shown.Steps, s => Assert.DoesNotContain(s.NextStepIds, n => n == Self || n == Other));
+    }
 
     [Fact]
     public void EveryElasticPanelLeavesTheExcludedStepsOut()

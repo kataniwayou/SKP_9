@@ -285,8 +285,7 @@ Recorded from the dev live test of the Analyst step inside chain 8cfdbcdb; each 
 
 - **Placement and target.** No payload: the Analyst watches the workflow it is dispatched in
   (`WorkflowId` of the dispatch); one Analyst entry step per watched workflow, with its own exporter
-  step. Its own branch is left out of every Elasticsearch read (by step id), the entry-step list, the
-  Prometheus processor list and the Redis health read.
+  step. Which of its steps are left out of what it reads is set by the last ruling below.
 - **Cron.** Every 15 minutes on dev (every 5 used ~3M tokens/hour and exhausted the model account).
 - **Final turn.** The forced finish turn starts while two of the slowest calls so far still fit, so a
   run always ends with a narrative.
@@ -299,7 +298,8 @@ Recorded from the dev live test of the Analyst step inside chain 8cfdbcdb; each 
 - **Conclude before finish.** The run's first finish is rejected while a remembered open or proven
   suspicion is unconcluded; a second finish is accepted and the forced final turn is never rejected.
   The narrative states only what was recorded with conclude.
-- **Pending (agreed, not built).** Every step that runs an Analyst processor, of any version, is
-  invisible to the Analyst (reads, entry list, graph, trace tool); the steps after it, such as its
-  exporter, are watched like any other.
+- **The Analyst is invisible to itself.** Every step that runs an Analyst processor, of any version
+  (same processor name), is left out of every read, of the entry-step list, of the graph the model is
+  shown and of the trace tool; the steps after it, such as its exporter, are watched like any other.
+  This replaces the earlier own-branch exclusion.
 

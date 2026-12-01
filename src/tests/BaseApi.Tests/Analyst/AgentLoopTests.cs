@@ -758,4 +758,22 @@ public sealed class AgentLoopTests
         Assert.True(outcome.LimitReached);
         Assert.Equal("out of time; the bursts stay open", outcome.Narrative);
     }
+
+    [Fact]
+    public async Task AStepThatRunsTheAnalystIsNeverTraced()
+    {
+        var self = Guid.NewGuid();
+        var model = new ScriptedModel(
+            ModelReply.Of(ScriptedModel.Call(AgentTools.TraceLineage, new
+            {
+                stepId = self.ToString("D"), result = "Failed", from = Iso(Now.AddHours(-1)), to = Iso(Now),
+            })),
+            Finish());
+
+        await Loop(model).RunAsync(Input() with { Scope = new PanelScope(Ids.Target, [], [], [self]) }, TestContext.Current.CancellationToken);
+
+        var rejected = Assert.Single(ResultsSeenOn(model, 1));
+        Assert.True(rejected.IsError);
+        Assert.Contains("runs the Analyst", rejected.Content, StringComparison.Ordinal);
+    }
 }
