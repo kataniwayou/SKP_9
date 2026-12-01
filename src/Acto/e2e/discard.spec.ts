@@ -19,7 +19,7 @@ test('Discard drops every unsaved change: Save\'s count resets, both disable, th
   await openAt(page);
   // nothing unsaved: both disabled, Discard left of Save
   await expect(discardButton(page)).toBeDisabled();
-  await expect(saveButton(page)).toHaveText('Save');
+  await expect(saveButton(page)).toHaveText('Push');
   const [d, s] = [await discardButton(page).boundingBox(), await saveButton(page).boundingBox()];
   expect(d!.x + d!.width).toBeLessThanOrEqual(s!.x);
 
@@ -32,12 +32,12 @@ test('Discard drops every unsaved change: Save\'s count resets, both disable, th
   await page.mouse.down();
   await page.mouse.move(box.x + box.width / 2 + 120, box.y + 70, { steps: 8 });
   await page.mouse.up();
-  await expect(saveButton(page)).toHaveText('Save · 2');
+  await expect(saveButton(page)).toHaveText('Push · 2');
   await expect(discardButton(page)).toBeEnabled();
   await expect(discardButton(page)).toHaveAttribute('title', 'Discard all 2 unsaved changes (Ctrl+Z brings them back)');
 
   await discardButton(page).click();
-  await expect(saveButton(page)).toHaveText('Save');
+  await expect(saveButton(page)).toHaveText('Push');
   await expect(saveButton(page)).toBeDisabled();
   await expect(discardButton(page)).toBeDisabled();
   await expect(wfNode(page, id.w!).locator('.tri-nm')).toHaveText('e2e-discard-wf');
@@ -51,15 +51,15 @@ test('Discard drops every unsaved change: Save\'s count resets, both disable, th
   // one undo step: Ctrl+Z brings both back, Ctrl+Y discards them again
   await page.locator('.react-flow__pane').click({ position: { x: 20, y: 20 } });
   await page.keyboard.press('Control+z');
-  await expect(saveButton(page)).toHaveText('Save · 2');
+  await expect(saveButton(page)).toHaveText('Push · 2');
   await expect(wfNode(page, id.w!).locator('.tri-nm')).toHaveText('e2e-discard-wf-renamed');
   await page.keyboard.press('Control+y');
-  await expect(saveButton(page)).toHaveText('Save');
+  await expect(saveButton(page)).toHaveText('Push');
 
   // and the draft went with them: a reload starts clean
   await page.reload();
   await waitLoaded(page);
-  await expect(saveButton(page)).toHaveText('Save');
+  await expect(saveButton(page)).toHaveText('Push');
   await expect(discardButton(page)).toBeDisabled();
   await expect(wfNode(page, id.w!).locator('.tri-nm')).toHaveText('e2e-discard-wf');
 });
@@ -84,9 +84,9 @@ test('a new triangle, step or cache taken back by Ctrl+Z or by Discard leaves no
   await dropTool(page, workflowTool(page), 'workflow', await regionPoint(page, { x: 120, y: 140 }));
   await dropTool(page, toolboxStep(page, PROC_B), 'step', await regionPoint(page, { x: 400, y: 140 }));
   await dropTool(page, cacheTool(page), 'cache', await regionPoint(page, { x: 120, y: 320 }));
-  await expect(saveButton(page)).toHaveText(/^Save · \d+$/);
+  await expect(saveButton(page)).toHaveText(/^Push · \d+$/);
   await discardButton(page).click();
-  await expect(saveButton(page)).toHaveText('Save');
+  await expect(saveButton(page)).toHaveText('Push');
   await expect(ghosts, 'discarded creates').toHaveCount(ghostsBefore);
 
   // a delete still makes a ghost

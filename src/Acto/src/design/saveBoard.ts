@@ -2,12 +2,13 @@ import type { ApiError, StudioApi } from '../api/client';
 import { describeError } from '../api/describeError';
 import type { ModelApplyResultDto, ModelChangeResultDto } from '../api/types';
 import { loadBoard } from '../board/loadBoard';
+import { placeMissing } from '../board/placement';
 import type { Id } from '../model/graph';
 import { failLine, type FailRef } from '../output/failure';
 import type { OutputStore } from '../output/outputStore';
 import { withRefs } from '../output/problemLines';
 import type { BoardState } from './board';
-import { SAVING_REFUSAL, type BoardStore } from './boardStore';
+import { SAVING_REFUSAL, type BoardStore, type StaleRow } from './boardStore';
 import { affectedWorkflows, boardChanges, type ModelChange, type BoardTable } from './changes';
 import { diagramSvg } from './diagramSvg';
 import type { GhostStore } from './ghosts';
@@ -83,24 +84,24 @@ export function failureText(r: Result, boards: BoardState[]): string {
  * The Output line for one failed change result, worded for the chat [user, 2026-12-01]: the row by kind, name, version
  * and id, BaseAPI's reason, and the fix.
  */
-export function failureLine(r: Result, boards: BoardState[]): string {
+export function failureLine(r: Result, boards: BoardState[], what = 'Push refused'): string {
   const row = rowOf(r);
   const ref = refOf(boards, row.table, row.id);
   if (r.table === 'cache_items') {
-    if (r.status === 404) return failLine({ what: 'Save failed', ref, reason: 'the cache is gone from BaseAPI; its item edits were not saved', fix: 'reload the page', by: 'user' });
-    return failLine({ what: 'Save refused', ref, reason: `items not saved: ${withRefs(problemMessage(r.problem), boards)}`, fix: 'correct or remove the items it names, then save' });
+    if (r.status === 404) return failLine({ what, ref, reason: 'the cache is gone from BaseAPI; its item edits were not saved', fix: 'reload the page', by: 'user' });
+    return failLine({ what, ref, reason: `items not saved: ${withRefs(problemMessage(r.problem), boards)}`, fix: 'correct or remove the items it names, then push' });
   }
-  if (isStale(r)) return failLine({ what: 'Save refused', ref, reason: 'changed elsewhere since the board read it', fix: 'take the stored version (your change to it is dropped), then save' });
-  if (r.status === 404) return failLine({ what: 'Save refused', ref, reason: 'it is gone from BaseAPI', fix: 'take the stored version (your change to it is dropped), then save' });
+  if (isStale(r)) return failLine({ what, ref, reason: 'changed elsewhere since the board read it', fix: 'take the stored version (your change to it is dropped), then push' });
+  if (r.status === 404) return failLine({ what, ref, reason: 'it is gone from BaseAPI', fix: 'take the stored version (your change to it is dropped), then push' });
   // BaseAPI's reason names rows by id: each one on the board is named in full [user, 2026-12-01]
-  return failLine({ what: 'Save refused', ref, reason: withRefs(problemMessage(r.problem), boards), fix: 'correct what the reason names, then save' });
+  return failLine({ what, ref, reason: withRefs(problemMessage(r.problem), boards), fix: 'correct what the reason names, then push' });
 }
 
 /** Logs every failed result (failureLine); returns changedKeys-style key to the short message the board shows (failureText). */
-export function reportFailures(results: ModelApplyResultDto['results'], boards: BoardState[], output: OutputStore): Map<string, string> {
+export function reportFailures(results: ModelApplyResultDto['results'], boards: BoardState[], output: OutputStore, what?: string): Map<string, string> {
   const map = new Map<string, string>();
   for (const r of (results ?? []).filter((x) => x.ok === false)) {
-    output.log(failureLine(r, boards), 'error');
+    output.log(failureLine(r, boards, what), 'error');
     map.set(`${kindOf(rowOf(r).table)}:${r.id}`, failureText(r, boards));
   }
   return map;
@@ -147,15 +148,81 @@ export function remapIds(b: BoardState, made: Record<string, string>): BoardStat
 
 const transport = (e: ApiError) => describeError(e);
 
+/** A conflicting value as a line shows it: a board row's id named in full, text quoted, cut at 80 characters. */
+function shown(v: unknown, boards: BoardState[]): string {
+  if (v === undefined || v === null) return 'empty';
+  const t = typeof v === 'string' ? `"${v}"` : JSON.stringify(v);
+  return withRefs(t.length > 80 ? `${t.slice(0, 77)}…` : t, boards).replace(/"(\S+ \S+ \S+ \[id [^\]]+\])"/g, '$1');
+}
+
+/**
+ * The red line for a row the merge found in conflict [user, 2026-12-01]: the row by kind, name, version and id, each field
+ * with theirs and mine, and the two ways out.
+ */
+export function conflictLine(r: StaleRow, boards: BoardState[]): string {
+  const ref = refOf(boards, r.table, r.id);
+  if (r.why === 'gone') return failLine({ what: 'Push refused', ref, reason: 'it was deleted elsewhere since the board read it, and you changed it', fix: 'take the stored version (your change to it is dropped), then push' });
+  if (r.why === 'deletedHere') return failLine({ what: 'Push refused', ref, reason: 'you deleted it, and it was changed elsewhere since the board read it', fix: 'keep yours (it is deleted, their change is lost) or take the stored version (it comes back as stored), then push' });
+  const fields = (r.fields ?? []).map((f) => `${f.field} is ${shown(f.theirs, boards)} there, ${shown(f.mine, boards)} here`).join('; ');
+  return failLine({ what: 'Push refused', ref, reason: `changed elsewhere in the same field${(r.fields?.length ?? 0) === 1 ? '' : 's'}: ${fields}`, fix: 'take the stored version of those fields, or keep yours (it overwrites theirs), then push' });
+}
+
 /** BaseAPI's request body limit (Kestrel's default), in bytes. */
 export const MAX_REQUEST_BYTES = 30_000_000;
 
-export const OUTCOME_UNKNOWN = failLine({ what: 'Save refused', reason: "the last save's outcome is unknown: BaseAPI may have stored it", fix: 'reload the page before saving again', by: 'user' });
+export const OUTCOME_UNKNOWN = failLine({ what: 'Push refused', reason: "the last push's outcome is unknown: BaseAPI may have stored it", fix: 'reload the page before pushing again', by: 'user' });
 /** No answer we can read (network, unreadable body, a gateway's 5xx): BaseAPI may have committed. A 4xx is a refusal. */
 const outcomeUnknown = (e: ApiError) => e.kind === 'network' || e.status === 0 || e.status >= 500;
 
 /**
- * Board-wide Save [user, 2026-11-23, rev 2]: the draft is already kept (every edit writes it); Save checks the design
+ * Pull [user, 2026-12-01: the git pattern; spec 2026-12-01-acto-fetch-merge-push-design.md]: reads BaseAPI, merges it into
+ * the board field by field (Output says how many changes made elsewhere came in, and names every conflict), then dry-runs
+ * the unsaved changes through POST /model/validate (rolled back: nothing stored) and names every row a push would refuse.
+ * Answers 'clean' (a push may go), 'nothing' (no unsaved change), 'conflicts', 'refused' (the dry run) or 'failed'.
+ */
+export async function pullBoard(api: StudioApi, store: BoardStore, output: OutputStore): Promise<Pulled> {
+  if (store.saving()) { output.log(SAVING_REFUSAL, 'warn'); return 'failed'; }
+  // busy for the whole pull: the fetch, the merge and the dry run are one operation
+  store.setSaving(true);
+  try { return await pullHeld(api, store, output); } finally { store.setSaving(false); }
+}
+
+type Pulled = 'clean' | 'nothing' | 'conflicts' | 'refused' | 'failed';
+
+/** The pull, with the board already held busy (Pull's own, or Push's). */
+async function pullHeld(api: StudioApi, store: BoardStore, output: OutputStore): Promise<Pulled> {
+  const fetched = await loadBoard(api);
+  if (!fetched.ok) {
+    output.log(failLine({ what: 'Pull failed', reason: `BaseAPI could not be read: ${transport(fetched.error)}`, fix: 'pull again once BaseAPI answers', by: 'user' }), 'error');
+    return 'failed';
+  }
+  const merged = store.merge(fetched.value, placeMissing(fetched.value));
+  if (merged.fromElsewhere > 0) output.log(`Pulled ${merged.fromElsewhere} change${merged.fromElsewhere === 1 ? '' : 's'} made elsewhere`, 'ok');
+  if (merged.conflicts.length > 0) {
+    for (const r of store.stale()) output.log(conflictLine(r, [store.state(), fetched.value, store.base()]), 'error');
+    return 'conflicts';
+  }
+  const base = store.base(), present = store.state();
+  let changes: ModelChange[];
+  try { changes = boardChanges(base, present); } catch { return 'clean'; } // the push names it
+  if (changes.length === 0) return 'nothing';
+  // over the request limit the push refuses it by size, sending nothing: no dry run either
+  if (new TextEncoder().encode(JSON.stringify({ changes })).length > MAX_REQUEST_BYTES) return 'clean';
+  const dry = await api.validateModel(changes);
+  if (!dry.ok) {
+    output.log(failLine({ what: 'Pull failed', reason: `the dry run could not run: ${transport(dry.error)}`, fix: 'pull again once BaseAPI answers', by: 'user' }), 'error');
+    return 'failed';
+  }
+  if (dry.value.ok === false) {
+    const map = reportFailures(dry.value.results, [present, base], output, 'Push would be refused');
+    store.setFailures(map);
+    return 'refused';
+  }
+  return 'clean';
+}
+
+/**
+ * Board-wide Push (was Save) [user, 2026-11-23, rev 2]: the draft is already kept (every edit writes it); Save checks the design
  * rules only — what BaseAPI needs to store the rows — and pushes through /model/apply, all or nothing. The design goes as
  * drawn (free style): cycles, schema edges and payloads are the orchestration rules, checked at Start. Kibana follows
  * per affected workflow. `ghosts` learns the created rows' BaseAPI ids before the board adopts the re-read, so a saved
@@ -168,6 +235,24 @@ export async function saveBoard(
 ): Promise<'nothing' | 'refused' | 'saved'> {
   if (store.saving()) { output.log(SAVING_REFUSAL, 'warn'); return 'refused'; }
   if (store.saveBlocked()) { output.log(OUTCOME_UNKNOWN, 'error'); return 'refused'; }
+  // Push = Pull, then apply [user, 2026-12-01: the git pattern]: what others changed meanwhile comes onto the board first, a
+  // conflict or a row the dry run refuses stops it before anything is stored
+  // busy from the press to the end: the button reads Pushing… through the pull, the dry run and the apply
+  store.setSaving(true);
+  try {
+    const pulled = await pullHeld(api, store, output);
+    if (pulled !== 'clean') return pulled === 'nothing' ? (output.log('Nothing to push'), 'nothing') : 'refused';
+    return await pushHeld(api, store, output, ghosts, onApplied);
+  } finally {
+    store.setSaving(false);
+  }
+}
+
+/** The apply, once the pull came back clean; the board is held busy by the caller. */
+async function pushHeld(
+  api: StudioApi, store: BoardStore, output: OutputStore, ghosts?: GhostStore,
+  onApplied?: (made: Readonly<Record<string, string>>, affected: readonly string[]) => void,
+): Promise<'nothing' | 'refused' | 'saved'> {
   const base = store.base();
   const present = store.state();
   let changes: ModelChange[];
@@ -175,22 +260,21 @@ export async function saveBoard(
     changes = boardChanges(base, present);
   } catch (e) {
     // a row the board cannot put in BaseAPI's shape (a cache's items text): nothing is sent
-    output.log(failLine({ what: 'Save refused', reason: (e as Error).message, fix: 'correct what the reason names, then save' }), 'error');
+    output.log(failLine({ what: 'Push refused', reason: (e as Error).message, fix: 'correct what the reason names, then push' }), 'error');
     return 'refused';
   }
-  if (changes.length === 0) { output.log('Nothing to save'); return 'nothing'; }
+  if (changes.length === 0) { output.log('Nothing to push'); return 'nothing'; }
   // BaseAPI refuses a body over its request limit by cutting the connection, which the browser reports as a network error and a Save of
   // unknown outcome: measure what would go out and refuse it here, with the edits kept and Save left usable
   const bytes = new TextEncoder().encode(JSON.stringify({ changes })).length;
   if (bytes > MAX_REQUEST_BYTES) {
-    output.log(failLine({ what: 'Save refused', reason: `the changes are ${(bytes / 1_000_000).toFixed(1)} MB, over BaseAPI's 30 MB request limit`, fix: 'save fewer item edits at a time', by: 'user' }), 'error');
+    output.log(failLine({ what: 'Push refused', reason: `the changes are ${(bytes / 1_000_000).toFixed(1)} MB, over BaseAPI's 30 MB request limit`, fix: 'push fewer item edits at a time', by: 'user' }), 'error');
     return 'refused';
   }
-  store.setSaving(true);
   /** A refused row: failures on the board, stale rows offered to Take stored. */
   const refuse = (results: ModelChangeResultDto[] | null | undefined) => {
     const map = reportFailures(results, [present, base], output);
-    if (map.size === 0) output.log(failLine({ what: 'Save refused', reason: 'BaseAPI gave no reason', fix: "read BaseAPI's log for the refusal", by: 'user' }), 'error');
+    if (map.size === 0) output.log(failLine({ what: 'Push refused', reason: 'BaseAPI gave no reason', fix: "read BaseAPI's log for the refusal", by: 'user' }), 'error');
     store.setFailures(map);
     store.setStale((results ?? [])
       .filter((r) => r.ok === false && r.table !== 'cache_items' && (isStale(r) || r.status === 404) && r.table && r.id && r.table in KIND)
@@ -201,9 +285,9 @@ export async function saveBoard(
     if (!res.ok) {
       if (outcomeUnknown(res.error)) {
         // a second Save would re-send every create: blocked until a reload shows what BaseAPI kept
-        output.log(failLine({ what: 'Save failed', reason: `${transport(res.error)}; BaseAPI may have stored it`, fix: 'reload the page before saving again', by: 'user' }), 'error');
+        output.log(failLine({ what: 'Push failed', reason: `${transport(res.error)}; BaseAPI may have stored it`, fix: 'reload the page before pushing again', by: 'user' }), 'error');
         store.blockSave();
-      } else output.log(failLine({ what: 'Save failed', reason: transport(res.error), fix: 'correct what the reason names, then save' }), 'error');
+      } else output.log(failLine({ what: 'Push failed', reason: transport(res.error), fix: 'correct what the reason names, then push' }), 'error');
       return 'refused';
     }
     if (res.value.applied !== true) { refuse(res.value.results); return 'refused'; }
@@ -220,7 +304,7 @@ export async function saveBoard(
     if (fresh.ok) after = fresh.value;
     else {
       after = remapIds(present, made);
-      output.log(failLine({ what: 'Saved, but the board could not be read back', reason: transport(fresh.error), fix: 'reload the page before editing further', by: 'user' }), 'error');
+      output.log(failLine({ what: 'Pushed, but the board could not be read back', reason: transport(fresh.error), fix: 'reload the page before editing further', by: 'user' }), 'error');
     }
     ghosts?.remap(made);
     store.saved(after);
@@ -230,7 +314,7 @@ export async function saveBoard(
       if (!wf) continue;
       const pub = await api.publishDiagram(id, diagramSvg(after, id));
       if (pub.ok) output.log(`${wf.name}: Kibana diagram published`, 'ok');
-      else output.log(failLine({ what: 'Kibana diagram not published', ref: refOf([after], 'workflows', id), reason: transport(pub.error), fix: 'it is published again when this workflow is next saved with a change', by: 'user' }), 'error');
+      else output.log(failLine({ what: 'Kibana diagram not published', ref: refOf([after], 'workflows', id), reason: transport(pub.error), fix: 'it is published again when this workflow is next pushed with a change', by: 'user' }), 'error');
     }
     return 'saved';
   } finally {
@@ -239,8 +323,8 @@ export async function saveBoard(
 }
 
 /** Drops the designer's change to every row Save found stale: reads the board and takes BaseAPI's version of those rows. */
-export async function takeStored(api: StudioApi, store: BoardStore, output: OutputStore): Promise<void> {
-  const rows = store.stale();
+export async function takeStored(api: StudioApi, store: BoardStore, output: OutputStore, ids?: readonly Id[]): Promise<void> {
+  const rows = ids ? store.stale().filter((r) => ids.includes(r.id)) : store.stale();
   if (rows.length === 0 || store.saving()) return;
   store.setSaving(true);
   let fresh;
@@ -251,8 +335,27 @@ export async function takeStored(api: StudioApi, store: BoardStore, output: Outp
     const e = r.table === 'caches' && fresh.value.caches[r.id] ? store.state().caches[r.id]?.itemEdits : undefined;
     return !!e && (Object.keys(e.set).length > 0 || e.removed.length > 0);
   });
-  store.takeStored(fresh.value);
+  store.takeStored(fresh.value, ids);
   output.log(kept
     ? `Took the stored ${names.join(', ')} — your field changes are dropped, your item edits are kept (Undo brings them back)`
     : `Took the stored ${names.join(', ')} — your changes to ${rows.length === 1 ? 'it' : 'them'} are dropped (Undo brings them back)`, 'ok');
+}
+
+/**
+ * Keeps the designer's version of every row in conflict (or those `ids`) [user, 2026-12-01]: reads BaseAPI, so the next Save
+ * pushes mine over what is stored now. A row gone from BaseAPI cannot be kept: it stays, said in Output.
+ */
+export async function keepMine(api: StudioApi, store: BoardStore, output: OutputStore, ids?: readonly Id[]): Promise<void> {
+  const rows = ids ? store.stale().filter((r) => ids.includes(r.id)) : store.stale();
+  if (rows.length === 0 || store.saving()) return;
+  store.setSaving(true);
+  let fresh;
+  try { fresh = await loadBoard(api); } finally { store.setSaving(false); }
+  if (!fresh.ok) { output.log(failLine({ what: 'Keep mine failed', reason: `the stored rows could not be read: ${transport(fresh.error)}`, fix: 'keep yours again' }), 'error'); return; }
+  const kept = store.keepMine(fresh.value, rows.map((r) => r.id));
+  const boards = [store.state(), fresh.value];
+  if (kept.length) output.log(`Kept yours for ${kept.map((r) => nameOf(boards, r.table, r.id)).join(', ')} — Push overwrites the stored version`, 'ok');
+  for (const r of rows.filter((x) => !kept.includes(x))) {
+    output.log(failLine({ what: 'Keep mine refused', ref: refOf(boards, r.table, r.id), reason: 'it is gone from BaseAPI, so there is nothing to overwrite', fix: 'take the stored version (your change to it is dropped), then push' }), 'error');
+  }
 }

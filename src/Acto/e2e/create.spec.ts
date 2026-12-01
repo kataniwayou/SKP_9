@@ -9,7 +9,7 @@ import {
 
 const unsavedCount = async (page: import('@playwright/test').Page) => {
   const t = await saveButton(page).innerText();
-  return t === 'Save' ? 0 : Number(/·\s*(\d+)/.exec(t)![1]);
+  return t === 'Push' ? 0 : Number(/·\s*(\d+)/.exec(t)![1]);
 };
 
 test('the toolbox drops a triangle, a cache and a step where they are dropped, each unsaved and picked', async ({ page }) => {

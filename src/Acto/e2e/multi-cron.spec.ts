@@ -45,7 +45,7 @@ test('a workflow with two entry arrows: each arrow its own cron, edited from the
   await expect(entryEdge(page, id.w!, B).locator('.entry-cron')).toHaveCount(0);
 
   // 2. Save keeps both through a reload: the Schedules rows (the arrows show no cron [user, 2026-11-30])
-  await expect(saveButton(page)).toContainText('Save ·');
+  await expect(saveButton(page)).toContainText('Push ·');
   expect((await save(page)).applied).toBe(true);
   expect((await stored('e2e-mcron-wf')).entryCrons).toEqual({ [A]: SLOW, [B]: FAST });
   await page.reload();

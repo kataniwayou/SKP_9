@@ -63,7 +63,7 @@ test('a ghost outlives a Save; Restore after it makes the step anew, created by 
   const back = page.locator('.react-flow__node-step:not(.ghost)').filter({ hasText: 'e2e-gh-saved' });
   await expect(back).toHaveCount(1);
   await expect(back.locator('.unsaved-mark')).toBeVisible();
-  await expect(saveButton(page)).toContainText('Save ·');
+  await expect(saveButton(page)).toContainText('Push ·');
   await save(page);
   await expect(outLine(page, /^Pushed \d+ changes?$/)).toHaveCount(1);
   const made = await steps();
@@ -115,7 +115,7 @@ test('Remove drops a ghost; Ctrl+click of two ghosts shows the bar Restore · Re
   await expect(stNode(page, id.c!)).toBeVisible();
   await expect(stNode(page, id.a!)).toHaveCount(0);
   await expect(stNode(page, id.b!)).toHaveCount(0);
-  await expect(saveButton(page)).toContainText('Save ·');
+  await expect(saveButton(page)).toContainText('Push ·');
   expect((await steps()).map((s) => s.name).sort()).toEqual(['e2e-gh-a', 'e2e-gh-b', 'e2e-gh-c']);
 });
 

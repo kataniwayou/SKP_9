@@ -28,7 +28,7 @@ import { newId } from './design/ids';
 import { nudgeKey, pasteKey, undoRedoKey } from './design/keys';
 import { unsavedMarks } from './design/changes';
 import { createGhostStore, keepGhosts, restoreGhosts, withTheirWires, type GhostItem, type GhostStore } from './design/ghosts';
-import { saveBoard, takeStored } from './design/saveBoard';
+import { keepMine, pullBoard, saveBoard, takeStored } from './design/saveBoard';
 import { InspectorPanel, pickName } from './inspector/InspectorPanel';
 import { createLiveStore, type LiveStore } from './live/liveClient';
 import { LiveStoreProvider } from './live/LiveContext';
@@ -43,7 +43,7 @@ import { OutputPanel } from './output/OutputPanel';
 import { failLine } from './output/failure';
 import { createOutputStore, OutputProvider, type OutputStore } from './output/outputStore';
 import { readView, writeView, type SavedView } from './session/view';
-import { DiscardButton, SaveButton, TakeStoredButton } from './shell/SaveButton';
+import { DiscardButton, KeepMineButton, PullButton, SaveButton, TakeStoredButton } from './shell/SaveButton';
 import { Shell } from './shell/Shell';
 import type { PanelId } from './shell/panelLayout';
 import { readSchemasMode, writeSchemasMode } from './shell/schemasMode';
@@ -404,8 +404,10 @@ export function App(props: AppProps) {
         <div className="acto">
           <header className="topbar"><span className="brand">Act<span>o</span></span>
             <DiscardButton unsaved={store.unsaved().size} saving={store.saving()} onDiscard={discard} />
+            <PullButton saving={store.saving()} onPull={() => { void pullBoard(api, store, output).then((r) => { if (r === 'clean') output.log('Pulled: a push would go through', 'ok'); else if (r === 'nothing') output.log('Pulled: nothing to push', 'ok'); }); }} />
             <SaveButton unsaved={store.unsaved().size} saving={store.saving()} blocked={store.saveBlocked()} onSave={() => { void saveBoard(api, store, output, ghostStore); }} />
             <TakeStoredButton count={store.stale().length} saving={store.saving()} onTake={() => { void takeStored(api, store, output); }} />
+            <KeepMineButton count={store.stale().length} saving={store.saving()} onKeep={() => { void keepMine(api, store, output); }} />
             <button type="button" className="pbtn theme-toggle" onClick={toggleTheme}>{theme === 'dark' ? 'Light' : 'Dark'}</button>
           </header>
           <Shell

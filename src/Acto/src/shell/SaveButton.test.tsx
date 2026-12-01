@@ -4,19 +4,19 @@ import { DiscardButton, SaveButton, saveLabel, TakeStoredButton } from './SaveBu
 
 describe('SaveButton', () => {
   it('reads Save, Save · N or Saving…', () => {
-    expect(saveLabel(0, false)).toBe('Save');
-    expect(saveLabel(3, false)).toBe('Save · 3');
-    expect(saveLabel(3, true)).toBe('Saving…');
+    expect(saveLabel(0, false)).toBe('Push');
+    expect(saveLabel(3, false)).toBe('Push · 3');
+    expect(saveLabel(3, true)).toBe('Pushing…');
   });
   it('is disabled with nothing changed or while saving, and saves when pressed', () => {
     const onSave = vi.fn();
     const { rerender } = render(<SaveButton unsaved={0} saving={false} onSave={onSave} />);
     expect(screen.getByRole('button')).toBeDisabled();
     rerender(<SaveButton unsaved={2} saving={false} onSave={onSave} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Save · 2' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Push · 2' }));
     expect(onSave).toHaveBeenCalledTimes(1);
     rerender(<SaveButton unsaved={2} saving onSave={onSave} />);
-    expect(screen.getByRole('button', { name: 'Saving…' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Pushing…' })).toBeDisabled();
   });
   it('is disabled while Save is blocked (outcome unknown)', () => {
     render(<SaveButton unsaved={2} saving={false} blocked onSave={vi.fn()} />);

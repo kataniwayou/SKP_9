@@ -26,7 +26,7 @@ test('an entry arrow keeps its own cron through Save and a reload', async ({ pag
   await expect(inspector(page)).toContainText(/10 seconds/i);
   await expect(entryEdge(page, id.w!, id.b!).locator('.entry-cron')).toHaveCount(0);
   await expect(entryEdge(page, id.w!, id.a!).locator('.entry-cron')).toHaveCount(0);
-  await expect(saveButton(page)).toContainText('Save ·');
+  await expect(saveButton(page)).toContainText('Push ·');
 
   expect((await save(page)).applied).toBe(true);
   const saved = (await getJson<Row[]>('/workflows')).find((w) => w.name === 'e2e-ecron-wf')!;

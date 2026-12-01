@@ -75,7 +75,7 @@ test('unsaved edits carry their marks and the Save count; a reload brings the sa
   await clickEmptyBoard(page);
   expect(await boardSnapshot(page), 'the same unsaved board after the reload').toEqual(before);
   await expect.poll(ghostIds, { message: 'the same ghosts after the reload' }).toEqual(ghostsBefore);
-  await expect(saveButton(page)).toHaveText('Save · 7');
+  await expect(saveButton(page)).toHaveText('Push · 7');
   // and BaseAPI has none of it yet
   expect((await rowsNamed('steps', P)).map((s) => s.name).sort()).toEqual([`${P}s1`, `${P}s2`, `${P}s3`]);
   await selectWorkflowAlone(page, id.w1);
@@ -128,7 +128,7 @@ test('a draft replays over changes made elsewhere: my edits are kept, the other 
   expect([s3.name, s3.entryCondition]).toEqual([`${P}s3-elsewhere`, 4]);
 });
 
-test('a row changed elsewhere refuses the Save ("changed elsewhere", Take stored · 1); Take stored takes that row only, and the next Save passes', async ({ page }) => {
+test('the same field changed elsewhere stops the push (a conflict, Take stored · 1); Take stored takes theirs on that row only, the fields changed only elsewhere merged, and the next push passes', async ({ page }) => {
   await openAt(page);
   const id = await savedBase(page);
   await clickEmptyBoard(page);
@@ -141,32 +141,32 @@ test('a row changed elsewhere refuses the Save ("changed elsewhere", Take stored
   expect(await unsavedCount(page)).toBe(2);
   const s3Before = await getJson<Row>(`/steps/${id.s3}`);
 
-  await changeElsewhere('steps', id.s1, { description: 'changed elsewhere', entryCondition: 2 });
+  await changeElsewhere('steps', id.s1, { name: `${P}s1-theirs`, description: 'changed elsewhere', entryCondition: 2 });
   const answer = await save(page);
   expect(answer.applied, 'refused').toBe(false);
-  await expect(outLine(page, new RegExp(`^Save refused · step ${P}s1-mine ${REF_RE} — changed elsewhere since the board read it\. Fix: take the stored version`))).toHaveCount(1);
+  await expect(outLine(page, new RegExp(`^Push refused · step ${P}s1-mine ${REF_RE} — changed elsewhere in the same field: name is "${P}s1-theirs" there, "${P}s1-mine" here\. Fix: take the stored version`))).toHaveCount(1);
   const take = page.locator('button.take-stored');
   await expect(take).toHaveText('Take stored · 1');
   // nothing was saved: s3 is as it was, s1 is the other writer's
   expect((await getJson<Row>(`/steps/${id.s3}`)).updatedAt).toBe(s3Before.updatedAt);
-  expect((await getJson<Row>(`/steps/${id.s1}`)).name).toBe(`${P}s1`);
-  await expect(saveButton(page)).toHaveText('Save · 2');
+  expect((await getJson<Row>(`/steps/${id.s1}`)).name).toBe(`${P}s1-theirs`);
+  await expect(saveButton(page)).toHaveText('Push · 2');
 
   await take.click();
   await expect(take).toHaveCount(0);
   await expect(outLine(page, /^Took the stored /)).toHaveCount(1);
   // s1 is the stored version now (its name back, the other writer's condition); my edit of s3 is still there, unsaved
-  await expect(stNode(page, id.s1).locator('.sn')).toHaveText(`${P}s1`);
+  await expect(stNode(page, id.s1).locator('.sn')).toHaveText(`${P}s1-theirs`);
   await expect(stNode(page, id.s1).locator('.cond-pill')).toHaveText('F');
   await expect(stNode(page, id.s1).locator('.unsaved-mark')).toHaveCount(0);
   await expect(stNode(page, id.s3).locator('.unsaved-mark')).toBeVisible();
-  await expect(saveButton(page)).toHaveText('Save · 1');
+  await expect(saveButton(page)).toHaveText('Push · 1');
 
   const again = await save(page);
   expect(again.applied).toBe(true);
   expect((await getJson<Row>(`/steps/${id.s3}`)).description).toBe('my edit of s3');
   const s1 = await getJson<Row>(`/steps/${id.s1}`);
-  expect([s1.name, s1.description, s1.entryCondition]).toEqual([`${P}s1`, 'changed elsewhere', 2]);
+  expect([s1.name, s1.description, s1.entryCondition]).toEqual([`${P}s1-theirs`, 'changed elsewhere', 2]);
   await expect(saveButton(page)).toBeDisabled();
 });
 
@@ -209,7 +209,7 @@ test('a long edit session undoes and redoes exactly, step by step; with everythi
     expect(await boardSnapshot(page), `undo ${n - i + 1} of ${n}`).toEqual(snaps[i - 1]);
   }
   await expect(undoBtn(page)).toBeDisabled();
-  await expect(saveButton(page)).toHaveText('Save');
+  await expect(saveButton(page)).toHaveText('Push');
   await expect(saveButton(page)).toBeDisabled();
   // forward again, the same boards
   for (let i = 1; i <= n; i++) {
@@ -243,7 +243,7 @@ test('a Save BaseAPI refuses (a new workflow with no entry arrow) saves nothing 
   const answer = await save(page);
   expect(answer.applied).toBe(false);
   const err = out(page).locator('.k-err').first();
-  await expect(err).toContainText(new RegExp(`^Save refused · workflow ${P}w-noentry ${REF_RE} — `));
+  await expect(err).toContainText(new RegExp(`^Push would be refused · workflow ${P}w-noentry ${REF_RE} — `));
   await expect(err).toContainText(/entry/i);
   await expect(wfNode(page, wf).locator('.tri')).toHaveClass(/\bfailed\b/);
   // BaseAPI has none of it: no new row, the stored one untouched

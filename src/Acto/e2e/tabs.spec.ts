@@ -237,7 +237,7 @@ test('[user, 2026-11-19] a schema\'s Definition is read-only (Name, Version, Des
     await expect(inspector(page).locator('.in-readonly')).toHaveText('The definition is read-only: a change needs the processor restarted.');
   }
   // nothing was changed by looking
-  await expect(page.locator('button.save-board')).toHaveText('Save');
+  await expect(page.locator('button.save-board')).toHaveText('Push');
 
   // label above value: each field's label box ends above its control, both starting at the same left edge
   const labelAbove = async (what: string) => {

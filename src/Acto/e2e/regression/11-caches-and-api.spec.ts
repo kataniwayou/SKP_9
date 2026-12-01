@@ -85,7 +85,7 @@ test('Cache tab edits cross as append/remove and are stored after Save; a key ov
   await addItem(page, 'k'.repeat(256), 'v');
   await expect(inspector(page).getByText(/Key must be at most 256 characters/)).toHaveCount(0);
   await expect(itemsSummary(page)).toHaveText('on this page: 1 added');
-  await expect(saveButton(page)).toHaveText('Save · 1');
+  await expect(saveButton(page)).toHaveText('Push · 1');
 });
 
 test('removed endpoints are gone, the ones Acto uses are not', async () => {

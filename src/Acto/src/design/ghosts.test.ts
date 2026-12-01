@@ -481,3 +481,20 @@ describe('schema ghosts', () => {
     expect(keys(ghosts)).toEqual(['schema:so2']);
   });
 });
+
+describe('ghosts are part of the draft: a merge with BaseAPI merges them too [user, 2026-12-01]', () => {
+  it('a ghost restored after a pull has my edits on top of what changed elsewhere', () => {
+    const { store, ghosts } = make();
+    store.edit((b) => setEntryCron(b, 'daily', 'fetch', '*/5 * * * * *'));
+    store.edit((b) => withoutWorkflow(b, 'daily'));
+    const fresh = board();
+    fresh.workflows.daily = { ...fresh.workflows.daily!, description: 'theirs', updatedAt: '2026-11-09T00:00:00Z' };
+    store.merge(fresh);
+    const g = ghosts.get('workflow:daily')!;
+    expect(g.kind === 'workflow' && g.row).toMatchObject({ description: 'theirs', entryCrons: { fetch: '*/5 * * * * *' } });
+    const after = stateOf(restoreGhosts(store.state(), store.base(), [g]));
+    expect(after.workflows.daily).toMatchObject({ description: 'theirs', entryCrons: { fetch: '*/5 * * * * *' } });
+    // deleted here, changed there: a conflict the designer resolves (Take stored / Keep mine) before a push
+    expect(store.stale()).toMatchObject([{ table: 'workflows', id: 'daily', why: 'deletedHere' }]);
+  });
+});

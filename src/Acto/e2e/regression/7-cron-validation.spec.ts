@@ -10,7 +10,9 @@ import {
 } from '../stack';
 
 /** The red line of a Save BaseAPI refused for the workflow, with BaseAPI's reason [user, 2026-12-01]. */
-const refusedLine = (reason: string) => new RegExp(`^Save refused · workflow e2e-cval-save-wf ${REF_RE} — ${escapeRe(reason.replace(/[.\s]+$/, ''))}\\. Fix: `);
+const refusedLine = (reason: string) => new RegExp(`^Push would be refused · workflow e2e-cval-save-wf ${REF_RE} — ${escapeRe(reason.replace(/[.\s]+$/, ''))}\\. Fix: `);
+/** BaseAPI's message as Output shows it: the step's id named in full, `step <name> <version> [id <id>]` [user, 2026-12-01]. */
+const asShown = (reason: string, stepId: string, stepName: string) => reason.replace(`step ${stepId}`, `step ${stepName} 1.0.0 [id ${stepId}]`);
 
 // Regression 7 (user, 2026-11-24): entry-cron validation through the four layers — design (the Acto Inspector), Save (BaseAPI's row
 // rules, all or nothing, refusals in Output), BaseAPI directly, the dry run (POST /workflows/{id}/validate), and real running (live
@@ -131,7 +133,7 @@ test('design: a Schedules row reads 5- and 6-field crons and presets, says an un
   await redo(page).click();
   await expect(cronIn(page, a)).toHaveValue('0 */5 * * * *');
   await expect(label(page, w, a)).toHaveCount(0);
-  await expect(saveButton(page)).toContainText('Save ·');
+  await expect(saveButton(page)).toContainText('Push ·');
 });
 
 // Regression (fixed 2026-11-24): the Cron field used to trim on every keystroke, so a typed space was lost ("*/10 * * * * *" -> "*/10*****").
@@ -166,7 +168,7 @@ test('Save: an invalid or over-long entry cron is refused with BaseAPI\'s messag
   await cronIn(page, a).fill('not a cron');
   let answer = await save(page);
   expect(answer.applied, 'the push is refused').not.toBe(true);
-  await expect(outLine(page, refusedLine(msg.invalid(a)))).toHaveCount(1);
+  await expect(outLine(page, refusedLine(asShown(msg.invalid(a), a, 'e2e-cval-save-a')))).toHaveCount(1);
   const lines = await out(page).locator('[role="listitem"] span').allInnerTexts();
   test.info().annotations.push({ type: 'output (invalid)', description: lines.join(' | ') });
   await page.screenshot({ path: shot('cron-save-refused.png') });
@@ -179,7 +181,7 @@ test('Save: an invalid or over-long entry cron is refused with BaseAPI\'s messag
   await cronIn(page, a).fill(LONG);
   answer = await save(page);
   expect(answer.applied).not.toBe(true);
-  await expect(outLine(page, refusedLine(msg.long(a)))).toHaveCount(1);
+  await expect(outLine(page, refusedLine(asShown(msg.long(a), a, 'e2e-cval-save-a')))).toHaveCount(1);
   test.info().annotations.push({ type: 'output (long)', description: (await out(page).locator('[role="listitem"] span').allInnerTexts()).join(' | ') });
   now = await getJson<Row>(`/workflows/${w}`);
   expect(now.entryCrons).toEqual({ [b]: '0 0 * * * *' });

@@ -29,7 +29,7 @@ describe('OutputPanel', () => {
   });
   describe('failure lines for the chat [user, 2026-12-01]', () => {
     const id = '3f2a9c1e-0000-4000-8000-000000000001';
-    const line = failLine({ what: 'Save refused', ref: { kind: 'step', name: 'fetch', version: '1.0.0', id }, reason: 'Name is too long', fix: 'shorten it, then save' });
+    const line = failLine({ what: 'Push refused', ref: { kind: 'step', name: 'fetch', version: '1.0.0', id }, reason: 'Name is too long', fix: 'shorten it, then push' });
 
     it('shows the id collapsed, whole in the text (a copied line carries it), and whole on a click', () => {
       const o = createOutputStore(null); o.log(line, 'error');

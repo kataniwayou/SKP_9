@@ -150,7 +150,7 @@ test('real workflows keep running after their schema and processor cards are mov
     await expect(toggle(page)).toHaveAttribute('aria-pressed', 'true');
     // turning the mode on places every card that has no stored place: saved first (location only), so the move Save holds the moves alone
     if (await saveButton(page).isEnabled()) expect((await save(page)).applied, 'the turn-on placements saved').toBe(true);
-    await expect(saveButton(page)).toHaveText('Save');
+    await expect(saveButton(page)).toHaveText('Push');
     const placedBefore = await readAll();
 
     const cards = movedIds.map((id) => (id === stepless?.id ? prNode(page, id) : scNode(page, id)));

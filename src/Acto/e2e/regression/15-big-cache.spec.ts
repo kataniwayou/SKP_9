@@ -221,7 +221,7 @@ test('A3: edits across three pages, Undo, one Save: stored in BaseApi and in the
   }
 });
 
-test('A4: a Save refused because the cache row changed elsewhere; Take stored drops the field edit and keeps the item edits', async ({ page }) => {
+test('A4: a Push refused because the cache row changed elsewhere; Take stored drops the field edit and keeps the item edits', async ({ page }) => {
   test.setTimeout(15 * 60_000);
   const { cache } = await seedMillion();
   await openAt(page);
@@ -238,7 +238,7 @@ test('A4: a Save refused because the cache row changed elsewhere; Take stored dr
 
   const answer = await save(page);
   expect(answer.applied, 'refused').toBe(false);
-  await expect(outLine(page, /^Save refused · cache e2e-big-cache \S+ \[id [^\]]+\] — changed elsewhere since the board read it\. Fix: take the stored version/)).toHaveCount(1);
+  await expect(outLine(page, /^Push refused · cache e2e-big-cache \S+ \[id [^\]]+\] — changed elsewhere since the board read it\. Fix: take the stored version/)).toHaveCount(1);
   const take = page.locator('button.take-stored');
   await expect(take).toBeVisible();
   note('A4 Take stored button says', await take.innerText());
@@ -270,7 +270,7 @@ test('A5: a Save over 30 MB is refused before anything is sent: a clear error li
   for (let i = 0; i < 31; i++) await addItem(page, `big-${String(i).padStart(2, '0')}`, big);
   // the page shows as many as fit, and its summary counts those only (the Save count is the board's: the one cache)
   await addedOnScreen(page);
-  await expect(saveButton(page)).toHaveText('Save · 1');
+  await expect(saveButton(page)).toHaveText('Push · 1');
   await expect(inspector(page).getByText('1 stored', { exact: true })).toBeVisible();
 
   const applies: string[] = [];
@@ -278,11 +278,11 @@ test('A5: a Save over 30 MB is refused before anything is sent: a clear error li
   await clearOut(page);
   await expect(saveButton(page)).toBeEnabled();
   await saveButton(page).click();
-  const refusal = out(page).locator('[role="listitem"] span').filter({ hasText: /^Save refused — the changes are / });
+  const refusal = out(page).locator('[role="listitem"] span').filter({ hasText: /^Push refused — the changes are / });
   await expect(refusal).toHaveCount(1);
   const lines = await out(page).locator('[role="listitem"] span').allInnerTexts();
   note('A5 what Output said', lines);
-  expect(lines).toContainEqual(expect.stringMatching(/^Save refused — the changes are 3\d\.\d MB, over BaseAPI's 30 MB request limit\. Fix: save fewer item edits at a time \(yours: the chat cannot do this\)$/));
+  expect(lines).toContainEqual(expect.stringMatching(/^Push refused — the changes are 3\d\.\d MB, over BaseAPI's 30 MB request limit\. Fix: push fewer item edits at a time \(yours: the chat cannot do this\)$/));
   expect(applies, 'no /model/apply request was sent').toEqual([]);
 
   // nothing applied; the edits are on the board and Save is still usable
@@ -290,7 +290,7 @@ test('A5: a Save over 30 MB is refused before anything is sent: a clear error li
   expect((await itemsPage(cache, undefined, 5)).items.map((i) => i.key)).toEqual(['a']);
   await addedOnScreen(page);
   await expect(storedValue(page, 'big-00')).toBeVisible();
-  await expect(saveButton(page)).toHaveText('Save · 1');
+  await expect(saveButton(page)).toHaveText('Push · 1');
   await expect(saveButton(page)).toBeEnabled();
   expect(await unsavedCount(page)).toBeGreaterThanOrEqual(1);
 
@@ -429,7 +429,7 @@ test('B3 per-page summary: an edit counts on its own page only; Next shows none,
 
   await editValue(page, artist(500_001), 'edited on this page');
   await expect(itemsSummary(page)).toHaveText('on this page: 1 modified');
-  await expect(saveButton(page)).toHaveText('Save · 1');
+  await expect(saveButton(page)).toHaveText('Push · 1');
 
   let t = Date.now();
   await nextBtn(page).click();
@@ -437,7 +437,7 @@ test('B3 per-page summary: an edit counts on its own page only; Next shows none,
   await expect(itemRows(page).first()).toBeVisible();
   note('B3 Next at 1M (middle of the cache), ms', Date.now() - t);
   await expect(itemsSummary(page)).toHaveText('no unsaved changes on this page');
-  await expect(saveButton(page), 'the edit is still on the board').toHaveText('Save · 1');
+  await expect(saveButton(page), 'the edit is still on the board').toHaveText('Push · 1');
 
   t = Date.now();
   await prevBtn(page).click();

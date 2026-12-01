@@ -40,14 +40,14 @@ async function scriptModel(page: Page, ...answers: object[][]) {
 }
 const call = (id: string, name: string, args: object = {}) => ({ tool_calls: [{ index: 0, id, type: 'function', function: { name, arguments: JSON.stringify(args) } }] });
 
-/** A step saved, then renamed here while another writer changes it: the Save is refused as changed elsewhere. */
+/** A step saved, then renamed here while another writer renames it too: the push stops on the conflict (the same field both sides). */
 async function staleSave(page: Page, tag: string) {
   const id = await seed({ steps: [{ key: 's', name: `${P}-${tag}`, at: { x: 300, y: 120 } }] });
   await openAt(page);
   await pickStep(page, id.s!);
   await field(page, 'Name').fill(`${P}-${tag}-mine`);
   await clickEmptyBoard(page);
-  await changeElsewhere('steps', id.s!, { description: 'changed elsewhere' });
+  await changeElsewhere('steps', id.s!, { name: `${P}-${tag}-theirs` });
   expect((await save(page)).applied, 'refused').toBe(false);
   return id.s!;
 }
@@ -55,9 +55,9 @@ async function staleSave(page: Page, tag: string) {
 test('a refused Save\'s red line: the step by kind, name, version and its Postgres id, the reason and the fix; the id collapsed, whole on a click, whole in a copy', async ({ page }) => {
   const s = await staleSave(page, 'form');
   expect(query(`select id from steps where id = '${s}'`), 'the id in the line is the row\'s own').toEqual([[s]]);
-  const row = redLine(page, /changed elsewhere since the board read it/);
+  const row = redLine(page, /changed elsewhere in the same field/);
   await expect(row).toHaveCount(1);
-  expect(await textOf(row)).toBe(`Save refused · step ${P}-form-mine 1.0.0 [id ${s}] — changed elsewhere since the board read it. Fix: take the stored version (your change to it is dropped), then save`);
+  expect(await textOf(row)).toBe(`Push refused · step ${P}-form-mine 1.0.0 [id ${s}] — changed elsewhere in the same field: name is "${P}-form-theirs" there, "${P}-form-mine" here. Fix: take the stored version of those fields, or keep yours (it overwrites theirs), then push`);
   const oid = row.locator('.oid');
   const collapsed = (await oid.boundingBox())!.width;
   const whole = await oid.evaluate((el) => el.scrollWidth);
@@ -81,7 +81,7 @@ test('a refused Save\'s red line: the step by kind, name, version and its Postgr
 test('Ask chat sends the red line as it would be pasted and shows the hidden chat; the chat\'s Take stored waits for the user, and the stored step is taken', async ({ page }) => {
   const sent = await scriptModel(page, [call('t1', 'take_stored')], [{ content: 'Took the stored step.' }]);
   const s = await staleSave(page, 'ask');
-  const row = redLine(page, /changed elsewhere since the board read it/);
+  const row = redLine(page, /changed elsewhere in the same field/);
   const line = await textOf(row);
   await page.getByRole('button', { name: 'Hide chat' }).click();
   await expect(chatPanel(page)).toBeHidden();
@@ -93,13 +93,13 @@ test('Ask chat sends the red line as it would be pasted and shows the hidden cha
   expect(sent[0]!.messages.at(-1)).toEqual({ role: 'user', content: line });
   expect(sent[0]!.messages[0]!.content).toContain('# Output failure lines');
   await expect(row.getByRole('button', { name: 'Ask chat' }), 'held while the chat asks').toBeDisabled();
-  expect((await getJson<Row>(`/steps/${s}`)).name, 'nothing is taken before the user answers').toBe(`${P}-ask`);
+  expect((await getJson<Row>(`/steps/${s}`)).name, 'nothing is pushed before the user answers').toBe(`${P}-ask-theirs`);
   await q.getByRole('button', { name: 'Take stored' }).click();
   await expect(chatPanel(page).locator('.chat-model').last()).toHaveText('Took the stored step.');
   await expect(page.locator('button.take-stored')).toHaveCount(0);
   await pickStep(page, s);
-  await expect(field(page, 'Name'), 'the board took the stored step').toHaveValue(`${P}-ask`);
-  expect(query(`select name, description from steps where id = '${s}'`)).toEqual([[`${P}-ask`, 'changed elsewhere']]);
+  await expect(field(page, 'Name'), 'the board took the stored step').toHaveValue(`${P}-ask-theirs`);
+  expect(query(`select name from steps where id = '${s}'`)).toEqual([[`${P}-ask-theirs`]]);
 });
 
 test('a refused Start: the refusal and each problem a red line naming the workflow by its Postgres id; pasted into the chat as is, the model gets exactly that line', async ({ page }) => {
@@ -145,11 +145,11 @@ test('a failure only the user can fix says so, in red, with Ask chat: the board 
 test('the real model, pasted a changed-elsewhere line, takes the stored step and leaves the approval to the user', async ({ page, request }) => {
   await needsChat(request);
   const s = await staleSave(page, 'real');
-  const line = await textOf(redLine(page, /changed elsewhere since the board read it/));
+  const line = await textOf(redLine(page, /changed elsewhere in the same field/));
   const t = await say(page, line, (_q, choices) => (choices.includes('Take stored') ? 'Take stored' : 'Cancel'));
   test.info().annotations.push({ type: 'chat', description: JSON.stringify({ actions: t.actions, asked: t.asked }).slice(0, 1500) });
   expect(t.asked.some((a) => a.includes('Take stored')), 'it asked the user before taking the stored step').toBe(true);
   expect(t.failed).toEqual([]);
-  expect(query(`select name from steps where id = '${s}'`)).toEqual([[`${P}-real`]]);
+  expect(query(`select name from steps where id = '${s}'`)).toEqual([[`${P}-real-theirs`]]);
   await expect(page.locator('button.take-stored')).toHaveCount(0);
 });

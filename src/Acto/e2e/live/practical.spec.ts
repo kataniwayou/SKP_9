@@ -87,7 +87,7 @@ test('practical session: draft, Save by BaseAPI rows, Start by orchestration rul
     // ---- 2. Save: BaseAPI's row rules, all or nothing ----------------------------------------------------------------------
     const refused = await save(page);
     expect(refused.applied, 'one row refused: the whole push refused').not.toBe(true);
-    await expect(outLine(page, new RegExp(`^Save refused · cache ${N}-cache-2 ${REF_RE} — Unique constraint violation: root already exists\. Fix: correct what the reason names, then save$`))).toHaveCount(1);
+    await expect(outLine(page, new RegExp(`^Push refused · cache ${N}-cache-2 ${REF_RE} — Unique constraint violation: root already exists\. Fix: correct what the reason names, then save$`))).toHaveCount(1);
     expect(await stored(), 'all or nothing: no row of the push was kept').toEqual([]);
     expect((await getJson<Row[]>('/caches')).filter((c) => c.name.startsWith(N))).toEqual([]);
     // the designer fixes the row (a delete: a ghost), and the free-style design saves as drawn
@@ -124,7 +124,7 @@ test('practical session: draft, Save by BaseAPI rows, Start by orchestration rul
     await expect(wfNode(page, saved).locator('.tri-problems'), 'an edit of the workflow clears its count').toHaveCount(0);
     const stale = await save(page);
     expect(stale.applied).not.toBe(true);
-    await expect(outLine(page, new RegExp(`^Save refused · step ${N}-collapse ${REF_RE} — changed elsewhere since the board read it\. Fix: take the stored version`))).toHaveCount(1);
+    await expect(outLine(page, new RegExp(`^Push refused · step ${N}-collapse ${REF_RE} — changed elsewhere since the board read it\. Fix: take the stored version`))).toHaveCount(1);
     await page.locator('button.take-stored').click();
     await expect(outLine(page, /^Took the stored /)).toHaveCount(1);
     await expect(saveButton(page)).toBeDisabled();

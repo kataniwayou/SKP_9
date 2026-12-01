@@ -3,7 +3,7 @@ import type { StudioApi } from '../api/client';
 import { createOutputStore } from '../output/outputStore';
 import { board } from './boardFixtures';
 import { createBoardStore } from './boardStore';
-import { saveBoard, takeStored } from './saveBoard';
+import { keepMine, pullBoard, saveBoard, takeStored } from './saveBoard';
 import { createGhostStore } from './ghosts';
 import { addCache, addEntry, addStep, removeCacheItem, setCacheItem, setEntryCron } from './edits';
 import { memoryStorage } from '../test/memoryStorage';
@@ -17,8 +17,11 @@ function setup(start = board()) {
   const output = createOutputStore(null, () => '00:00:00');
   const store = createBoardStore(output, null);
   store.load(start);
+  // Save's fetch before the push [user, 2026-12-01]: BaseAPI unchanged since the load, unless a test says otherwise
+  vi.mocked(loadBoard).mockResolvedValueOnce({ ok: true, value: start });
   const api = {
     applyModel: vi.fn(async () => ({ ok: true as const, value: { ok: true, applied: true, results: [], made: {} } })),
+    validateModel: vi.fn(async () => ({ ok: true as const, value: { ok: true, results: [] } })),
     validateWorkflow: vi.fn(async () => ({ ok: true as const, value: { problems: [] } })),
     publishDiagram: vi.fn(async () => ({ ok: true as const, value: null })),
   };
@@ -46,10 +49,10 @@ describe('saveBoard', () => {
     expect(seen).toEqual([]);
   });
 
-  it('with nothing changed says "Nothing to save" and sends nothing', async () => {
+  it('with nothing changed says "Nothing to push" and sends nothing', async () => {
     const t = setup();
     expect(await saveBoard(t.studio, t.store, t.output)).toBe('nothing');
-    expect(texts(t.output)).toEqual(['Nothing to save']);
+    expect(texts(t.output)).toEqual(['Nothing to push']);
     expect(t.api.applyModel).not.toHaveBeenCalled();
   });
 
@@ -77,7 +80,7 @@ describe('saveBoard', () => {
     expect(t.store.state()).toBe(before);
     expect(t.store.failures().get('step:fetch')).toBe('step fetch-2: too long; odd');
     // the board keeps the short text; Output names the row by kind, name, version and id, with the fix, for the chat [user, 2026-12-01]
-    expect(texts(t.output)).toContain('Save refused · step fetch-2 1.0.0 [id fetch] — too long; odd. Fix: correct what the reason names, then save');
+    expect(texts(t.output)).toContain('Push refused · step fetch-2 1.0.0 [id fetch] — too long; odd. Fix: correct what the reason names, then push');
     expect(t.api.validateWorkflow).not.toHaveBeenCalled();
     expect(t.store.saving()).toBe(false);
   });
@@ -89,7 +92,7 @@ describe('saveBoard', () => {
       { index: 0, op: 'update', table: 'caches', id: 'c1', ok: false, status: 409, problem: { title: 'Conflict', detail: 'Unique constraint violation: root already exists.' } },
     ] } } as never);
     await saveBoard(t.studio, t.store, t.output);
-    expect(texts(t.output)).toContain('Save refused · cache c1 1.0.0 [id c1] — Unique constraint violation: root already exists. Fix: correct what the reason names, then save');
+    expect(texts(t.output)).toContain('Push refused · cache c1 1.0.0 [id c1] — Unique constraint violation: root already exists. Fix: correct what the reason names, then push');
     expect(texts(t.output).some((x) => x.includes('changed elsewhere'))).toBe(false);
     expect(t.store.failures().has('cache:c1')).toBe(true);
     expect(t.store.stale()).toEqual([]);
@@ -102,7 +105,7 @@ describe('saveBoard', () => {
       { index: 0, op: 'update', table: 'workflows', id: 'daily', ok: false, status: 409, problem: { detail: 'stale', code: 'stale' } },
     ] } } as never);
     await saveBoard(t.studio, t.store, t.output);
-    expect(texts(t.output)).toContain('Save refused · workflow daily-2 1.0.0 [id daily] — changed elsewhere since the board read it. Fix: take the stored version (your change to it is dropped), then save');
+    expect(texts(t.output)).toContain('Push refused · workflow daily-2 1.0.0 [id daily] — changed elsewhere since the board read it. Fix: take the stored version (your change to it is dropped), then push');
     expect(t.store.failures().get('workflow:daily')).toBe('daily-2 changed elsewhere — Take stored drops your change to it');
     expect(t.store.failures().has('workflow:daily')).toBe(true);
   });
@@ -139,7 +142,7 @@ describe('saveBoard', () => {
     expect(s.steps['g-1']?.name).toBe('new-step');
     expect(s.steps.new1).toBeUndefined();
     expect(s.workflows.daily!.entryStepIds).toEqual(['fetch', 'g-1']);
-    expect(t.output.lines()).toContainEqual(expect.objectContaining({ level: 'error', text: expect.stringMatching(/^Saved, but the board could not be read back — .+\. Fix: reload the page before editing further \(yours: the chat cannot do this\)$/) }));
+    expect(t.output.lines()).toContainEqual(expect.objectContaining({ level: 'error', text: expect.stringMatching(/^Pushed, but the board could not be read back — .+\. Fix: reload the page before editing further \(yours: the chat cannot do this\)$/) }));
     expect(t.api.publishDiagram).toHaveBeenCalledWith('daily', expect.stringContaining('<svg'));
   });
 
@@ -170,9 +173,10 @@ describe('saveBoard', () => {
       const session = memoryStorage();
       const store = createBoardStore(output, session);
       store.load(board());
+      vi.mocked(loadBoard).mockResolvedValueOnce({ ok: true, value: board() });
       store.edit((b) => ({ ...b, caches: { ...b.caches, n1: { ...b.caches.c1!, id: 'n1', name: 'new-cache-1', root: 'n', updatedAt: null } } }));
       const applyModel = vi.fn(async () => ({ ok: false as const, error }));
-      const api = { applyModel } as unknown as StudioApi;
+      const api = { applyModel, validateModel: vi.fn(async () => ({ ok: true as const, value: { ok: true, results: [] } })) } as unknown as StudioApi;
       const first = await saveBoard(api, store, output);
       return { output, session, store, api, applyModel, first };
     };
@@ -180,14 +184,14 @@ describe('saveBoard', () => {
     it('a transport error: outcome unknown, Save blocked (no second apply) until a reload', async () => {
       const t = await lost({ kind: 'network', message: 'Failed to fetch' });
       expect(t.first).toBe('refused');
-      expect(texts(t.output)).toContain('Save failed — Network error: Failed to fetch; BaseAPI may have stored it. Fix: reload the page before saving again (yours: the chat cannot do this)');
+      expect(texts(t.output)).toContain('Push failed — Network error: Failed to fetch; BaseAPI may have stored it. Fix: reload the page before pushing again (yours: the chat cannot do this)');
       expect(t.store.saveBlocked()).toBe(true);
       expect(t.store.saving()).toBe(false);
       // a reload must not restore the creates that may already be saved
       expect(t.session.getItem('acto.board')).toBeNull();
       expect(await saveBoard(t.api, t.store, t.output)).toBe('refused');
       expect(t.applyModel).toHaveBeenCalledTimes(1);
-      expect(texts(t.output).at(-1)).toBe("Save refused — the last save's outcome is unknown: BaseAPI may have stored it. Fix: reload the page before saving again (yours: the chat cannot do this)");
+      expect(texts(t.output).at(-1)).toBe("Push refused — the last push's outcome is unknown: BaseAPI may have stored it. Fix: reload the page before pushing again (yours: the chat cannot do this)");
       t.store.load(board());
       expect(t.store.saveBlocked()).toBe(false);
     });
@@ -197,7 +201,7 @@ describe('saveBoard', () => {
       expect((await lost({ kind: 'http', status: 504, detail: 'Gateway Timeout' })).store.saveBlocked()).toBe(true);
       const known = await lost({ kind: 'badRequest', status: 400, detail: 'too many changes', errors: {} });
       expect(known.store.saveBlocked()).toBe(false);
-      expect(texts(known.output)).toContain('Save failed — 400: too many changes. Fix: correct what the reason names, then save');
+      expect(texts(known.output)).toContain('Push failed — 400: too many changes. Fix: correct what the reason names, then push');
     });
   });
 
@@ -216,7 +220,7 @@ describe('saveBoard', () => {
       expect(t.api.applyModel).not.toHaveBeenCalled();
       const line = t.output.lines().at(-1)!;
       expect(line.level).toBe('error');
-      expect(line.text).toMatch(/^Save refused — the changes are 31\.\d MB, over BaseAPI's 30 MB request limit\. Fix: save fewer item edits at a time \(yours: the chat cannot do this\)$/);
+      expect(line.text).toMatch(/^Push refused — the changes are 31\.\d MB, over BaseAPI's 30 MB request limit\. Fix: push fewer item edits at a time \(yours: the chat cannot do this\)$/);
       expect(t.store.state()).toBe(before);
       expect(t.store.saveBlocked()).toBe(false);
       expect(t.store.saving()).toBe(false);
@@ -301,7 +305,7 @@ describe('takeStored after a refusal on stale rows', () => {
     t.store.edit((b) => ({ ...b, steps: { ...b.steps, fetch: { ...b.steps.fetch!, name: 'fetch-2' } } }));
     refuse(t, [{ index: 0, op: 'update', table: 'steps', id: 'fetch', ok: false, status: 404, problem: { title: 'Not Found' } }]);
     await saveBoard(t.studio, t.store, t.output);
-    expect(texts(t.output)).toContain('Save refused · step fetch-2 1.0.0 [id fetch] — it is gone from BaseAPI. Fix: take the stored version (your change to it is dropped), then save');
+    expect(texts(t.output)).toContain('Push refused · step fetch-2 1.0.0 [id fetch] — it is gone from BaseAPI. Fix: take the stored version (your change to it is dropped), then push');
     const b = board();
     const steps = { ...b.steps };
     delete steps.fetch;
@@ -319,6 +323,7 @@ describe('takeStored after a refusal on stale rows', () => {
     expect(t.store.stale()).toEqual([]);
 
     refuse(t, [{ index: 0, op: 'update', table: 'workflows', id: 'daily', ok: false, status: 409, problem: { detail: 'stale', code: 'stale' } }]);
+    vi.mocked(loadBoard).mockResolvedValueOnce({ ok: true, value: board() });
     await saveBoard(t.studio, t.store, t.output);
     const before = t.store.state();
     vi.mocked(loadBoard).mockResolvedValue({ ok: false, error: { kind: 'network', status: 0 } } as never);
@@ -370,8 +375,8 @@ describe('item reports and warnings', () => {
   });
 
   it.each([
-    [404, { title: 'Not Found' }, 'Save failed · cache c1 1.0.0 [id c1] — the cache is gone from BaseAPI; its item edits were not saved. Fix: reload the page (yours: the chat cannot do this)'],
-    [400, { detail: 'value too large' }, 'Save refused · cache c1 1.0.0 [id c1] — items not saved: value too large. Fix: correct or remove the items it names, then save'],
+    [404, { title: 'Not Found' }, 'Push refused · cache c1 1.0.0 [id c1] — the cache is gone from BaseAPI; its item edits were not saved. Fix: reload the page (yours: the chat cannot do this)'],
+    [400, { detail: 'value too large' }, 'Push refused · cache c1 1.0.0 [id c1] — items not saved: value too large. Fix: correct or remove the items it names, then push'],
   ])('a refused item op (%i) marks the cache, names it and offers no Take stored', async (status, problem, text) => {
     const t = setup();
     items(t);
@@ -392,5 +397,76 @@ describe('item reports and warnings', () => {
     applied(t, { made: { tmp1: 'real1' } }, [{ index: 1, op: 'append', table: 'cache_items', id: 'tmp1', ok: true, status: 200, report: { ...rep, added: 1 } }]);
     await saveBoard(t.studio, t.store, t.output);
     expect(texts(t.output)).toContain(`${name}: 1 added, 0 overwritten, 0 removed`);
+  });
+});
+
+describe('Pull and Push: fetch, merge, dry run, apply [user, 2026-12-01: the git pattern]', () => {
+  /** A setup whose fetch reads `fresh` (BaseAPI changed elsewhere since the load). */
+  const elsewhere = (change: (b: ReturnType<typeof board>) => void) => {
+    const t = setup();
+    const fresh = board(); change(fresh);
+    vi.mocked(loadBoard).mockReset();
+    vi.mocked(loadBoard).mockResolvedValue({ ok: true, value: fresh });
+    return { ...t, fresh };
+  };
+
+  it('push brings in what changed elsewhere first and sends only my change, against the fresh stamp', async () => {
+    const t = elsewhere((b) => { b.workflows.daily = { ...b.workflows.daily!, description: 'theirs', updatedAt: T2 }; });
+    rename(t.store, 'daily', 'mine');
+    expect(await saveBoard(t.studio, t.store, t.output)).toBe('saved');
+    const sent = (t.api.applyModel.mock.calls as unknown as unknown[][])[0]![0] as { id: string; row: { name: string; description: string }; updatedAt: string }[];
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ id: 'daily', updatedAt: T2, row: { name: 'mine', description: 'theirs' } });
+    expect(texts(t.output)).toContain('Pulled 1 change made elsewhere');
+  });
+
+  it('a conflict stops the push before anything is sent, names the field theirs and mine, and offers both ways out', async () => {
+    const t = elsewhere((b) => { b.workflows.daily = { ...b.workflows.daily!, name: 'theirs', updatedAt: T2 }; });
+    rename(t.store, 'daily', 'mine');
+    expect(await saveBoard(t.studio, t.store, t.output)).toBe('refused');
+    expect(t.api.applyModel).not.toHaveBeenCalled();
+    expect(t.api.validateModel).not.toHaveBeenCalled();
+    expect(texts(t.output)).toContain('Push refused · workflow mine 1.0.0 [id daily] — changed elsewhere in the same field: name is "theirs" there, "mine" here. Fix: take the stored version of those fields, or keep yours (it overwrites theirs), then push');
+    expect(t.store.stale()).toMatchObject([{ table: 'workflows', id: 'daily', why: 'fields' }]);
+  });
+
+  it('Keep mine, then push: mine overwrites theirs with the fresh stamp', async () => {
+    const t = elsewhere((b) => { b.workflows.daily = { ...b.workflows.daily!, name: 'theirs', updatedAt: T2 }; });
+    rename(t.store, 'daily', 'mine');
+    await saveBoard(t.studio, t.store, t.output);
+    await keepMine(t.studio, t.store, t.output);
+    expect(t.store.stale()).toEqual([]);
+    expect(await saveBoard(t.studio, t.store, t.output)).toBe('saved');
+    const sent = (t.api.applyModel.mock.calls as unknown as unknown[][])[0]![0] as { row: { name: string }; updatedAt: string }[];
+    expect(sent[0]).toMatchObject({ updatedAt: T2, row: { name: 'mine' } });
+  });
+
+  it('Take stored on a field conflict takes theirs on that field only; my other change to the row stays', async () => {
+    const t = elsewhere((b) => { b.workflows.daily = { ...b.workflows.daily!, name: 'theirs', updatedAt: T2 }; });
+    t.store.edit((b) => ({ ...b, workflows: { ...b.workflows, daily: { ...b.workflows.daily!, name: 'mine', description: 'my note' } } }));
+    await saveBoard(t.studio, t.store, t.output);
+    await takeStored(t.studio, t.store, t.output);
+    expect(t.store.state().workflows.daily).toMatchObject({ name: 'theirs', description: 'my note' });
+    expect(t.store.stale()).toEqual([]);
+  });
+
+  it('a row the dry run refuses stops the push: nothing applied, the row named as a push would be refused', async () => {
+    const t = setup();
+    rename(t.store, 'daily', 'dup');
+    t.api.validateModel.mockResolvedValue({ ok: true, value: { ok: false, results: [{ index: 0, op: 'update', table: 'workflows', id: 'daily', ok: false, status: 409, problem: { detail: 'a workflow named dup 1.0.0 exists' } }] } } as never);
+    expect(await saveBoard(t.studio, t.store, t.output)).toBe('refused');
+    expect(t.api.applyModel).not.toHaveBeenCalled();
+    expect(texts(t.output)).toContain('Push would be refused · workflow dup 1.0.0 [id daily] — a workflow named dup 1.0.0 exists. Fix: correct what the reason names, then push');
+    expect([...t.store.failures().keys()]).toEqual(['workflow:daily']);
+  });
+
+  it('pull stores nothing: clean, nothing to push, or the dry run refusals', async () => {
+    const t = setup();
+    expect(await pullBoard(t.studio, t.store, t.output)).toBe('nothing');
+    vi.mocked(loadBoard).mockResolvedValue({ ok: true, value: board() });
+    rename(t.store, 'daily', 'mine');
+    expect(await pullBoard(t.studio, t.store, t.output)).toBe('clean');
+    expect(t.api.validateModel).toHaveBeenCalledTimes(1);
+    expect(t.api.applyModel).not.toHaveBeenCalled();
   });
 });

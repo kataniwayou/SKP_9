@@ -41,11 +41,11 @@ test('Discard drops what is unsaved since the last Save, never what was saved', 
   await pane(page).click({ position: { x: 20, y: 20 } });
   await dragBy(page, stNode(page, id.S!), 0, 180);
   const made = await dropTool(page, toolboxStep(page, PROC_B), 'step', await regionPoint(page, { x: 700, y: 60 }));
-  await expect(saveButton(page)).toHaveText('Save · 3');
+  await expect(saveButton(page)).toHaveText('Push · 3');
   await expect(discardButton(page)).toBeEnabled();
 
   await discardButton(page).click();
-  await expect(saveButton(page)).toHaveText('Save');
+  await expect(saveButton(page)).toHaveText('Push');
   await expect(saveButton(page)).toBeDisabled();
   await expect(discardButton(page)).toBeDisabled();
   await expect(wfNode(page, id.W!).locator('.tri-nm')).toHaveText('e2e-disc-W-saved');
@@ -58,16 +58,16 @@ test('Discard drops what is unsaved since the last Save, never what was saved', 
 
   // one undo step each way
   await key(page, 'Control+z');
-  await expect(saveButton(page)).toHaveText('Save · 3');
+  await expect(saveButton(page)).toHaveText('Push · 3');
   await expect(wfNode(page, id.W!).locator('.tri-nm')).toHaveText('e2e-disc-W-unsaved');
   await expect(stNode(page, made)).toHaveCount(1);
   await key(page, 'Control+y');
-  await expect(saveButton(page)).toHaveText('Save');
+  await expect(saveButton(page)).toHaveText('Push');
 
   // the draft went with them
   await page.reload();
   await waitLoaded(page);
-  await expect(saveButton(page)).toHaveText('Save');
+  await expect(saveButton(page)).toHaveText('Push');
   await expect(discardButton(page)).toBeDisabled();
   await expect(wfNode(page, id.W!).locator('.tri-nm')).toHaveText('e2e-disc-W-saved');
 });
@@ -89,7 +89,7 @@ test('only a delete makes a ghost', async ({ page }) => {
   await dropTool(page, toolboxStep(page, PROC_B), 'step', await regionPoint(page, { x: 500, y: 140 }));
   await dropTool(page, cacheTool(page), 'cache', await regionPoint(page, { x: 200, y: 340 }));
   await discardButton(page).click();
-  await expect(saveButton(page)).toHaveText('Save');
+  await expect(saveButton(page)).toHaveText('Push');
   await expect(ghosts(page), 'discarded creates').toHaveCount(g0);
 
   // a delete is a ghost; its undo takes it away, its redo brings it back

@@ -101,8 +101,8 @@ test('deleting a triangle drops its own unsaved edits and keeps the unsaved edit
   await expect(stNode(page, id.s1!).locator('.sn')).toHaveText('e2e-del-first-edited');
   await expect(stNode(page, id.s1!).locator('.unsaved-mark')).toBeVisible();
   await expect(wfNode(page, id.b!).locator('.unsaved-mark')).toHaveCount(0);
-  await expect(saveButton(page)).toContainText('Save ·');
-  await expect(saveButton(page)).not.toContainText('Save · 0');
+  await expect(saveButton(page)).toContainText('Push ·');
+  await expect(saveButton(page)).not.toContainText('Push · 0');
   // and it saves
   await save(page);
   expect((await getJson<Row>(`/steps/${id.s1}`)).name).toBe('e2e-del-first-edited');

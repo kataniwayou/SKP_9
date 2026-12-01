@@ -2,8 +2,9 @@ import { failLine } from '../output/failure';
 import type { OutputStore } from '../output/outputStore';
 import type { Id } from '../model/graph';
 import type { Point } from '../model/geometry';
-import { NO_AUDIT, type AssignmentRow, type BoardState, type CacheRow, type Edit, type SchemaRow, type StepRow, type WorkflowRow } from './board';
+import { deepEqual, NO_AUDIT, type AssignmentRow, type BoardState, type CacheRow, type Edit, type SchemaRow, type StepRow, type WorkflowRow } from './board';
 import type { BoardStore } from './boardStore';
+import { mergeRow } from './merge';
 
 /** An assignment row on a step as last seen, with the workflows that linked it then. */
 export interface StepAssignment { row: AssignmentRow; workflowIds: Id[] }
@@ -209,6 +210,27 @@ export function createGhostStore(board: BoardStore, storage?: Storage | null): G
 
   record();
   board.subscribe(record);
+  // the ghosts are part of the draft [user, 2026-12-01: the git pattern]: a merge with BaseAPI merges their snapshots too, so a
+  // restore brings back the designer's edits on top of what changed elsewhere, never the old fields
+  board.onRebase((from, to) => {
+    let changed = false;
+    const merged = <T extends { id: Id }>(table: Record<Id, T>, fresh: Record<Id, T>, row: T): T => {
+      const b = table[row.id], t = fresh[row.id];
+      if (!b || !t) return row;
+      const r = mergeRow(b as unknown as Record<string, unknown>, row as unknown as Record<string, unknown>, t as unknown as Record<string, unknown>).row as unknown as T;
+      if (!deepEqual(r, row)) changed = true;
+      return r;
+    };
+    for (const [k, g] of recorded) {
+      let n: GhostItem = g;
+      if (g.kind === 'step') n = { ...g, row: merged(from.steps, to.steps, g.row), assignments: g.assignments?.map((a) => ({ ...a, row: merged(from.assignments, to.assignments, a.row) })) };
+      else if (g.kind === 'cache') n = { ...g, row: merged(from.caches, to.caches, g.row) };
+      else if (g.kind === 'schema') n = { ...g, row: merged(from.schemas, to.schemas, g.row) };
+      else if (g.kind === 'workflow') n = { ...g, row: merged(from.workflows, to.workflows, g.row), assignments: g.assignments.map((a) => merged(from.assignments, to.assignments, a)) };
+      if (n !== g) recorded.set(k, n);
+    }
+    if (changed) { list = []; recompute(); }
+  });
 
   return {
     ghosts: () => list,

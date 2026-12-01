@@ -126,7 +126,7 @@ test('the bar: Copy for any mix of triangles, steps and caches; pasted together,
   expect((await getJson<Row[]>('/workflows')).filter((w) => w.name.startsWith('e2e-cp-')).map((w) => w.name)).toEqual(['e2e-cp-wf']);
 });
 
-test('a Save refused for a duplicate root says BaseAPI\'s reason, not "changed elsewhere", and offers no Take stored', async ({ page }) => {
+test('a Push refused for a duplicate root says BaseAPI\'s reason, not "changed elsewhere", and offers no Take stored', async ({ page }) => {
   const id = await seed(SEED);
   await openAt(page);
   await pickCache(page, id.c!);
@@ -137,7 +137,7 @@ test('a Save refused for a duplicate root says BaseAPI\'s reason, not "changed e
   await field(page, 'Root').fill('e2e-cp-root');
   const answer = await save(page);
   expect(answer.applied).not.toBe(true);
-  await expect(outLine(page, new RegExp(`^Save refused · cache e2e-cp-cache-2 ${REF_RE} — Unique constraint violation: root already exists\. Fix: correct what the reason names, then save$`))).toHaveCount(1);
+  await expect(outLine(page, new RegExp(`^Push would be refused · cache e2e-cp-cache-2 ${REF_RE} — Unique constraint violation: root already exists\. Fix: correct what the reason names, then push$`))).toHaveCount(1);
   await expect(outLine(page, /changed elsewhere/)).toHaveCount(0);
   await expect(page.locator('button.take-stored')).toHaveCount(0);
   // nothing was saved

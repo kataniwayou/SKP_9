@@ -143,10 +143,35 @@ describe('G4 read_selection: what is selected and what the Inspector shows (the 
   });
 });
 
+describe('keep_mine and pull [user, 2026-12-01]', () => {
+  it('keep_mine with nothing in conflict fails saying so and asks nothing', async () => {
+    const { ctx } = setup();
+    expect(done(await call(ctx, 'keep_mine'))).toMatchObject({ ok: false, result: expect.stringContaining('nothing to resolve') });
+  });
+  it('keep_mine asks with the rows named, and only the user button keeps mine', async () => {
+    const { ctx, store, api } = setup();
+    store.setStale([{ table: 'workflows', id: 'daily', why: 'fields', fields: [{ field: 'name', mine: 'a', theirs: 'b' }] }]);
+    expect(await call(ctx, 'keep_mine', { ids: ['daily'] })).toMatchObject({ kind: 'ask', question: { choices: ['Keep mine', 'Cancel'], text: expect.stringContaining('Keep yours for daily') } });
+    expect(done(await call(ctx, 'keep_mine', { ids: ['daily'] }, 'Cancel')).ok).toBe(false);
+    expect(store.stale()).toHaveLength(1);
+    const b = store.base();
+    (api.listWorkflows as ReturnType<typeof vi.fn>).mockResolvedValue({ ok: true, value: Object.values(b.workflows).map((w) => ({ ...w, entryCrons: [] })) });
+    const o = done(await call(ctx, 'keep_mine', { ids: ['daily'] }, 'Keep mine'));
+    expect(o.ok).toBe(true);
+    expect(store.stale()).toEqual([]);
+  });
+  it('pull asks nothing and stores nothing', async () => {
+    const { ctx, api } = setup();
+    const o = await call(ctx, 'pull');
+    expect(o.kind).toBe('done');
+    expect(api.applyModel).not.toHaveBeenCalled();
+  });
+});
+
 describe('G5 take_stored', () => {
   it('nothing stale: fails saying so and asks nothing', async () => {
     const { ctx } = setup();
-    expect(done(await call(ctx, 'take_stored'))).toMatchObject({ ok: false, result: expect.stringContaining('nothing to take') });
+    expect(done(await call(ctx, 'take_stored'))).toMatchObject({ ok: false, result: expect.stringContaining('nothing to resolve') });
   });
 
   it('asks first naming the rows; Cancel keeps the change; Take stored takes BaseAPI\'s version through the button\'s path', async () => {
@@ -202,7 +227,7 @@ describe('G9 save answers the new ids and the dry-run workflows', () => {
     const { ctx, api } = setup();
     api.applyModel.mockResolvedValue({ ok: true, value: { ok: true, applied: true, results: [], made: { n1: 'real-1' } } });
     done(await call(ctx, 'new_workflow', { name: 'feed' }));
-    const o = done(await call(ctx, 'save', {}, 'Save'));
+    const o = done(await call(ctx, 'push', {}, 'Push'));
     expect(o.result).toContain('New ids (client id -> BaseAPI id): feed: n1 -> real-1.');
     vi.restoreAllMocks();
   });

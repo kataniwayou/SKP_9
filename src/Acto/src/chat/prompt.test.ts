@@ -15,9 +15,9 @@ describe('systemPrompt', () => {
     expect(prompt).toMatch(/# Output failure lines/);
     expect(prompt).toMatch(/find the entity by its id, never by its name/);
     expect(prompt).toMatch(/may name several rows .*find each one by its own id/);
-    expect(prompt).toMatch(/When the fix ends in save, start or stop, call that tool once the rest is done: Acto asks the user with buttons, and their answer is the final approval/);
+    expect(prompt).toMatch(/When the fix ends in push, start or stop, call that tool once the rest is done: Acto asks the user with buttons, and their answer is the final approval/);
     expect(prompt).toMatch(/A fix marked "\(yours: the chat cannot do this\)" is not yours/);
-    expect(prompt).toMatch(/9\. Never save, start or stop on your own: only when the user asked for that in this conversation, or sent an Output failure line whose fix ends in it/);
+    expect(prompt).toMatch(/9\. Never push, start or stop on your own: only when the user asked for that in this conversation, or sent an Output failure line whose fix ends in it/);
   });
   it('says a cache line bends the same way, with bend_cache_line, and where read_board shows its bends', () => {
     expect(prompt).toMatch(/dashed line to a cache bends the same way, with bend_cache_line/);
@@ -40,7 +40,8 @@ describe('systemPrompt', () => {
     expect(model.match(/[.!?](\s|$)/g)).toHaveLength(3);
     expect(prompt).toMatch(/triangle/i);
     expect(prompt).toMatch(/entry steps/i);
-    expect(prompt).toMatch(/Save is board-wide/);
+    expect(prompt).toMatch(/board-wide, all or nothing/);
+    expect(prompt).toMatch(/pull brings in what changed in BaseAPI elsewhere, merged field by field/);
     expect(prompt).toMatch(/free style/); // Save checks only the design rules [user, 2026-11-23 rev 2]
     expect(prompt).toMatch(/Start refuses/);
     expect(prompt).toMatch(/always has a processor/);
@@ -50,11 +51,11 @@ describe('systemPrompt', () => {
 
   it('names every tool', () => {
     for (const t of TOOL_DEFS) expect(prompt).toContain(t.name);
-    for (const name of ['list_workflows', 'read_board', 'read_entity', 'read_output', 'list_processors', 'list_caches', 'list_schemas', 'new_workflow', 'add_step', 'add_cache', 'connect', 'disconnect', 'set_entry', 'remove_entry', 'set_entry_cron', 'link_cache', 'unlink_cache', 'set_field', 'set_payload', 'remove_assignment', 'set_processor', 'move_blocks', 'pick', 'copy', 'paste', 'delete_picked', 'delete_workflow', 'save', 'undo', 'redo', 'start', 'stop', 'list_ghosts', 'read_selection', 'restore_ghosts', 'remove_ghosts', 'take_stored', 'check_workflow', 'set_schemas_mode', 'bend_wire', 'bend_cache_line']) {
+    for (const name of ['list_workflows', 'read_board', 'read_entity', 'read_output', 'list_processors', 'list_caches', 'list_schemas', 'new_workflow', 'add_step', 'add_cache', 'connect', 'disconnect', 'set_entry', 'remove_entry', 'set_entry_cron', 'link_cache', 'unlink_cache', 'set_field', 'set_payload', 'remove_assignment', 'set_processor', 'move_blocks', 'pick', 'copy', 'paste', 'delete_picked', 'delete_workflow', 'push', 'pull', 'keep_mine', 'undo', 'redo', 'start', 'stop', 'list_ghosts', 'read_selection', 'restore_ghosts', 'remove_ghosts', 'take_stored', 'check_workflow', 'set_schemas_mode', 'bend_wire', 'bend_cache_line']) {
       expect(TOOL_DEFS.map((t) => t.name)).toContain(name);
       expect(prompt).toContain(name);
     }
-    expect(TOOL_DEFS).toHaveLength(44);
+    expect(TOOL_DEFS).toHaveLength(46);
   });
 
   it('says once that a workflow is scheduled only by its entry arrows, and names no workflow cron', () => {
@@ -71,7 +72,8 @@ describe('systemPrompt', () => {
     expect(prompt).not.toMatch(/smooth curve/);
     expect(prompt).not.toMatch(/Acto asks the user first/);
     expect(prompt).not.toMatch(/Save, start and stop only when asked/);
-    expect(prompt.match(/Never save, start or stop on your own/g)).toHaveLength(1);
+    expect(prompt.match(/Never push, start or stop on your own/g)).toHaveLength(1);
+    expect(prompt).toMatch(/Never pick one on your own/);
   });
 
   it('states the selection and Inspector rules, the cache root rule and the ghost and Take stored tools', () => {

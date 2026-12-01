@@ -4,6 +4,12 @@ import { createGhostStore } from '../../design/ghosts';
 import { schemaBoard, shared } from '../../design/boardFixtures';
 import { moveItems } from '../../design/edits';
 import { liveStub } from '../../test/liveStub';
+
+// push pulls first [user, 2026-12-01]: BaseAPI holds the fixture board, unchanged since the load
+vi.mock('../../board/loadBoard', async () => {
+  const { board } = await import('../../design/boardFixtures');
+  return { loadBoard: vi.fn(async () => ({ ok: true, value: board() })) };
+});
 import { call, done, setup } from './testContext';
 
 describe('graph edit tools', () => {
@@ -304,18 +310,18 @@ describe('picks, clipboard and delete_picked', () => {
 describe('save', () => {
   it('with nothing unsaved says so and asks nothing', async () => {
     const { ctx, api } = setup();
-    expect(done(await call(ctx, 'save'))).toMatchObject({ ok: true, result: expect.stringContaining('nothing to save') });
+    expect(done(await call(ctx, 'push'))).toMatchObject({ ok: true, result: expect.stringContaining('nothing to push') });
     expect(api.applyModel).not.toHaveBeenCalled();
   });
 
   it('asks first with the number of changes; Cancel sends nothing; Save runs saveBoard and reports Output', async () => {
     const { ctx, store, api } = setup();
     store.edit((b) => moveItems(b, [{ ref: { kind: 'step', id: 'expand' }, at: { x: 5, y: 5 } }]));
-    expect(await call(ctx, 'save')).toMatchObject({ kind: 'ask', question: { choices: ['Save', 'Cancel'], text: expect.stringContaining('1 change') } });
+    expect(await call(ctx, 'push')).toMatchObject({ kind: 'ask', question: { choices: ['Push', 'Cancel'], text: expect.stringContaining('1 change') } });
     expect(api.applyModel).not.toHaveBeenCalled();
-    expect(done(await call(ctx, 'save', {}, 'Cancel')).ok).toBe(false);
+    expect(done(await call(ctx, 'push', {}, 'Cancel')).ok).toBe(false);
     expect(api.applyModel).not.toHaveBeenCalled();
-    const o = done(await call(ctx, 'save', {}, 'Save'));
+    const o = done(await call(ctx, 'push', {}, 'Push'));
     expect(api.applyModel).toHaveBeenCalledTimes(1);
     expect(o.result).toContain('Pushed 1 change');
   });
@@ -326,7 +332,7 @@ describe('save', () => {
     ctx.ghosts = { ghosts: () => [], get: () => undefined, remove: vi.fn(), remap, moveGhosts: vi.fn(), subscribe: () => () => {} };
     api.applyModel.mockResolvedValue({ ok: true, value: { ok: true, applied: true, results: [], made: { tmp1: 'real1' } } });
     store.edit((b) => moveItems(b, [{ ref: { kind: 'step', id: 'expand' }, at: { x: 5, y: 5 } }]));
-    done(await call(ctx, 'save', {}, 'Save'));
+    done(await call(ctx, 'push', {}, 'Push'));
     expect(remap).toHaveBeenCalledWith({ tmp1: 'real1' });
   });
 });

@@ -2,7 +2,7 @@ import { describeError } from '../../api/describeError';
 import { deletePicks, deleteRefusal } from '../../board/picks';
 import { boardChanges } from '../../design/changes';
 import { addWorkflow, setWorkflowField } from '../../design/edits';
-import { nameOf, saveBoard, takeStored } from '../../design/saveBoard';
+import { keepMine, nameOf, pullBoard, saveBoard, takeStored } from '../../design/saveBoard';
 import { runWorkflow, type RunOp } from '../../operate/runWorkflow';
 import { statusOf } from '../../live/liveState';
 import { USER_ONLY } from '../../output/failure';
@@ -32,15 +32,15 @@ const newWorkflow: ToolDef = {
 };
 
 const save: ToolDef = {
-  name: 'save',
-  description: "Save the whole board in one go, all or nothing: every unsaved change of every workflow, step, cache, payload and processor goes to BaseAPI as drawn (free style: cycles, schema edges and payloads are checked only at Start). Deleted items (ghosts) are deleted then. BaseAPI may refuse a row (a missing field, a duplicate name, a row changed elsewhere): then nothing is kept. The user is asked first.",
+  name: 'push',
+  description: "Push the whole board, all or nothing (the Push button): it pulls first (BaseAPI's changes made elsewhere merged in field by field, a dry run of the unsaved changes), stops on a conflict or a row the dry run refuses, then sends every unsaved change of every workflow, step, cache, payload and processor as drawn (free style: cycles, schema edges and payloads are checked only at Start). Deleted items (ghosts) are deleted then. The user is asked first. Read the board again afterwards: the pull may have brought in other people's changes.",
   parameters: NO_ARGS,
   async run(ctx, _args, answer) {
     const base = ctx.store.base();
     const n = boardChanges(base, ctx.store.state()).length;
-    if (n === 0) return done(true, 'nothing to save: the board has no unsaved changes', 'save: nothing to save');
-    if (answer === undefined) return { kind: 'ask', question: { text: `Save the board: ${n} change${n === 1 ? '' : 's'}?`, choices: ['Save', 'Cancel'] } };
-    if (answer !== 'Save') return fail('the user declined', 'user declined: save');
+    if (n === 0) return done(true, 'nothing to push: the board has no unsaved changes', 'push: nothing to push');
+    if (answer === undefined) return { kind: 'ask', question: { text: `Push the board: ${n} change${n === 1 ? '' : 's'}?`, choices: ['Push', 'Cancel'] } };
+    if (answer !== 'Push') return fail('the user declined', 'user declined: push');
     const before = ctx.output.lines().at(-1);
     const present = ctx.store.state();
     let made: Readonly<Record<string, string>> = {};
@@ -57,10 +57,10 @@ const save: ToolDef = {
         return `${name ?? client}: ${client} -> ${id}`;
       });
       const wfs = affected.map((id) => `${after.workflows[id]?.name ?? id} (id ${id})`);
-      return done(true, `saved. ${said}`
-        + `${ids.length ? ` New ids (client id -> BaseAPI id): ${ids.join('; ')}.` : ''}${wfs.length ? ` Affected workflows: ${wfs.join(', ')}.` : ''}`, 'saved the board', entries);
+      return done(true, `pushed. ${said}`
+        + `${ids.length ? ` New ids (client id -> BaseAPI id): ${ids.join('; ')}.` : ''}${wfs.length ? ` Affected workflows: ${wfs.join(', ')}.` : ''}`, 'pushed the board', entries);
     }
-    return fail(`the board was not saved (${r}): ${said}`, 'save failed', entries);
+    return fail(`the board was not pushed (${r}): ${said}`, 'push failed', entries);
   },
 };
 
@@ -120,24 +120,62 @@ const deleteWorkflow: ToolDef = {
   },
 };
 
-const takeStoredTool: ToolDef = {
-  name: 'take_stored',
-  description: "After a Save refused rows as changed elsewhere (or gone), take the stored version (BaseAPI's) of exactly those rows (what the Take stored button does): your unsaved changes to them are dropped, as one undoable edit; the rest of the unsaved board stays. The user is asked first.",
+const IDS = {
+  type: 'object',
+  properties: { ids: { type: 'array', items: { type: 'string' }, description: 'The ids of the rows in conflict to act on (from their red lines); all of them when left out.' } },
+  additionalProperties: false,
+};
+const idsOf = (args: unknown): string[] | undefined => {
+  const v = (args as { ids?: unknown } | null)?.ids;
+  return Array.isArray(v) && v.length ? v.filter((x): x is string => typeof x === 'string') : undefined;
+};
+
+/** Theirs or mine on rows in conflict [user, 2026-12-01]: always the user's choice, asked with buttons. */
+function resolveTool(name: 'take_stored' | 'keep_mine'): ToolDef {
+  const take = name === 'take_stored';
+  return {
+    name,
+    description: take
+      ? "For rows in conflict (a pull or push found that you and someone else changed the same thing, or a push was refused as changed elsewhere or gone): take the stored version (BaseAPI's), what the Take stored button does. On a field conflict only the conflicting fields take theirs; your other changes stay. One undoable edit. The user is asked first."
+      : "For rows in conflict: keep your version (what the Keep mine button does), so the next push overwrites the stored one. A row gone from BaseAPI cannot be kept. The user is asked first.",
+    parameters: IDS,
+    async run(ctx, args, answer) {
+      const ids = idsOf(args);
+      const rows = ctx.store.stale().filter((r) => !ids || ids.includes(r.id));
+      if (rows.length === 0) return fail(`nothing to resolve: no row is in conflict${ids ? ' among those ids' : ''}`, name);
+      const names = rows.map((r) => nameOf([ctx.store.state(), ctx.store.base()], r.table, r.id));
+      const choice = take ? 'Take stored' : 'Keep mine';
+      if (answer === undefined) {
+        return { kind: 'ask', question: { text: take
+          ? `Take the stored ${names.join(', ')}? Your conflicting changes to ${rows.length === 1 ? 'it' : 'them'} are dropped.`
+          : `Keep yours for ${names.join(', ')}? The next push overwrites the stored version.`, choices: [choice, 'Cancel'] } };
+      }
+      if (answer !== choice) return fail('the user declined', `user declined: ${name}`);
+      const before = ctx.output.lines().at(-1);
+      const act = rows.map((r) => r.id);
+      await (take ? takeStored(ctx.api, ctx.store, ctx.output, act) : keepMine(ctx.api, ctx.store, ctx.output, act));
+      const lines = linesSince(ctx, before);
+      const entries = lines.map((l) => ({ kind: 'output' as const, text: l.text, level: l.level, name: 'board' }));
+      const left = ctx.store.stale().filter((r) => act.includes(r.id));
+      return left.length === 0
+        ? done(true, textOf(lines, take ? 'took the stored rows' : 'kept yours'), name, entries)
+        : fail(textOf(lines, `${left.length} row(s) still in conflict`), `${name} failed`, entries);
+    },
+  };
+}
+
+/** Pull [user, 2026-12-01]: BaseAPI's changes merged in, the unsaved changes dry-run; nothing stored, so no question. */
+const pull: ToolDef = {
+  name: 'pull',
+  description: "Pull (the Pull button): read BaseAPI, merge what changed elsewhere into the board field by field (your unsaved changes kept), name every conflict, then dry-run your unsaved changes and name every row a push would refuse. Stores nothing. Read the board again afterwards.",
   parameters: NO_ARGS,
-  async run(ctx, _args, answer) {
-    const rows = ctx.store.stale();
-    if (rows.length === 0) return fail('nothing to take: no row was refused as changed elsewhere by the last Save', 'take stored');
-    const names = rows.map((r) => nameOf([ctx.store.state(), ctx.store.base()], r.table, r.id));
-    if (answer === undefined) {
-      return { kind: 'ask', question: { text: `Take the stored ${names.join(', ')}? Your changes to ${rows.length === 1 ? 'it' : 'them'} are dropped.`, choices: ['Take stored', 'Cancel'] } };
-    }
-    if (answer !== 'Take stored') return fail('the user declined', 'user declined: take stored');
+  async run(ctx) {
     const before = ctx.output.lines().at(-1);
-    await takeStored(ctx.api, ctx.store, ctx.output);
+    const r = await pullBoard(ctx.api, ctx.store, ctx.output);
     const lines = linesSince(ctx, before);
     const entries = lines.map((l) => ({ kind: 'output' as const, text: l.text, level: l.level, name: 'board' }));
-    const ok = ctx.store.stale().length === 0;
-    return ok ? done(true, textOf(lines, 'took the stored rows'), 'took stored', entries) : fail(textOf(lines, 'the stored rows could not be taken'), 'take stored failed', entries);
+    const said = textOf(lines, r === 'clean' ? 'pulled: a push would go through' : r === 'nothing' ? 'pulled: nothing to push' : `pull: ${r}`);
+    return r === 'clean' || r === 'nothing' ? done(true, said, 'pulled', entries) : fail(said, `pull: ${r}`, entries);
   },
 };
 
@@ -163,4 +201,4 @@ const checkWorkflow: ToolDef = {
   },
 };
 
-export const WORKFLOW_TOOLS: ToolDef[] = [newWorkflow, save, start, stop, deleteWorkflow, takeStoredTool, checkWorkflow];
+export const WORKFLOW_TOOLS: ToolDef[] = [newWorkflow, save, pull, start, stop, deleteWorkflow, resolveTool('take_stored'), resolveTool('keep_mine'), checkWorkflow];

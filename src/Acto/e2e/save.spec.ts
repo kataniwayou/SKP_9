@@ -38,7 +38,7 @@ test('Save writes everything the board holds, and a reload shows it back where i
   await pickStep(page, s1);
   await (await payloadOf(page, 'e2e-save-wf')).fill('{"maxDepth": 3}');
   await expect(saveButton(page)).toHaveClass(/primary/);
-  await expect(saveButton(page)).toContainText('Save ·');
+  await expect(saveButton(page)).toContainText('Push ·');
   const before = {
     wf: (await wfNode(page, wf).boundingBox())!, s1: (await stNode(page, s1).boundingBox())!, cache: (await caNode(page, cache).boundingBox())!,
   };
@@ -47,7 +47,7 @@ test('Save writes everything the board holds, and a reload shows it back where i
   expect(answer.applied).toBe(true);
   await expect(outLine(page, /^Pushed \d+ changes?$/)).toHaveCount(1);
   await expect(outLine(page, 'e2e-save-wf: Kibana diagram published')).toHaveCount(1);
-  await expect(saveButton(page)).toHaveText('Save');
+  await expect(saveButton(page)).toHaveText('Push');
   await expect(saveButton(page)).toBeDisabled();
   await expect(page.locator('.unsaved-mark')).toHaveCount(0);
 
@@ -104,7 +104,7 @@ test('a Save BaseAPI refuses (a new triangle with no entry arrow) saves nothing,
   // BaseAPI's own answer, on a line of its own, and the triangle carries the failure outline
   const err = out(page).locator('.k-err').first();
   await expect(err).toBeVisible();
-  await expect(err).toContainText(/^Save refused · workflow e2e-refuse-wf \S+ \[id [^\]]+\] — /);
+  await expect(err).toContainText(/^Push would be refused · workflow e2e-refuse-wf \S+ \[id [^\]]+\] — /);
   await expect(err).toContainText(/entry/i);
   test.info().annotations.push({ type: 'refusal', description: await err.innerText() });
   await expect(wfNode(page, wf).locator('.tri')).toHaveClass(/\bfailed\b/);
@@ -121,7 +121,7 @@ test('a Save BaseAPI refuses (a new triangle with no entry arrow) saves nothing,
   await expect(entryEdge(page, wf, step)).toHaveCount(1);
   const again = await save(page);
   expect(again.applied).toBe(true);
-  await expect(saveButton(page)).toHaveText('Save');
+  await expect(saveButton(page)).toHaveText('Push');
   // the saved triangle has BaseAPI's id now, and no failure outline
   await expect(wfNode(page, again.made![wf]!).locator('.tri')).toBeVisible();
   await expect(wfNode(page, again.made![wf]!).locator('.tri')).not.toHaveClass(/\bfailed\b/);

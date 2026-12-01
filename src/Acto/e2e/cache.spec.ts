@@ -20,7 +20,7 @@ test("a cache's items: add two, save, remove one, save, reload: BaseAPI and the 
   // added rows show in place (green), counted in the page's summary
   await expect(itemsSummary(page)).toHaveText('on this page: 2 added');
   await expect(storedValue(page, 'usd')).toHaveValue('3.7');
-  await expect(saveButton(page)).toContainText('Save · 1');
+  await expect(saveButton(page)).toContainText('Push · 1');
   expect((await save(page)).applied).toBe(true);
   expect(await storedItems(id.c!)).toEqual({ usd: '3.7', eur: '4.1' });
 
@@ -40,7 +40,7 @@ test("a cache's items: add two, save, remove one, save, reload: BaseAPI and the 
   await inspector(page).getByRole('button', { name: 'Remove eur', exact: true }).click();
   await expect(itemsSummary(page)).toHaveText('on this page: 1 deleted');
   await expect(inspector(page).getByRole('button', { name: 'Restore eur', exact: true })).toBeVisible();
-  await expect(saveButton(page)).toContainText('Save · 1');
+  await expect(saveButton(page)).toContainText('Push · 1');
   expect((await save(page)).applied).toBe(true);
   expect(await storedItems(id.c!)).toEqual({ usd: '3.7' });
 

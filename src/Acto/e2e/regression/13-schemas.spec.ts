@@ -84,7 +84,7 @@ async function flushPlacements(page: Page) {
     const answer = await save(page);
     expect(answer.applied, 'the placements saved').toBe(true);
   }
-  await expect(saveButton(page)).toHaveText('Save');
+  await expect(saveButton(page)).toHaveText('Push');
 }
 async function openSeeded(page: Page): Promise<Seeded> {
   const id = await seed(SEED);
@@ -335,7 +335,7 @@ test('5 · delete an orphan: a ghost that drags and restores; undone it leaves n
   await key(page, 'Control+z');
   await expect(scGhost(page, id.O1!)).toHaveCount(0);
   await expect(scNode(page, id.O1!)).toHaveCount(1);
-  await expect(saveButton(page), 'nothing to save').toHaveText('Save');
+  await expect(saveButton(page), 'nothing to save').toHaveText('Push');
   await expect(saveButton(page)).toBeDisabled();
   await expect(orphanBadge(page)).toHaveText(String(n0));
 
@@ -380,7 +380,7 @@ test('5 · delete an orphan: a ghost that drags and restores; undone it leaves n
   await expect(toggle(page)).toHaveAttribute('aria-pressed', 'true');
   await expect(scNode(page, id.O2!)).toBeVisible();
   await expect(scNode(page, id.O1!)).toHaveCount(0);
-  await expect(saveButton(page)).toHaveText('Save');
+  await expect(saveButton(page)).toHaveText('Push');
   await expect(G).toHaveCount(1);
   await expect(orphanBadge(page)).toHaveText(String(n0 - 1));
 });
@@ -642,7 +642,7 @@ test('9 · a dragged card stays lifted: hovering on and off schema cards mid-dra
   expect(frames.length, 'the step lifted').toBeGreaterThan(20);
   const lastS = frames.map((f) => f.lifted).lastIndexOf(true);
   expect(frames.slice(0, lastS + 1).filter((f) => !f.lifted).length, 'frames in which the step lost its lift over a schema card').toBe(0);
-  await expect(saveButton(page), 'nothing to save: both drags were cancelled').toHaveText('Save');
+  await expect(saveButton(page), 'nothing to save: both drags were cancelled').toHaveText('Push');
 });
 
 test('10 · turning the mode on frames the board with every schema and processor card in it; turning it off keeps the view', async ({ page }) => {

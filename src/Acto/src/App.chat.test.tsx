@@ -60,12 +60,12 @@ describe('App: Output\'s Ask chat [user, 2026-12-01]', () => {
     fireEvent.click(await screen.findByText('expand', { selector: '.sn' }));
     const inspector = within(document.querySelector('[data-panel="inspector"]') as HTMLElement);
     fireEvent.change(await inspector.findByDisplayValue('expand'), { target: { value: 'expand-2' } });
-    fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Push/ }));
     const log = document.querySelector('.log') as HTMLElement;
     await waitFor(() => expect(log.textContent).toContain('[id expand]'));
     const line = within(log).getAllByRole('listitem').find((r) => r.textContent!.includes('[id expand]'))!;
     const text = line.querySelector('.k-err')!.textContent!;
-    expect(text).toMatch(/^Save refused · step expand-2 \S+ \[id expand\] — changed elsewhere since the board read it\. Fix: take the stored version/);
+    expect(text).toMatch(/^Push refused · step expand-2 \S+ \[id expand\] — changed elsewhere since the board read it\. Fix: take the stored version/);
 
     fireEvent.click(screen.getByRole('button', { name: 'Hide chat' }));
     expect(document.querySelector('[data-panel="chat"]')).toHaveAttribute('hidden');

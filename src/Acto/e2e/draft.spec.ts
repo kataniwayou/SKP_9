@@ -21,7 +21,7 @@ test('an unsaved rename survives a reload, still unsaved and not in BaseAPI', as
   await waitLoaded(page);
   await expect(wfNode(page, id.w!).locator('.tri-nm')).toHaveText('e2e-draft-wf-renamed');
   await expect(wfNode(page, id.w!).locator('.unsaved-mark')).toBeVisible();
-  await expect(saveButton(page)).toContainText('Save ·');
+  await expect(saveButton(page)).toContainText('Push ·');
   expect((await getJson<Row>(`/workflows/${id.w}`)).name).toBe('e2e-draft-wf');
 });
 
@@ -72,7 +72,7 @@ test('a deleted step stays a ghost across a reload, still waiting for Save', asy
   await waitLoaded(page);
   await expect(ghost(page, 'e2e-draft-lone')).toHaveCount(1);
   await expect(stNode(page, id.s!)).toHaveCount(0);
-  await expect(saveButton(page)).toContainText('Save · 1');
+  await expect(saveButton(page)).toContainText('Push · 1');
 });
 
 test('a refused Start lists every problem BaseAPI\'s check names and puts the count on the triangle (the Start is answered here, never sent)', async ({ page }) => {

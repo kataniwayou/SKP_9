@@ -14,7 +14,7 @@ function renderApp(api: StudioApi = boardApi(), o: { storage?: Storage; session?
 const inspector = () => within(document.querySelector('[data-panel="inspector"]') as HTMLElement);
 const card = (name: string) => screen.getByText(name, { selector: '.sn' });
 const triangle = (name: string) => screen.getByText(name, { selector: '.tri-nm' });
-const saveButton = () => screen.getByRole('button', { name: /^Sav(e|ing)/ });
+const saveButton = () => screen.getByRole('button', { name: /^Push/ });
 const inToolbar = () => within(document.querySelector('.toolbar') as HTMLElement);
 const toolbarLabels = () => [...document.querySelectorAll('.toolbar button')].map((b) => b.textContent);
 const loaded = () => screen.findByText('Board loaded: 2 workflows');
@@ -53,10 +53,10 @@ describe('App', () => {
     const el = (await screen.findByTestId('rf__node-st:nowhere')) as HTMLElement;
     expect(el.style.transform).not.toMatch(/translate\(0px,\s*0px\)/);
     // the placed location is unsaved: the next Save writes it; it is no undo step
-    expect(saveButton()).toHaveTextContent('Save · 1');
+    expect(saveButton()).toHaveTextContent('Push · 1');
     expect(within(el).getByLabelText('unsaved')).toBeInTheDocument();
     fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true });
-    expect(saveButton()).toHaveTextContent('Save · 1');
+    expect(saveButton()).toHaveTextContent('Push · 1');
   });
 
   describe('unsaved marks', () => {
@@ -89,15 +89,15 @@ describe('App', () => {
       (api.applyModel as unknown as ReturnType<typeof vi.fn>).mockImplementation(() => new Promise((res) => { finish = res; }));
       renderApp(api);
       await loaded();
-      expect(saveButton()).toHaveTextContent(/^Save$/);
+      expect(saveButton()).toHaveTextContent(/^Push$/);
       expect(saveButton()).toBeDisabled();
       fireEvent.click(card('lonely'));
       await waitFor(() => expect(toolbarLabels()).toEqual(['Copy', 'Delete']));
       fireEvent.click(inToolbar().getByRole('button', { name: 'Delete' }));
-      await waitFor(() => expect(saveButton()).toHaveTextContent('Save · 1'));
+      await waitFor(() => expect(saveButton()).toHaveTextContent('Push · 1'));
       expect(saveButton()).toBeEnabled();
       fireEvent.click(saveButton());
-      await waitFor(() => expect(saveButton()).toHaveTextContent('Saving…'));
+      await waitFor(() => expect(saveButton()).toHaveTextContent('Pushing…'));
       expect(saveButton()).toBeDisabled();
       expect(api.applyModel).toHaveBeenCalledWith([expect.objectContaining({ op: 'delete', table: 'steps', id: 'lonely' })]);
       await act(async () => { finish({ ok: true, value: { applied: true, results: [], made: {} } }); });
@@ -113,7 +113,7 @@ describe('App', () => {
       fireEvent.change(await inspector().findByDisplayValue('expand'), { target: { value: 'expand-2' } });
       fireEvent.click(saveButton());
       // Output names the step by id, for the chat, and offers Ask chat on the red line [user, 2026-12-01]
-      await waitFor(() => expect(document.querySelector('.log')!.textContent).toMatch(/Save refused · step expand-2 \S+ \[id expand\] — changed elsewhere since the board read it\. Fix: take the stored version/));
+      await waitFor(() => expect(document.querySelector('.log')!.textContent).toMatch(/Push refused · step expand-2 \S+ \[id expand\] — changed elsewhere since the board read it\. Fix: take the stored version/));
       expect(within(document.querySelector('.log') as HTMLElement).getAllByRole('button', { name: 'Ask chat' }).length).toBeGreaterThan(0);
       await waitFor(() => expect(card('expand-2').closest('.node')).toHaveClass('failed'));
       fireEvent.click(screen.getByRole('button', { name: 'Take stored · 1' }));
@@ -159,7 +159,7 @@ describe('App', () => {
       expect(screen.queryByTestId('rf__node-wf:hourly')).toBeNull();
       expect(api.applyModel).not.toHaveBeenCalled();
       expect(api.validateModel).not.toHaveBeenCalled();
-      expect(saveButton()).not.toHaveTextContent(/^Save$/);
+      expect(saveButton()).not.toHaveTextContent(/^Push$/);
       expect(steps()).toBe(3);
       fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true });
       await waitFor(() => expect(screen.getByTestId('rf__node-wf:hourly')).toBeInTheDocument());
@@ -175,7 +175,7 @@ describe('App', () => {
       fireEvent.click(inToolbar().getByRole('button', { name: 'Delete' }));
       expect(await screen.findByText('hourly is running — stop it first')).toBeInTheDocument();
       expect(screen.getByTestId('rf__node-wf:hourly')).toBeInTheDocument();
-      expect(saveButton()).toHaveTextContent(/^Save$/);
+      expect(saveButton()).toHaveTextContent(/^Push$/);
     });
   });
 
@@ -193,7 +193,7 @@ describe('App', () => {
       await loaded();
       await waitFor(() => expect(ghost('step:lonely')).not.toBeNull());
       expect(screen.queryByTestId('rf__node-st:lonely')).toBeNull();
-      expect(saveButton()).toHaveTextContent('Save · 1');
+      expect(saveButton()).toHaveTextContent('Push · 1');
     });
   });
 
@@ -209,7 +209,7 @@ describe('App', () => {
       fireEvent.click(within(bar).getByText('Delete'));
       await waitFor(() => expect(steps()).toBe(2));
       expect(screen.queryByTestId('rf__node-ca:c1')).toBeNull();
-      expect(saveButton()).toHaveTextContent('Save · 3'); // the step, the cache and daily's cache line
+      expect(saveButton()).toHaveTextContent('Push · 3'); // the step, the cache and daily's cache line
     });
 
     it('Esc clears the picks (D1)', async () => {
@@ -237,13 +237,13 @@ describe('App', () => {
       await waitFor(() => expect(toolbarLabels()).toEqual(['Copy', 'Delete']));
       fireEvent.click(inToolbar().getByRole('button', { name: 'Delete' }));
       await waitFor(() => expect(ghost('step:lonely')).not.toBeNull());
-      expect(saveButton()).toHaveTextContent('Save · 1');
+      expect(saveButton()).toHaveTextContent('Push · 1');
       fireEvent.click(ghost('step:lonely')!);
       await waitFor(() => expect(toolbarLabels()).toEqual(['Restore', 'Remove']));
       fireEvent.click(inToolbar().getByRole('button', { name: 'Restore' }));
       await waitFor(() => expect(screen.getByTestId('rf__node-st:lonely')).toBeInTheDocument());
       expect(ghost('step:lonely')).toBeNull();
-      expect(saveButton()).toHaveTextContent(/^Save$/);
+      expect(saveButton()).toHaveTextContent(/^Push$/);
       // the restored ghost left the selection with the ghost
       expect(document.querySelector('.toolbar')).toBeNull();
       // one undo step: undo takes the step away again
@@ -263,11 +263,11 @@ describe('App', () => {
       fireEvent.click(inToolbar().getByRole('button', { name: 'Remove' }));
       await waitFor(() => expect(ghost('step:lonely')).toBeNull());
       expect(document.querySelector('.toolbar')).toBeNull();
-      expect(saveButton()).toHaveTextContent('Save · 1');
+      expect(saveButton()).toHaveTextContent('Push · 1');
       fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true });
       await waitFor(() => expect(screen.getByTestId('rf__node-st:lonely')).toBeInTheDocument());
       expect(ghost('step:lonely')).toBeNull();
-      expect(saveButton()).toHaveTextContent(/^Save$/);
+      expect(saveButton()).toHaveTextContent(/^Push$/);
     });
 
     it('a ghost wire whose step is gone is refused with "restore <name> first"', async () => {
@@ -393,7 +393,7 @@ describe('App', () => {
       expect(await screen.findByText('Pasted 1 step')).toBeInTheDocument();
       expect(await inspector().findByDisplayValue('fetch-orders-2')).toBeInTheDocument();
       expect(JSON.parse(session.getItem('acto.clip')!).pasted).toBe(1);
-      expect(saveButton()).toHaveTextContent('Save · 1');
+      expect(saveButton()).toHaveTextContent('Push · 1');
       fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true });
       await waitFor(() => expect(steps()).toBe(3));
     });
@@ -474,7 +474,7 @@ describe('App', () => {
     expect(await inspector().findByDisplayValue('untitled')).toBeInTheDocument();
     const node = screen.getByTestId(/^rf__node-wf:(?!daily|hourly)/) as HTMLElement;
     await waitFor(() => expect(node.style.transform).toMatch(/translate\(440px,\s*248px\)/));
-    expect(saveButton()).toHaveTextContent('Save · 1');
+    expect(saveButton()).toHaveTextContent('Push · 1');
   });
 
   it('a drop selects only the new item, whatever was selected before', async () => {

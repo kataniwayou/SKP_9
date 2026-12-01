@@ -64,7 +64,7 @@ test('a triangle\'s Inspector: name, version, the cron of its entry step with it
   await expect(inspector(page).getByTestId(`schedule:${id.s1}`).locator('.in-note')).toHaveCount(0);
   await expect(field(page, 'Version')).toHaveValue('2.5.1');
   await expect(field(page, 'Description')).toHaveValue('an e2e description');
-  await expect(saveButton(page)).toContainText('Save ·');
+  await expect(saveButton(page)).toContainText('Push ·');
 
   // an entry step and a cache can be removed from here: the arrow and the line go
   await inspector(page).getByRole('button', { name: 'Remove entry e2e-ins-first' }).click();

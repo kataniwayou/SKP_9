@@ -53,7 +53,7 @@ describe('the tool list', () => {
   it('is empty with none added, and the destructive ones are named', () => {
     expect(TOOL_DEFS).toEqual([]);
     expect(toolsForModel()).toEqual([]);
-    expect([...DESTRUCTIVE].sort()).toEqual(['delete_picked', 'delete_workflow', 'remove_assignment', 'save', 'start', 'stop', 'take_stored']);
+    expect([...DESTRUCTIVE].sort()).toEqual(['delete_picked', 'delete_workflow', 'keep_mine', 'push', 'remove_assignment', 'start', 'stop', 'take_stored']);
   });
 
   it('is sent to the model as it is at the time, OpenAI style', () => {

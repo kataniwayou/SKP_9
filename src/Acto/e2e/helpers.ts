@@ -259,16 +259,29 @@ export async function renameTo(page: Page, name: string) {
   await field(page, 'Name').fill(name);
 }
 
-/** Presses Save and waits until the whole Save (apply, read back, diagrams) has finished. */
+/**
+ * Presses Push and waits until the whole push (pull, dry run, apply, read back, diagrams) has finished. A push stopped before the
+ * apply (a conflict, a row the dry run refuses, nothing to push) answers `{ applied: false, sent: false }`.
+ */
 export async function save(page: Page) {
   await expect(saveButton(page)).toBeEnabled();
   await clearOutput(page);
-  const sent = page.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/v1/model/apply');
-  await saveButton(page).click();
-  const res = await sent;
-  // the button says Saving… from the press until the read back and the diagrams are done
-  await expect(saveButton(page)).not.toHaveText('Saving…', { timeout: 60_000 });
-  const answer = (await res.json()) as { applied?: boolean; made?: Record<string, string> };
+  let res: import('@playwright/test').Response | undefined;
+  const onResponse = (r: import('@playwright/test').Response) => {
+    if (r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/v1/model/apply') res = r;
+  };
+  page.on('response', onResponse);
+  try {
+    // the pull's read of BaseAPI comes after the press: from then the button holds Pushing… until the end
+    const pulled = page.waitForResponse((r) => r.request().method() === 'GET' && new URL(r.url()).pathname === '/api/v1/workflows');
+    await saveButton(page).click();
+    await pulled;
+    // the button says Pushing… from the press until the pull, the apply, the read back and the diagrams are done
+    await expect(saveButton(page)).not.toHaveText('Pushing…', { timeout: 60_000 });
+  } finally {
+    page.off('response', onResponse);
+  }
+  const answer = res ? ((await res.json()) as { applied?: boolean; made?: Record<string, string>; sent?: boolean }) : { applied: false, sent: false };
   // what Output said, kept with the test result
   test.info().annotations.push({ type: 'save', description: (await out(page).locator('[role="listitem"] span').allInnerTexts()).join(' | ').slice(0, 1500) });
   return answer;
@@ -328,7 +341,7 @@ export type ConditionName = keyof typeof CONDITION;
 /** The Save button's count (0 when it says just Save). */
 export async function unsavedCount(page: Page): Promise<number> {
   const t = await saveButton(page).innerText();
-  return t === 'Save' ? 0 : Number(/·\s*(\d+)/.exec(t)?.[1] ?? NaN);
+  return t === 'Push' ? 0 : Number(/·\s*(\d+)/.exec(t)?.[1] ?? NaN);
 }
 
 /** Drops a triangle from the toolbox at the region point and renames it in the Inspector; answers its (client) id. */

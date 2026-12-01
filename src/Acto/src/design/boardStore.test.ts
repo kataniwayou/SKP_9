@@ -111,7 +111,7 @@ describe('board store', () => {
     expect(store.canUndo()).toBe(false); expect(store.canRedo()).toBe(false);
     expect(store.base()).toEqual(board());
   });
-  it('keeps the draft rows with the stamps they were read with', () => {
+  it('a draft row merged clean takes the stamp of the fresh read [user, 2026-12-01: the git pattern]', () => {
     const session = memoryStorage();
     make(session).store.edit(nameA('A'));
     const fresh = board();
@@ -125,7 +125,8 @@ describe('board store', () => {
     const s2 = memoryStorage();
     const a = createBoardStore(createOutputStore(null), s2); a.load(old); a.edit(nameA('A'));
     const b = createBoardStore(createOutputStore(null), s2); b.load(board());
-    expect(b.state().workflows.daily!.updatedAt).toBe('old');
+    expect(b.state().workflows.daily!.updatedAt).toBe('2026-11-01T00:00:00Z');
+    expect(b.base().workflows.daily!.updatedAt).toBe('2026-11-01T00:00:00Z');
   });
   it('reads a draft saved before workflows had entryCrons as having none', () => {
     const strip = (b: ReturnType<typeof board>) => ({
@@ -305,7 +306,7 @@ describe('a restored draft replays only the designer changes onto the fresh read
     expect(store.state().steps.expand!.name).toBe('e-elsewhere');
   });
 
-  it('a row the designer changed keeps their version with the stamp the draft read (also changed elsewhere: a 409 from BaseAPI)', () => {
+  it('a row the designer changed and someone changed elsewhere in another field: both kept, the fresh stamp, no conflict', () => {
     const session = memoryStorage();
     make(session).store.edit(nameA('A'));
     const fresh = board();
@@ -313,8 +314,21 @@ describe('a restored draft replays only the designer changes onto the fresh read
     const store = reload(session, fresh);
     const c = boardChanges(store.base(), store.state());
     expect(c).toHaveLength(1);
-    expect(c[0]).toMatchObject({ op: 'update', table: 'workflows', id: 'daily', updatedAt: '2026-11-01T00:00:00Z' });
+    expect(c[0]).toMatchObject({ op: 'update', table: 'workflows', id: 'daily', updatedAt: 'fresher' });
     expect(store.state().workflows.daily!.name).toBe('A');
+    expect(store.state().workflows.daily!.description).toBe('elsewhere');
+    expect(store.stale()).toEqual([]);
+  });
+
+  it('the same field changed on both sides is a conflict: mine on the board, the old stamp, listed stale with the field', () => {
+    const session = memoryStorage();
+    make(session).store.edit(nameA('A'));
+    const fresh = board();
+    fresh.workflows.daily = { ...fresh.workflows.daily!, name: 'B', updatedAt: 'fresher' };
+    const store = reload(session, fresh);
+    expect(store.state().workflows.daily!.name).toBe('A');
+    expect(store.base().workflows.daily!.updatedAt).toBe('2026-11-01T00:00:00Z');
+    expect(store.stale()).toEqual([{ table: 'workflows', id: 'daily', why: 'fields', fields: [{ field: 'name', mine: 'A', theirs: 'B' }] }]);
   });
 
   it('a row the designer deleted stays deleted with the stamp the draft read; a created row is added', () => {
@@ -327,8 +341,26 @@ describe('a restored draft replays only the designer changes onto the fresh read
     const store = reload(session, fresh);
     const c = boardChanges(store.base(), store.state());
     expect(c.map((x) => `${x.op} ${x.table}/${x.id}`)).toEqual(['create caches/n1', 'delete steps/lonely']);
-    expect(c.find((x) => x.id === 'lonely')!.updatedAt).toBe('2026-11-01T00:00:00Z');
+    // its fields unchanged elsewhere: the delete goes out with the fresh stamp
+    expect(c.find((x) => x.id === 'lonely')!.updatedAt).toBe('fresher');
     expect(store.state().steps.lonely).toBeUndefined();
+  });
+
+  it('a row deleted here and changed elsewhere is a conflict (deletedHere); Keep mine deletes it with the fresh stamp, Take stored brings it back', () => {
+    const session = memoryStorage();
+    make(session).store.edit((b) => deleteSteps(b, ['lonely']));
+    const fresh = board();
+    fresh.steps.lonely = { ...fresh.steps.lonely!, name: 'renamed', updatedAt: 'fresher' };
+    const store = reload(session, fresh);
+    expect(store.stale()).toMatchObject([{ table: 'steps', id: 'lonely', why: 'deletedHere' }]);
+    expect(store.keepMine(fresh).map((r) => r.id)).toEqual(['lonely']);
+    expect(boardChanges(store.base(), store.state()).find((x) => x.id === 'lonely')).toMatchObject({ op: 'delete', updatedAt: 'fresher' });
+    const other = memoryStorage();
+    make(other).store.edit((b) => deleteSteps(b, ['lonely']));
+    const again = reload(other, fresh);
+    again.takeStored(fresh);
+    expect(again.state().steps.lonely!.name).toBe('renamed');
+    expect(again.stale()).toEqual([]);
   });
 
   it('a row the designer deleted that is gone from the fresh read too is left alone', () => {
