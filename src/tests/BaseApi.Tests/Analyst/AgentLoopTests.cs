@@ -150,7 +150,7 @@ public sealed class AgentLoopTests
                 reasoning = "memory says so",
                 citedReadingIds = new[] { $"mem-{id:D}" },
             })),
-            Finish());
+            Finish(), Finish());
 
         var outcome = await Loop(model).RunAsync(Input([OpenSuspicion(id)]), TestContext.Current.CancellationToken);
 
@@ -428,7 +428,7 @@ public sealed class AgentLoopTests
     public async Task TheFirstTurnMarksMemoryAsLeads()
     {
         var id = Guid.NewGuid();
-        var model = new ScriptedModel(Finish());
+        var model = new ScriptedModel(Finish(), Finish());
 
         await Loop(model).RunAsync(Input([OpenSuspicion(id)]), TestContext.Current.CancellationToken);
 
@@ -643,7 +643,7 @@ public sealed class AgentLoopTests
                     kind = "behaviour", subject = "importer drained-poll cancel cadence",
                     summary = "one Cancelled every 6-7 minutes; part of the leak picture (36d3ae56)", citedReadingIds = new[] { "r1" },
                 })),
-            Finish());
+            Finish(), Finish());
 
         var outcome = await Loop(model).RunAsync(Input([OpenSuspicion(a), OpenSuspicion(b)]), TestContext.Current.CancellationToken);
 
@@ -703,5 +703,59 @@ public sealed class AgentLoopTests
         Assert.False(Assert.Single(ResultsSeenOn(model, 3)).IsError);
         Assert.Equal(SuspicionState.Proven, Assert.Single(outcome.Updated).State);
         Assert.Contains("Recently closed", model.Received[0].Transcript[0].Text!, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AFinishThatLeavesARememberedSuspicionUnconcludedIsRejectedOnce()
+    {
+        var id = Guid.NewGuid();
+        var model = new ScriptedModel(Finish("everything updated"), Finish("everything updated, really"));
+
+        var outcome = await Loop(model).RunAsync(Input([OpenSuspicion(id)]), TestContext.Current.CancellationToken);
+
+        var first = Assert.Single(ResultsSeenOn(model, 1));
+        Assert.True(first.IsError);
+        Assert.Contains(id.ToString("D")[..8], first.Content, StringComparison.Ordinal);
+        Assert.Contains("Not finished", first.Content, StringComparison.Ordinal);
+        // The second finish is accepted: a stubborn model cannot loop the run.
+        Assert.Equal("everything updated, really", outcome.Narrative);
+        Assert.Equal(2, outcome.Turns);
+    }
+
+    [Fact]
+    public async Task AFinishAfterEveryRememberedSuspicionIsConcludedIsAcceptedAtOnce()
+    {
+        var id = Guid.NewGuid();
+        var model = new ScriptedModel(
+            Read("step-outcomes-by-step", Now.AddHours(-6), Now),
+            ModelReply.Of(ScriptedModel.Call(AgentTools.Conclude, new
+            {
+                suspicionId = id.ToString("D"), subject = "expander failure bursts", verdict = "open",
+                reasoning = "still bursting", citedReadingIds = new[] { "r1" }, whatWouldSettleIt = "a cause",
+            })),
+            Finish("the bursts stay open"));
+
+        var outcome = await Loop(model).RunAsync(Input([OpenSuspicion(id)]), TestContext.Current.CancellationToken);
+
+        Assert.False(Assert.Single(ResultsSeenOn(model, 2)).IsError);   // the conclusion
+        Assert.Equal("the bursts stay open", outcome.Narrative);       // finish accepted at once
+        Assert.Equal(3, outcome.Turns);
+    }
+
+    [Fact]
+    public async Task TheForcedFinalTurnIsNeverRejectedForUnconcludedSuspicions()
+    {
+        // 150 s of a 240 s budget gone: the next turn is forced and offers only finish; it must end the run.
+        var clock = new FakeTimeProvider(Now);
+        var model = new SlowModel(clock, [TimeSpan.FromSeconds(150), TimeSpan.FromSeconds(20)],
+            Read("step-outcomes-by-step", Now.AddHours(-1), Now),
+            Finish("out of time; the bursts stay open"));
+        var loop = new AgentLoop(model, new FixturePanelReader().Reading("step-outcomes-by-step", "business", Outcomes, 12),
+            new FakeLineage(), new FakeHealth(), clock);
+
+        var outcome = await loop.RunAsync(Input([OpenSuspicion(Guid.NewGuid())]), TestContext.Current.CancellationToken, TimeSpan.FromSeconds(240));
+
+        Assert.True(outcome.LimitReached);
+        Assert.Equal("out of time; the bursts stay open", outcome.Narrative);
     }
 }

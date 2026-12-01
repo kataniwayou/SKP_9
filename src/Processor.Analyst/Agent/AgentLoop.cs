@@ -277,9 +277,37 @@ internal sealed class AgentLoop(
             RecallInput => (Recall(call, run), null),
             ConcludeInput c => (Conclude(call, c, run, now), null),
             RememberInput m => (RememberEntry(call, m, run, now), null),
-            FinishInput f => (new ModelToolResult(call.CallId, "finished", IsError: false), f.Narrative),
+            FinishInput f => Finish(call, f, run),
             _ => (Error(call, $"unhandled tool '{call.ToolName}'"), null),
         };
+    }
+
+    /// <summary>
+    /// The first finish of a run is rejected while a remembered open or proven suspicion has not been
+    /// concluded this run (user ruling 2026-12-01: twice live the narrative called suspicions "updated"
+    /// or "resolved" with no conclude call, so memory and report disagreed). Only once: a second finish
+    /// is accepted, and the forced final turn never comes here, so a limit still ends with a narrative.
+    /// </summary>
+    private static (ModelToolResult Result, string? Narrative) Finish(ModelToolCall call, FinishInput f, RunState run)
+    {
+        if (!run.FinishRejected)
+        {
+            var concluded = run.Updated.Select(e => e.Id).ToHashSet();
+            var pending = (run.Input.Memory ?? []).Select(r => r.Entry)
+                .Where(e => e.Kind == MemoryKind.Suspicion && e.State is SuspicionState.Open or SuspicionState.Proven
+                    && !concluded.Contains(e.Id))
+                .ToArray();
+            if (pending.Length > 0)
+            {
+                run.FinishRejected = true;
+                var list = string.Join(", ", pending.Select(e => $"{e.Id.ToString("D")[..8]} ({e.State?.ToString().ToLowerInvariant()}: {e.Subject})"));
+                return (Error(call, $"Not finished: {pending.Length} remembered suspicion(s) were not concluded this run: {list}. "
+                    + "Conclude each by its suspicionId (proven, disproved, open, or resolved for a proven one), then call "
+                    + $"{AgentTools.Finish} again."), null);
+            }
+        }
+
+        return (new ModelToolResult(call.CallId, "finished", IsError: false), f.Narrative);
     }
 
     private async Task<ModelToolResult> ReadPanelAsync(ModelToolCall call, ReadPanelInput p, RunState run, DateTimeOffset now, CancellationToken ct)
@@ -550,6 +578,9 @@ internal sealed class AgentLoop(
         internal int Accepted { get; private set; }
 
         internal int Remembered { get; private set; }
+
+        /// <summary>The run's first finish was rejected for unconcluded suspicions; the next is accepted.</summary>
+        internal bool FinishRejected { get; set; }
 
         internal IReadOnlyList<MemoryEntry> Updated => _updated.ToArray();
 

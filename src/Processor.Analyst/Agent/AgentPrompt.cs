@@ -51,8 +51,10 @@ internal static class AgentPrompt
         time it can only be concluded proven, on this run's readings. Those are listed as recently closed,
         with why they closed.
 
-        End with finish. The narrative states your conclusions: what is proven, what is still open, what
-        was resolved or disproved, and why. Never describe panels or what a chart shows. No severity, no
+        End with finish. Before it, conclude every remembered open or proven suspicion by its suspicionId
+        (open again with a fresh reading if nothing changed); code rejects a finish that leaves one
+        unconcluded. The narrative states only what you recorded with conclude, what is proven, still
+        open, resolved or disproved, and why; never call something updated or resolved in prose alone. Never describe panels or what a chart shows. No severity, no
         recommendations.
         """;
 

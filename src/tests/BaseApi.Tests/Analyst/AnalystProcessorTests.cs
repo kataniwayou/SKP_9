@@ -193,7 +193,7 @@ public sealed class AnalystProcessorTests
     [Fact]
     public async Task AnOpenSuspicionIsSomethingToReportAndCompletesTheStep()
     {
-        var processor = Processor(new ScriptedModel(Finish()), memory: new FakeMemory([Remembered(SuspicionState.Open)]));
+        var processor = Processor(new ScriptedModel(Finish(), Finish()), memory: new FakeMemory([Remembered(SuspicionState.Open)]));
 
         var sends = await DispatchAsync(processor);
 
@@ -203,7 +203,7 @@ public sealed class AnalystProcessorTests
     [Fact]
     public async Task OnlyDisprovedOrExpiredIsNothingToReport()
     {
-        var processor = Processor(new ScriptedModel(Finish()), memory: new FakeMemory([Remembered(SuspicionState.Open, runsOpen: 11)]));
+        var processor = Processor(new ScriptedModel(Finish(), Finish()), memory: new FakeMemory([Remembered(SuspicionState.Open, runsOpen: 11)]));
 
         var report = await processor.AnalyseAsync(Ids, TestContext.Current.CancellationToken);
 
@@ -240,7 +240,7 @@ public sealed class AnalystProcessorTests
     public async Task AStillProvenItemIsCarriedWhenNotReexamined()
     {
         var proven = Remembered(SuspicionState.Proven);
-        var processor = Processor(new ScriptedModel(Finish()), memory: new FakeMemory([proven]));
+        var processor = Processor(new ScriptedModel(Finish(), Finish()), memory: new FakeMemory([proven]));
 
         var report = await processor.AnalyseAsync(Ids, TestContext.Current.CancellationToken);
 
@@ -298,7 +298,7 @@ public sealed class AnalystProcessorTests
         var open = Remembered(SuspicionState.Open, runsOpen: 11);
         var memory = new FakeMemory([open]);
 
-        var report = await Processor(new ScriptedModel(Finish()), memory: memory).AnalyseAsync(Ids, TestContext.Current.CancellationToken);
+        var report = await Processor(new ScriptedModel(Finish(), Finish()), memory: memory).AnalyseAsync(Ids, TestContext.Current.CancellationToken);
 
         Assert.Equal(open.Entry.Id, Assert.Single(report.Expired).SuspicionId);
         Assert.Empty(report.Open);
