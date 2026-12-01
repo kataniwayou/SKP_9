@@ -278,3 +278,28 @@ Plus target (id, name), the realized time spans examined, correlationId/executio
 - Recording a Redis health snapshot per run in memory (proposed in §5.3).
 - Migration: which current files survive (`Panels/*Source`, `Graph/L2WorkflowGraphSource`,
   `Model/KimiAnalystModel`, `TokenMeter`) and the rollout order for the new schema versions.
+
+## Live-test rulings (2026-11-29 .. 2026-12-01)
+
+Recorded from the dev live test of the Analyst step inside chain 8cfdbcdb; each is in code with tests.
+
+- **Placement and target.** No payload: the Analyst watches the workflow it is dispatched in
+  (`WorkflowId` of the dispatch); one Analyst entry step per watched workflow, with its own exporter
+  step. Its own branch is left out of every Elasticsearch read (by step id), the entry-step list, the
+  Prometheus processor list and the Redis health read.
+- **Cron.** Every 15 minutes on dev (every 5 used ~3M tokens/hour and exhausted the model account).
+- **Final turn.** The forced finish turn starts while two of the slowest calls so far still fit, so a
+  run always ends with a narrative.
+- **Closed suspicions.** A suspicion disproved, or expired unproven (12 runs or 24 h), is "recently
+  closed" for 6 h, counted from the moment it closed (expiry stamps `lastExamined`). It is shown to the
+  model with why it closed; filing it again as open or disproved is rejected (same lead, or subjects
+  sharing >= 60% of the shorter one's 5-letter word stems); a fresh proven conclusion is allowed.
+- **Remember.** One entry is one pattern; a remember whose text names two or more suspicions is
+  rejected (the model was saving its run summary as a behaviour).
+- **Conclude before finish.** The run's first finish is rejected while a remembered open or proven
+  suspicion is unconcluded; a second finish is accepted and the forced final turn is never rejected.
+  The narrative states only what was recorded with conclude.
+- **Pending (agreed, not built).** Every step that runs an Analyst processor, of any version, is
+  invisible to the Analyst (reads, entry list, graph, trace tool); the steps after it, such as its
+  exporter, are watched like any other.
+
