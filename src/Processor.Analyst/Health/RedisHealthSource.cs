@@ -33,6 +33,17 @@ internal sealed record HealthSnapshot(
     /// </summary>
     [JsonIgnore]
     internal bool Citable => Unavailable is null || Processors.Any(p => p.Read);
+
+    /// <summary>
+    /// This snapshot narrowed to <paramref name="processorIds"/>: the scope's processors, which leave out
+    /// one used only by the Analyst's own branch -- the agent does not read, or suspect, its own health
+    /// (live 2026-12-01: its pod's start-up outputSchema=FAIL became rule #15 and an open suspicion).
+    /// </summary>
+    /// <remarks>Only a snapshot read from a graph is narrowed; without one it lists no processors anyway.</remarks>
+    internal HealthSnapshot Only(GraphBriefing graph, IReadOnlyCollection<Guid> processorIds)
+        => graph.Graph is null
+            ? this
+            : this with { Processors = [.. Processors.Where(p => processorIds.Contains(p.ProcessorId))] };
 }
 
 internal interface IHealthSource

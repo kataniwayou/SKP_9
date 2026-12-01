@@ -612,7 +612,7 @@ public sealed class AgentLoopTests
             })),
             Finish());
 
-        var outcome = await Loop(model).RunAsync(Input() with { RecentlyExpired = [expired] }, TestContext.Current.CancellationToken);
+        var outcome = await Loop(model).RunAsync(Input() with { RecentlyClosed = [expired] }, TestContext.Current.CancellationToken);
 
         var rejected = Assert.Single(ResultsSeenOn(model, 2));
         Assert.True(rejected.IsError);
@@ -622,7 +622,7 @@ public sealed class AgentLoopTests
         Assert.False(Assert.Single(ResultsSeenOn(model, 3)).IsError);
         Assert.Equal("expander failure bursts", Assert.Single(outcome.Updated).Subject);
         // The model is told which ones are cooling down.
-        Assert.Contains("Recently expired", model.Received[0].Transcript[0].Text!, StringComparison.Ordinal);
+        Assert.Contains("Recently closed", model.Received[0].Transcript[0].Text!, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -652,5 +652,56 @@ public sealed class AgentLoopTests
         Assert.Contains("names 2 suspicions", results[0].Content, StringComparison.Ordinal);
         Assert.False(results[1].IsError, results[1].Content);
         Assert.Equal("importer drained-poll cancel cadence", Assert.Single(outcome.Updated).Subject);
+    }
+
+    [Fact]
+    public async Task TheFinalTurnIsForcedWhileTwoOfTheSlowestCallsStillFit()
+    {
+        // Live 2026-12-01: 23 s, 82 s, then a 94 s turn allowed with 113 s left left the final turn 13 s.
+        // Here after 105 s, 135 s are left: less than 2 x 82 s, so the third call offers only finish.
+        var clock = new FakeTimeProvider(Now);
+        var model = new SlowModel(clock, [TimeSpan.FromSeconds(23), TimeSpan.FromSeconds(82), TimeSpan.FromSeconds(60)],
+            Read("step-outcomes-by-step", Now.AddHours(-1), Now),
+            Read("step-outcomes-by-step", Now.AddHours(-2), Now),
+            Finish("time ran short; the bursts stay open"));
+        var loop = new AgentLoop(model, new FixturePanelReader().Reading("step-outcomes-by-step", "business", Outcomes, 12),
+            new FakeLineage(), new FakeHealth(), clock);
+
+        var outcome = await loop.RunAsync(Input(), TestContext.Current.CancellationToken, TimeSpan.FromSeconds(240));
+
+        Assert.Equal(AgentTools.Finish, Assert.Single(model.Inner.Received[2].Tools).Name);
+        Assert.Equal("time ran short; the bursts stay open", outcome.Narrative);
+    }
+
+    private static MemoryEntry Disproved(string subject, DateTimeOffset at)
+        => new(Guid.NewGuid(), MemoryKind.Suspicion, Ids.Target, Ids.Monitor, Guid.NewGuid(), Guid.NewGuid(),
+            at.AddHours(-1), at, SuspicionState.Disproved, subject, "policy filtering, not a fault", null, [], 0, null, null, null);
+
+    [Fact]
+    public async Task ADisprovedSuspicionIsNotReopenedButMayBeProvenAfresh()
+    {
+        var closed = Disproved("Mass cancellations at sk-normalizer-sample (S8, step 4e36b683)", Now.AddMinutes(-30));
+        var model = new ScriptedModel(
+            Read("step-outcomes-by-step", Now.AddHours(-6), Now),
+            ModelReply.Of(ScriptedModel.Call(AgentTools.Conclude, new
+            {
+                subject = "A steady third of all items cancelled at sk-normalizer-sample (S8) by whitelist rejection",
+                verdict = "open", reasoning = "a third cancelled", citedReadingIds = new[] { "r1" }, whatWouldSettleIt = "the whitelist owner",
+            })),
+            ModelReply.Of(ScriptedModel.Call(AgentTools.Conclude, new
+            {
+                subject = "Cancellations at sk-normalizer-sample now fail items",
+                verdict = "proven", reasoning = "fresh failures", citedReadingIds = new[] { "r1" },
+            })),
+            Finish());
+
+        var outcome = await Loop(model).RunAsync(Input() with { RecentlyClosed = [closed] }, TestContext.Current.CancellationToken);
+
+        var rejected = Assert.Single(ResultsSeenOn(model, 2));
+        Assert.True(rejected.IsError);
+        Assert.Contains("was disproved", rejected.Content, StringComparison.Ordinal);
+        Assert.False(Assert.Single(ResultsSeenOn(model, 3)).IsError);
+        Assert.Equal(SuspicionState.Proven, Assert.Single(outcome.Updated).State);
+        Assert.Contains("Recently closed", model.Received[0].Transcript[0].Text!, StringComparison.Ordinal);
     }
 }

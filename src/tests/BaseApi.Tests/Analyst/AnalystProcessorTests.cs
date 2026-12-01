@@ -757,7 +757,7 @@ public sealed class AnalystProcessorTests
 
         public Task PruneAsync(DateTimeOffset olderThan, CancellationToken ct) => Task.CompletedTask;
 
-        public Task<IReadOnlyList<MemoryEntry>> RecentlyExpiredAsync(Guid target, DateTimeOffset since, CancellationToken ct)
+        public Task<IReadOnlyList<MemoryEntry>> RecentlyClosedAsync(Guid target, DateTimeOffset since, CancellationToken ct)
         {
             AskedSince = since;
             return Task.FromResult<IReadOnlyList<MemoryEntry>>([expired]);
@@ -794,5 +794,29 @@ public sealed class AnalystProcessorTests
 
         using var report = JsonDocument.Parse(Assert.Single(sends).Data);
         Assert.Equal(Monitor, report.RootElement.GetProperty("target").GetProperty("workflowId").GetGuid());
+    }
+
+    [Fact]
+    public async Task TheAnalystDoesNotReadOrSuspectItsOwnHealth()
+    {
+        var entry = Guid.NewGuid();
+        var self = Guid.NewGuid();
+        var importer = Guid.NewGuid();
+        var analyst = Guid.NewGuid();
+        var graph = GraphBriefing.Of(new RunningGraph(Target, true, null, [entry, self],
+            [new StepL1(entry, 0, importer, "{}", []), new StepL1(self, 4, analyst, "{}", [])],
+            new Dictionary<Guid, string>()));
+        var snapshot = new HealthSnapshot(Now, true, true,
+            [new ProcessorHealth(importer, "kafka-importer", [], AnyHealthy: true),
+             new ProcessorHealth(analyst, "analyst-self-proc", [], AnyHealthy: false)], null);
+        var model = new ScriptedModel(Finish());
+
+        var report = await Processor(model, health: new FakeHealth(snapshot), graph: graph)
+            .AnalyseAsync(Ids with { StepId = self }, TestContext.Current.CancellationToken);
+
+        Assert.DoesNotContain(report.RuleBreaks, r => r.SpecItem == 15);
+        var first = model.Received[0].Transcript[0].Text!;
+        Assert.DoesNotContain("analyst-self-proc", first, StringComparison.Ordinal);
+        Assert.Contains("kafka-importer", first, StringComparison.Ordinal);
     }
 }

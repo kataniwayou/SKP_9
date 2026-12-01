@@ -108,7 +108,8 @@ public sealed class MemoryLifecycleTests
         }
         list = MemoryLifecycle.Age(list, new HashSet<Guid>(), Ids, Now).ToArray();
         Assert.Equal(SuspicionState.Expired, list[0].State);
-        Assert.Equal(Now.AddHours(-1), list[0].LastExamined);
+        // Expiry stamps the moment it closed: the reopen cooldown counts from it.
+        Assert.Equal(Now, list[0].LastExamined);
     }
 
     [Fact]
@@ -294,5 +295,27 @@ public sealed class MemoryLifecycleTests
 
         Assert.Null(MemoryLifecycle.RollUp("cadence", $"see {a:D}", [a, b]));
         Assert.NotNull(MemoryLifecycle.RollUp("cadence", $"see {a.ToString("D")[..8]} and {b.ToString("D")[..8].ToUpperInvariant()}", [a, b]));
+    }
+
+    [Fact]
+    public void ASuspicionExpiredByAgeIsStampedWithTheMomentItExpired()
+    {
+        var old = Entry(SuspicionState.Open, runsOpen: 1, firstSeen: Now.AddHours(-30)) with { LastExamined = Now.AddHours(-26) };
+
+        var expired = Assert.Single(MemoryLifecycle.Age([old], new HashSet<Guid>(), Ids, Now));
+
+        Assert.Equal(SuspicionState.Expired, expired.State);
+        Assert.Equal(Now, expired.LastExamined);
+    }
+
+    [Theory]
+    [InlineData("A steady third of all items cancelled at sk-normalizer-sample (S8) by whitelist rejection", "Mass cancellations at sk-normalizer-sample (S8, step 4e36b683)", true)]
+    [InlineData("Orchestrator memory drift (worst replica share of limit)", "Orchestrator memory climbing (orchestrator-1, orchestrator-2)", true)]
+    [InlineData("Orchestrator restarts", "Orchestrator memory climbing", false)]
+    public void TheLiveRefiledSubjectsAreRecognisedAsRepeats(string refiled, string closed, bool repeats)
+    {
+        var entry = Entry(SuspicionState.Disproved) with { Subject = closed };
+
+        Assert.Equal(repeats, MemoryLifecycle.Repeats(refiled, null, [entry]) is not null);
     }
 }

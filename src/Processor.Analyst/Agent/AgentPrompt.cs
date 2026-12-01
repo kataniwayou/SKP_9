@@ -46,8 +46,10 @@ internal static class AgentPrompt
         recurring cause); never your run summary or a list of suspicions: code stores the report itself and
         rejects a remember that names two or more suspicions.
 
-        A suspicion that expired unproven may not be reopened for 6 hours, under its own lead or a new
-        subject of the same words: code rejects it. Those are listed as recently expired.
+        A suspicion that was disproved, or expired unproven, is closed for 6 hours: filing it again as open
+        or disproved, under its own lead or a subject of the same words, is rejected by code. Within that
+        time it can only be concluded proven, on this run's readings. Those are listed as recently closed,
+        with why they closed.
 
         End with finish. The narrative states your conclusions: what is proven, what is still open, what
         was resolved or disproved, and why. Never describe panels or what a chart shows. No severity, no
@@ -93,23 +95,24 @@ internal static class AgentPrompt
 
         b.Append("\n## ").Append(LeadsHeading).Append('\n');
         AppendMemory(b, input.Memory);
-        AppendExpired(b, input.RecentlyExpired);
+        AppendClosed(b, input.RecentlyClosed);
         return b.ToString();
     }
 
     /// <summary>Memory as the model sees it, in the first turn and from the recall tool.</summary>
-    internal static void AppendExpired(StringBuilder b, IReadOnlyList<MemoryEntry>? expired)
+    internal static void AppendClosed(StringBuilder b, IReadOnlyList<MemoryEntry>? closed)
     {
-        if (expired is not { Count: > 0 })
+        if (closed is not { Count: > 0 })
         {
             return;
         }
 
-        b.Append("\nRecently expired, never proven (may not be reopened until the time given):\n");
-        foreach (var e in expired.OrderBy(e => e.LastExamined))
+        b.Append("\nRecently closed (may only be concluded proven until the time given):\n");
+        foreach (var e in closed.OrderBy(e => e.LastExamined))
         {
+            var how = e.State == SuspicionState.Disproved ? "disproved" : "expired unproven";
             b.Append(CultureInfo.InvariantCulture,
-                $"- {e.Id:D} expired {e.LastExamined:O}, reopenable after {e.LastExamined + MemoryLifecycle.ReopenCooldown:O}: {e.Subject}\n");
+                $"- {e.Id:D} {how} {e.LastExamined:O}, closed until {e.LastExamined + MemoryLifecycle.ReopenCooldown:O}: {e.Subject}: {e.Summary}\n");
         }
     }
 

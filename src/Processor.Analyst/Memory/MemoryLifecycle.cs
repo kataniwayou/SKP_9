@@ -29,13 +29,23 @@ internal static class MemoryLifecycle
     internal const double ProjectionTolerance = 0.10;
 
     /// <summary>
-    /// How long an expired suspicion may not be reopened (user ruling 2026-11-29: the agent kept re-filing
-    /// an expired suspicion under a new id, so expiry never stuck). Counted from its LastExamined.
+    /// How long a closed suspicion -- expired unproven, or disproved -- may not be filed again as open or
+    /// disproved (user rulings 2026-11-29 and 2026-12-01: the agent kept re-filing closed suspicions under
+    /// new ids, so expiry never stuck and a disproval was rediscovered next run). Counted from its
+    /// LastExamined (the moment it closed). A fresh proven conclusion is always allowed.
     /// </summary>
     internal static readonly TimeSpan ReopenCooldown = TimeSpan.FromHours(6);
 
-    /// <summary>The share of subject words two suspicions must have in common to be the same thing.</summary>
-    internal const double SameSubjectOverlap = 0.5;
+    /// <summary>
+    /// How much of the shorter subject's word stems the other must share for two suspicions to be the
+    /// same thing (overlap coefficient). Live 2026-12-01: "Mass cancellations at sk-normalizer-sample" and
+    /// "A steady third of all items cancelled at sk-normalizer-sample ... by whitelist rejection" share
+    /// 3 of the shorter's 5 stems (0.6); "orchestrator memory" vs "orchestrator restarts" share 0.5.
+    /// </summary>
+    internal const double SameSubjectOverlap = 0.6;
+
+    /// <summary>Words are compared by their first letters, so "cancelled" and "cancellations" match.</summary>
+    private const int StemLength = 5;
 
     private static readonly HashSet<string> StopWords = new(StringComparer.Ordinal)
     {
@@ -43,28 +53,31 @@ internal static class MemoryLifecycle
     };
 
     /// <summary>
-    /// The recently expired suspicion a new one repeats, or null: it names one as its lead, or its subject
-    /// shares at least <see cref="SameSubjectOverlap"/> of its words with one.
+    /// The recently closed suspicion a new one repeats, or null: it names one as its lead, or its subject
+    /// shares at least <see cref="SameSubjectOverlap"/> of the shorter subject's word stems with one.
     /// </summary>
-    public static MemoryEntry? Repeats(string subject, Guid? citesLeadId, IReadOnlyList<MemoryEntry> recentlyExpired)
+    public static MemoryEntry? Repeats(string subject, Guid? citesLeadId, IReadOnlyList<MemoryEntry> recentlyClosed)
     {
-        ArgumentNullException.ThrowIfNull(recentlyExpired);
-        return recentlyExpired.FirstOrDefault(e => e.Id == citesLeadId)
-            ?? recentlyExpired.FirstOrDefault(e => Overlap(subject ?? "", e.Subject) >= SameSubjectOverlap);
+        ArgumentNullException.ThrowIfNull(recentlyClosed);
+        return recentlyClosed.FirstOrDefault(e => e.Id == citesLeadId)
+            ?? recentlyClosed.FirstOrDefault(e => Overlap(subject ?? "", e.Subject) >= SameSubjectOverlap);
     }
 
-    /// <summary>Jaccard overlap of the two texts' words (letters only, 3+ long, lower case, no stop words).</summary>
+    /// <summary>
+    /// Overlap coefficient of the two texts' word stems (letters only, 3+ long, lower case, no stop words,
+    /// first <see cref="StemLength"/> letters): shared stems over the smaller set's size.
+    /// </summary>
     internal static double Overlap(string a, string b)
     {
-        static HashSet<string> Words(string s) => [.. System.Text.RegularExpressions.Regex.Split(s.ToLowerInvariant(), "[^a-z]+")
-            .Where(w => w.Length >= 3 && !StopWords.Contains(w))];
+        static HashSet<string> Stems(string s) => [.. System.Text.RegularExpressions.Regex.Split(s.ToLowerInvariant(), "[^a-z]+")
+            .Where(w => w.Length >= 3 && !StopWords.Contains(w))
+            .Select(w => w.Length > StemLength ? w[..StemLength] : w)];
 
-        var x = Words(a);
-        var y = Words(b);
+        var x = Stems(a);
+        var y = Stems(b);
         if (x.Count == 0 || y.Count == 0)
             return 0;
-        var common = x.Count(y.Contains);
-        return (double)common / (x.Count + y.Count - common);
+        return (double)x.Count(y.Contains) / Math.Min(x.Count, y.Count);
     }
 
     /// <summary>
@@ -180,7 +193,7 @@ internal static class MemoryLifecycle
     /// The recall set after ageing; pass the entries as they stand after this run's Apply calls.
     /// <para>Age owns the run count: every suspicion still Open gets RunsOpen + 1 (examined or not;
     /// Apply never touches it, a new entry starts at 0), then becomes Expired at RunsOpen &gt;= 12 or
-    /// 24 h since FirstSeen. LastExamined is never changed here (only Apply refreshes it).</para>
+    /// 24 h since FirstSeen. LastExamined changes here only on expiry, to the moment of expiry (the reopen cooldown counts from it); otherwise only Apply refreshes it.</para>
     /// Behaviours and trends not examined this run and unconfirmed for 72 h are dropped; everything else,
     /// Proven included, passes through unchanged.
     /// </summary>
@@ -193,8 +206,10 @@ internal static class MemoryLifecycle
             if (e.Kind == MemoryKind.Suspicion && e.State == SuspicionState.Open)
             {
                 var aged = e with { RunsOpen = e.RunsOpen + 1 };
+                // Expiring stamps LastExamined with the moment of expiry: the reopen cooldown counts from
+                // it, and an entry expired by age had not been examined for up to 24 h.
                 kept.Add(aged.RunsOpen >= MaxRunsOpen || now - aged.FirstSeen >= MaxOpenAge
-                    ? aged with { State = SuspicionState.Expired }
+                    ? aged with { State = SuspicionState.Expired, LastExamined = now }
                     : aged);
             }
             else if (e.Kind is (MemoryKind.Behaviour or MemoryKind.Trend) && !examinedThisRun.Contains(e.Id)

@@ -144,7 +144,7 @@ internal sealed class AnalystProcessor(
             graph?.EntryStepIds.Where(e => !own.Contains(e)).ToArray() ?? [],
             [.. own]);
 
-        var snapshot = await health.ReadAsync(briefing, ct).ConfigureAwait(false);
+        var snapshot = (await health.ReadAsync(briefing, ct).ConfigureAwait(false)).Only(briefing, scope.ProcessorIds);
         if (briefing.Faulted && snapshot.Unavailable is null)
         {
             // The snapshot of a graph Redis could not read says "not live, no projection": unknown,
@@ -162,9 +162,9 @@ internal sealed class AnalystProcessor(
         var recalled = await MemoryCallAsync(c => memory.RecallAsync(ids.Target, c), "recall", ct).ConfigureAwait(false);
         var memoryUnavailable = recalled is null;
         // Expired suspicions still in their reopen cooldown: the agent may not file them again (MemoryLifecycle.ReopenCooldown).
-        IReadOnlyList<MemoryEntry> recentlyExpired = recalled is null
+        IReadOnlyList<MemoryEntry> recentlyClosed = recalled is null
             ? []
-            : await MemoryCallAsync(c => memory.RecentlyExpiredAsync(ids.Target, started - MemoryLifecycle.ReopenCooldown, c),
+            : await MemoryCallAsync(c => memory.RecentlyClosedAsync(ids.Target, started - MemoryLifecycle.ReopenCooldown, c),
                 "recently expired", ct).ConfigureAwait(false) ?? [];
         if (recalled is not null)
         {
@@ -213,7 +213,7 @@ internal sealed class AnalystProcessor(
 
         var loopBudget = started + RunDeadline - MemoryWriteReserve - Clock.GetUtcNow();
         var outcome = await new AgentLoop(model, panels, lineage, health, Clock)
-            .RunAsync(new AgentInput(ids, scope, briefing, snapshot, rules, seeds, recalled, ledger, sources, recentlyExpired), ct, loopBudget)
+            .RunAsync(new AgentInput(ids, scope, briefing, snapshot, rules, seeds, recalled, ledger, sources, recentlyClosed), ct, loopBudget)
             .ConfigureAwait(false);
 
         var now = Clock.GetUtcNow();
