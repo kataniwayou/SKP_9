@@ -154,7 +154,7 @@ Deterministic enforcement:
   normally with every unresolved suspicion reported as open — it is not a failed step.
 - **Step outcomes (user ruling 2026-11-29).** **Failed** — infrastructure: the model unreachable, any
   of Elasticsearch, Prometheus or Redis unreachable (every read of it failed; one failed read of a
-  source that answered others is not), or an invalid payload; nothing is sent and no memory written.
+  source that answered others is not); nothing is sent and no memory written.
   **Cancelled** — everything reachable but nothing for an operator (no proven or still-proven
   problem, open suspicion, rule break or resolved problem; disproved/expired alone are internal);
   memory is written, nothing is sent, so the exporter does not run. **Completed** — anything else,
@@ -246,8 +246,10 @@ in their own index — they can never appear in the target workflow's queries.
 ## 9. Payload and report
 
 ### Payload (new config schema version)
-`{ targetWorkflowId }` only. How often the agent runs comes from the entry step's cron, like any entry
-step. Builder's call: budgets (turns, tokens, wall clock) become compiled constants. `Prompt`,
+**No payload (user ruling 2026-12-01, superseding `{ targetWorkflowId }`):** the Analyst watches the
+workflow it is dispatched in, read from the dispatched message's `WorkflowId`; to watch a workflow, add
+an Analyst entry step inside it. The processor row carries no config schema and a leftover payload is
+ignored. How often the agent runs comes from the entry step's cron, like any entry step. Builder's call: budgets (turns, tokens, wall clock) become compiled constants. `Prompt`,
 `PanelSet`, `WindowMinutes`, `MaxIterations`, `MaxTokens`, `WallClockSeconds`, `Expectations` are
 removed.
 

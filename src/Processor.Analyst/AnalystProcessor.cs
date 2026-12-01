@@ -86,18 +86,13 @@ internal sealed class AnalystProcessor(
     protected override async Task ProcessAsync(
         byte[] data, AnalystConfig? config, Guid executionId, CancellationToken ct)
     {
-        if (config is null)
-        {
-            // FailedException is how StepResult.Failed is reported; here it is a config fault.
-            throw new FailedException("no step payload; the Analyst cannot run without one");
-        }
-
         // The Analyst is its workflow's ENTRY step, so `executionId` arrives as Guid.Empty: it opens the
         // lineage. Forwarding the empty id made the exporter discard every finding ("dispatched as an
         // entry step, with no execution to export"). A dispatch that does carry an execution is
         // continuing someone else's lineage and stays in it.
         var branchExecutionId = executionId == Guid.Empty ? NewExecutionId() : executionId;
-        var ids = new RunIds(config.TargetWorkflowId, WorkflowId, CorrelationId, branchExecutionId, StepId);
+        // The watched workflow is the one this step runs in: the dispatch's WorkflowId (no payload).
+        var ids = new RunIds(WorkflowId, WorkflowId, CorrelationId, branchExecutionId, StepId);
 
         var report = await AnalyseAsync(ids, ct).ConfigureAwait(false);
 

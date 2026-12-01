@@ -174,8 +174,7 @@ public sealed class AnalystProcessorTests
         await sender.SendAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Do<ProcessedData>(sends.Add),
                                Arg.Any<CancellationToken>(), Arg.Any<string?>());
         processor.BeginDispatch(TestDispatch.State(sender, Guid.NewGuid(), Monitor, Guid.NewGuid(), Guid.NewGuid()));
-        await processor.ExecuteAsync([], JsonSerializer.Serialize(new { targetWorkflowId = Target }), Guid.Empty,
-            TestContext.Current.CancellationToken);
+        await processor.ExecuteAsync([], "", Guid.Empty, TestContext.Current.CancellationToken);
         return sends;
     }
 
@@ -224,8 +223,7 @@ public sealed class AnalystProcessorTests
             health: new FakeHealth(new HealthSnapshot(Now, false, true, [], null)), memory: new FakeMemory(null));
         processor.BeginDispatch(TestDispatch.State(sender, Guid.NewGuid(), Monitor, Guid.NewGuid(), Guid.NewGuid()));
 
-        await processor.ExecuteAsync([], JsonSerializer.Serialize(new { targetWorkflowId = Target }), Guid.Empty,
-            TestContext.Current.CancellationToken);
+        await processor.ExecuteAsync([], "", Guid.Empty, TestContext.Current.CancellationToken);
 
         var sent = Assert.Single(sends);
         using var report = JsonDocument.Parse(sent.Data);
@@ -234,7 +232,8 @@ public sealed class AnalystProcessorTests
         Assert.True(report.RootElement.GetProperty("memoryUnavailable").GetBoolean());
         Assert.Empty(report.RootElement.GetProperty("unavailableSources").EnumerateArray());
         Assert.Equal(sent.ExecutionId, report.RootElement.GetProperty("executionId").GetGuid());
-        Assert.Equal(Target, report.RootElement.GetProperty("target").GetProperty("workflowId").GetGuid());
+        // No payload: the watched workflow is the one the step was dispatched in.
+        Assert.Equal(Monitor, report.RootElement.GetProperty("target").GetProperty("workflowId").GetGuid());
     }
 
     [Fact]
@@ -776,5 +775,24 @@ public sealed class AnalystProcessorTests
 
         Assert.Equal(Now - MemoryLifecycle.ReopenCooldown, memory.AskedSince);
         Assert.Contains(expired.Id.ToString("D"), model.Received[0].Transcript[0].Text!, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ALeftoverPayloadIsIgnoredAndTheDispatchWorkflowIsWatched()
+    {
+        var sender = Substitute.For<IQueueSender>();
+        var sends = new List<ProcessedData>();
+        await sender.SendAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Do<ProcessedData>(sends.Add),
+                               Arg.Any<CancellationToken>(), Arg.Any<string?>());
+        var processor = Processor(new ScriptedModel(Finish()),
+            health: new FakeHealth(new HealthSnapshot(Now, false, true, [], null)));
+        processor.BeginDispatch(TestDispatch.State(sender, Guid.NewGuid(), Monitor, Guid.NewGuid(), Guid.NewGuid()));
+
+        // A step that still carries the old v3 payload: it no longer names the target.
+        await processor.ExecuteAsync([], JsonSerializer.Serialize(new { targetWorkflowId = Guid.NewGuid() }), Guid.Empty,
+            TestContext.Current.CancellationToken);
+
+        using var report = JsonDocument.Parse(Assert.Single(sends).Data);
+        Assert.Equal(Monitor, report.RootElement.GetProperty("target").GetProperty("workflowId").GetGuid());
     }
 }

@@ -40,7 +40,7 @@ public sealed class AnalystOpensItsOwnLineageTests
         processor.BeginDispatch(TestDispatch.State(sender, C, W, S, P));
 
         await processor.ExecuteAsync(
-            [], JsonSerializer.Serialize(new { targetWorkflowId = AnalystProcessorTests.Target }),
+            [], "",
             incomingExecutionId,
             CancellationToken.None);
 
