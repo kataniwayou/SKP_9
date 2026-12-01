@@ -48,6 +48,18 @@ describe('graph edit tools', () => {
     expect(done(await call(ctx, 'bend_wire', { from: 'fetch', to: 'expand', x: 1 })).ok).toBe(false);
   });
 
+  it('bend_cache_line bends and straightens a cache line as the drag does, one undoable edit each; it refuses a line that is not there', async () => {
+    const { ctx, store } = setup();
+    expect(done(await call(ctx, 'bend_cache_line', { workflow_id: 'daily', cache_id: 'c1', x: -60, y: 25 })).ok).toBe(true);
+    expect(store.state().workflows.daily!.cacheBends).toEqual({ c1: { x: -60, y: 25 } });
+    expect(done(await call(ctx, 'bend_cache_line', { workflow_id: 'daily', cache_id: 'c1' })).ok).toBe(true);
+    expect(store.state().workflows.daily!.cacheBends).toEqual({});
+    store.undo();
+    expect(store.state().workflows.daily!.cacheBends).toEqual({ c1: { x: -60, y: 25 } });
+    expect(done(await call(ctx, 'bend_cache_line', { workflow_id: 'hourly', cache_id: 'c1', x: 1, y: 1 })).ok).toBe(false);
+    expect(done(await call(ctx, 'bend_cache_line', { workflow_id: 'daily', cache_id: 'c1', y: 1 })).ok).toBe(false);
+  });
+
   it('setEntryCronSetsAndClears: one undoable edit per call', async () => {
     const { ctx, store } = setup();
     expect(done(await call(ctx, 'set_entry_cron', { workflow_id: 'daily', step_id: 'fetch', value: '*/10 * * * * *' })).ok).toBe(true);

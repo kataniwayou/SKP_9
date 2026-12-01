@@ -49,6 +49,8 @@ const loc = (at: { x: number; y: number } | null) => ({ boardX: at ? at.x : null
 const workflowBody = (w: WorkflowRow): WorkflowCreateDto & WorkflowUpdateDto => ({
   name: w.name, version: w.version, description: w.description,
   entryStepIds: [...w.entryStepIds], entryCrons: trimCrons(w.entryCrons), assignmentIds: [...w.assignmentIds], cacheIds: [...w.cacheIds], ...loc(w.at),
+  // the bends of exactly its cache lines, as the whole set; a row that never had bends sends none, so the stored ones stay
+  ...(w.cacheBends ? { cacheBends: w.cacheIds.filter((c) => w.cacheBends![c]).map((c) => ({ cacheId: c, x: w.cacheBends![c]!.x, y: w.cacheBends![c]!.y })) } : {}),
 });
 /**
  * A step's row as BaseAPI takes it, with the wires `next` (its own by default). The bends of exactly those wires go with

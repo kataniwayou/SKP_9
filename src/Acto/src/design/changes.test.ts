@@ -3,7 +3,7 @@ import type { BoardState } from './board';
 import { NO_AUDIT } from './board';
 import { board } from './boardFixtures';
 import { affectedWorkflows, boardChanges, changedKeys, unsavedMarks } from './changes';
-import { addCache, addStep, addWire, bendWire, deleteCaches, deleteSteps, moveItems, removeCacheItem, revertCacheItem, setCacheField, setCacheItem, setEntryCron } from './edits';
+import { addCache, addStep, addWire, bendCacheLine, bendWire, deleteCaches, deleteSteps, moveItems, removeCacheItem, revertCacheItem, setCacheField, setCacheItem, setEntryCron } from './edits';
 
 const b = board();
 const proc = b.processors.p1;
@@ -28,6 +28,21 @@ describe('boardChanges', () => {
     expect((boardChanges(base, cut)[0]!.row as Record<string, unknown>).wireBends).toEqual([]);
     const plain = setStepFieldName(b);
     expect('wireBends' in (boardChanges(b, plain)[0]!.row as Record<string, unknown>)).toBe(false);
+  });
+  it('a cache-line bend updates its workflow, and the body carries the bends of exactly its cache lines as the whole set', () => {
+    const base = { ...b, workflows: { ...b.workflows, daily: { ...b.workflows.daily!, cacheBends: {} } } };
+    const cur = bendCacheLine(base, 'daily', 'c1', { x: -60, y: 25 });
+    const cs = boardChanges(base, cur);
+    expect(names(cs)).toEqual(['update workflows daily']);
+    expect((cs[0]!.row as Record<string, unknown>).cacheBends).toEqual([{ cacheId: 'c1', x: -60, y: 25 }]);
+    expect(boardChanges(base, bendCacheLine(cur, 'daily', 'c1', null))).toEqual([]);
+  });
+  it('a cache-line bend whose line was removed is not sent; a workflow that never had bends sends none (the stored ones stay)', () => {
+    const base = { ...b, workflows: { ...b.workflows, daily: { ...b.workflows.daily!, cacheBends: { c1: { x: 1, y: 2 } } } } };
+    const cut = { ...base, workflows: { ...base.workflows, daily: { ...base.workflows.daily!, cacheIds: [] } } };
+    expect((boardChanges(base, cut)[0]!.row as Record<string, unknown>).cacheBends).toEqual([]);
+    const renamed = { ...b, workflows: { ...b.workflows, daily: { ...b.workflows.daily!, name: 'renamed' } } };
+    expect('cacheBends' in (boardChanges(b, renamed)[0]!.row as Record<string, unknown>)).toBe(false);
   });
   it('changing only an entry cron updates the workflow, and its body carries entryCrons', () => {
     const cur = setEntryCron(b, 'daily', 'fetch', '*/10 * * * * *');

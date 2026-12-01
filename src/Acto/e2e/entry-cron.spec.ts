@@ -3,7 +3,7 @@ import { entryEdge, field, inspector, openAt, pickEdge, save, saveButton, tab, w
 import { seed } from './seed';
 import { getJson, type Row } from './stack';
 
-// An entry arrow's own cron: set in the Link tab, saved, shown on the arrow and in the workflow's entry list, back after a reload.
+// An entry arrow's own cron: set in the Link tab, saved, shown in the workflow's entry list (never on the arrow [user, 2026-11-30]), back after a reload.
 // Writes only a throwaway workflow (e2e-...); never Start/Stop.
 
 const CRON = '*/10 * * * * *';
@@ -24,8 +24,8 @@ test('an entry arrow keeps its own cron through Save and a reload', async ({ pag
   await expect(field(page, 'Cron')).toHaveAttribute('placeholder', 'not scheduled');
   await field(page, 'Cron').fill(CRON);
   await expect(inspector(page)).toContainText(/10 seconds/i);
-  await expect(entryEdge(page, id.w!, id.b!).locator('.entry-cron')).toHaveText(`⏱ ${CRON}`);
-  await expect(entryEdge(page, id.w!, id.a!).locator('.entry-cron')).toHaveText('⏱ 0 0 * * * *');
+  await expect(entryEdge(page, id.w!, id.b!).locator('.entry-cron')).toHaveCount(0);
+  await expect(entryEdge(page, id.w!, id.a!).locator('.entry-cron')).toHaveCount(0);
   await expect(saveButton(page)).toContainText('Save ·');
 
   expect((await save(page)).applied).toBe(true);
@@ -37,11 +37,11 @@ test('an entry arrow keeps its own cron through Save and a reload', async ({ pag
   await pickEdge(page, entryEdge(page, id.w!, id.b!));
   await tab(page, 'Link').click();
   await expect(field(page, 'Cron')).toHaveValue(CRON);
-  await expect(entryEdge(page, id.w!, id.b!).locator('.entry-cron')).toHaveText(`⏱ ${CRON}`);
+  await expect(entryEdge(page, id.w!, id.b!).locator('.entry-cron')).toHaveCount(0);
 
   // cleared again: the arrow is unscheduled (no workflow cron to fall back on)
   await field(page, 'Cron').fill('');
   await expect(entryEdge(page, id.w!, id.b!).locator('.entry-cron')).toHaveText('⏱ not scheduled'); // an arrow with no cron says so [user, 2026-11-25]
-  await expect(entryEdge(page, id.w!, id.a!).locator('.entry-cron')).toHaveText('⏱ 0 0 * * * *');
+  await expect(entryEdge(page, id.w!, id.a!).locator('.entry-cron')).toHaveCount(0);
   expect((await save(page)).applied).toBe(true);
 });

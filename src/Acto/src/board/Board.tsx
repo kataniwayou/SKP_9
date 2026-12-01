@@ -19,7 +19,7 @@ import { CacheLinkEdge } from './edges/CacheLinkEdge';
 import { EntryEdge } from './edges/EntryEdge';
 import { LinkWire } from './edges/LinkWire';
 import { SchemaRefEdge } from './edges/SchemaRefEdge';
-import { ToolbarContext, WireBendContext, type ToolbarActions, type WireBend } from './nodes/boardContext';
+import { CacheBendContext, ToolbarContext, WireBendContext, type CacheBend, type ToolbarActions, type WireBend } from './nodes/boardContext';
 import { CacheNode } from './nodes/CacheNode';
 import { ProcessorCard } from './nodes/ProcessorCard';
 import { SchemaCard } from './nodes/SchemaCard';
@@ -45,6 +45,8 @@ export interface BoardProps {
   onMove?: (moved: { ref: ItemRef; at: Point }[]) => void;
   /** One wire bend (a drag on a wire, one history step); null straightens it. Without it wires do not bend. */
   onBend?: WireBend;
+  /** One cache-line bend, as onBend; without it cache lines do not bend. */
+  onCacheBend?: CacheBend;
   /** The ghosts a drag stop moved (same drag as onMove's, kept apart: ghosts are not board rows and no undo step). */
   onMoveGhosts?: (moved: { key: string; at: Point }[]) => void;
   /**
@@ -113,7 +115,7 @@ const SETTLE_MS = 280;
 /** Whether a click landed on a node's handle: a connection, not a pick. */
 export const onHandle = (t: EventTarget | null): boolean => t instanceof Element && t.closest('.react-flow__handle') !== null;
 
-export function Board({ state, view, onPick, onBoxPick, onMove, onBend, onMoveGhosts, onConnect, toolbar, initialZoom, initialView, onViewChange, onDropData, bar, settled = true, focusRef, centerRef, stateNow }: BoardProps) {
+export function Board({ state, view, onPick, onBoxPick, onMove, onBend, onCacheBend, onMoveGhosts, onConnect, toolbar, initialZoom, initialView, onViewChange, onDropData, bar, settled = true, focusRef, centerRef, stateNow }: BoardProps) {
   const fitAtMount = useRef(settled);
   const flow = useRef<{
     getViewport: () => Viewport; fitBounds: (b: { x: number; y: number; width: number; height: number }, o?: { padding?: number }) => unknown; screenToFlowPosition: (p: { x: number; y: number }) => { x: number; y: number };
@@ -339,6 +341,7 @@ export function Board({ state, view, onPick, onBoxPick, onMove, onBend, onMoveGh
   return (
     <ToolbarContext.Provider value={editable ? toolbar ?? null : null}>
     <WireBendContext.Provider value={editable ? onBend ?? null : null}>
+    <CacheBendContext.Provider value={editable ? onCacheBend ?? null : null}>
       <div className="board" ref={wrap}
         onContextMenu={(e) => { if (onBoxPick) e.preventDefault(); }}
         onPointerDown={(e) => {
@@ -453,6 +456,7 @@ export function Board({ state, view, onPick, onBoxPick, onMove, onBend, onMoveGh
           </Controls>
         </ReactFlow>
       </div>
+    </CacheBendContext.Provider>
     </WireBendContext.Provider>
     </ToolbarContext.Provider>
   );

@@ -39,8 +39,11 @@ describe('runWorkflow', () => {
     expect(await runWorkflow(api, store, o, liveStub(), 'w1', 'start', () => undefined)).toBe('failed');
     expect(validateWorkflow).toHaveBeenCalledWith('w1');
     expect(o.lines().map((l) => l.text)).toEqual([
-      'orders: Start requested', 'orders: Start refused — Workflow contains a cycle',
-      'orders: Workflow contains a cycle — a -> b -> a', 'orders: Step has no payload its config schema requires — step s: handler']);
+      'orders: Start requested',
+      "Start refused · workflow orders 1.0.0 [id w1] — Workflow contains a cycle. Fix: correct every problem the workflow's check lists, save, then start it again",
+      'Start problem · workflow orders 1.0.0 [id w1] — Workflow contains a cycle: a -> b -> a. Fix: correct it, save, then start the workflow again',
+      'Start problem · workflow orders 1.0.0 [id w1] — Step has no payload its config schema requires: step s: handler. Fix: correct it, save, then start the workflow again']);
+    expect(o.lines().slice(1).every((l) => l.level === 'error')).toBe(true);
     expect(store.setProblems).toHaveBeenCalledWith('w1', 2);
   });
   it('a workflow edited while its refused Start is being checked gets no count (it would describe the stored version) [review minor]', async () => {
@@ -59,7 +62,7 @@ describe('runWorkflow', () => {
     const { api } = refusedWith(null);
     const store = storeOf(entry('orders', {})); const o = createOutputStore(null);
     await runWorkflow(api, store, o, liveStub(), 'w1', 'start', () => undefined);
-    expect(o.lines().map((l) => l.text)).toEqual(['orders: Start requested', 'orders: Start refused — Workflow contains a cycle']);
+    expect(o.lines().map((l) => l.text)).toEqual(['orders: Start requested', "Start refused · workflow orders 1.0.0 [id w1] — Workflow contains a cycle. Fix: correct every problem the workflow's check lists, save, then start it again"]);
     expect(store.setProblems).not.toHaveBeenCalled();
   });
   it('an accepted Start clears the count', async () => {
@@ -85,13 +88,13 @@ describe('runWorkflow', () => {
     const { api } = apiOf({ ok: false, error: { kind: 'unprocessable', status: 422, detail: 'processor liveness: x is not live' } });
     const o = createOutputStore(null);
     expect(await runWorkflow(api, storeOf(entry('orders', {})), o, liveStub(), 'w1', 'start')).toBe('failed');
-    expect(texts(o).at(-1)).toEqual(['error', 'orders: Start refused — processor liveness: x is not live']);
+    expect(texts(o).at(-1)).toEqual(['error', "Start refused · workflow orders 1.0.0 [id w1] — processor liveness: x is not live. Fix: correct every problem the workflow's check lists, save, then start it again"]);
   });
   it('a network error is a failure', async () => {
     const { api } = apiOf({ ok: false, error: { kind: 'network', message: 'down' } });
     const o = createOutputStore(null);
     expect(await runWorkflow(api, storeOf(entry('orders', {})), o, liveStub(), 'w1', 'stop')).toBe('failed');
-    expect(texts(o).at(-1)).toEqual(['error', 'orders: Stop failed — Network error: down']);
+    expect(texts(o).at(-1)).toEqual(['error', 'Stop failed · workflow orders 1.0.0 [id w1] — Network error: down. Fix: stop it again once BaseAPI answers']);
   });
   it('reports an accepted start that is still not running after the timeout', async () => {
     const live = liveStub(); live.known([]);
@@ -100,7 +103,7 @@ describe('runWorkflow', () => {
     await runWorkflow(api, storeOf(entry('orders', {})), o, live, 'w1', 'start', (r, m) => { run = r; ms = m; });
     expect(ms).toBe(RUN_TIMEOUT_MS);
     run();
-    expect(texts(o).at(-1)).toEqual(['error', 'orders: Start accepted, but it is still not running after 30 s']);
+    expect(texts(o).at(-1)).toEqual(['error', 'Start not confirmed · workflow orders 1.0.0 [id w1] — accepted, but it is still not running after 30 s. Fix: read its state; start it again if it is still not running']);
   });
   it('says nothing when the live state agreed by then', async () => {
     const live = liveStub(); live.known([]);
@@ -116,7 +119,7 @@ describe('runWorkflow', () => {
     let run: () => void = () => undefined;
     await runWorkflow(api, storeOf(entry('orders', {})), o, live, 'w1', 'stop', (r) => { run = r; });
     run();
-    expect(texts(o).at(-1)).toEqual(['error', 'orders: Stop accepted, but it is still not stopped after 30 s']);
+    expect(texts(o).at(-1)).toEqual(['error', 'Stop not confirmed · workflow orders 1.0.0 [id w1] — accepted, but it is still not stopped after 30 s. Fix: read its state; stop it again if it is still not stopped']);
   });
   it('a Start overtaken by a Stop before its timer says nothing about the Start', async () => {
     const live = liveStub(); live.known([]);
@@ -134,7 +137,7 @@ describe('runWorkflow', () => {
     await runWorkflow(api, storeOf(entry('orders', {})), o, live, 'w1', 'start', (r) => { runs.push(r); });
     await runWorkflow(api, storeOf(entry('billing', {})), o, live, 'w2', 'stop', (r) => { runs.push(r); });
     runs.forEach((r) => r());
-    expect(texts(o).filter(([level]) => level === 'error')).toEqual([['error', 'orders: Start accepted, but it is still not running after 30 s']]);
+    expect(texts(o).filter(([level]) => level === 'error')).toEqual([['error', 'Start not confirmed · workflow orders 1.0.0 [id w1] — accepted, but it is still not running after 30 s. Fix: read its state; start it again if it is still not running']]);
   });
   it.each([['checking'], ['unknown']] as const)('a live set still %s by then says it could not be confirmed', async (k) => {
     const live = liveStub(); live.known([]);
@@ -142,6 +145,6 @@ describe('runWorkflow', () => {
     let run: () => void = () => undefined;
     await runWorkflow(api, storeOf(entry('orders', {})), o, live, 'w1', 'start', (r) => { run = r; });
     live.set({ workflows: k }); run();
-    expect(texts(o).at(-1)).toEqual(['error', 'orders: Start accepted, but it could not be confirmed after 30 s']);
+    expect(texts(o).at(-1)).toEqual(['error', 'Start not confirmed · workflow orders 1.0.0 [id w1] — accepted, but it could not be confirmed after 30 s. Fix: read its state; start it again if it is still not running']);
   });
 });

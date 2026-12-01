@@ -187,6 +187,13 @@ step keeps its wires' bends; a wire drawn anew starts straight; a deleted wire's
 board on the step link (BaseAPI `step_next_steps.bend_x/bend_y`, `wireBends` on the step DTOs; null keeps the stored
 bends), drawn in the published diagram, and readable and settable by the chat (`read_board` bends, `bend_wire`).
 Layout only: orchestration never reads it.
+A workflow's dashed **cache line** bends the same way (added 2026-11-30 [user]): it always leaves the triangle's back
+leftward and enters the cache from above, and stays dashed. Saved on the workflow-cache link
+(`workflow_caches.bend_x/bend_y`, `cacheBends` on the workflow DTOs, the same rules), drawn in the published diagram,
+chat `read_board` cacheBends and `bend_cache_line`.
+
+**No cron on the board** (2026-11-30 [user]): an entry arrow that fires shows no cron label; its Link tab and the
+workflow's Schedules section show and edit it. An arrow that never fires still says why (`⏱ not scheduled`, `frozen`).
 
 **Existing first steps** [user accepted]: WorkflowStudio stores `entryStepIds` separately (the wires from its
 sphere), so an old workflow's stored first steps can differ from what Acto derives from the wires (an entry step that
@@ -288,6 +295,15 @@ plan.
   wire (from, to, "runs when"). Typing changes the draft at once. No Revert.
 - **Output**: save logs, start/stop transitions, refusals, errors. Header: **Clear all**, and **Newest last / Newest
   first** (remembered per browser; *Newest last* always scrolls to the end on a new message) [user].
+  **Failure lines for the chat** (2026-12-01 [user]: "phrase the message that it can be paste as is on chat panel and it
+  will be resolved"): every failure is red and reads `<what failed> · <kind> <name> <version> [id <id>] — <reason>. Fix:
+  <fix>`; a line about the whole board names no entity, and a fix only the user can do (reload the page, reach BaseAPI,
+  save fewer item edits) ends `(yours: the chat cannot do this)`. The id is a must for the user too: shown collapsed to
+  its start, whole on a click, whole in the text so a copied line carries it. **Ask chat** on each red line opens the chat
+  and sends the line as it would be pasted. The chat finds the entity by its id, makes the fix, and when the fix ends in
+  Save, Start, Stop or Take stored it calls that tool: Acto's buttons are the user's final approval. Refusals of an edit
+  (a wire that exists, nothing to copy) stay amber. No `publish_diagram`: a diagram not published is published again at
+  the workflow's next Save with a change.
 - **Chat**: WorkflowStudio's pane and Kimi proxy; header **New chat**, plus **Stop** while answering. Tools follow
   Acto's rules: removed `open_workflow`, `close_workflow`, `activate` (every tool takes a workflow id; the board scrolls
   to what the chat changes) and `revert_entity`; `add_step` must name a processor; `undo`/`redo` cover field edits;

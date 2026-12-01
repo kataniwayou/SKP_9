@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type CSSProperties, type MutableRefObject, type PointerEvent, type ReactNode } from 'react';
 import { PanelHideContext, type PanelHide } from './HideButton';
 import { hidePanel, readLayout, showPanel, toggleBoardOnly, writeLayout, type PanelId, type PanelLayout } from './panelLayout';
 import { clampSize, DEFAULT_SIZES, readSizes, writeSizes, type PanelSizes, type SizeKey } from './panelSizes';
@@ -14,6 +14,8 @@ export interface ShellProps {
   inspectorNote?: string;
   /** The Schemas mode's toggle, left of Board only [spec rule 1]: on, the orphan count (red, on or off) and what a click does. */
   schemas?: { on: boolean; orphans: number; toggle(): void };
+  /** Filled with a way to show a hidden panel (Output's Ask chat shows the chat). */
+  revealRef?: MutableRefObject<((id: PanelId) => void) | null>;
 }
 
 function browserStorage(): Storage | null {
@@ -34,7 +36,7 @@ const ICON_SCHEMAS = 'M5 2.5H3.5v11H5M11 2.5h1.5v11H11M6.5 6h3M6.5 8h3M6.5 10h2'
  * The window layout. Every panel but the board hides from its header's button to a tab on its edge; the tab shows it
  * again at its old size. "Board only" hides them all, then "Restore layout" puts back the layout from before [user, 2026-11-23].
  */
-export function Shell({ toolbox, board, inspector, output, chat, storage, marks, inspectorNote, schemas }: ShellProps) {
+export function Shell({ toolbox, board, inspector, output, chat, storage, marks, inspectorNote, schemas, revealRef }: ShellProps) {
   const store = useRef<Storage | null>(storage === undefined ? browserStorage() : storage).current;
   const [sizes, setSizes] = useState<PanelSizes>(() => readSizes(store));
   const [layout, setLayout] = useState<PanelLayout>(() => readLayout(store));
@@ -51,6 +53,7 @@ export function Shell({ toolbox, board, inspector, output, chat, storage, marks,
   const change = (f: (l: PanelLayout) => PanelLayout) => { const n = f(lay.current); lay.current = n; setLayout(n); writeLayout(store, n); };
   const changeRef = useRef(change);
   changeRef.current = change;
+  if (revealRef) revealRef.current = (id) => { if (lay.current.hidden[id]) changeRef.current((l) => showPanel(l, id)); };
   const hides = useMemo(() => {
     const one = (id: PanelId): PanelHide => ({ label: LABEL[id].toLowerCase(), dir: DIR[id], hide: () => changeRef.current((l) => hidePanel(l, id)) });
     return { toolbox: one('toolbox'), inspector: one('inspector'), output: one('output'), chat: one('chat') };

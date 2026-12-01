@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { deepEqual, reachOf, type BoardState } from './board';
 import { board } from './boardFixtures';
 import {
-  addCache, addEntry, addStep, addWire, addWorkflow, bendWire, deleteCaches, deleteSteps, linkCache, moveItems,
+  addCache, addEntry, addStep, addWire, addWorkflow, bendCacheLine, bendWire, deleteCaches, deleteSteps, linkCache, moveItems,
   removeCacheItem, removeEntries, removeWires, setCacheField, setCacheItem, setSlotSchema, setEntryCron, setStepField, setWorkflowField, unlinkCaches,
 } from './edits';
 
@@ -19,6 +19,19 @@ describe('edits', () => {
     expect(cut.steps.fetch!.bends).toEqual({ expand: { x: 30, y: -40 } });
     const redrawn = (addWire(cut, 'fetch', 'expand') as { state: BoardState }).state;
     expect(redrawn.steps.fetch!.bends).toEqual({});
+  });
+  it('bendCacheLine bends one cache line, null straightens it, and a cache the workflow does not use is left alone', () => {
+    const bent = bendCacheLine(board(), 'daily', 'c1', { x: -60, y: 25 });
+    expect(bent.workflows.daily!.cacheBends).toEqual({ c1: { x: -60, y: 25 } });
+    expect(bendCacheLine(bent, 'daily', 'c1', null).workflows.daily!.cacheBends).toEqual({});
+    expect(bendCacheLine(board(), 'hourly', 'c1', { x: 1, y: 1 })).toEqual(board());
+  });
+  it('a cache-line bend outlives its line in the draft (a restored ghost gets it back), but a line linked anew starts straight', () => {
+    const bent = bendCacheLine(board(), 'daily', 'c1', { x: -60, y: 25 });
+    const cut = unlinkCaches(bent, [['daily', 'c1']]);
+    expect(cut.workflows.daily!.cacheBends).toEqual({ c1: { x: -60, y: 25 } });
+    const relinked = (linkCache(cut, 'daily', 'c1') as { state: BoardState }).state;
+    expect(relinked.workflows.daily!.cacheBends).toEqual({});
   });
   it('setCacheItem refuses a key with a colon, an empty key and an over-long value', () => {
     expect(setCacheItem(board(), 'c1', 'a:b', 'v')).toEqual({ refused: "Key must not contain ':'" });

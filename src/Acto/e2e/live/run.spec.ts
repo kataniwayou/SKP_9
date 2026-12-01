@@ -2,6 +2,7 @@ import { test, expect } from '../fixtures';
 import {
   COLLAPSER, EXPANDER, NORMALIZER, VALID_PAYLOAD, clickEmptyBoard, entry, field, ghost, link, newCache, newStep, newWorkflow, openAt,
   outLine, save, selectWorkflowAlone, toolbar, typePayload, wfNode, wire, wireEdge,
+  REF_RE,
 } from '../helpers';
 import { API, getJson, type Row } from '../stack';
 
@@ -46,8 +47,8 @@ test('a complex workflow built in the UI: Start rules, a real start and stop, th
     await expect(wfNode(page, saved).locator('.tri-st[data-status="stopped"]')).toBeVisible({ timeout: 20_000 });
     await selectWorkflowAlone(page, saved);
     await toolbar(page, 'workflow').getByRole('button', { name: '▶ Start' }).click();
-    await expect(outLine(page, new RegExp(`^${N}: Start refused — `))).toHaveCount(1);
-    await expect(outLine(page, new RegExp(`^${N}: Step has no payload its config schema requires — .*${N}-norm-b`))).toHaveCount(1);
+    await expect(outLine(page, new RegExp(`^Start refused · workflow ${N} ${REF_RE} — `))).toHaveCount(1);
+    await expect(outLine(page, new RegExp(`^Start problem · workflow ${N} ${REF_RE} — Step has no payload its config schema requires: .*${N}-norm-b`))).toHaveCount(1);
     await expect(wfNode(page, saved).locator('.tri-problems')).toHaveText('1');
     expect((await getJson<Row>(`/workflows/${saved}`)).name).toBe(N);
 

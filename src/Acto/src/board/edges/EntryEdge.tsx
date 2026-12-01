@@ -5,16 +5,18 @@ import { EdgeExtras } from './EdgeExtras';
 
 /**
  * An entry arrow (edge type `entry`): solid ink from a triangle's tip to an entry step; accent while its workflow is selected or it is picked.
- * An arrow that never fires [user, 2026-11-25] is faded with a hollow head and says why where its cron would be: `⏱ not scheduled` (no
- * cron) or the step card's pink N square and `frozen` (the step is Never). It never moves, whatever its workflow does.
+ * An arrow that never fires [user, 2026-11-25] is faded with a hollow head and says why beside its middle: `⏱ not scheduled` (no
+ * cron) or the step card's pink N square and `frozen` (the step is Never). It never moves, whatever its workflow does. An arrow
+ * that does fire shows no cron on the board [user, 2026-11-30: "remove the cron labels on canvas"]: its Link tab and the
+ * workflow's Schedules section show it.
  */
 export function EntryEdge({ id, data, selected, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition }: EdgeProps) {
-  const { workflowId, stepId, hue, cron, running = false, idle = null, ghost = false, ghostKey, pick } = data as {
-    workflowId: string; stepId: string; hue: string | null; cron?: string; running?: boolean; idle?: EntryIdle; ghost?: boolean; ghostKey?: string; pick?: PickInfo;
+  const { workflowId, stepId, hue, running = false, idle = null, ghost = false, ghostKey, pick } = data as {
+    workflowId: string; stepId: string; hue: string | null; running?: boolean; idle?: EntryIdle; ghost?: boolean; ghostKey?: string; pick?: PickInfo;
   };
   const [d, mx, my] = getBezierPath({ sourceX, sourceY, sourcePosition, targetX: targetX - 2, targetY, targetPosition });
   const marker = `arrow-${id}`;
-  const label = idle === 'frozen' ? 'frozen' : idle === 'unscheduled' ? '⏱ not scheduled' : cron ? `⏱ ${cron.trim()}` : null;
+  const label = idle === 'frozen' ? 'frozen' : idle === 'unscheduled' ? '⏱ not scheduled' : null;
   // beside the midpoint, on the side the curve leaves empty (below-left of a descending arrow, below-right of a rising one)
   const descending = targetY >= sourceY;
   const lx = descending ? mx - 10 : mx + 10;

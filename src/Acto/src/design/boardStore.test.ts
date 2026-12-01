@@ -176,9 +176,9 @@ describe('board store', () => {
     const out = createOutputStore(null, () => '00:00:00');
     const store = createBoardStore(out, session);
     store.load(board());
-    const warns = out.lines().filter((l) => l.level === 'warn');
-    expect(warns).toHaveLength(1);
-    expect(warns[0]!.text).toBe('c1: unsaved item edits from before the update could not be kept');
+    const errors = out.lines().filter((l) => l.level === 'error');
+    expect(errors).toHaveLength(1);
+    expect(errors[0]!.text).toBe('Unsaved item edits lost — the item edits to c1 from before the update could not be kept. Fix: make those item edits again (yours: the chat cannot do this)');
     expect(store.state().caches.c1!.itemEdits).toEqual({ set: {}, removed: [] });
   });
   it('does not warn when an old draft\'s items text is unchanged', () => {
@@ -227,7 +227,7 @@ describe('board store', () => {
     expect(store.state().workflows.daily!.name).toBe('B');
     store.undo();
     expect(store.state().workflows.daily!.name).toBe('A');
-    expect(out.lines().filter((l) => l.level === 'warn').length).toBe(1);
+    expect(out.lines().filter((l) => l.level === 'error').map((l) => l.text)).toEqual([expect.stringMatching(/^Unsaved work is no longer kept across refresh — .+\. Fix: save the unsaved changes before a refresh$/)]);
     const again = createBoardStore(createOutputStore(null), blocked());
     expect(() => again.load(board())).not.toThrow();
   });
@@ -382,7 +382,7 @@ describe('a restored draft replays only the designer changes onto the fresh read
     full = true;
     store.edit(nameA('B')); store.edit(nameA('C'));
     expect(inner.getItem('acto.board')).toBeNull();
-    expect(out.lines().filter((l) => l.level === 'warn').length).toBe(1);
+    expect(out.lines().filter((l) => l.level === 'error').map((l) => l.text)).toEqual([expect.stringMatching(/^Unsaved work is no longer kept across refresh — .+\. Fix: save the unsaved changes before a refresh$/)]);
   });
 });
 

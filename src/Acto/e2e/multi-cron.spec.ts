@@ -41,10 +41,10 @@ test('a workflow with two entry arrows: each arrow its own cron, edited from the
   await cronIn(page, B).fill(FAST);
   await expect(schedule(page, A)).toContainText(/30 seconds/i);
   await expect(schedule(page, B)).toContainText(/10 seconds/i);
-  await expect(entryEdge(page, id.w!, A).locator('.entry-cron')).toHaveText(`⏱ ${SLOW}`);
-  await expect(entryEdge(page, id.w!, B).locator('.entry-cron')).toHaveText(`⏱ ${FAST}`);
+  await expect(entryEdge(page, id.w!, A).locator('.entry-cron')).toHaveCount(0);
+  await expect(entryEdge(page, id.w!, B).locator('.entry-cron')).toHaveCount(0);
 
-  // 2. Save keeps both through a reload: the Schedules rows and the arrows' labels
+  // 2. Save keeps both through a reload: the Schedules rows (the arrows show no cron [user, 2026-11-30])
   await expect(saveButton(page)).toContainText('Save ·');
   expect((await save(page)).applied).toBe(true);
   expect((await stored('e2e-mcron-wf')).entryCrons).toEqual({ [A]: SLOW, [B]: FAST });
@@ -53,15 +53,15 @@ test('a workflow with two entry arrows: each arrow its own cron, edited from the
   await selectWorkflowAlone(page, id.w!);
   await expect(cronIn(page, A)).toHaveValue(SLOW);
   await expect(cronIn(page, B)).toHaveValue(FAST);
-  await expect(label(page, id.w!, A)).toHaveText(`⏱ ${SLOW}`);
-  await expect(label(page, id.w!, B)).toHaveText(`⏱ ${FAST}`);
+  await expect(label(page, id.w!, A)).toHaveCount(0);
+  await expect(label(page, id.w!, B)).toHaveCount(0);
 
   // 3. B edited in its Link tab: the Schedules section shows it
   await pickEdge(page, entryEdge(page, id.w!, B));
   await tab(page, 'Link').click();
   await expect(field(page, 'Cron')).toHaveValue(FAST);
   await field(page, 'Cron').fill(LINK_EDIT);
-  await expect(entryEdge(page, id.w!, B).locator('.entry-cron')).toHaveText(`⏱ ${LINK_EDIT}`);
+  await expect(entryEdge(page, id.w!, B).locator('.entry-cron')).toHaveCount(0);
   await selectWorkflowAlone(page, id.w!);
   await expect(cronIn(page, B)).toHaveValue(LINK_EDIT);
   await expect(cronIn(page, A)).toHaveValue(SLOW);
@@ -79,7 +79,7 @@ test('a workflow with two entry arrows: each arrow its own cron, edited from the
   // 5. B cleared: only A's cron is left, on A's arrow alone
   await cronIn(page, B).fill('');
   await expect(label(page, id.w!, B)).toHaveText('⏱ not scheduled'); // an arrow with no cron says so [user, 2026-11-25]
-  await expect(label(page, id.w!, A)).toHaveText(`⏱ ${SLOW}`);
+  await expect(label(page, id.w!, A)).toHaveCount(0);
   await expect(cronIn(page, B)).toHaveValue('');
 
   // 6. A cleared too: not scheduled

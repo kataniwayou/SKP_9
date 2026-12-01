@@ -95,8 +95,12 @@ test('a refused Start lists every problem BaseAPI\'s check names and puts the co
   await checked;
   const truth = (await validateStored(id.w!)).problems;
   expect(truth.some((p) => p.gate === 'cycle')).toBe(true);
-  await expect(outLine(page, /^e2e-draft-wf: Start refused — /)).toHaveCount(1);
-  for (const p of truth) await expect(outLine(page, `e2e-draft-wf: ${p.title ?? p.gate} — ${p.detail ?? ''}`)).toHaveCount(1);
+  await expect(outLine(page, /^Start refused · workflow e2e-draft-wf \S+ \[id [^\]]+\] — /)).toHaveCount(1);
+  // each problem its own red line, naming the workflow by id for the chat [user, 2026-12-01]
+  for (const p of truth) {
+    const reason = `${p.title ?? p.gate}: ${p.detail ?? ''}`.replace(/[.\s]+$/, '');
+    await expect(outLine(page, `Start problem · workflow e2e-draft-wf 1.0.0 [id ${id.w}] — ${reason}. Fix: correct it, save, then start the workflow again`)).toHaveCount(1);
+  }
   await expect(wfNode(page, id.w!).locator('.tri-problems')).toHaveText(String(truth.length));
 });
 

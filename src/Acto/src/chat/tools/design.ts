@@ -3,7 +3,7 @@ import { pickKey, livePicks, deletePicks, deleteRefusal } from '../../board/pick
 import { statusOf } from '../../live/liveState';
 import type { Pick } from '../../board/selection';
 import type { BoardState, ItemRef } from '../../design/board';
-import { addCache, addEntry, addStep, addWire, bendWire, linkCache, moveItems, removeEntries, removeWires, setCacheField, setEntryCron, unlinkCaches } from '../../design/edits';
+import { addCache, addEntry, addStep, addWire, bendCacheLine, bendWire, linkCache, moveItems, removeEntries, removeWires, setCacheField, setEntryCron, unlinkCaches } from '../../design/edits';
 import { restoreGhosts, withTheirWires, type GhostItem } from '../../design/ghosts';
 import type { Rect } from '../../model/geometry';
 import type { Id } from '../../model/graph';
@@ -207,6 +207,27 @@ const unlinkCacheTool: ToolDef = {
     if ('out' in t) return t.out;
     if (!ctx.store.state().workflows[t.wf]!.cacheIds.includes(t.other)) return fail(`${nameOf(ctx, t.wf)} does not use cache ${t.other}`, 'unlink cache');
     return applyState(ctx, (b) => unlinkCaches(b, [[t.wf, t.other]]), 'unlink cache', `${nameOf(ctx, t.wf)} no longer uses ${t.other}`);
+  },
+};
+
+const bendCacheLineTool: ToolDef = {
+  name: 'bend_cache_line',
+  description: "Bend a workflow's dashed line to a cache, as dragging it on the board does: x and y are how far its middle is pulled from its natural curve, in board units (y grows downward). Leave x and y out to straighten it. Layout only: nothing a workflow runs changes. One undoable edit.",
+  parameters: {
+    type: 'object',
+    properties: { ...WF_CACHE.properties, x: { type: 'number', description: 'Pull to the right (negative: left).' }, y: { type: 'number', description: 'Pull downward (negative: up).' } },
+    required: WF_CACHE.required, additionalProperties: false,
+  },
+  async run(ctx, args) {
+    const t = wfAnd(ctx, args, 'cache', 'cache_id', 'bend cache line');
+    if ('out' in t) return t.out;
+    if (!ctx.store.state().workflows[t.wf]!.cacheIds.includes(t.other)) return fail(`${nameOf(ctx, t.wf)} does not use cache ${t.other}`, 'bend cache line');
+    const hasX = typeof args.x === 'number', hasY = typeof args.y === 'number';
+    if (hasX !== hasY) return fail('give both x and y to bend the line, or neither to straighten it', 'bend cache line');
+    const bend = hasX ? { x: args.x as number, y: args.y as number } : null;
+    if (bend && !(Number.isFinite(bend.x) && Number.isFinite(bend.y))) return fail('x and y must be finite numbers', 'bend cache line');
+    return applyState(ctx, (b) => bendCacheLine(b, t.wf, t.other, bend), 'bend cache line',
+      bend ? `bent ${nameOf(ctx, t.wf)}'s line to ${t.other} by (${bend.x}, ${bend.y})` : `straightened ${nameOf(ctx, t.wf)}'s line to ${t.other}`);
   },
 };
 
@@ -470,6 +491,6 @@ const setSchemasModeTool: ToolDef = {
 };
 
 export const DESIGN_TOOLS: ToolDef[] = [
-  addStepTool, addCacheTool, connect, disconnect, bendWireTool, setEntry, removeEntry, setEntryCronTool, linkCacheTool, unlinkCacheTool,
+  addStepTool, addCacheTool, connect, disconnect, bendWireTool, setEntry, removeEntry, setEntryCronTool, linkCacheTool, unlinkCacheTool, bendCacheLineTool,
   moveBlocks, pickTool, copy, paste, deletePicked, undo, redo, restoreGhostsTool, removeGhostsTool, setSchemasModeTool,
 ];

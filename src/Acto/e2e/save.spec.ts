@@ -104,7 +104,7 @@ test('a Save BaseAPI refuses (a new triangle with no entry arrow) saves nothing,
   // BaseAPI's own answer, on a line of its own, and the triangle carries the failure outline
   const err = out(page).locator('.k-err').first();
   await expect(err).toBeVisible();
-  await expect(err).toContainText('workflow e2e-refuse-wf:');
+  await expect(err).toContainText(/^Save refused · workflow e2e-refuse-wf \S+ \[id [^\]]+\] — /);
   await expect(err).toContainText(/entry/i);
   test.info().annotations.push({ type: 'refusal', description: await err.innerText() });
   await expect(wfNode(page, wf).locator('.tri')).toHaveClass(/\bfailed\b/);

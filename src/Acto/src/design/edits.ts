@@ -139,7 +139,17 @@ export function linkCache(b: BoardState, wf: Id, cache: Id): Edit {
   const w = b.workflows[wf];
   if (!w) return { state: b };
   if (w.cacheIds.includes(cache)) return { refused: `${w.name} already uses ${b.caches[cache]?.name ?? cache}` };
-  return { state: { ...b, workflows: { ...b.workflows, [wf]: { ...w, cacheIds: [...w.cacheIds, cache] } } } };
+  // a line drawn anew starts straight, even where a deleted one to the same cache was bent
+  const { [cache]: _old, ...cacheBends } = w.cacheBends ?? {};
+  return { state: { ...b, workflows: { ...b.workflows, [wf]: { ...w, cacheIds: [...w.cacheIds, cache], ...(w.cacheBends ? { cacheBends } : {}) } } } };
+}
+
+/** Bends the workflow's line to `cache` by `bend` (its middle's pull from the natural curve); null straightens it. */
+export function bendCacheLine(b: BoardState, wf: Id, cache: Id, bend: Point | null): BoardState {
+  const w = b.workflows[wf];
+  if (!w || !w.cacheIds.includes(cache)) return b;
+  const { [cache]: _old, ...rest } = w.cacheBends ?? {};
+  return { ...b, workflows: { ...b.workflows, [wf]: { ...w, cacheBends: bend ? { ...rest, [cache]: { x: bend.x, y: bend.y } } : rest } } };
 }
 
 export function unlinkCaches(b: BoardState, pairs: [Id, Id][]): BoardState {

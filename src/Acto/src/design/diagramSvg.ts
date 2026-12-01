@@ -3,7 +3,7 @@ import { CONDITIONS } from '../model/entryConditions';
 import type { Id } from '../model/graph';
 import { distinctCrons, scheduleSummary } from '../model/scheduleSummary';
 import { reachOf, type BoardState } from './board';
-import { pointAlong, wireHalves, wirePath } from '../board/wirePath';
+import { cacheHalves, cachePath, pointAlong, wireHalves, wirePath } from '../board/wirePath';
 import type { Point } from '../model/geometry';
 
 const FONT = "'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
@@ -170,6 +170,13 @@ export function diagramSvg(b: BoardState, workflowId: Id): string {
       for (let i = 0; i <= 40; i++) { const q = pointAlong(h, i / 40); curvePoints.push({ x: q.x - 6, y: q.y - 6, w: 12, h: 12 }); }
     }
   }
+  // a bent cache line too: the board's curve, from the triangle's back into the cache's top
+  for (const id of cacheIds) {
+    const bend = wf?.cacheBends?.[id], c = caches.get(id);
+    if (!bend || !c) continue;
+    const h = cacheHalves({ x: triAt.x, y: triAt.y + TRI_H / 2 }, { x: c.x + c.w / 2, y: c.y }, bend);
+    for (let i = 0; i <= 40; i++) { const q = pointAlong(h, i / 40); curvePoints.push({ x: q.x - 6, y: q.y - 6, w: 12, h: 12 }); }
+  }
   const all = [...placed, ...curvePoints];
   const minX = Math.min(...all.map((r) => r.x));
   const minY = Math.min(...all.map((r) => r.y));
@@ -229,8 +236,14 @@ export function diagramSvg(b: BoardState, workflowId: Id): string {
     );
   };
 
-  // cache lines first: from under the cron badge to a cache below, else from the triangle's back
-  for (const [, c] of C) {
+  // cache lines first: from under the cron badge to a cache below, else from the triangle's back; a bent one is the board's
+  // bent curve (the same bend, in the same units), from the triangle's back into the cache's top
+  for (const [cid, c] of C) {
+    const bend = wf?.cacheBends?.[cid];
+    if (bend) {
+      out.push(`<path data-part="cache" d="${cachePath({ x: T.x, y: T.y + T.h / 2 }, { x: c.x + c.w / 2, y: c.y }, bend).d}" stroke="${CACHE_STROKE}" stroke-width="1.6" stroke-dasharray="6 5" fill="none"/>`);
+      continue;
+    }
     const below = c.y >= B.y + B.h;
     const [x1, y1] = below ? [B.x + B.w / 2, B.y + B.h] : [T.x, T.y + T.h / 2];
     const [x2, y2] = [c.x + c.w / 2, below ? c.y : c.y + c.h];
@@ -238,7 +251,7 @@ export function diagramSvg(b: BoardState, workflowId: Id): string {
     const d = below
       ? `M ${num(x1)} ${num(y1)} C ${num(x1)} ${num(mid)}, ${num(x2)} ${num(mid)}, ${num(x2)} ${num(y2)}`
       : curve(x1, y1, x2, y2);
-    out.push(`<path d="${d}" stroke="${CACHE_STROKE}" stroke-width="1.6" stroke-dasharray="6 5" fill="none"/>`);
+    out.push(`<path data-part="cache" d="${d}" stroke="${CACHE_STROKE}" stroke-width="1.6" stroke-dasharray="6 5" fill="none"/>`);
   }
 
   // entry arrows from the tip, and wires between reached steps, at the middle of the box headers

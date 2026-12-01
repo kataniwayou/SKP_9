@@ -107,10 +107,10 @@ test('four entry crons on one branching workflow, built in the UI: saved, dry-ru
     await field(page, 'Cron').fill(CRON.E4);
     await expect(inspector(page)).toContainText(/30 seconds/i);
 
-    // ---- the UI before the Save: four ⏱ labels, the Schedules readings -------------------------------------------------------
+    // ---- the UI before the Save: no cron on the arrows [user, 2026-11-30], the Schedules readings -------------------------------------------------------
     // (the field keeps E2 as typed; Save trims it to "*/10  * * * * *", its inner double space left for the server to normalise)
     const held = { E1: CRON.E1, E2: CRON.E2.trim(), E3: CRON.E3, E4: CRON.E4 };
-    for (const e of ENTRIES) await expect(label(page, id.wf!, id[e]!), `${e}'s arrow label`).toHaveText(`⏱ ${held[e].replace(/\s+/g, ' ')}`);
+    for (const e of ENTRIES) await expect(label(page, id.wf!, id[e]!), `${e}'s arrow shows no cron`).toHaveCount(0);
     await selectWorkflowAlone(page, id.wf!);
     const readings: Record<string, string> = {};
     for (const e of ENTRIES) {
@@ -145,7 +145,7 @@ test('four entry crons on one branching workflow, built in the UI: saved, dry-ru
     await selectWorkflowAlone(page, saved);
     for (const e of ENTRIES) {
       await expect(cronIn(page, S[e]!), `${e} after the reload`).toHaveValue(held[e]);
-      await expect(label(page, saved, S[e]!)).toHaveText(`⏱ ${held[e].replace(/\s+/g, ' ')}`);
+      await expect(label(page, saved, S[e]!)).toHaveCount(0);
     }
     await clickEmptyBoard(page);
     await pickEdge(page, entryEdge(page, saved, S.E1!));
@@ -167,7 +167,7 @@ test('four entry crons on one branching workflow, built in the UI: saved, dry-ru
     expect((await startSent).ok(), 'Start answered 2xx').toBe(true);
     const startedAt = Date.now();
     await expect(outLine(page, `${N}: Start requested`)).toHaveCount(1);
-    await expect(outLine(page, new RegExp(`^${N}: Start refused`)), 'the refused-Start check path shows nothing').toHaveCount(0);
+    await expect(outLine(page, new RegExp(`^Start refused · workflow ${N} `)), 'the refused-Start check path shows nothing').toHaveCount(0);
     await expect(wfNode(page, saved).locator('.tri-problems')).toHaveCount(0);
     await expect(wfNode(page, saved).locator('.tri-st[data-status="running"]')).toBeVisible({ timeout: 30_000 });
     await sleep(Math.max(0, startedAt + 65_000 - Date.now()));

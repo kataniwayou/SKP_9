@@ -24,3 +24,9 @@ export function storedLinks(stepId: string): Record<string, { x: number; y: numb
   const rows = query(`select next_step_id, coalesce(bend_x::text, ''), coalesce(bend_y::text, '') from step_next_steps where step_id = '${uuid(stepId)}'`);
   return Object.fromEntries(rows.map(([to, x, y]) => [to!, x === '' || y === '' ? null : { x: Number(x), y: Number(y) }]));
 }
+
+/** A workflow's stored cache links, by cache: its bend, or null when the row holds none. */
+export function storedCacheLinks(workflowId: string): Record<string, { x: number; y: number } | null> {
+  const rows = query(`select cache_id, coalesce(bend_x::text, ''), coalesce(bend_y::text, '') from workflow_caches where workflow_id = '${uuid(workflowId)}'`);
+  return Object.fromEntries(rows.map(([c, x, y]) => [c!, x === '' || y === '' ? null : { x: Number(x), y: Number(y) }]));
+}

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { bendToReach, nearestAlong, pointAlong, wireHalves, wirePath } from './wirePath';
+import { getBezierPath, Position } from '@xyflow/react';
+import { bendToReach, bendToReachOn, cacheHalves, cachePath, cacheShape, nearestAlong, pointAlong, wireHalves, wirePath } from './wirePath';
 
 const out = { x: 100, y: 50 }, inn = { x: 400, y: 220 };
 
@@ -57,5 +58,61 @@ describe('wirePath', () => {
     expect(d.startsWith(`M ${out.x} ${out.y} C`)).toBe(true);
     expect(d.match(/ C /g)).toHaveLength(2);
     close(mid, { x: oldCurve(0.5).x + 10, y: oldCurve(0.5).y + 20 });
+  });
+});
+
+describe('cachePath', () => {
+  // a triangle's back, and the top of a cache below-left of it (the usual place), right of it, or above it
+  const back = { x: 300, y: 120 };
+  const tops = [{ x: 180, y: 260 }, { x: 520, y: 330 }, { x: 290, y: 20 }];
+  const nums = (d: string) => (d.match(/-?\d+(\.\d+)?(e-?\d+)?/g) ?? []).map(Number);
+  const at = (d: string, t: number) => {
+    const [x0, y0, x1, y1, x2, y2, x3, y3] = nums(d);
+    const u = 1 - t, w = [u * u * u, 3 * u * u * t, 3 * u * t * t, t * t * t];
+    return { x: w[0]! * x0! + w[1]! * x1! + w[2]! * x2! + w[3]! * x3!, y: w[0]! * y0! + w[1]! * y1! + w[2]! * y2! + w[3]! * y3! };
+  };
+
+  it("with no bend is exactly the line the board always drew (React Flow's bezier: the back leaving left, the top entering down)", () => {
+    for (const top of tops) {
+      const [rf] = getBezierPath({ sourceX: back.x, sourceY: back.y, sourcePosition: Position.Left, targetX: top.x, targetY: top.y, targetPosition: Position.Top });
+      const h = cacheHalves(back, top, null);
+      for (const s of [0, 0.2, 0.5, 0.8, 1]) close(pointAlong(h, s), at(rf, s), 1e-6);
+    }
+  });
+
+  it('whatever the bend, it leaves the triangle leftward and enters the cache from above', () => {
+    for (const top of tops) {
+      for (const bend of [{ x: 0, y: -300 }, { x: -400, y: 60 }, { x: 500, y: 500 }, { x: 30, y: -10 }]) {
+        const [[p0, a], [, , d, p3]] = cacheHalves(back, top, bend);
+        expect(a.y).toBe(p0.y);
+        expect(a.x).toBeLessThan(p0.x);
+        expect(d.x).toBe(p3.x);
+        expect(d.y).toBeLessThan(p3.y);
+      }
+    }
+  });
+
+  it('a bend moves the middle by exactly the bend; the ends stay', () => {
+    const top = tops[0]!, bend = { x: -120, y: 80 };
+    const straight = cachePath(back, top, null).mid, bent = cachePath(back, top, bend).mid;
+    close(bent, { x: straight.x + bend.x, y: straight.y + bend.y });
+    close(pointAlong(cacheHalves(back, top, bend), 0), back);
+    close(pointAlong(cacheHalves(back, top, bend), 1), top);
+  });
+
+  it('the grabbed spot follows the cursor on a cache line too', () => {
+    // a drag: the grabbed spot pulled left and down, up and right, far right (near an end, where the line is pinned, a
+    // long pull outruns it, on a wire as on a cache line)
+    for (const s of [0.3, 0.5, 0.7]) {
+      for (const [dx, dy] of [[-90, 120], [60, -40], [200, 0]] as const) {
+        const from = pointAlong(cacheHalves(back, tops[0]!, null), s), goal = { x: from.x + dx, y: from.y + dy };
+        const b = bendToReachOn(cacheShape(back, tops[0]!), s, goal, null);
+        close(pointAlong(cacheHalves(back, tops[0]!, b), s), goal, 0.5);
+      }
+    }
+  });
+
+  it('bendToReach is bendToReachOn for a step wire', () => {
+    close(bendToReach(out, inn, 0.3, { x: 180, y: 320 }, null), bendToReachOn((b) => wireHalves(out, inn, b), 0.3, { x: 180, y: 320 }, null), 1e-9);
   });
 });

@@ -2,8 +2,7 @@ import { test, expect } from './fixtures';
 import {
   allCaches, allWorkflows, cacheEdge, caNode, clearOutput, clickEmptyBoard, field, entryEdge, openAt, outLine, pickCache, pickStep, pickWorkflow, save, selbar,
   stNode, toolbar, wfNode,
-  drawEntry,
-} from './helpers';
+  drawEntry, REF_RE } from './helpers';
 import { seed } from './seed';
 import { getJson, type Row } from './stack';
 
@@ -138,7 +137,7 @@ test('a Save refused for a duplicate root says BaseAPI\'s reason, not "changed e
   await field(page, 'Root').fill('e2e-cp-root');
   const answer = await save(page);
   expect(answer.applied).not.toBe(true);
-  await expect(outLine(page, 'cache e2e-cp-cache-2: Unique constraint violation: root already exists.')).toHaveCount(1);
+  await expect(outLine(page, new RegExp(`^Save refused · cache e2e-cp-cache-2 ${REF_RE} — Unique constraint violation: root already exists\. Fix: correct what the reason names, then save$`))).toHaveCount(1);
   await expect(outLine(page, /changed elsewhere/)).toHaveCount(0);
   await expect(page.locator('button.take-stored')).toHaveCount(0);
   // nothing was saved

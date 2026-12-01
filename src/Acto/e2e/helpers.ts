@@ -29,6 +29,8 @@ export const out = (page: Page) => page.locator('[data-panel="output"]');
 export const outLine = (page: Page, text: string | RegExp) =>
   out(page).locator('[role="listitem"] span').filter({ hasText: typeof text === 'string' ? new RegExp(`^${escapeRe(text)}$`) : text });
 export const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** A failure line's entity after its name [user, 2026-12-01]: the version and `[id …]`, as a RegExp source. */
+export const REF_RE = String.raw`\S+ \[id [^\]]+\]`;
 export const clearOutput = (page: Page) => out(page).getByRole('button', { name: 'Clear all' }).click();
 
 // ---- Opening the board ---------------------------------------------------------------------------------------------

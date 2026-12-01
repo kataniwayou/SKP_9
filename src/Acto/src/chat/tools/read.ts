@@ -110,6 +110,7 @@ const readBoard: ToolDef = {
       id: w.id, name: w.name, version: w.version, description: w.description,
       status: runWord(ctx, w.id), unsaved: touched.has(w.id), saved: !!base.workflows[w.id], problems: ctx.store.problems(w.id),
       entrySteps: w.entryStepIds.map((id) => ({ id, cron: w.entryCrons[id] ?? null })), steps: [...reachOf(b, w.id)], caches: w.cacheIds, at: w.at,
+      cacheBends: Object.fromEntries(w.cacheIds.filter((c) => w.cacheBends?.[c]).map((c) => [c, w.cacheBends![c]!])),
       payloads: assignmentsOf(b, w.id).map((a) => ({
         assignmentId: a.id, name: a.name, version: a.version, description: a.description, stepId: a.stepId, payload: a.payload,
         sharedWith: linkedBy(b, a.id).filter((x) => x !== w.id),

@@ -211,7 +211,7 @@ test('real workflows keep running after their schema and processor cards are mov
     await toolbar(page, 'workflow').getByRole('button', { name: '▶ Start' }).click();
     const tStart = Date.now();
     await expect(outLine(page, `${N}: Start requested`)).toHaveCount(1);
-    await expect(outLine(page, new RegExp(`^${N}: Start refused`))).toHaveCount(0);
+    await expect(outLine(page, new RegExp(`^Start refused · workflow ${N} `))).toHaveCount(0);
     await expect(wfNode(page, saved).locator('.tri-st[data-status="running"]')).toBeVisible({ timeout: 30_000 });
     await sleep(Math.max(0, tStart + 35_000 - Date.now()));
     await offMark();

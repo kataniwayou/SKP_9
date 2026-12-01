@@ -238,7 +238,7 @@ test('A4: a Save refused because the cache row changed elsewhere; Take stored dr
 
   const answer = await save(page);
   expect(answer.applied, 'refused').toBe(false);
-  await expect(outLine(page, 'e2e-big-cache changed elsewhere — Take stored drops your change to it')).toHaveCount(1);
+  await expect(outLine(page, /^Save refused · cache e2e-big-cache \S+ \[id [^\]]+\] — changed elsewhere since the board read it\. Fix: take the stored version/)).toHaveCount(1);
   const take = page.locator('button.take-stored');
   await expect(take).toBeVisible();
   note('A4 Take stored button says', await take.innerText());
@@ -278,11 +278,11 @@ test('A5: a Save over 30 MB is refused before anything is sent: a clear error li
   await clearOut(page);
   await expect(saveButton(page)).toBeEnabled();
   await saveButton(page).click();
-  const refusal = out(page).locator('[role="listitem"] span').filter({ hasText: /^Save refused: the changes are / });
+  const refusal = out(page).locator('[role="listitem"] span').filter({ hasText: /^Save refused — the changes are / });
   await expect(refusal).toHaveCount(1);
   const lines = await out(page).locator('[role="listitem"] span').allInnerTexts();
   note('A5 what Output said', lines);
-  expect(lines).toContainEqual(expect.stringMatching(/^Save refused: the changes are 3\d\.\d MB, over BaseApi's 30 MB request limit — save fewer item edits at a time$/));
+  expect(lines).toContainEqual(expect.stringMatching(/^Save refused — the changes are 3\d\.\d MB, over BaseAPI's 30 MB request limit\. Fix: save fewer item edits at a time \(yours: the chat cannot do this\)$/));
   expect(applies, 'no /model/apply request was sent').toEqual([]);
 
   // nothing applied; the edits are on the board and Save is still usable

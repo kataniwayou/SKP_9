@@ -4547,6 +4547,24 @@
         },
         "additionalProperties": false
       },
+      "CacheBendDto": {
+        "type": "object",
+        "properties": {
+          "cacheId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "x": {
+            "type": "number",
+            "format": "double"
+          },
+          "y": {
+            "type": "number",
+            "format": "double"
+          }
+        },
+        "additionalProperties": false
+      },
       "CacheCreateDto": {
         "type": "object",
         "properties": {
@@ -6360,6 +6378,13 @@
             },
             "nullable": true
           },
+          "cacheBends": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CacheBendDto"
+            },
+            "nullable": true
+          },
           "boardX": {
             "type": "number",
             "format": "double",
@@ -6536,6 +6561,13 @@
             },
             "nullable": true
           },
+          "cacheBends": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CacheBendDto"
+            },
+            "nullable": true
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -6608,6 +6640,13 @@
             "items": {
               "type": "string",
               "format": "uuid"
+            },
+            "nullable": true
+          },
+          "cacheBends": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CacheBendDto"
             },
             "nullable": true
           },

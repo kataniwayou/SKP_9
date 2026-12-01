@@ -249,6 +249,14 @@ function runnerOf(chat: ChatStore): ChatRunner {
   return r;
 }
 
+/**
+ * Sends `text` to the chat as if typed and sent in its pane (Output's Ask chat, 2026-12-01). Ignored while a request
+ * runs; a question open takes it as its answer, as typing does.
+ */
+export function sendToChat(chat: ChatStore, text: string): void {
+  runnerOf(chat).send(text);
+}
+
 export interface Chat {
   send(text: string): void;
   answer(choice: string): void;

@@ -11,6 +11,17 @@ describe('systemPrompt', () => {
     for (const word of ['junction', 'hub', 'open_workflow', 'activate']) expect(prompt.toLowerCase()).not.toContain(word);
   });
 
+  it("takes a pasted Output failure line as a request to resolve it, by the id, with save, start and stop left to the user's buttons [user, 2026-12-01]", () => {
+    expect(prompt).toMatch(/# Output failure lines/);
+    expect(prompt).toMatch(/find the entity by its id, never by its name/);
+    expect(prompt).toMatch(/When the fix ends in save, start or stop, call that tool once the rest is done: Acto asks the user with buttons, and their answer is the final approval/);
+    expect(prompt).toMatch(/A fix marked "\(yours: the chat cannot do this\)" is not yours/);
+    expect(prompt).toMatch(/9\. Never save, start or stop on your own: only when the user asked for that in this conversation, or sent an Output failure line whose fix ends in it/);
+  });
+  it('says a cache line bends the same way, with bend_cache_line, and where read_board shows its bends', () => {
+    expect(prompt).toMatch(/dashed line to a cache bends the same way, with bend_cache_line/);
+    expect(prompt).toMatch(/read_board gives a workflow's bent lines under cacheBends/);
+  });
   it('says a bend is layout only, that the chat never bends a wire unasked, and where read_board shows bends', () => {
     expect(prompt).toMatch(/A bend is layout only/);
     expect(prompt).toMatch(/never bend or straighten a wire the user did not ask about/);
@@ -38,11 +49,11 @@ describe('systemPrompt', () => {
 
   it('names every tool', () => {
     for (const t of TOOL_DEFS) expect(prompt).toContain(t.name);
-    for (const name of ['list_workflows', 'read_board', 'read_entity', 'read_output', 'list_processors', 'list_caches', 'list_schemas', 'new_workflow', 'add_step', 'add_cache', 'connect', 'disconnect', 'set_entry', 'remove_entry', 'set_entry_cron', 'link_cache', 'unlink_cache', 'set_field', 'set_payload', 'remove_assignment', 'set_processor', 'move_blocks', 'pick', 'copy', 'paste', 'delete_picked', 'delete_workflow', 'save', 'undo', 'redo', 'start', 'stop', 'list_ghosts', 'read_selection', 'restore_ghosts', 'remove_ghosts', 'take_stored', 'check_workflow', 'set_schemas_mode', 'bend_wire']) {
+    for (const name of ['list_workflows', 'read_board', 'read_entity', 'read_output', 'list_processors', 'list_caches', 'list_schemas', 'new_workflow', 'add_step', 'add_cache', 'connect', 'disconnect', 'set_entry', 'remove_entry', 'set_entry_cron', 'link_cache', 'unlink_cache', 'set_field', 'set_payload', 'remove_assignment', 'set_processor', 'move_blocks', 'pick', 'copy', 'paste', 'delete_picked', 'delete_workflow', 'save', 'undo', 'redo', 'start', 'stop', 'list_ghosts', 'read_selection', 'restore_ghosts', 'remove_ghosts', 'take_stored', 'check_workflow', 'set_schemas_mode', 'bend_wire', 'bend_cache_line']) {
       expect(TOOL_DEFS.map((t) => t.name)).toContain(name);
       expect(prompt).toContain(name);
     }
-    expect(TOOL_DEFS).toHaveLength(43);
+    expect(TOOL_DEFS).toHaveLength(44);
   });
 
   it('says once that a workflow is scheduled only by its entry arrows, and names no workflow cron', () => {

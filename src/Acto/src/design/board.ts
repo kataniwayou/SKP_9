@@ -28,6 +28,12 @@ export interface WorkflowRow extends RowAudit {
   entryStepIds: Id[]; assignmentIds: Id[]; cacheIds: Id[]; at: Point | null; updatedAt: string | null;
   /** The cron of an entry arrow, by entry step; only the entries that run on their own cron have a key. */
   entryCrons: Record<Id, string>;
+  /**
+   * The bent cache lines, by cache: how far the line's middle is pulled from its natural curve. As a step's bends:
+   * absent is none, a bend may outlive its line in the draft (a restored ghost gets it back), Save sends only the
+   * bends of lines that exist.
+   */
+  cacheBends?: Record<Id, Point>;
 }
 export interface AssignmentRow extends RowAudit {
   id: Id; stepId: Id; name: string; version: string; description: string | null; payload: string;

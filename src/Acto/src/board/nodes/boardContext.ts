@@ -29,3 +29,8 @@ export const useToolbarActions = () => useContext(ToolbarContext);
 export type WireBend = (from: Id, to: Id, bend: Point | null) => void;
 export const WireBendContext = createContext<WireBend | null>(null);
 export const useWireBend = () => useContext(WireBendContext);
+
+/** Bends the workflow's line to a cache, as {@link WireBend} does a wire [user, 2026-11-30]. Without a provider lines do not bend. */
+export type CacheBend = (workflowId: Id, cacheId: Id, bend: Point | null) => void;
+export const CacheBendContext = createContext<CacheBend | null>(null);
+export const useCacheBend = () => useContext(CacheBendContext);

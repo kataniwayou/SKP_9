@@ -17,12 +17,13 @@ import { SelectionBar } from './board/SelectionBarView';
 import { toolbarFor } from './board/Toolbar';
 import type { BoardView } from './board/toFlow';
 import { ChatHost } from './chat/ChatHost';
+import { sendToChat } from './chat/useChat';
 import { createChatStore, type ChatStore } from './chat/chatStore';
 import type { ToolContext } from './chat/toolTypes';
 import type { BoardState, ItemRef } from './design/board';
 import { NO_AUDIT } from './design/board';
 import { createBoardStore, useBoardState, type BoardStore } from './design/boardStore';
-import { addEntry, addWire, bendWire, linkCache, moveItems } from './design/edits';
+import { addEntry, addWire, bendCacheLine, bendWire, linkCache, moveItems } from './design/edits';
 import { newId } from './design/ids';
 import { nudgeKey, pasteKey, undoRedoKey } from './design/keys';
 import { unsavedMarks } from './design/changes';
@@ -39,10 +40,12 @@ import { copyClip, copyMessage, pasteClip, pasteMessage, readClip, writeClip, ty
 import { runWorkflow } from './operate/runWorkflow';
 import { watchTransitions } from './operate/transitions';
 import { OutputPanel } from './output/OutputPanel';
+import { failLine } from './output/failure';
 import { createOutputStore, OutputProvider, type OutputStore } from './output/outputStore';
 import { readView, writeView, type SavedView } from './session/view';
 import { DiscardButton, SaveButton, TakeStoredButton } from './shell/SaveButton';
 import { Shell } from './shell/Shell';
+import type { PanelId } from './shell/panelLayout';
 import { readSchemasMode, writeSchemasMode } from './shell/schemasMode';
 import { applyTheme, saveTheme, savedTheme, type Theme } from './shell/theme';
 import { dropOnBoard, parseToolboxDrag } from './toolbox/drag';
@@ -118,6 +121,10 @@ export function App(props: AppProps) {
   // for the tabs of hidden panels: a dot on Output / Chat when something new comes in
   const outputLines = useSyncExternalStore(output.subscribe, output.lines);
   const chatEntries = useSyncExternalStore(chat.subscribe, () => chat.getState().entries);
+  // Output's Ask chat [user, 2026-12-01]: a red line sent to the chat as it would be pasted; the chat panel is shown
+  const chatBusy = useSyncExternalStore(chat.subscribe, () => chat.getState().busy || chat.getState().question !== null);
+  const reveal = useRef<((id: PanelId) => void) | null>(null);
+  const askChat = useCallback((text: string) => { reveal.current?.('chat'); sendToChat(chat, text); }, [chat]);
 
   const [loaded, setLoaded] = useState(false);
   // the Schemas mode [spec rule 1]: remembered per browser; a ref for the key handlers
@@ -155,7 +162,7 @@ export function App(props: AppProps) {
         // base stays BaseAPI's rows (nulls kept): the placed locations are unsaved, go out with the next Save, and are no undo step
         store.load(r.value, placeMissing(r.value));
         output.log(`Board loaded: ${plural(Object.keys(r.value.workflows).length, 'workflow')}`, 'ok');
-      } else output.log(`Could not load the board: ${describeError(r.error)}`, 'error');
+      } else output.log(failLine({ what: 'Could not load the board', reason: describeError(r.error), fix: 'reload the page once BaseAPI answers', by: 'user' }), 'error');
       setLoaded(true);
     });
     return () => { cancelled = true; };
@@ -331,6 +338,7 @@ export function App(props: AppProps) {
 
   const onMove = useCallback((moved: { ref: ItemRef; at: Point }[]) => store.edit((b) => moveItems(b, moved)), [store]);
   const onBend = useCallback((from: Id, to: Id, bend: Point | null) => store.edit((b) => bendWire(b, from, to, bend)), [store]);
+  const onCacheBend = useCallback((wf: Id, cache: Id, bend: Point | null) => store.edit((b) => bendCacheLine(b, wf, cache, bend)), [store]);
   const onMoveGhosts = useCallback((moved: { key: string; at: Point }[]) => ghostStore.moveGhosts(moved), [ghostStore]);
   const onConnect = useCallback((kind: ConnectionKind, a: Id, b: Id) => {
     if (kind === 'wire') store.editOrRefuse((s) => addWire(s, a, b));
@@ -409,11 +417,12 @@ export function App(props: AppProps) {
             toolbox={<ToolboxPanel processors={processors} />}
             board={!loaded
               ? <div className="board-wait">Loading the board…</div>
-              : <Board state={state} view={view} onPick={onPick} onBoxPick={onBoxPick} onMove={onMove} onBend={onBend} onMoveGhosts={onMoveGhosts} onConnect={onConnect} onDropData={onDropData}
+              : <Board state={state} view={view} onPick={onPick} onBoxPick={onBoxPick} onMove={onMove} onBend={onBend} onCacheBend={onCacheBend} onMoveGhosts={onMoveGhosts} onConnect={onConnect} onDropData={onDropData}
                   toolbar={toolbar} bar={barView} settled={loaded} focusRef={boardFocus} centerRef={boardCenter} stateNow={stateNow} onViewChange={onViewChange}
                   {...(saved ? { initialView: { x: saved.x, y: saved.y, zoom: saved.zoom } } : {})} />}
             inspector={<InspectorPanel store={store} selection={sel} ghosts={ghostStore} onPicks={onInspectorPicks} onCenter={(r) => boardCenter.current?.(r)} api={api} />}
-            output={<OutputPanel />}
+            output={<OutputPanel onAsk={askChat} askBlocked={!loaded ? 'The board is still loading' : chatBusy ? 'The chat is busy: answer or stop it first' : null} />}
+            revealRef={reveal}
             chat={<ChatHost chat={chat} ctx={chatCtx} ready={loaded} storage={storage} {...(props.aiFetch ? { fetchFn: props.aiFetch } : {})} />}
           />
         </div>

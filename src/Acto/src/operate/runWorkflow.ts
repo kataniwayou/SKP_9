@@ -5,6 +5,7 @@ import { affectedWorkflows } from '../design/changes';
 import type { LiveStore } from '../live/liveClient';
 import { statusOf } from '../live/liveState';
 import type { Id } from '../model/graph';
+import { failLine, type FailRef } from '../output/failure';
 import type { OutputStore } from '../output/outputStore';
 
 export const RUN_TIMEOUT_MS = 30_000;
@@ -26,6 +27,9 @@ export async function runWorkflow(api: StudioApi, store: BoardStore, output: Out
   const present = store.state();
   const name = present.workflows[workflowId]?.name ?? base.workflows[workflowId]?.name ?? workflowId;
   const verb = op === 'start' ? 'Start' : 'Stop';
+  const row = present.workflows[workflowId] ?? base.workflows[workflowId];
+  // the workflow as a failure line names it [user, 2026-12-01]: the chat finds it by id
+  const ref: FailRef = { kind: 'workflow', name, version: row?.version ?? null, id: workflowId };
   if (!base.workflows[workflowId]) {
     output.log(`${name}: not saved yet — BaseAPI has no such workflow`, 'warn');
     return 'refused';
@@ -37,8 +41,8 @@ export async function runWorkflow(api: StudioApi, store: BoardStore, output: Out
   const answer = await (op === 'start' ? api.startWorkflow(workflowId) : api.stopWorkflow(workflowId));
   if (!answer.ok) {
     output.log(answer.error.kind === 'unprocessable'
-      ? `${name}: ${verb} refused — ${answer.error.detail}`
-      : `${name}: ${verb} failed — ${describeError(answer.error)}`, 'error');
+      ? failLine({ what: `${verb} refused`, ref, reason: answer.error.detail, fix: op === 'start' ? "correct every problem the workflow's check lists, save, then start it again" : 'correct what the reason names, then stop it again' })
+      : failLine({ what: `${verb} failed`, ref, reason: describeError(answer.error), fix: `${op} it again once BaseAPI answers` }), 'error');
     // the start names its first problem only: the workflow's check lists them all and sets the count [user, 2026-11-23 rev 2]
     if (op === 'start' && answer.error.kind === 'unprocessable') {
       const before = store.state();
@@ -47,7 +51,9 @@ export async function runWorkflow(api: StudioApi, store: BoardStore, output: Out
       const editedMeanwhile = affectedWorkflows(before, store.state()).includes(workflowId);
       if (check.ok && !editedMeanwhile) {
         const problems = check.value.problems ?? [];
-        for (const p of problems) output.log(`${name}: ${p.title ?? p.gate ?? 'problem'} — ${p.detail ?? ''}`, 'warn');
+        for (const p of problems) {
+          output.log(failLine({ what: 'Start problem', ref, reason: `${p.title ?? p.gate ?? 'problem'}: ${p.detail ?? ''}`, fix: 'correct it, save, then start the workflow again' }), 'error');
+        }
         store.setProblems(workflowId, problems.length);
       }
     }
@@ -60,9 +66,11 @@ export async function runWorkflow(api: StudioApi, store: BoardStore, output: Out
     const now = statusOf(live.getState(), workflowId);
     if (now === want) return;
     const s = RUN_TIMEOUT_MS / 1000;
-    output.log(now === 'running' || now === 'stopped'
-      ? `${name}: ${verb} accepted, but it is still not ${want} after ${s} s`
-      : `${name}: ${verb} accepted, but it could not be confirmed after ${s} s`, 'error');
+    output.log(failLine({
+      what: `${verb} not confirmed`, ref,
+      reason: now === 'running' || now === 'stopped' ? `accepted, but it is still not ${want} after ${s} s` : `accepted, but it could not be confirmed after ${s} s`,
+      fix: `read its state; ${op} it again if it is still not ${want}`,
+    }), 'error');
   }, RUN_TIMEOUT_MS);
   return 'requested';
 }

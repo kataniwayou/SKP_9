@@ -3,6 +3,7 @@ import { describeError } from '../api/describeError';
 import type { ModelApplyResultDto, ModelChangeResultDto } from '../api/types';
 import { loadBoard } from '../board/loadBoard';
 import type { Id } from '../model/graph';
+import { failLine, type FailRef } from '../output/failure';
 import type { OutputStore } from '../output/outputStore';
 import type { BoardState } from './board';
 import { SAVING_REFUSAL, type BoardStore } from './boardStore';
@@ -24,6 +25,15 @@ export function nameOf(boards: BoardState[], table: string, id: Id): string {
     if (row?.name) return row.name;
   }
   return id;
+}
+
+/** The row as a failure line names it: kind, name, version and id (the chat finds it by id). */
+export function refOf(boards: BoardState[], table: string, id: Id): FailRef {
+  for (const b of boards) {
+    const row = (b[table as BoardTable] as Record<Id, { name?: string; version?: string }> | undefined)?.[id];
+    if (row?.name) return { kind: kindOf(table), name: row.name, version: row.version ?? null, id };
+  }
+  return { kind: kindOf(table), name: id, id };
 }
 
 /** BaseAPI's problem JSON as one line: detail, else the joined field errors, else title. */
@@ -68,13 +78,28 @@ export function failureText(r: Result, boards: BoardState[]): string {
   return `${kindOf(row.table)} ${name}: ${problemMessage(r.problem)}`;
 }
 
-/** Logs every failed result; returns changedKeys-style key to message. */
+/**
+ * The Output line for one failed change result, worded for the chat [user, 2026-12-01]: the row by kind, name, version
+ * and id, BaseAPI's reason, and the fix.
+ */
+export function failureLine(r: Result, boards: BoardState[]): string {
+  const row = rowOf(r);
+  const ref = refOf(boards, row.table, row.id);
+  if (r.table === 'cache_items') {
+    if (r.status === 404) return failLine({ what: 'Save failed', ref, reason: 'the cache is gone from BaseAPI; its item edits were not saved', fix: 'reload the page', by: 'user' });
+    return failLine({ what: 'Save refused', ref, reason: `items not saved: ${problemMessage(r.problem)}`, fix: 'correct or remove the items it names, then save' });
+  }
+  if (isStale(r)) return failLine({ what: 'Save refused', ref, reason: 'changed elsewhere since the board read it', fix: 'take the stored version (your change to it is dropped), then save' });
+  if (r.status === 404) return failLine({ what: 'Save refused', ref, reason: 'it is gone from BaseAPI', fix: 'take the stored version (your change to it is dropped), then save' });
+  return failLine({ what: 'Save refused', ref, reason: problemMessage(r.problem), fix: 'correct what the reason names, then save' });
+}
+
+/** Logs every failed result (failureLine); returns changedKeys-style key to the short message the board shows (failureText). */
 export function reportFailures(results: ModelApplyResultDto['results'], boards: BoardState[], output: OutputStore): Map<string, string> {
   const map = new Map<string, string>();
   for (const r of (results ?? []).filter((x) => x.ok === false)) {
-    const text = failureText(r, boards);
-    output.log(text, 'error');
-    map.set(`${kindOf(rowOf(r).table)}:${r.id}`, text);
+    output.log(failureLine(r, boards), 'error');
+    map.set(`${kindOf(rowOf(r).table)}:${r.id}`, failureText(r, boards));
   }
   return map;
 }
@@ -123,7 +148,7 @@ const transport = (e: ApiError) => describeError(e);
 /** BaseAPI's request body limit (Kestrel's default), in bytes. */
 export const MAX_REQUEST_BYTES = 30_000_000;
 
-export const OUTCOME_UNKNOWN = 'Save outcome unknown — reload before saving again';
+export const OUTCOME_UNKNOWN = failLine({ what: 'Save refused', reason: "the last save's outcome is unknown: BaseAPI may have stored it", fix: 'reload the page before saving again', by: 'user' });
 /** No answer we can read (network, unreadable body, a gateway's 5xx): BaseAPI may have committed. A 4xx is a refusal. */
 const outcomeUnknown = (e: ApiError) => e.kind === 'network' || e.status === 0 || e.status >= 500;
 
@@ -148,7 +173,7 @@ export async function saveBoard(
     changes = boardChanges(base, present);
   } catch (e) {
     // a row the board cannot put in BaseAPI's shape (a cache's items text): nothing is sent
-    output.log(`Save refused: ${(e as Error).message}`, 'error');
+    output.log(failLine({ what: 'Save refused', reason: (e as Error).message, fix: 'correct what the reason names, then save' }), 'error');
     return 'refused';
   }
   if (changes.length === 0) { output.log('Nothing to save'); return 'nothing'; }
@@ -156,14 +181,14 @@ export async function saveBoard(
   // unknown outcome: measure what would go out and refuse it here, with the edits kept and Save left usable
   const bytes = new TextEncoder().encode(JSON.stringify({ changes })).length;
   if (bytes > MAX_REQUEST_BYTES) {
-    output.log(`Save refused: the changes are ${(bytes / 1_000_000).toFixed(1)} MB, over BaseApi's 30 MB request limit — save fewer item edits at a time`, 'error');
+    output.log(failLine({ what: 'Save refused', reason: `the changes are ${(bytes / 1_000_000).toFixed(1)} MB, over BaseAPI's 30 MB request limit`, fix: 'save fewer item edits at a time', by: 'user' }), 'error');
     return 'refused';
   }
   store.setSaving(true);
   /** A refused row: failures on the board, stale rows offered to Take stored. */
   const refuse = (results: ModelChangeResultDto[] | null | undefined) => {
     const map = reportFailures(results, [present, base], output);
-    if (map.size === 0) output.log('Save refused: BaseAPI gave no reason', 'error');
+    if (map.size === 0) output.log(failLine({ what: 'Save refused', reason: 'BaseAPI gave no reason', fix: "read BaseAPI's log for the refusal", by: 'user' }), 'error');
     store.setFailures(map);
     store.setStale((results ?? [])
       .filter((r) => r.ok === false && r.table !== 'cache_items' && (isStale(r) || r.status === 404) && r.table && r.id && r.table in KIND)
@@ -174,10 +199,9 @@ export async function saveBoard(
     if (!res.ok) {
       if (outcomeUnknown(res.error)) {
         // a second Save would re-send every create: blocked until a reload shows what BaseAPI kept
-        output.log(`Save failed: ${transport(res.error)}`, 'error');
-        output.log(OUTCOME_UNKNOWN, 'error');
+        output.log(failLine({ what: 'Save failed', reason: `${transport(res.error)}; BaseAPI may have stored it`, fix: 'reload the page before saving again', by: 'user' }), 'error');
         store.blockSave();
-      } else output.log(`Save failed: ${transport(res.error)}`, 'error');
+      } else output.log(failLine({ what: 'Save failed', reason: transport(res.error), fix: 'correct what the reason names, then save' }), 'error');
       return 'refused';
     }
     if (res.value.applied !== true) { refuse(res.value.results); return 'refused'; }
@@ -194,7 +218,7 @@ export async function saveBoard(
     if (fresh.ok) after = fresh.value;
     else {
       after = remapIds(present, made);
-      output.log(`Saved, but the board could not be read back (${transport(fresh.error)}). Reload before editing further`, 'warn');
+      output.log(failLine({ what: 'Saved, but the board could not be read back', reason: transport(fresh.error), fix: 'reload the page before editing further', by: 'user' }), 'error');
     }
     ghosts?.remap(made);
     store.saved(after);
@@ -204,7 +228,7 @@ export async function saveBoard(
       if (!wf) continue;
       const pub = await api.publishDiagram(id, diagramSvg(after, id));
       if (pub.ok) output.log(`${wf.name}: Kibana diagram published`, 'ok');
-      else output.log(`${wf.name}: Kibana diagram not published — ${transport(pub.error)}`, 'warn');
+      else output.log(failLine({ what: 'Kibana diagram not published', ref: refOf([after], 'workflows', id), reason: transport(pub.error), fix: 'it is published again when this workflow is next saved with a change', by: 'user' }), 'error');
     }
     return 'saved';
   } finally {
@@ -219,7 +243,7 @@ export async function takeStored(api: StudioApi, store: BoardStore, output: Outp
   store.setSaving(true);
   let fresh;
   try { fresh = await loadBoard(api); } finally { store.setSaving(false); }
-  if (!fresh.ok) { output.log(`Could not read the stored rows: ${transport(fresh.error)}`, 'error'); return; }
+  if (!fresh.ok) { output.log(failLine({ what: 'Take stored failed', reason: `the stored rows could not be read: ${transport(fresh.error)}`, fix: 'take the stored version again' }), 'error'); return; }
   const names = rows.map((r) => nameOf([fresh.value, store.state()], r.table, r.id));
   const kept = rows.some((r) => {
     const e = r.table === 'caches' && fresh.value.caches[r.id] ? store.state().caches[r.id]?.itemEdits : undefined;

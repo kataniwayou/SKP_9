@@ -1,3 +1,4 @@
+import { failLine } from '../output/failure';
 import type { OutputStore } from '../output/outputStore';
 import type { Id } from '../model/graph';
 import type { Point } from '../model/geometry';
@@ -104,7 +105,7 @@ export function keepGhosts(ghosts: GhostStore, storage: Storage | null | undefin
       // blocked or full storage: the ghosts stay in this page only; said once, as the draft does
       if (warned) return;
       warned = true;
-      output?.log(`Ghosts are no longer kept across refresh: ${e instanceof Error ? e.message : String(e)}`, 'warn');
+      output?.log(failLine({ what: 'Ghosts are no longer kept across refresh', reason: e instanceof Error ? e.message : String(e), fix: 'restore the ghosts you need, or remove them, before a refresh' }), 'error');
     }
   };
   write();

@@ -72,6 +72,35 @@ a workflow the run made, and the teardown fails the run if a real row changed be
 Evidence from the live runs: `src/Acto/test-results/cron-live-evidence.json` (6), `src/Acto/test-results/regression-12-evidence.json` (12), and `src/Acto/test-results/regression-14-evidence.json` (14): per-tick
 dispatch stamps, step ids and correlation ids from Elasticsearch.
 
+## Failure lines for the chat, 2026-12-01
+
+`18-failure-lines-for-chat.spec.ts`. Reads Postgres directly (`e2e/db.ts` `query`: the id in a line is the row's own). The model is
+scripted with `page.route` (`/ai/config`, `/ai/chat/completions`), so the path is checked whatever the provider's state; the last test
+asks the real model and runs only with the `KIMI_*` settings in the environment.
+
+| # | Change | Pinned by |
+|---|---|---|
+| FL1 | A refused Save names the step by kind, name, version and its Postgres id, the reason and the fix; the id is collapsed, whole on a click, whole in a copy; Ask chat on red lines only | 18 · a refused Save's red line |
+| FL2 | Ask chat opens the hidden chat and sends the line exactly; the chat's Take stored waits on the user's button; then the stored step is on the board and in Postgres | 18 · Ask chat |
+| FL3 | A refused Start: the refusal and each problem a red line with the workflow's Postgres id; the line pasted as is reaches the model unchanged | 18 · a refused Start |
+| FL4 | A fix only the user can do says `(yours: the chat cannot do this)`, in red, with Ask chat | 18 · a failure only the user can fix |
+| FL5 | The real model, pasted a changed-elsewhere line, takes the stored step after the user's approval | 18 · the real model |
+
+## Cache-line bends and no cron labels, 2026-11-30
+
+`17-cache-bends-and-crons.spec.ts`. Reads Postgres directly (`e2e/db.ts` `storedCacheLinks`: `workflow_caches.bend_x/bend_y`).
+The chat test talks to the real model and runs only with the `KIMI_*` settings in the environment.
+
+| # | Change | Pinned by |
+|---|---|---|
+| CB1 | A cache line bends by the wire's gesture: the hand, the grabbed spot under the cursor, the guide, snap straight, a still press picks, one undo step; it leaves the triangle leftward, enters the cache from above, stays dashed | 17 · the gesture |
+| CB2 | A moved cache keeps the bend; a deleted line's ghost is drawn bent and Restore brings it back; a line linked anew starts straight | 17 · the bend lives with its line |
+| CB3 | Save stores it on the workflow-cache row (API and Postgres agree), the Kibana diagram draws it bent and dashed, a reload draws it, the stored check is unchanged; straightened and saved, it is null | 17 · Save stores the bend |
+| CB4 | BaseAPI `cacheBends`: null keeps, a list is the whole set, `[]` straightens, `/model/apply` carries it, a removed cache takes its bend with it | 17 · null keeps |
+| CB5 | A cache bent twice or a non-number is refused (4xx, nothing changes); a bend on a cache the workflow no longer uses is dropped | 17 · refused / dropped |
+| CR1 | An entry arrow that fires shows no cron on the board, also while its cron is edited; one that never fires still says `⏱ not scheduled` or `frozen`; the Link tab shows the cron | 17 · no cron on the board |
+| CB6 | The chat: `read_board` cacheBends, `bend_cache_line` bends and straightens, each one undo step, nothing saved | 17 · the chat (real model) |
+
 ## Wire bends, 2026-11-29
 
 `16-wire-bends.spec.ts` (commits `0b4f3e8b`, `b00a846f` and the rule fix after them). Besides Playwright, it reads Postgres

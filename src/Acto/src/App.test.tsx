@@ -39,7 +39,7 @@ describe('App', () => {
     const api = fakeApi();
     (api.listWorkflows as unknown as ReturnType<typeof vi.fn>).mockResolvedValue({ ok: false, error: { kind: 'http', status: 503, detail: 'unavailable' } });
     renderApp(api);
-    expect(await screen.findByText('Could not load the board: 503: unavailable')).toBeInTheDocument();
+    expect(await screen.findByText('Could not load the board — 503: unavailable. Fix: reload the page once BaseAPI answers (yours: the chat cannot do this)')).toBeInTheDocument();
     expect(screen.queryByText(/Board loaded/)).toBeNull();
     expect(screen.queryByText('Loading the board…')).toBeNull();
   });
@@ -112,7 +112,9 @@ describe('App', () => {
       fireEvent.click(card('expand'));
       fireEvent.change(await inspector().findByDisplayValue('expand'), { target: { value: 'expand-2' } });
       fireEvent.click(saveButton());
-      expect(await screen.findByText('expand-2 changed elsewhere — Take stored drops your change to it')).toBeInTheDocument();
+      // Output names the step by id, for the chat, and offers Ask chat on the red line [user, 2026-12-01]
+      await waitFor(() => expect(document.querySelector('.log')!.textContent).toMatch(/Save refused · step expand-2 \S+ \[id expand\] — changed elsewhere since the board read it\. Fix: take the stored version/));
+      expect(within(document.querySelector('.log') as HTMLElement).getAllByRole('button', { name: 'Ask chat' }).length).toBeGreaterThan(0);
       await waitFor(() => expect(card('expand-2').closest('.node')).toHaveClass('failed'));
       fireEvent.click(screen.getByRole('button', { name: 'Take stored · 1' }));
       await waitFor(() => expect(card('expand').closest('.node')).not.toHaveClass('failed'));

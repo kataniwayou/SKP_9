@@ -3,12 +3,14 @@ import type { Page } from '@playwright/test';
 import { test, expect } from '../fixtures';
 import {
   clickEmptyBoard, entryEdge, field, inspector, openAt, out, outLine, pickEdge, save, saveButton, selectWorkflowAlone, tab, toolbar,
-  validateStored, wfNode,
-} from '../helpers';
+  validateStored, wfNode, REF_RE, escapeRe } from '../helpers';
 import { processorId, seed } from '../seed';
 import {
   API, ENTRY_DISPATCHED, NO_FUTURE_FIRE, countLogs, getJson, orchestrate, settledLogs, type Row,
 } from '../stack';
+
+/** The red line of a Save BaseAPI refused for the workflow, with BaseAPI's reason [user, 2026-12-01]. */
+const refusedLine = (reason: string) => new RegExp(`^Save refused · workflow e2e-cval-save-wf ${REF_RE} — ${escapeRe(reason.replace(/[.\s]+$/, ''))}\\. Fix: `);
 
 // Regression 7 (user, 2026-11-24): entry-cron validation through the four layers — design (the Acto Inspector), Save (BaseAPI's row
 // rules, all or nothing, refusals in Output), BaseAPI directly, the dry run (POST /workflows/{id}/validate), and real running (live
@@ -59,7 +61,7 @@ test('design: a Schedules row reads 5- and 6-field crons and presets, says an un
   // an unreadable cron: the note under the field says it cannot be read, and the arrow carries it as typed
   await cronIn(page, a).fill('not a cron');
   await expect(note(page, a)).toHaveText('A cron expression has 5 fields, or 6 with seconds first; this has 3');
-  await expect(label(page, w, a)).toHaveText('⏱ not a cron');
+  await expect(label(page, w, a)).toHaveCount(0);
   // four and seven fields: no reading either
   await cronIn(page, a).fill('*/10 * * *');
   await expect(note(page, a)).toHaveText('A cron expression has 5 fields, or 6 with seconds first; this has 4');
@@ -77,7 +79,7 @@ test('design: a Schedules row reads 5- and 6-field crons and presets, says an un
   await expect(cronIn(page, a)).toHaveValue('0 0 * * * *');
   await expect(note(page, a)).toHaveText(/hour/i);
   const preset = await note(page, a).innerText();
-  await expect(label(page, w, a)).toHaveText('⏱ 0 0 * * * *');
+  await expect(label(page, w, a)).toHaveCount(0);
   test.info().annotations.push({ type: 'readings', description: JSON.stringify({ five, six, preset }) });
 
   // 121+ characters: the field takes it and reads it (the length is BaseAPI's rule, checked at Save)
@@ -107,7 +109,7 @@ test('design: a Schedules row reads 5- and 6-field crons and presets, says an un
   await field(page, 'Cron').fill('not a cron either');
   await expect(inspector(page).locator('.in-note.sub')).toHaveText('A cron expression has 5 fields, or 6 with seconds first; this has 4');
   await field(page, 'Cron').fill('*/45 * * * * *');
-  await expect(label(page, w, b)).toHaveText('⏱ */45 * * * * *');
+  await expect(label(page, w, b)).toHaveCount(0);
   await selectWorkflowAlone(page, w);
   await expect(cronIn(page, b)).toHaveValue('*/45 * * * * *');
   await expect(cronIn(page, a)).toHaveValue('');
@@ -119,16 +121,16 @@ test('design: a Schedules row reads 5- and 6-field crons and presets, says an un
   await expect(label(page, w, b)).toHaveText('⏱ not scheduled'); // an arrow with no cron says so [user, 2026-11-25]
   await redo(page).click();
   await expect(cronIn(page, b)).toHaveValue('*/45 * * * * *');
-  await expect(label(page, w, b)).toHaveText('⏱ */45 * * * * *');
+  await expect(label(page, w, b)).toHaveCount(0);
   await expect(redo(page)).toBeDisabled();
   await cronIn(page, a).fill('0 */5 * * * *');
-  await expect(label(page, w, a)).toHaveText('⏱ 0 */5 * * * *');
+  await expect(label(page, w, a)).toHaveCount(0);
   await undo(page).click();
   await expect(cronIn(page, a)).toHaveValue('');
   await expect(cronIn(page, b), 'undo of a leaves b').toHaveValue('*/45 * * * * *');
   await redo(page).click();
   await expect(cronIn(page, a)).toHaveValue('0 */5 * * * *');
-  await expect(label(page, w, a)).toHaveText('⏱ 0 */5 * * * *');
+  await expect(label(page, w, a)).toHaveCount(0);
   await expect(saveButton(page)).toContainText('Save ·');
 });
 
@@ -164,7 +166,7 @@ test('Save: an invalid or over-long entry cron is refused with BaseAPI\'s messag
   await cronIn(page, a).fill('not a cron');
   let answer = await save(page);
   expect(answer.applied, 'the push is refused').not.toBe(true);
-  await expect(outLine(page, `workflow e2e-cval-save-wf: ${msg.invalid(a)}`)).toHaveCount(1);
+  await expect(outLine(page, refusedLine(msg.invalid(a)))).toHaveCount(1);
   const lines = await out(page).locator('[role="listitem"] span').allInnerTexts();
   test.info().annotations.push({ type: 'output (invalid)', description: lines.join(' | ') });
   await page.screenshot({ path: shot('cron-save-refused.png') });
@@ -177,7 +179,7 @@ test('Save: an invalid or over-long entry cron is refused with BaseAPI\'s messag
   await cronIn(page, a).fill(LONG);
   answer = await save(page);
   expect(answer.applied).not.toBe(true);
-  await expect(outLine(page, `workflow e2e-cval-save-wf: ${msg.long(a)}`)).toHaveCount(1);
+  await expect(outLine(page, refusedLine(msg.long(a)))).toHaveCount(1);
   test.info().annotations.push({ type: 'output (long)', description: (await out(page).locator('[role="listitem"] span').allInnerTexts()).join(' | ') });
   now = await getJson<Row>(`/workflows/${w}`);
   expect(now.entryCrons).toEqual({ [b]: '0 0 * * * *' });

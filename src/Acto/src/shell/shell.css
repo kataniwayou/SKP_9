@@ -67,6 +67,16 @@
 .log .row { display: grid; grid-template-columns: 62px 1fr; gap: 8px; border-bottom: 1px dashed var(--line); padding: 2px 0; }
 .log time { color: var(--muted); }
 .log .k-ok { color: var(--ok); } .log .k-warn { color: var(--warn); } .log .k-err { color: var(--danger); }
+.log .row:has(> .ask) { grid-template-columns: 62px 1fr auto; }
+/* an id in a line: collapsed to its start, whole on a click; the text keeps it whole, so a copied line carries it */
+.log .oid { display: inline-block; max-width: 8ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom;
+  cursor: pointer; border-bottom: 1px dotted currentColor; }
+.log .oid.open { max-width: none; white-space: normal; overflow-wrap: anywhere; border-bottom-color: transparent; }
+.log .oid:focus-visible { outline: 2px solid var(--accent, currentColor); outline-offset: 1px; }
+.log .ask { align-self: start; font: 11px/1.4 var(--sans, inherit); padding: 1px 8px; border-radius: 4px; cursor: pointer;
+  border: 1px solid var(--line); background: transparent; color: var(--ink, inherit); white-space: nowrap; }
+.log .ask:hover:not(:disabled) { border-color: var(--danger); color: var(--danger); }
+.log .ask:disabled { opacity: .45; cursor: default; }
 
 @media (max-width: 900px) {
   .acto { overflow: auto; height: auto; }

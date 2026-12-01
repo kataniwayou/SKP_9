@@ -4,6 +4,7 @@ import {
   COLLAPSER, NORMALIZER, VALID_PAYLOAD, boardSnapshot, caNode, clickEmptyBoard, dragBy, dropTool, regionPoint, toolboxStep, cacheTool, pickCache, payloadOf, entry, entryEdge, field, ghost, inspector, newCache,
   newStep, newWorkflow, openAt, out, outLine, pickEdge, pickStep, rowNamed, rowsNamed, save, saveButton, selectWorkflowAlone, setCondition,
   stNode, toolbar, typePayload, unsavedCount, waitLoaded, wfNode, wire, wireEdge,
+  REF_RE,
 } from '../helpers';
 import { apply, bodyOf, getJson, type Row } from '../stack';
 
@@ -143,7 +144,7 @@ test('a row changed elsewhere refuses the Save ("changed elsewhere", Take stored
   await changeElsewhere('steps', id.s1, { description: 'changed elsewhere', entryCondition: 2 });
   const answer = await save(page);
   expect(answer.applied, 'refused').toBe(false);
-  await expect(outLine(page, `${P}s1-mine changed elsewhere — Take stored drops your change to it`)).toHaveCount(1);
+  await expect(outLine(page, new RegExp(`^Save refused · step ${P}s1-mine ${REF_RE} — changed elsewhere since the board read it\. Fix: take the stored version`))).toHaveCount(1);
   const take = page.locator('button.take-stored');
   await expect(take).toHaveText('Take stored · 1');
   // nothing was saved: s3 is as it was, s1 is the other writer's
@@ -242,7 +243,7 @@ test('a Save BaseAPI refuses (a new workflow with no entry arrow) saves nothing 
   const answer = await save(page);
   expect(answer.applied).toBe(false);
   const err = out(page).locator('.k-err').first();
-  await expect(err).toContainText(`workflow ${P}w-noentry:`);
+  await expect(err).toContainText(new RegExp(`^Save refused · workflow ${P}w-noentry ${REF_RE} — `));
   await expect(err).toContainText(/entry/i);
   await expect(wfNode(page, wf).locator('.tri')).toHaveClass(/\bfailed\b/);
   // BaseAPI has none of it: no new row, the stored one untouched

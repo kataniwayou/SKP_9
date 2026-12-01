@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import type { Id } from '../model/graph';
+import { failLine } from '../output/failure';
 import type { OutputStore } from '../output/outputStore';
 import { deepEqual, type BoardState, type Edit } from './board';
 import { affectedWorkflows, changedKeys } from './changes';
@@ -219,7 +220,7 @@ export function createBoardStore(output: OutputStore, session: Storage | null): 
       dropDraft();
       if (draftFailed) return;
       draftFailed = true;
-      output.log(`Unsaved work is no longer kept across refresh: ${e instanceof Error ? e.message : String(e)}`, 'warn');
+      output.log(failLine({ what: 'Unsaved work is no longer kept across refresh', reason: e instanceof Error ? e.message : String(e), fix: 'save the unsaved changes before a refresh' }), 'error');
     }
   };
   const notify = () => subs.forEach((f) => f());
@@ -245,7 +246,7 @@ export function createBoardStore(output: OutputStore, session: Storage | null): 
     load(b, present = b) {
       const draft = readDraft(session);
       if (draft?.lostItems.length) {
-        output.log(`${draft.lostItems.join(', ')}: unsaved item edits from before the update could not be kept`, 'warn');
+        output.log(failLine({ what: 'Unsaved item edits lost', reason: `the item edits to ${draft.lostItems.join(', ')} from before the update could not be kept`, fix: 'make those item edits again', by: 'user' }), 'error');
       }
       const start = draft ? rebaseDraft(draft, b, present) : { base: b, present };
       base = start.base;

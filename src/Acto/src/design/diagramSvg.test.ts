@@ -58,6 +58,19 @@ describe('diagramSvg', () => {
     expect(height(bentDoc)).toBeGreaterThan(height(doc) + 300);
   });
 
+  it('draws a bent cache line bent, as the board does, and keeps the whole curve inside the picture', () => {
+    const straight = doc.querySelector('path[data-part="cache"]')!.getAttribute('d')!;
+    const b = board();
+    b.workflows.daily!.cacheBends = { c1: { x: -700, y: 40 } };
+    const bentDoc = parse(diagramSvg(b, 'daily'));
+    const bent = bentDoc.querySelector('path[data-part="cache"]')!;
+    expect(bent.getAttribute('d')).not.toBe(straight);
+    expect(bent.getAttribute('d')!.match(/ C /g)).toHaveLength(2);
+    expect(bent.getAttribute('stroke-dasharray')).toBe('6 5');
+    const width = (d: Document) => Number(d.documentElement.getAttribute('viewBox')!.split(' ')[2]);
+    expect(width(bentDoc)).toBeGreaterThan(width(doc) + 200);
+  });
+
   it('keeps every rect inside the viewBox', () => {
     const [, , w, h] = doc.documentElement.getAttribute('viewBox')!.split(' ').map(Number);
     for (const r of doc.querySelectorAll('rect[x]')) {

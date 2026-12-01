@@ -76,7 +76,8 @@ describe('saveBoard', () => {
     expect(await saveBoard(t.studio, t.store, t.output)).toBe('refused');
     expect(t.store.state()).toBe(before);
     expect(t.store.failures().get('step:fetch')).toBe('step fetch-2: too long; odd');
-    expect(texts(t.output)).toContain('step fetch-2: too long; odd');
+    // the board keeps the short text; Output names the row by kind, name, version and id, with the fix, for the chat [user, 2026-12-01]
+    expect(texts(t.output)).toContain('Save refused · step fetch-2 1.0.0 [id fetch] — too long; odd. Fix: correct what the reason names, then save');
     expect(t.api.validateWorkflow).not.toHaveBeenCalled();
     expect(t.store.saving()).toBe(false);
   });
@@ -88,7 +89,7 @@ describe('saveBoard', () => {
       { index: 0, op: 'update', table: 'caches', id: 'c1', ok: false, status: 409, problem: { title: 'Conflict', detail: 'Unique constraint violation: root already exists.' } },
     ] } } as never);
     await saveBoard(t.studio, t.store, t.output);
-    expect(texts(t.output)).toContain('cache c1: Unique constraint violation: root already exists.');
+    expect(texts(t.output)).toContain('Save refused · cache c1 1.0.0 [id c1] — Unique constraint violation: root already exists. Fix: correct what the reason names, then save');
     expect(texts(t.output).some((x) => x.includes('changed elsewhere'))).toBe(false);
     expect(t.store.failures().has('cache:c1')).toBe(true);
     expect(t.store.stale()).toEqual([]);
@@ -101,7 +102,8 @@ describe('saveBoard', () => {
       { index: 0, op: 'update', table: 'workflows', id: 'daily', ok: false, status: 409, problem: { detail: 'stale', code: 'stale' } },
     ] } } as never);
     await saveBoard(t.studio, t.store, t.output);
-    expect(texts(t.output)).toContain('daily-2 changed elsewhere — Take stored drops your change to it');
+    expect(texts(t.output)).toContain('Save refused · workflow daily-2 1.0.0 [id daily] — changed elsewhere since the board read it. Fix: take the stored version (your change to it is dropped), then save');
+    expect(t.store.failures().get('workflow:daily')).toBe('daily-2 changed elsewhere — Take stored drops your change to it');
     expect(t.store.failures().has('workflow:daily')).toBe(true);
   });
 
@@ -137,7 +139,7 @@ describe('saveBoard', () => {
     expect(s.steps['g-1']?.name).toBe('new-step');
     expect(s.steps.new1).toBeUndefined();
     expect(s.workflows.daily!.entryStepIds).toEqual(['fetch', 'g-1']);
-    expect(texts(t.output).some((x) => x.includes('Reload'))).toBe(true);
+    expect(t.output.lines()).toContainEqual(expect.objectContaining({ level: 'error', text: expect.stringMatching(/^Saved, but the board could not be read back — .+\. Fix: reload the page before editing further \(yours: the chat cannot do this\)$/) }));
     expect(t.api.publishDiagram).toHaveBeenCalledWith('daily', expect.stringContaining('<svg'));
   });
 
@@ -178,14 +180,14 @@ describe('saveBoard', () => {
     it('a transport error: outcome unknown, Save blocked (no second apply) until a reload', async () => {
       const t = await lost({ kind: 'network', message: 'Failed to fetch' });
       expect(t.first).toBe('refused');
-      expect(texts(t.output)).toContain('Save outcome unknown — reload before saving again');
+      expect(texts(t.output)).toContain('Save failed — Network error: Failed to fetch; BaseAPI may have stored it. Fix: reload the page before saving again (yours: the chat cannot do this)');
       expect(t.store.saveBlocked()).toBe(true);
       expect(t.store.saving()).toBe(false);
       // a reload must not restore the creates that may already be saved
       expect(t.session.getItem('acto.board')).toBeNull();
       expect(await saveBoard(t.api, t.store, t.output)).toBe('refused');
       expect(t.applyModel).toHaveBeenCalledTimes(1);
-      expect(texts(t.output).at(-1)).toBe('Save outcome unknown — reload before saving again');
+      expect(texts(t.output).at(-1)).toBe("Save refused — the last save's outcome is unknown: BaseAPI may have stored it. Fix: reload the page before saving again (yours: the chat cannot do this)");
       t.store.load(board());
       expect(t.store.saveBlocked()).toBe(false);
     });
@@ -195,7 +197,7 @@ describe('saveBoard', () => {
       expect((await lost({ kind: 'http', status: 504, detail: 'Gateway Timeout' })).store.saveBlocked()).toBe(true);
       const known = await lost({ kind: 'badRequest', status: 400, detail: 'too many changes', errors: {} });
       expect(known.store.saveBlocked()).toBe(false);
-      expect(texts(known.output)).toContain('Save failed: 400: too many changes');
+      expect(texts(known.output)).toContain('Save failed — 400: too many changes. Fix: correct what the reason names, then save');
     });
   });
 
@@ -214,7 +216,7 @@ describe('saveBoard', () => {
       expect(t.api.applyModel).not.toHaveBeenCalled();
       const line = t.output.lines().at(-1)!;
       expect(line.level).toBe('error');
-      expect(line.text).toMatch(/^Save refused: the changes are 31\.\d MB, over BaseApi's 30 MB request limit — save fewer item edits at a time$/);
+      expect(line.text).toMatch(/^Save refused — the changes are 31\.\d MB, over BaseAPI's 30 MB request limit\. Fix: save fewer item edits at a time \(yours: the chat cannot do this\)$/);
       expect(t.store.state()).toBe(before);
       expect(t.store.saveBlocked()).toBe(false);
       expect(t.store.saving()).toBe(false);
@@ -299,7 +301,7 @@ describe('takeStored after a refusal on stale rows', () => {
     t.store.edit((b) => ({ ...b, steps: { ...b.steps, fetch: { ...b.steps.fetch!, name: 'fetch-2' } } }));
     refuse(t, [{ index: 0, op: 'update', table: 'steps', id: 'fetch', ok: false, status: 404, problem: { title: 'Not Found' } }]);
     await saveBoard(t.studio, t.store, t.output);
-    expect(texts(t.output)).toContain('step fetch-2 is gone — Take stored drops your change to it');
+    expect(texts(t.output)).toContain('Save refused · step fetch-2 1.0.0 [id fetch] — it is gone from BaseAPI. Fix: take the stored version (your change to it is dropped), then save');
     const b = board();
     const steps = { ...b.steps };
     delete steps.fetch;
@@ -368,8 +370,8 @@ describe('item reports and warnings', () => {
   });
 
   it.each([
-    [404, { title: 'Not Found' }, 'c1 is gone — reload the board; its item edits were not saved'],
-    [400, { detail: 'value too large' }, 'c1: items not saved — value too large'],
+    [404, { title: 'Not Found' }, 'Save failed · cache c1 1.0.0 [id c1] — the cache is gone from BaseAPI; its item edits were not saved. Fix: reload the page (yours: the chat cannot do this)'],
+    [400, { detail: 'value too large' }, 'Save refused · cache c1 1.0.0 [id c1] — items not saved: value too large. Fix: correct or remove the items it names, then save'],
   ])('a refused item op (%i) marks the cache, names it and offers no Take stored', async (status, problem, text) => {
     const t = setup();
     items(t);
