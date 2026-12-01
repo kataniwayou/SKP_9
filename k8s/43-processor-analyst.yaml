@@ -29,7 +29,7 @@ spec:
   # Two, for the same reason processor-sample runs two: a processor is a competing consumer on its
   # own work queue, so replicas divide the work rather than duplicating it, and the two register
   # under one processor id as separate liveness keys.
-  replicas: 2
+  replicas: 1
   selector:
     matchLabels:
       app: processor-analyst
@@ -81,26 +81,16 @@ spec:
             # treated the same as Analyst__Model__ModelId rather than as a Kubernetes Secret.
             - name: Analyst__Model__ApiKey
               value: "sk-nYIOCwtz7o3RaJ6K5G7dOjVDLlQXo8QBwwV0bOzGNUdlK0UP"
-            # The backend's three coordinates, deployment-supplied. These MUST stay environment
-            # variables: they change the preflight BIT's verdict, and PreflightBit caches on a hash of
-            # the prompt alone. Env vars freeze at container start, so editing one here rolls the pod,
-            # which discards the per-replica BitCache, which re-runs the BIT. A mounted ConfigMap with
-            # reloadOnChange would break that silently.
+            # The backend's coordinates, deployment-supplied. Env vars freeze at container start, so
+            # editing one here rolls the pod.
             - name: Analyst__Model__BaseUrl
               value: "https://api.moonshot.ai/v1"
             - name: Analyst__Model__ModelId
               value: "kimi-k3"
             # low | high | max. Set explicitly: the endpoint defaults to max, the most expensive
-            # setting, reasoning tokens bill as output, and the monitor workflow runs unattended.
+            # setting, reasoning tokens bill as output, and the Analyst step runs unattended.
             - name: Analyst__Model__ReasoningEffort
               value: "high"
-            # Full | StructureOnly. Full: structure check, judge quorum and both ground-truth
-            # rehearsals, verdict shared in L2 per prompt hash. The first dispatch of a new prompt
-            # pays about 14 minutes and an investigation and a half before it investigates.
-            # StructureOnly checks the stage headings only and never reads or writes L2. Env-only,
-            # like the model coordinates above, so a change rolls the pod.
-            - name: Analyst__Bit__Mode
-              value: "Full"
             # appsettings.json ships dev addresses on forwarded ports (localhost:19200/19090) for
             # running outside the cluster. In-cluster these must be service DNS on the in-cluster
             # ports, which is why both are overridden here rather than left to the file.
