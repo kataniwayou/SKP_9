@@ -40,6 +40,20 @@ function Entry({ entry }: { entry: ChatEntry }) {
 /** Within this many pixels of its end a log counts as read to the end. */
 const NEAR_END = 24;
 
+/** Two Ctrl+C presses within this many ms stop the answer (as in Claude Code). */
+export const INTERRUPT_WINDOW_MS = 1000;
+
+/**
+ * Ctrl/Cmd+C that is not a copy: no Shift or Alt, and no text selected (in the page, or in the field the key was pressed in).
+ * With text selected it is the browser's copy, and does not count.
+ */
+export function interruptPress(e: globalThis.KeyboardEvent): boolean {
+  if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'c') return false;
+  const t = e.target as HTMLInputElement | HTMLTextAreaElement | null;
+  if (t && (t.tagName === 'TEXTAREA' || t.tagName === 'INPUT') && t.selectionStart !== t.selectionEnd) return false;
+  return (window.getSelection()?.toString() ?? '') === '';
+}
+
 /**
  * The Chat pane (WorkflowStudio's, 2026-10-23): the conversation, the model's question as one button per choice, what
  * it is doing while it works, a box to write in; the header has New chat, and Stop only while it answers (Acto, spec
@@ -55,6 +69,23 @@ export function ChatPane({ chat, onSend, onAnswer, onStop, onNewChat, status, co
   useEffect(() => {
     if (log && following.current) log.scrollTop = log.scrollHeight;
   }, [log, chat.entries, chat.question, chat.busy]);
+  // Ctrl+C twice within a second stops the answer, from anywhere on the page [user, 2026-12-01: "same as Claude Code"]; a
+  // Ctrl+C with text selected is a copy and leaves the count alone
+  const lastPress = useRef<number | null>(null);
+  useEffect(() => {
+    if (!chat.busy) { lastPress.current = null; return; }
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (!interruptPress(e)) return;
+      const now = Date.now();
+      if (lastPress.current !== null && now - lastPress.current <= INTERRUPT_WINDOW_MS) {
+        lastPress.current = null;
+        e.preventDefault();
+        onStop();
+      } else lastPress.current = now;
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [chat.busy, onStop]);
   const blocked = configured === false;
   // the tools act on the board: a message or an answer before every workflow is in would find half of it
   const closed = blocked || !ready;

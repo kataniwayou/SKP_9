@@ -43,6 +43,45 @@ describe('ChatPane header', () => {
     expect(screen.getByRole('status')).toHaveTextContent('(3s · ↑ 100 · ↓ 20 tokens · thinking)');
   });
 
+  describe('Ctrl+C twice stops the answer, as in Claude Code [user, 2026-12-01]', () => {
+    const ctrlC = (target: Element = document.body) => fireEvent.keyDown(target, { key: 'c', ctrlKey: true });
+    afterEach(() => { vi.useRealTimers(); window.getSelection()?.removeAllRanges(); });
+    it('two presses within a second, from anywhere on the page, stop it once; one press does nothing', () => {
+      vi.useFakeTimers();
+      const p = shown({ chat: { ...idle, busy: true } });
+      ctrlC();
+      expect(p.onStop).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(400);
+      ctrlC(screen.getByRole('textbox', { name: 'Message' }));
+      expect(p.onStop).toHaveBeenCalledTimes(1);
+      ctrlC();
+      expect(p.onStop, 'a third press starts a new pair').toHaveBeenCalledTimes(1);
+    });
+    it('presses more than a second apart do not stop it; Shift, Alt or another key do not count', () => {
+      vi.useFakeTimers();
+      const p = shown({ chat: { ...idle, busy: true } });
+      ctrlC(); vi.advanceTimersByTime(1500); ctrlC();
+      expect(p.onStop).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1500);
+      fireEvent.keyDown(document.body, { key: 'c', ctrlKey: true, shiftKey: true });
+      fireEvent.keyDown(document.body, { key: 'x', ctrlKey: true });
+      fireEvent.keyDown(document.body, { key: 'c', ctrlKey: true, altKey: true });
+      expect(p.onStop).not.toHaveBeenCalled();
+    });
+    it('with text selected Ctrl+C is a copy and does not count', () => {
+      const p = shown({ chat: { ...idle, busy: true, entries: [{ kind: 'model', text: 'some answer' }] } });
+      const r = document.createRange(); r.selectNodeContents(screen.getByText('some answer'));
+      window.getSelection()!.addRange(r);
+      ctrlC(); ctrlC();
+      expect(p.onStop).not.toHaveBeenCalled();
+    });
+    it('does nothing while idle', () => {
+      const p = shown();
+      ctrlC(); ctrlC();
+      expect(p.onStop).not.toHaveBeenCalled();
+    });
+  });
+
   it('shows no keyboard hint', () => {
     shown();
     const box = screen.getByRole('textbox', { name: 'Message' });
