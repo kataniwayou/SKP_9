@@ -463,6 +463,14 @@ namespace BaseApi.Service.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("cache_id");
 
+                    b.Property<double?>("BendX")
+                        .HasColumnType("double precision")
+                        .HasColumnName("bend_x");
+
+                    b.Property<double?>("BendY")
+                        .HasColumnType("double precision")
+                        .HasColumnName("bend_y");
+
                     b.HasKey("WorkflowId", "CacheId")
                         .HasName("pk_workflow_caches");
 

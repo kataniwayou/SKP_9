@@ -21,6 +21,7 @@ public sealed class WorkflowCreateDtoValidator : AbstractValidator<WorkflowCreat
     public WorkflowCreateDtoValidator()
     {
         Include(new BaseDtoValidator<WorkflowCreateDto>());
+        Include(new CacheBendsValidator<WorkflowCreateDto>(x => x.CacheBends));
 
         // Cascade.Stop is load-bearing, not tidiness. FluentValidation continues the chain by default,
         // so without it the three predicates below still run after NotNull has already failed — and
@@ -93,6 +94,7 @@ public sealed class WorkflowUpdateDtoValidator : AbstractValidator<WorkflowUpdat
     public WorkflowUpdateDtoValidator()
     {
         Include(new BaseDtoValidator<WorkflowUpdateDto>());
+        Include(new CacheBendsValidator<WorkflowUpdateDto>(x => x.CacheBends));
 
         // Cascade.Stop is load-bearing, not tidiness. FluentValidation continues the chain by default,
         // so without it the three predicates below still run after NotNull has already failed — and
@@ -152,5 +154,24 @@ public sealed class WorkflowUpdateDtoValidator : AbstractValidator<WorkflowUpdat
         var format = CronFieldForm.IsSecondsForm(expr) ? CronFormat.IncludeSeconds : CronFormat.Standard;
         try { CronExpression.Parse(expr, format); return true; }
         catch (CronFormatException) { return false; }
+    }
+}
+
+/// <summary>
+/// The cache-line bend rules, the same for create and update: a line is bent at most once, by finite numbers. A bend
+/// naming a cache the workflow does not use is dropped, not refused (as a step's wire bends: a read-modify-write that
+/// removes a cache carries the read bends along untouched).
+/// </summary>
+internal sealed class CacheBendsValidator<T> : AbstractValidator<T>
+{
+    public CacheBendsValidator(Func<T, List<CacheBendDto>?> cacheBends)
+    {
+        RuleFor(x => cacheBends(x))
+            .Must(b => b is null || b.Select(c => c.CacheId).Distinct().Count() == b.Count)
+            .WithName("CacheBends")
+            .WithMessage("CacheBends must name each cache at most once.")
+            .Must(b => b is null || b.All(c => double.IsFinite(c.X) && double.IsFinite(c.Y)))
+            .WithName("CacheBends")
+            .WithMessage("CacheBends must carry finite numbers.");
     }
 }

@@ -62,7 +62,7 @@ public sealed class JunctionHelperTests
             new WorkflowAssignments { WorkflowId = wf, AssignmentId = oldAsg });
         await db.SaveChangesAsync(ct);
 
-        await WorkflowJunctions.SyncAsync(db, wf, [newEntry], entryCrons: null, assignmentIds: null, cacheIds: [newCache], replaceExisting: true, ct);
+        await WorkflowJunctions.SyncAsync(db, wf, [newEntry], entryCrons: null, assignmentIds: null, cacheIds: [newCache], cacheBends: null, replaceExisting: true, ct);
         await db.SaveChangesAsync(ct);
 
         Assert.Equal([newEntry], await db.WorkflowEntrySteps.Where(j => j.WorkflowId == wf).Select(j => j.StepId).ToListAsync(ct));
@@ -79,7 +79,7 @@ public sealed class JunctionHelperTests
         var (a, b) = (Guid.NewGuid(), Guid.NewGuid());
 
         await WorkflowJunctions.SyncAsync(db, wf, [a, b], new Dictionary<Guid, string> { [b] = "*/10 * * * * *" },
-            assignmentIds: null, cacheIds: null, replaceExisting: true, ct);
+            assignmentIds: null, cacheIds: null, cacheBends: null, replaceExisting: true, ct);
         await db.SaveChangesAsync(ct);
 
         var rows = await db.WorkflowEntrySteps.Where(j => j.WorkflowId == wf).ToListAsync(ct);
@@ -100,7 +100,7 @@ public sealed class JunctionHelperTests
         await db.SaveChangesAsync(ct);
 
         await WorkflowJunctions.SyncAsync(db, wf, [a], entryCrons: null,
-            assignmentIds: null, cacheIds: null, replaceExisting: true, ct);
+            assignmentIds: null, cacheIds: null, cacheBends: null, replaceExisting: true, ct);
         await db.SaveChangesAsync(ct);
 
         var row = Assert.Single(await db.WorkflowEntrySteps.Where(j => j.WorkflowId == wf).ToListAsync(ct));
@@ -119,7 +119,7 @@ public sealed class JunctionHelperTests
         await db.SaveChangesAsync(ct);
 
         await WorkflowJunctions.SyncAsync(db, wf, [a], new Dictionary<Guid, string>(),
-            assignmentIds: null, cacheIds: null, replaceExisting: true, ct);
+            assignmentIds: null, cacheIds: null, cacheBends: null, replaceExisting: true, ct);
         await db.SaveChangesAsync(ct);
 
         Assert.Null((await db.WorkflowEntrySteps.SingleAsync(j => j.WorkflowId == wf, ct)).CronExpression);

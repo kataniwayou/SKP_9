@@ -50,6 +50,7 @@ public sealed class WorkflowService :
             createDto?.EntryCrons ?? updateDto?.EntryCrons,
             createDto?.AssignmentIds ?? updateDto?.AssignmentIds,
             createDto?.CacheIds ?? updateDto?.CacheIds,
+            createDto is not null ? createDto.CacheBends : updateDto?.CacheBends,
             replaceExisting: updateDto is not null,
             ct);
 
@@ -95,6 +96,8 @@ public sealed class WorkflowService :
 
         var cacheLookup = cacheRows.GroupBy(j => j.WorkflowId)
             .ToDictionary(g => g.Key, g => g.Select(j => j.CacheId).ToList());
+        var bendLookup = cacheRows.Where(j => j.BendX is not null && j.BendY is not null).GroupBy(j => j.WorkflowId)
+            .ToDictionary(g => g.Key, g => g.Select(j => new CacheBendDto(j.CacheId, j.BendX!.Value, j.BendY!.Value)).ToList());
 
         return dtos
             .Select(d => d with
@@ -103,6 +106,7 @@ public sealed class WorkflowService :
                 AssignmentIds = assignmentLookup.GetValueOrDefault(d.Id) ?? new List<Guid>(),
                 CacheIds = cacheLookup.GetValueOrDefault(d.Id) ?? new List<Guid>(),
                 EntryCrons = cronLookup.GetValueOrDefault(d.Id) ?? new Dictionary<Guid, string>(),
+                CacheBends = bendLookup.GetValueOrDefault(d.Id) ?? new List<CacheBendDto>(),
             })
             .ToList();
     }

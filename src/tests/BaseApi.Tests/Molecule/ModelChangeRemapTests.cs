@@ -34,7 +34,7 @@ public sealed class ModelChangeRemapTests
         Assert.True(new WorkflowUpdateDtoValidator().Validate(dto).IsValid);
 
         await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase($"remap-{Guid.NewGuid():N}").Options);
-        await WorkflowJunctions.SyncAsync(db, wf, dto.EntryStepIds, dto.EntryCrons, assignmentIds: null, cacheIds: null, replaceExisting: true, ct);
+        await WorkflowJunctions.SyncAsync(db, wf, dto.EntryStepIds, dto.EntryCrons, assignmentIds: null, cacheIds: null, cacheBends: null, replaceExisting: true, ct);
         await db.SaveChangesAsync(ct);
 
         var rows = await db.WorkflowEntrySteps.Where(j => j.WorkflowId == wf).ToListAsync(ct);

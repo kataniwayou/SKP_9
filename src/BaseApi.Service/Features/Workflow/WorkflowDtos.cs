@@ -23,7 +23,8 @@ public sealed record WorkflowCreateDto(
     List<Guid>? CacheIds,
     double? BoardX = null,
     double? BoardY = null,
-    Dictionary<Guid, string>? EntryCrons = null) : IBaseDto;
+    Dictionary<Guid, string>? EntryCrons = null,
+    List<CacheBendDto>? CacheBends = null) : IBaseDto;
 
 /// <summary>
 /// Update-side DTO. On update the existing rows in <i>all three</i> junctions for this workflow are
@@ -39,7 +40,8 @@ public sealed record WorkflowUpdateDto(
     List<Guid>? CacheIds,
     double? BoardX = null,
     double? BoardY = null,
-    Dictionary<Guid, string>? EntryCrons = null) : IBaseDto;
+    Dictionary<Guid, string>? EntryCrons = null,
+    List<CacheBendDto>? CacheBends = null) : IBaseDto;
 
 /// <summary>
 /// Read-side DTO returned to clients, carrying the id and the audit fields.
@@ -67,4 +69,17 @@ public sealed record WorkflowReadDto(
     string? UpdatedBy,
     double? BoardX = null,
     double? BoardY = null,
-    Dictionary<Guid, string>? EntryCrons = null) : IBaseDto, IHasId;
+    Dictionary<Guid, string>? EntryCrons = null,
+    List<CacheBendDto>? CacheBends = null) : IBaseDto, IHasId;
+
+/// <summary>
+/// One bent cache line of a workflow (the dashed line from its back to a cache): how far Acto's user pulled the
+/// line's middle from its natural curve, in board units. Layout only: orchestration never reads it.
+/// <para>
+/// On a write, <c>CacheBends</c> null means "keep the bends stored", so a caller that does not know bends never
+/// straightens a line. A list, even an empty one, is the whole set for the workflow: lines it leaves out are
+/// straight, and a bend naming a cache the workflow does not use is dropped. On a read it lists only the bent
+/// lines, empty when none is. The same rules as a step's <c>WireBends</c>.
+/// </para>
+/// </summary>
+public sealed record CacheBendDto(Guid CacheId, double X, double Y);

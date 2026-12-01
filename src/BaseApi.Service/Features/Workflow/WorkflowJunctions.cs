@@ -16,6 +16,11 @@ internal static class WorkflowJunctions
     /// <paramref name="entryCrons"/> sets each entry row's own cron: a map is written exactly (a step not in it
     /// gets none), and null keeps the cron of the removed row with the same step id, if any.
     /// </para>
+    /// <para>
+    /// <paramref name="cacheBends"/> is the same for each cache line's bend (layout only): a list is the whole set (a cache
+    /// not in it is straight, a bend on a cache not in <paramref name="cacheIds"/> is dropped), and null keeps the bend
+    /// of the removed row with the same cache id.
+    /// </para>
     /// </summary>
     internal static async Task SyncAsync(
         BaseDbContext db,
@@ -24,6 +29,7 @@ internal static class WorkflowJunctions
         IReadOnlyDictionary<Guid, string>? entryCrons,
         IReadOnlyCollection<Guid>? assignmentIds,
         IReadOnlyCollection<Guid>? cacheIds,
+        IReadOnlyCollection<CacheBendDto>? cacheBends,
         bool replaceExisting,
         CancellationToken ct)
     {
@@ -32,6 +38,7 @@ internal static class WorkflowJunctions
         var cachesSet = db.Set<WorkflowCaches>();
 
         Dictionary<Guid, string?> keptCrons = [];
+        Dictionary<Guid, (double? X, double? Y)> keptBends = [];
 
         if (replaceExisting)
         {
@@ -58,6 +65,11 @@ internal static class WorkflowJunctions
             var existingCaches = await cachesSet.Where(j => j.WorkflowId == workflowId).ToListAsync(ct);
             if (existingCaches.Count > 0)
             {
+                foreach (var row in existingCaches)
+                {
+                    keptBends[row.CacheId] = (row.BendX, row.BendY);
+                }
+
                 cachesSet.RemoveRange(existingCaches);
             }
         }
@@ -83,8 +95,22 @@ internal static class WorkflowJunctions
 
         if (cacheIds is { Count: > 0 })
         {
+            var given = cacheBends?.ToDictionary(b => b.CacheId);
             await cachesSet.AddRangeAsync(
-                cacheIds.Select(id => new WorkflowCaches { WorkflowId = workflowId, CacheId = id }), ct);
+                cacheIds.Select(id =>
+                {
+                    var row = new WorkflowCaches { WorkflowId = workflowId, CacheId = id };
+                    if (given is not null)
+                    {
+                        if (given.TryGetValue(id, out var b)) (row.BendX, row.BendY) = (b.X, b.Y);
+                    }
+                    else if (keptBends.TryGetValue(id, out var k))
+                    {
+                        (row.BendX, row.BendY) = k;
+                    }
+
+                    return row;
+                }), ct);
         }
     }
 }
