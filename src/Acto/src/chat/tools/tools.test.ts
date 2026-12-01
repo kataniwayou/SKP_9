@@ -68,12 +68,12 @@ describe('workflow tools', () => {
     const o = done(await call(ctx, 'new_workflow'));
     expect(o.result).toContain('id n1');
     expect(store.state().workflows.n1).toMatchObject({ name: 'untitled', version: '1.0.0', at: { x: 700, y: 40 } });
-    expect(output.lines().at(-1)).toMatchObject({ text: 'untitled created — it is saved only when you press Save', level: 'ok' });
+    expect(output.lines().at(-1)).toMatchObject({ text: 'untitled created — it is stored only when you push', level: 'ok' });
     expect(focus).toHaveBeenCalledWith('n1');
     // refused before the question: a never-saved workflow cannot be started [user, 2026-11-23 rev 2]
     const s = done(await call(ctx, 'start', { workflow_id: 'n1' }));
     expect(s.ok).toBe(false);
-    expect(s.result).toContain('untitled was never saved: save it first');
+    expect(s.result).toContain('untitled was never pushed: push it first');
     expect(api.startWorkflow).not.toHaveBeenCalled();
     expect(done(await call(ctx, 'new_workflow', { name: 'feed' })).result).toContain('workflow feed');
   });
@@ -143,7 +143,7 @@ describe('check_workflow (final review: Save no longer checks; this asks what a 
     expect(out.result).toContain('step expand 1.0.0 [id expand] has no payload in this workflow');
     expect(out.result).toContain('requires: handler. Fix: add a payload on step expand 1.0.0 [id expand] in this workflow with handler');
     store.edit((b) => ({ ...b, workflows: { ...b.workflows, fresh: { ...b.workflows.hourly!, id: 'fresh', name: 'fresh', updatedAt: null } } }));
-    expect(done(await call(ctx, 'check_workflow', { workflow_id: 'fresh' })).result).toContain('fresh was never saved: save it first');
+    expect(done(await call(ctx, 'check_workflow', { workflow_id: 'fresh' })).result).toContain('fresh was never pushed: push it first');
   });
 });
 
@@ -153,7 +153,7 @@ describe('start of a never-saved workflow', () => {
     store.edit((b) => ({ ...b, workflows: { ...b.workflows, fresh: { ...b.workflows.hourly!, id: 'fresh', name: 'fresh', updatedAt: null } } }));
     const out = done(await call(ctx, 'start', { workflow_id: 'fresh' }));
     expect(out.ok).toBe(false);
-    expect(out.result).toContain('fresh was never saved: save it first');
+    expect(out.result).toContain('fresh was never pushed: push it first');
     expect(api.startWorkflow).not.toHaveBeenCalled();
   });
 });

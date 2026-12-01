@@ -42,10 +42,10 @@ describe('runWorkflow', () => {
     expect(validateWorkflow).toHaveBeenCalledWith('w1');
     expect(o.lines().map((l) => l.text)).toEqual([
       'orders: Start requested',
-      "Start refused · workflow orders 1.0.0 [id w1] — Workflow contains a cycle. Fix: correct every problem the workflow's check lists, save, then start it again",
+      "Start refused · workflow orders 1.0.0 [id w1] — Workflow contains a cycle. Fix: correct every problem the workflow's check lists, push, then start it again",
       // each problem names its rows from the board, each with its id [user, 2026-12-01]
-      'Start problem · workflow orders 1.0.0 [id w1] — its steps run in a loop: step fetch-orders 1.0.0 [id fetch] → step expand 1.0.0 [id expand] → step fetch-orders 1.0.0 [id fetch]. Fix: delete one wire of that loop, save, then start the workflow again',
-      'Start problem · workflow orders 1.0.0 [id w1] — step expand 1.0.0 [id expand] has no payload in this workflow, but the config schema of processor proc 1.0.0 [id p1] requires: handler. Fix: add a payload on step expand 1.0.0 [id expand] in this workflow with handler; save, then start the workflow again']);
+      'Start problem · workflow orders 1.0.0 [id w1] — its steps run in a loop: step fetch-orders 1.0.0 [id fetch] → step expand 1.0.0 [id expand] → step fetch-orders 1.0.0 [id fetch]. Fix: delete one wire of that loop, push, then start the workflow again',
+      'Start problem · workflow orders 1.0.0 [id w1] — step expand 1.0.0 [id expand] has no payload in this workflow, but the config schema of processor proc 1.0.0 [id p1] requires: handler. Fix: add a payload on step expand 1.0.0 [id expand] in this workflow with handler; push, then start the workflow again']);
     expect(o.lines().slice(1).every((l) => l.level === 'error')).toBe(true);
     expect(store.setProblems).toHaveBeenCalledWith('w1', 2);
   });
@@ -65,7 +65,7 @@ describe('runWorkflow', () => {
     const { api } = refusedWith(null);
     const store = storeOf(entry('orders', {})); const o = createOutputStore(null);
     await runWorkflow(api, store, o, liveStub(), 'w1', 'start', () => undefined);
-    expect(o.lines().map((l) => l.text)).toEqual(['orders: Start requested', "Start refused · workflow orders 1.0.0 [id w1] — Workflow contains a cycle. Fix: correct every problem the workflow's check lists, save, then start it again"]);
+    expect(o.lines().map((l) => l.text)).toEqual(['orders: Start requested', "Start refused · workflow orders 1.0.0 [id w1] — Workflow contains a cycle. Fix: correct every problem the workflow's check lists, push, then start it again"]);
     expect(store.setProblems).not.toHaveBeenCalled();
   });
   it('an accepted Start clears the count', async () => {
@@ -91,7 +91,7 @@ describe('runWorkflow', () => {
     const { api } = apiOf({ ok: false, error: { kind: 'unprocessable', status: 422, detail: 'processor liveness: x is not live' } });
     const o = createOutputStore(null);
     expect(await runWorkflow(api, storeOf(entry('orders', {})), o, liveStub(), 'w1', 'start')).toBe('failed');
-    expect(texts(o).at(-1)).toEqual(['error', "Start refused · workflow orders 1.0.0 [id w1] — processor liveness: x is not live. Fix: correct every problem the workflow's check lists, save, then start it again"]);
+    expect(texts(o).at(-1)).toEqual(['error', "Start refused · workflow orders 1.0.0 [id w1] — processor liveness: x is not live. Fix: correct every problem the workflow's check lists, push, then start it again"]);
   });
   it('a network error is a failure', async () => {
     const { api } = apiOf({ ok: false, error: { kind: 'network', message: 'down' } });

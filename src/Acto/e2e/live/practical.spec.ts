@@ -87,7 +87,7 @@ test('practical session: draft, Save by BaseAPI rows, Start by orchestration rul
     // ---- 2. Save: BaseAPI's row rules, all or nothing ----------------------------------------------------------------------
     const refused = await save(page);
     expect(refused.applied, 'one row refused: the whole push refused').not.toBe(true);
-    await expect(outLine(page, new RegExp(`^Push refused · cache ${N}-cache-2 ${REF_RE} — Unique constraint violation: root already exists\. Fix: correct what the reason names, then save$`))).toHaveCount(1);
+    await expect(outLine(page, new RegExp(`^Push refused · cache ${N}-cache-2 ${REF_RE} — Unique constraint violation: root already exists\. Fix: correct what the reason names, then push$`))).toHaveCount(1);
     expect(await stored(), 'all or nothing: no row of the push was kept').toEqual([]);
     expect((await getJson<Row[]>('/caches')).filter((c) => c.name.startsWith(N))).toEqual([]);
     // the designer fixes the row (a delete: a ghost), and the free-style design saves as drawn

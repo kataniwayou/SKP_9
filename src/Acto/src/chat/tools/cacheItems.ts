@@ -191,7 +191,7 @@ const setCacheItems: ToolDef = {
 
 const removeCacheItems: ToolDef = {
   name: 'remove_cache_items',
-  description: "Remove items of a cache by key, unsaved and as one undoable edit. A key set on the board and never saved is just forgotten. On a cache already saved every key is treated as stored and marked for removal at Save (BaseApi reports a key it does not hold as not found, which is harmless); on a cache never saved nothing is marked.",
+  description: "Remove items of a cache by key, unsaved and as one undoable edit. A key set on the board and never saved is just forgotten. On a cache already saved every key is treated as stored and marked for removal at push (BaseApi reports a key it does not hold as not found, which is harmless); on a cache never saved nothing is marked.",
   parameters: {
     type: 'object',
     properties: { cache_id: CACHE_ID, keys: { type: 'array', items: { type: 'string' } } },

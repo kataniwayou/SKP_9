@@ -100,7 +100,7 @@ describe('systemPrompt', () => {
     // no keyboard hints in any text
     for (const s of all) expect(s).not.toMatch(/Ctrl\+[A-Z]\b/);
     // Start: a never-saved workflow is refused; unsaved edits do not block it
-    expect(desc('start')).toMatch(/never saved/);
+    expect(desc('start')).toMatch(/never pushed/);
     expect(desc('start')).not.toMatch(/never unsaved changes: save first/);
     // Delete: an unknown run state refuses too
     expect(desc('delete_picked')).toMatch(/not known/);

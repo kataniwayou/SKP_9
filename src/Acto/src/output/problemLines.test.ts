@@ -23,7 +23,7 @@ describe('precise start problem lines [user, 2026-12-01]', () => {
   it('missing payload: names the step, its processor, its config schema and the required fields, each with its id', () => {
     const p = problemParts({ gate: 'missingPayload', title: 'Step has no payload its config schema requires', offending: { workflowId: 'daily', stepId: 'fetch', required: ['handler', 'topic'] } }, b(), 'daily');
     expect(p.reason).toBe("step fetch-orders 1.0.0 [id fetch] has no payload in this workflow, but the config schema orders-cfg 1.0.0 [id sc] of processor proc 1.0.0 [id p1] requires: handler, topic");
-    expect(p.fix).toBe('add a payload on step fetch-orders 1.0.0 [id fetch] in this workflow with handler, topic; save, then start the workflow again');
+    expect(p.fix).toBe('add a payload on step fetch-orders 1.0.0 [id fetch] in this workflow with handler, topic; push, then start the workflow again');
     expect(p.reason).not.toMatch(/Step has no payload its config schema requires/);
   });
   it('schema edge: names the wire, both processors and both schemas', () => {

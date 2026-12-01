@@ -121,7 +121,7 @@ test('a refused Start: the refusal and each problem a red line naming the workfl
   expect(query(`select id from workflows where id = '${w}'`)).toEqual([[w]]);
   const refused = redLine(page, new RegExp(`^${escapeRe(`Start refused · ${ref} — `)}`));
   await expect(refused).toHaveCount(1);
-  expect(await textOf(refused)).toBe(`Start refused · ${ref} — Workflow contains a cycle. Fix: correct every problem the workflow's check lists, save, then start it again`);
+  expect(await textOf(refused)).toBe(`Start refused · ${ref} — Workflow contains a cycle. Fix: correct every problem the workflow's check lists, push, then start it again`);
   const truth = (await validateStored(w)).problems;
   await expect(redLine(page, new RegExp(`^${escapeRe(`Start problem · ${ref} — `)}`))).toHaveCount(truth.length);
   const line = await textOf(redLine(page, new RegExp(`^${escapeRe(`Start problem · ${ref} — `)}`)).first());
@@ -142,14 +142,19 @@ test('a failure only the user can fix says so, in red, with Ask chat: the board 
   await expect(row.getByRole('button', { name: 'Ask chat' })).toBeVisible();
 });
 
-test('the real model, pasted a changed-elsewhere line, takes the stored step and leaves the approval to the user', async ({ page, request }) => {
+test('the real model, pasted a conflict line, names theirs and mine and asks which (it never picks); told "take the stored one", Take stored waits for the button [user, 2026-12-01]', async ({ page, request }) => {
   await needsChat(request);
   const s = await staleSave(page, 'real');
   const line = await textOf(redLine(page, /changed elsewhere in the same field/));
-  const t = await say(page, line, (_q, choices) => (choices.includes('Take stored') ? 'Take stored' : 'Cancel'));
-  test.info().annotations.push({ type: 'chat', description: JSON.stringify({ actions: t.actions, asked: t.asked }).slice(0, 1500) });
-  expect(t.asked.some((a) => a.includes('Take stored')), 'it asked the user before taking the stored step').toBe(true);
-  expect(t.failed).toEqual([]);
+  const first = await say(page, line, () => 'Cancel');
+  test.info().annotations.push({ type: 'chat', description: JSON.stringify({ reply: first.reply, actions: first.actions, asked: first.asked }).slice(0, 1500) });
+  expect(first.asked.filter((a) => /Take stored|Keep mine/.test(a)), 'no theirs-or-mine button on its own').toEqual([]);
+  expect(first.reply, 'it names theirs and mine').toContain(`${P}-real-theirs`);
+  expect(first.reply).toContain(`${P}-real-mine`);
+  await expect(page.locator('button.take-stored'), 'still the choice of the user').toHaveCount(1);
+  const t = await say(page, 'Take the stored one.', (_q, choices) => (choices.includes('Take stored') ? 'Take stored' : 'Cancel'));
+  expect(t.asked.some((a) => a.includes('Take stored')), 'it asked the user with the button before taking the stored step').toBe(true);
+  expect(t.failed.filter((f) => !/user declined/.test(f))).toEqual([]);
   expect(query(`select name from steps where id = '${s}'`)).toEqual([[`${P}-real-theirs`]]);
   await expect(page.locator('button.take-stored')).toHaveCount(0);
 });

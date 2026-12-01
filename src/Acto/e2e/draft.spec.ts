@@ -101,7 +101,7 @@ test('a refused Start lists every problem BaseAPI\'s check names and puts the co
   // the loop named step by step, each with its id, never BaseAPI's title [user, 2026-12-01]
   const step = (k: 'one' | 'two') => escapeRe(`step e2e-draft-${k} 1.0.0 [id ${id[k === 'one' ? 's1' : 's2']}]`);
   const loop = `(${step('one')} → ${step('two')} → ${step('one')}|${step('two')} → ${step('one')} → ${step('two')})`;
-  await expect(outLine(page, new RegExp(`— its steps run in a loop: ${loop}${escapeRe('. Fix: delete one wire of that loop, save, then start the workflow again')}$`))).toHaveCount(1);
+  await expect(outLine(page, new RegExp(`— its steps run in a loop: ${loop}${escapeRe('. Fix: delete one wire of that loop, push, then start the workflow again')}$`))).toHaveCount(1);
   await expect(wfNode(page, id.w!).locator('.tri-problems')).toHaveText(String(truth.length));
 });
 

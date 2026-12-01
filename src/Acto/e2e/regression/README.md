@@ -121,3 +121,33 @@ The chat test talks to the real model and runs only with the `KIMI_*` settings i
 ## Big cache, 2026-11-27
 
 `15-big-cache.spec.ts` (A1-A5) runs only with `SKP_SCALE=1`: it builds a 1,000,000-item `e2e-` cache over HTTP (about 30 s each test), and A3 starts a workflow on it. Results of the whole big-data proof (S1-S10, R1-R7, A1-A5), the dev limits it needed and what it found: [BIG-CACHE-REPORT.md](BIG-CACHE-REPORT.md).
+
+## Coverage, 2026-11-30 → 2026-12-01
+
+Plan: `docs/superpowers/plans/2026-12-01-acto-regression-since-11-30.md`.
+
+| # | Change (commit) | Pinned by (UI) | Real workflow (ES) |
+|---|---|---|---|
+| A | Cache lines bend (`221f6e9d`, `515cb138`) | 17 | 20 · the bend survives a merge and a run |
+| B | No cron label on a firing entry arrow (`515cb138`) | 17 | 20 · arrows of the running workflow |
+| C | Red failure lines for the chat, id collapsed, Ask chat (`515cb138`) | 18 | 20 · Ask chat on a Start problem and on a conflict |
+| D | Failure lines name every row with its id and the problem's source (`52adaf65`) | `draft.spec`, `live/run.spec` | 20 · the missing-payload line, fixed by the chat |
+| E | Discard · Pull · Push: field merge, dry run, Take stored / Keep mine, chat push/pull/keep_mine (`27b047f9`) | 19 | 20 · a change made elsewhere pulled in by Push; a conflict on a running workflow kept as mine |
+| F | Output says push, not save | 18, 19, 20 | — |
+
+`20-since-11-30-live.spec.ts` is live only; its Elasticsearch evidence goes to `test-results/regression-20-evidence.json`
+(per-fire dispatch stamps of both entries with their shared correlation id, E → R hand-offs, the stored bend).
+
+`21-chat-pull-push-real.spec.ts` asks the real model (KIMI_* from the acto pod's environment, never written): it pulls when asked;
+on a conflict line it names theirs and mine and asks which, never picking; told, its Keep mine / Take stored and Push wait for the
+buttons; on a Start problem line it lays the payload out from the config schema, asks for a value it cannot know (the handler),
+and its push waits for the button (an offered Start is declined). 18's real-model test follows the same rule.
+
+## Last run — 2026-12-01
+
+| Run | Result |
+|---|---|
+| `$env:ACTO_E2E_LIVE='1'; npm run e2e:regression` (headed, slowed, live, 1–20; chat not configured) | 71 passed, 10 skipped, 1 failed: 14's "no dry run for a move" also forbade the push's own `/model/validate`; narrowed to the Start check, 14 then passed live |
+| 14, 17, 18, 21 headed and live with the real model | 14 passed (14, 17, 18 non-real, 21 pull and conflict); 18-real and 21-start then fixed to the rule "never pick, ask for what cannot be known" and passed (7 + 3) |
+| 20 headed, live | passed: 3 fires on the */10 marks, both entries per correlation, E → R each fire, nothing after the stop |
+| Teardown, every run | `e2e- rows left: 0; real rows changed beyond location: 0` |

@@ -25,7 +25,7 @@ const newWorkflow: ToolDef = {
     });
     const name = ctx.store.state().workflows[id]?.name;
     if (!name) return fail('the board refused the new workflow (it is saving)', 'new workflow failed');
-    ctx.output.log(`${name} created — it is saved only when you press Save`, 'ok');
+    ctx.output.log(`${name} created — it is stored only when you push`, 'ok');
     ctx.commands.focus(id);
     return done(true, `made workflow ${name} (id ${id}); it is not saved yet`, `new workflow ${name}`);
   },
@@ -75,13 +75,13 @@ async function press(ctx: ToolContext, id: string, name: string, op: RunOp): Pro
 
 const start: ToolDef = {
   name: 'start',
-  description: "Start the saved workflow in BaseAPI (what its Start button does). It runs the saved version: unsaved changes do not block it and are not run. A workflow never saved is refused (save it first). Not undoable. The user is asked first. Answers BaseAPI's refusal reason, or that the start was accepted.",
+  description: "Start the saved workflow in BaseAPI (what its Start button does). It runs the saved version: unsaved changes do not block it and are not run. A workflow never pushed is refused (push it first). Not undoable. The user is asked first. Answers BaseAPI's refusal reason, or that the start was accepted.",
   parameters: ARG,
   async run(ctx, args, answer, pin) {
     const t = target(ctx, args, 'start', answer === undefined ? undefined : pin);
     if ('out' in t) return t.out;
     // a never-saved workflow cannot be started [user, 2026-11-23 rev 2]
-    if (!ctx.store.base().workflows[t.id]) return fail(`${t.name} was never saved: save it first`, `start ${t.name} refused`);
+    if (!ctx.store.base().workflows[t.id]) return fail(`${t.name} was never pushed: push it first`, `start ${t.name} refused`);
     if (answer === undefined) return { kind: 'ask', question: { text: `Start ${t.name}?`, choices: ['Start', 'Cancel'], pin: t.id } };
     if (answer !== 'Start') return fail('the user declined', `user declined: start ${t.name}`);
     return press(ctx, t.id, t.name, 'start');
@@ -182,12 +182,12 @@ const pull: ToolDef = {
 /** What a Start would refuse, asked of BaseAPI without starting (Save checks only the design rules) [user, 2026-11-23 rev 2]. */
 const checkWorkflow: ToolDef = {
   name: 'check_workflow',
-  description: "Ask BaseAPI what a Start of the saved workflow would refuse — cycles, missing steps, schema-edge mismatches, payloads off their config schema, missing required payloads, processor liveness — without starting it. It checks the saved version: save first to check unsaved changes. Answers every problem, or that there is none.",
+  description: "Ask BaseAPI what a Start of the saved workflow would refuse — cycles, missing steps, schema-edge mismatches, payloads off their config schema, missing required payloads, processor liveness — without starting it. It checks the saved version: push first to check unsaved changes. Answers every problem, or that there is none.",
   parameters: ARG,
   async run(ctx, args) {
     const t = target(ctx, args, 'check workflow');
     if ('out' in t) return t.out;
-    if (!ctx.store.base().workflows[t.id]) return fail(`${t.name} was never saved: save it first`, `check ${t.name} refused`);
+    if (!ctx.store.base().workflows[t.id]) return fail(`${t.name} was never pushed: push it first`, `check ${t.name} refused`);
     const r = await ctx.api.validateWorkflow(t.id);
     if (!r.ok) return fail(`could not check ${t.name}: ${describeError(r.error)}`, `check ${t.name} failed`);
     const problems = r.value.problems ?? [];

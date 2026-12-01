@@ -228,7 +228,7 @@ describe('board store', () => {
     expect(store.state().workflows.daily!.name).toBe('B');
     store.undo();
     expect(store.state().workflows.daily!.name).toBe('A');
-    expect(out.lines().filter((l) => l.level === 'error').map((l) => l.text)).toEqual([expect.stringMatching(/^Unsaved work is no longer kept across refresh — .+\. Fix: save the unsaved changes before a refresh$/)]);
+    expect(out.lines().filter((l) => l.level === 'error').map((l) => l.text)).toEqual([expect.stringMatching(/^Unsaved work is no longer kept across refresh — .+\. Fix: push the unsaved changes before a refresh$/)]);
     const again = createBoardStore(createOutputStore(null), blocked());
     expect(() => again.load(board())).not.toThrow();
   });
@@ -414,7 +414,7 @@ describe('a restored draft replays only the designer changes onto the fresh read
     full = true;
     store.edit(nameA('B')); store.edit(nameA('C'));
     expect(inner.getItem('acto.board')).toBeNull();
-    expect(out.lines().filter((l) => l.level === 'error').map((l) => l.text)).toEqual([expect.stringMatching(/^Unsaved work is no longer kept across refresh — .+\. Fix: save the unsaved changes before a refresh$/)]);
+    expect(out.lines().filter((l) => l.level === 'error').map((l) => l.text)).toEqual([expect.stringMatching(/^Unsaved work is no longer kept across refresh — .+\. Fix: push the unsaved changes before a refresh$/)]);
   });
 });
 

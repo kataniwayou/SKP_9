@@ -40,7 +40,7 @@ export function setCacheItem(b: BoardState, cacheId: Id, key: string, value: str
   return { state: { ...b, caches: { ...b.caches, [cacheId]: { ...c, itemEdits } } } };
 }
 
-/** Removes one item: a stored one is marked for removal at Save; an unsaved one is just forgotten. */
+/** Removes one item: a stored one is marked for removal at push; an unsaved one is just forgotten. */
 export function removeCacheItem(b: BoardState, cacheId: Id, key: string, stored: boolean): BoardState {
   const c = b.caches[cacheId];
   if (!c) return b;

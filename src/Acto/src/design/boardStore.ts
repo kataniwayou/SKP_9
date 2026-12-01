@@ -234,7 +234,7 @@ export function createBoardStore(output: OutputStore, session: Storage | null): 
       dropDraft();
       if (draftFailed) return;
       draftFailed = true;
-      output.log(failLine({ what: 'Unsaved work is no longer kept across refresh', reason: e instanceof Error ? e.message : String(e), fix: 'save the unsaved changes before a refresh' }), 'error');
+      output.log(failLine({ what: 'Unsaved work is no longer kept across refresh', reason: e instanceof Error ? e.message : String(e), fix: 'push the unsaved changes before a refresh' }), 'error');
     }
   };
   const notify = () => subs.forEach((f) => f());

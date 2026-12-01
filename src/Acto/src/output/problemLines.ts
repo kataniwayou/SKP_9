@@ -59,7 +59,7 @@ export interface StartProblem { gate?: string | null; title?: string | null; det
 
 export interface ProblemParts { reason: string; fix: string; by?: 'user' }
 
-const AGAIN = 'save, then start the workflow again';
+const AGAIN = 'push, then start the workflow again';
 const str = (v: unknown): string | null => (typeof v === 'string' && v ? v : null);
 const strs = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
 

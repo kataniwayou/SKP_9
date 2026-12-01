@@ -168,7 +168,8 @@ test('real workflows keep running after their schema and processor cards are mov
     evidence.t1 = iso(t1);
     expect(changes.map((c) => `${c.op} ${c.table} ${c.id}`).sort(), 'the Save sends the moved rows alone')
       .toEqual(movedIds.map((id) => `update ${id === stepless?.id ? 'processors' : 'schemas'} ${id}`).sort());
-    expect(writes.filter((w) => /\/validate$|\/diagram$/.test(w)), 'no dry run and no diagram for a move').toEqual([]);
+    // the push's own row dry run (POST /model/validate) runs on every push [user, 2026-12-01]; a move alone needs no Start check
+    expect(writes.filter((w) => /\/workflows\/[^/]+\/validate$|\/diagram$/.test(w)), 'no Start check and no diagram for a move').toEqual([]);
 
     // ---- 3 · real rows unchanged beyond location ----------------------------------------------------------------------------
     const after = await readAll();

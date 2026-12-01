@@ -42,7 +42,7 @@ export async function runWorkflow(api: StudioApi, store: BoardStore, output: Out
   const answer = await (op === 'start' ? api.startWorkflow(workflowId) : api.stopWorkflow(workflowId));
   if (!answer.ok) {
     output.log(answer.error.kind === 'unprocessable'
-      ? failLine({ what: `${verb} refused`, ref, reason: withRefs(answer.error.detail, [store.base(), store.state()]), fix: op === 'start' ? "correct every problem the workflow's check lists, save, then start it again" : 'correct what the reason names, then stop it again' })
+      ? failLine({ what: `${verb} refused`, ref, reason: withRefs(answer.error.detail, [store.base(), store.state()]), fix: op === 'start' ? "correct every problem the workflow's check lists, push, then start it again" : 'correct what the reason names, then stop it again' })
       : failLine({ what: `${verb} failed`, ref, reason: describeError(answer.error), fix: `${op} it again once BaseAPI answers` }), 'error');
     // the start names its first problem only: the workflow's check lists them all and sets the count [user, 2026-11-23 rev 2]
     if (op === 'start' && answer.error.kind === 'unprocessable') {

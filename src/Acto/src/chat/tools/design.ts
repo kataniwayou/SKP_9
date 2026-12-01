@@ -36,7 +36,7 @@ const XY = { x: { type: 'number', description: 'Board x of the left edge (option
 
 const addStepTool: ToolDef = {
   name: 'add_step',
-  description: 'Add a step that runs a processor (list_processors gives the ids), on a free spot or at x, y. It is named after the processor unless `name` is given, version 1.0.0, unsaved until Save. It takes part in no workflow until an entry arrow or wire reaches it. Answers its id.',
+  description: 'Add a step that runs a processor (list_processors gives the ids), on a free spot or at x, y. It is named after the processor unless `name` is given, version 1.0.0, unsaved until push. It takes part in no workflow until an entry arrow or wire reaches it. Answers its id.',
   parameters: { type: 'object', properties: { processor_id: { type: 'string' }, name: { type: 'string' }, ...XY }, required: ['processor_id'], additionalProperties: false },
   async run(ctx, args) {
     const pid = text(args, 'processor_id');
@@ -57,7 +57,7 @@ const addStepTool: ToolDef = {
 
 const addCacheTool: ToolDef = {
   name: 'add_cache',
-  description: 'Add a cache named `name` (else cache, cache-2, …) with root `root`, version 1.0.0, unsaved until Save, on a free spot or at x, y. BaseAPI refuses to save a cache without a root. Answers its id.',
+  description: 'Add a cache named `name` (else cache, cache-2, …) with root `root`, version 1.0.0, unsaved until push, on a free spot or at x, y. BaseAPI refuses to save a cache without a root. Answers its id.',
   parameters: { type: 'object', properties: { name: { type: 'string' }, root: { type: 'string' }, ...XY }, additionalProperties: false },
   async run(ctx, args) {
     const id = ctx.newId();
