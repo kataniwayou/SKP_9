@@ -34,15 +34,18 @@ describe('runWorkflow', () => {
     return { api: { startWorkflow, validateWorkflow } as unknown as StudioApi, validateWorkflow };
   };
   it('a refused Start lists every problem from the workflow check and sets the count', async () => {
-    const { api, validateWorkflow } = refusedWith([{ gate: 'cycle', title: 'Workflow contains a cycle', detail: 'a -> b -> a' }, { gate: 'missingPayload', title: 'Step has no payload its config schema requires', detail: 'step s: handler' }]);
+    const { api, validateWorkflow } = refusedWith([
+      { gate: 'cycle', title: 'Workflow contains a cycle', detail: 'a -> b -> a', offending: { stepChain: ['fetch', 'expand', 'fetch'] } },
+      { gate: 'missingPayload', title: 'Step has no payload its config schema requires', detail: 'step s: handler', offending: { workflowId: 'w1', stepId: 'expand', required: ['handler'] } }]);
     const store = storeOf(entry('orders', {})); const o = createOutputStore(null);
     expect(await runWorkflow(api, store, o, liveStub(), 'w1', 'start', () => undefined)).toBe('failed');
     expect(validateWorkflow).toHaveBeenCalledWith('w1');
     expect(o.lines().map((l) => l.text)).toEqual([
       'orders: Start requested',
       "Start refused · workflow orders 1.0.0 [id w1] — Workflow contains a cycle. Fix: correct every problem the workflow's check lists, save, then start it again",
-      'Start problem · workflow orders 1.0.0 [id w1] — Workflow contains a cycle: a -> b -> a. Fix: correct it, save, then start the workflow again',
-      'Start problem · workflow orders 1.0.0 [id w1] — Step has no payload its config schema requires: step s: handler. Fix: correct it, save, then start the workflow again']);
+      // each problem names its rows from the board, each with its id [user, 2026-12-01]
+      'Start problem · workflow orders 1.0.0 [id w1] — its steps run in a loop: step fetch-orders 1.0.0 [id fetch] → step expand 1.0.0 [id expand] → step fetch-orders 1.0.0 [id fetch]. Fix: delete one wire of that loop, save, then start the workflow again',
+      'Start problem · workflow orders 1.0.0 [id w1] — step expand 1.0.0 [id expand] has no payload in this workflow, but the config schema of processor proc 1.0.0 [id p1] requires: handler. Fix: add a payload on step expand 1.0.0 [id expand] in this workflow with handler; save, then start the workflow again']);
     expect(o.lines().slice(1).every((l) => l.level === 'error')).toBe(true);
     expect(store.setProblems).toHaveBeenCalledWith('w1', 2);
   });

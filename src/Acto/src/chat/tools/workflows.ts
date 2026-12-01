@@ -5,6 +5,8 @@ import { addWorkflow, setWorkflowField } from '../../design/edits';
 import { nameOf, saveBoard, takeStored } from '../../design/saveBoard';
 import { runWorkflow, type RunOp } from '../../operate/runWorkflow';
 import { statusOf } from '../../live/liveState';
+import { USER_ONLY } from '../../output/failure';
+import { problemParts } from '../../output/problemLines';
 import type { ToolContext, ToolDef, ToolOutcome } from '../toolTypes';
 import { applyState, done, fail, linesSince, NO_ARGS, target, textOf, withOutput, WORKFLOW_ID } from './common';
 
@@ -153,7 +155,11 @@ const checkWorkflow: ToolDef = {
     const problems = r.value.problems ?? [];
     return done(true, problems.length === 0
       ? `${t.name}: nothing a Start would refuse`
-      : `${t.name}: ${problems.length} problem${problems.length === 1 ? '' : 's'} a Start would refuse: ${problems.map((p) => `${p.title ?? p.gate} — ${p.detail ?? ''}`).join('; ')}`, `checked ${t.name}`);
+      : `${t.name}: ${problems.length} problem${problems.length === 1 ? '' : 's'} a Start would refuse: ${problems.map((p) => {
+        // the same wording as Output's Start problem lines: every row named with its id [user, 2026-12-01]
+        const { reason, fix, by } = problemParts(p, [ctx.store.base(), ctx.store.state()], t.id);
+        return `${reason}. Fix: ${fix}${by === 'user' ? ` ${USER_ONLY}` : ''}`;
+      }).join('; ')}`, `checked ${t.name}`);
   },
 };
 

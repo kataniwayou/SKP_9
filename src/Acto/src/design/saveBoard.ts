@@ -5,6 +5,7 @@ import { loadBoard } from '../board/loadBoard';
 import type { Id } from '../model/graph';
 import { failLine, type FailRef } from '../output/failure';
 import type { OutputStore } from '../output/outputStore';
+import { withRefs } from '../output/problemLines';
 import type { BoardState } from './board';
 import { SAVING_REFUSAL, type BoardStore } from './boardStore';
 import { affectedWorkflows, boardChanges, type ModelChange, type BoardTable } from './changes';
@@ -87,11 +88,12 @@ export function failureLine(r: Result, boards: BoardState[]): string {
   const ref = refOf(boards, row.table, row.id);
   if (r.table === 'cache_items') {
     if (r.status === 404) return failLine({ what: 'Save failed', ref, reason: 'the cache is gone from BaseAPI; its item edits were not saved', fix: 'reload the page', by: 'user' });
-    return failLine({ what: 'Save refused', ref, reason: `items not saved: ${problemMessage(r.problem)}`, fix: 'correct or remove the items it names, then save' });
+    return failLine({ what: 'Save refused', ref, reason: `items not saved: ${withRefs(problemMessage(r.problem), boards)}`, fix: 'correct or remove the items it names, then save' });
   }
   if (isStale(r)) return failLine({ what: 'Save refused', ref, reason: 'changed elsewhere since the board read it', fix: 'take the stored version (your change to it is dropped), then save' });
   if (r.status === 404) return failLine({ what: 'Save refused', ref, reason: 'it is gone from BaseAPI', fix: 'take the stored version (your change to it is dropped), then save' });
-  return failLine({ what: 'Save refused', ref, reason: problemMessage(r.problem), fix: 'correct what the reason names, then save' });
+  // BaseAPI's reason names rows by id: each one on the board is named in full [user, 2026-12-01]
+  return failLine({ what: 'Save refused', ref, reason: withRefs(problemMessage(r.problem), boards), fix: 'correct what the reason names, then save' });
 }
 
 /** Logs every failed result (failureLine); returns changedKeys-style key to the short message the board shows (failureText). */

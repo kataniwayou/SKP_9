@@ -48,7 +48,7 @@ test('a complex workflow built in the UI: Start rules, a real start and stop, th
     await selectWorkflowAlone(page, saved);
     await toolbar(page, 'workflow').getByRole('button', { name: '▶ Start' }).click();
     await expect(outLine(page, new RegExp(`^Start refused · workflow ${N} ${REF_RE} — `))).toHaveCount(1);
-    await expect(outLine(page, new RegExp(`^Start problem · workflow ${N} ${REF_RE} — Step has no payload its config schema requires: .*${N}-norm-b`))).toHaveCount(1);
+    await expect(outLine(page, new RegExp(`^Start problem · workflow ${N} ${REF_RE} — step ${N}-norm-b ${REF_RE} has no payload in this workflow, but the config schema [^ ]+ ${REF_RE} of processor [^ ]+ ${REF_RE} requires: handler[.] Fix: add a payload on step ${N}-norm-b `))).toHaveCount(1);
     await expect(wfNode(page, saved).locator('.tri-problems')).toHaveText('1');
     expect((await getJson<Row>(`/workflows/${saved}`)).name).toBe(N);
 

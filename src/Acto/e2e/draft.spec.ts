@@ -1,6 +1,6 @@
 import { test, expect } from './fixtures';
 import {
-  drawEntry, dropTool, field, ghost, openAt, outLine, pickStep, selbar, regionPoint, renameTo, save, saveButton, selectWorkflowAlone, stNode, toolbar,
+  drawEntry, dropTool, escapeRe, field, ghost, openAt, outLine, pickStep, selbar, regionPoint, renameTo, save, saveButton, selectWorkflowAlone, stNode, toolbar,
   toolboxStep, validateStored, waitLoaded, wfNode, workflowTool, PROC_B,
 } from './helpers';
 import { seed } from './seed';
@@ -97,10 +97,11 @@ test('a refused Start lists every problem BaseAPI\'s check names and puts the co
   expect(truth.some((p) => p.gate === 'cycle')).toBe(true);
   await expect(outLine(page, /^Start refused · workflow e2e-draft-wf \S+ \[id [^\]]+\] — /)).toHaveCount(1);
   // each problem its own red line, naming the workflow by id for the chat [user, 2026-12-01]
-  for (const p of truth) {
-    const reason = `${p.title ?? p.gate}: ${p.detail ?? ''}`.replace(/[.\s]+$/, '');
-    await expect(outLine(page, `Start problem · workflow e2e-draft-wf 1.0.0 [id ${id.w}] — ${reason}. Fix: correct it, save, then start the workflow again`)).toHaveCount(1);
-  }
+  await expect(outLine(page, new RegExp(`^${escapeRe(`Start problem · workflow e2e-draft-wf 1.0.0 [id ${id.w}] — `)}`))).toHaveCount(truth.length);
+  // the loop named step by step, each with its id, never BaseAPI's title [user, 2026-12-01]
+  const step = (k: 'one' | 'two') => escapeRe(`step e2e-draft-${k} 1.0.0 [id ${id[k === 'one' ? 's1' : 's2']}]`);
+  const loop = `(${step('one')} → ${step('two')} → ${step('one')}|${step('two')} → ${step('one')} → ${step('two')})`;
+  await expect(outLine(page, new RegExp(`— its steps run in a loop: ${loop}${escapeRe('. Fix: delete one wire of that loop, save, then start the workflow again')}$`))).toHaveCount(1);
   await expect(wfNode(page, id.w!).locator('.tri-problems')).toHaveText(String(truth.length));
 });
 

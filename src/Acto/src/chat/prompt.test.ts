@@ -14,6 +14,7 @@ describe('systemPrompt', () => {
   it("takes a pasted Output failure line as a request to resolve it, by the id, with save, start and stop left to the user's buttons [user, 2026-12-01]", () => {
     expect(prompt).toMatch(/# Output failure lines/);
     expect(prompt).toMatch(/find the entity by its id, never by its name/);
+    expect(prompt).toMatch(/may name several rows .*find each one by its own id/);
     expect(prompt).toMatch(/When the fix ends in save, start or stop, call that tool once the rest is done: Acto asks the user with buttons, and their answer is the final approval/);
     expect(prompt).toMatch(/A fix marked "\(yours: the chat cannot do this\)" is not yours/);
     expect(prompt).toMatch(/9\. Never save, start or stop on your own: only when the user asked for that in this conversation, or sent an Output failure line whose fix ends in it/);

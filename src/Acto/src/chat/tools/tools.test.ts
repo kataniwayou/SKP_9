@@ -132,12 +132,16 @@ describe('workflow tools', () => {
 describe('check_workflow (final review: Save no longer checks; this asks what a Start would refuse)', () => {
   it('answers every problem BaseAPI finds in the saved workflow, and refuses a never-saved one', async () => {
     const { ctx, api, store } = setup();
-    api.validateWorkflow!.mockResolvedValue({ ok: true, value: { valid: false, problems: [{ gate: 'cycle', title: 'Workflow contains a cycle', detail: 'a -> a' }, { gate: 'missingPayload', title: 'Step has no payload its config schema requires', detail: 'handler' }] } });
+    api.validateWorkflow!.mockResolvedValue({ ok: true, value: { valid: false, problems: [
+      { gate: 'cycle', title: 'Workflow contains a cycle', detail: 'a -> a', offending: { stepChain: ['fetch', 'expand', 'fetch'] } },
+      { gate: 'missingPayload', title: 'Step has no payload its config schema requires', detail: 'handler', offending: { workflowId: 'daily', stepId: 'expand', required: ['handler'] } }] } });
     const out = done(await call(ctx, 'check_workflow', { workflow_id: 'daily' }));
     expect(out.ok).toBe(true);
     expect(api.validateWorkflow).toHaveBeenCalledWith('daily');
-    expect(out.result).toContain('Workflow contains a cycle — a -> a');
-    expect(out.result).toContain('Step has no payload its config schema requires — handler');
+    // the same precise wording as Output's Start problem lines [user, 2026-12-01]
+    expect(out.result).toContain('its steps run in a loop: step fetch-orders 1.0.0 [id fetch] → step expand 1.0.0 [id expand] → step fetch-orders 1.0.0 [id fetch]. Fix: delete one wire of that loop');
+    expect(out.result).toContain('step expand 1.0.0 [id expand] has no payload in this workflow');
+    expect(out.result).toContain('requires: handler. Fix: add a payload on step expand 1.0.0 [id expand] in this workflow with handler');
     store.edit((b) => ({ ...b, workflows: { ...b.workflows, fresh: { ...b.workflows.hourly!, id: 'fresh', name: 'fresh', updatedAt: null } } }));
     expect(done(await call(ctx, 'check_workflow', { workflow_id: 'fresh' })).result).toContain('fresh was never saved: save it first');
   });
