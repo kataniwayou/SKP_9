@@ -193,10 +193,10 @@ public sealed class NormalizationPipelineTests
     public void TheResultCarriesTheHandlersCompletedVerdict()
     {
         var result = Pipeline(new FakeTranscoder()).Run(
-            Archive("in.zip", Leaf("a.wav", "x")), new RecordingHandler { Verdict = ArtistVerdict.Listed },
+            Archive("in.zip", Leaf("a.wav", "x")), new RecordingHandler { Verdict = WhitelistVerdict.Listed },
             FieldWhitelists.Roles(), CancellationToken.None);
 
-        Assert.Equal(ArtistVerdict.Listed, result.Verdict);
+        Assert.Equal(WhitelistVerdict.Listed, result.Verdict);
     }
 
     [Fact]

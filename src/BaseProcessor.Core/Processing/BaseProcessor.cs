@@ -150,7 +150,7 @@ public abstract class BaseProcessor
     /// <see cref="SendToPostAsync(byte[], Guid, CancellationToken)"/>, with the author's reason for this
     /// branch's completion.
     /// <para>
-    /// <b>The verdict is a value of the author's own enum</b> (<c>ArtistVerdict.Listed</c>). The
+    /// <b>The verdict is a value of the author's own enum</b> (<c>WhitelistVerdict.Listed</c>). The
     /// framework writes it by name on this branch's Completed record, as <c>attributes.Verdict</c> with
     /// <c>attributes.VerdictKind</c>, so a board can stack the step's outcomes by why they happened.
     /// It never reaches the wire or the routing. Each branch of a fan-out carries the verdict given on

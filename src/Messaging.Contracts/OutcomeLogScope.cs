@@ -44,7 +44,7 @@ public static class OutcomeLogScope
     /// <summary>The author's reason for the outcome: the name of its enum value, e.g. <c>Unlisted</c>.</summary>
     public const string Verdict = "Verdict";
 
-    /// <summary>The author's enum type that <see cref="Verdict"/> belongs to, e.g. <c>ArtistVerdict</c>.</summary>
+    /// <summary>The author's enum type that <see cref="Verdict"/> belongs to, e.g. <c>WhitelistVerdict</c>.</summary>
     public const string VerdictKind = "VerdictKind";
 
     /// <summary>

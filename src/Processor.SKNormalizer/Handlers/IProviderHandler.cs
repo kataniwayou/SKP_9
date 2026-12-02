@@ -34,7 +34,7 @@ public interface IProviderHandler
     /// <b>A constant of the handler, because completion means every gate passed.</b> A handler whose
     /// gate refuses a document says why on the exception it throws; reaching the send means nothing
     /// refused, so the reason for a completion is the same for every document this handler completes.
-    /// The framework writes it on the Completed record. See <see cref="ArtistVerdict"/>.
+    /// The framework writes it on the Completed record. See <see cref="WhitelistVerdict"/>.
     /// </para>
     /// </summary>
     Enum? CompletedVerdict { get; }

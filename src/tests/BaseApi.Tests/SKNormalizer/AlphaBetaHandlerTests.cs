@@ -58,7 +58,9 @@ public sealed class AlphaBetaHandlerTests
             new TreeAssembler(), new XmlMetadataRenderer(), new FakeTranscoder());
 
         return pipeline.Run(
-            root, handler, FieldWhitelists.Roles((AcmeHandler.ArtistRole, FieldWhitelists.AdmitAll)),
+            root, handler, FieldWhitelists.Roles(
+                (AcmeHandler.ArtistRole, FieldWhitelists.AdmitAll),
+                (AcmeHandler.AlbumRole, FieldWhitelists.AdmitAll)),
             CancellationToken.None).Document;
     }
 

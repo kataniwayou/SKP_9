@@ -64,14 +64,21 @@ public sealed class AcmeHandler(TimeProvider clock) : ProviderHandlerBase
     /// </summary>
     public const string ArtistRole = "artist";
 
-    /// <summary>The roles <see cref="Augment"/> reads.</summary>
-    public override IReadOnlyList<string> Whitelists => [ArtistRole];
+    /// <summary>
+    /// The role whose list checks the album. Must match a name in the config schema's
+    /// <c>whitelists.propertyNames</c> and Acme's required roles there.
+    /// </summary>
+    public const string AlbumRole = "album";
+
+    /// <summary>The roles <see cref="Augment"/> reads: the artist first, then the album.</summary>
+    public override IReadOnlyList<string> Whitelists => [ArtistRole, AlbumRole];
 
     /// <summary>
-    /// A completed Acme document passed the artist gate for every item (<see cref="Augment"/> cancels
-    /// otherwise), so its reason is always <see cref="ArtistVerdict.Listed"/>.
+    /// A completed Acme document passed the artist gate and then the album gate for every item
+    /// (<see cref="Augment"/> cancels otherwise), so its reason is always
+    /// <see cref="WhitelistVerdict.Listed"/>.
     /// </summary>
-    public override Enum? CompletedVerdict => ArtistVerdict.Listed;
+    public override Enum? CompletedVerdict => WhitelistVerdict.Listed;
 
     /// <summary>
     /// Stage 1. Groups the root's entries by BASENAME, so <c>track01.wav</c> and <c>track01.json</c>
@@ -242,14 +249,17 @@ public sealed class AcmeHandler(TimeProvider clock) : ProviderHandlerBase
     }
 
     /// <summary>
-    /// Stage 4. The two things knowable without reading anything — who, and when — and the artist
-    /// gate.
+    /// Stage 4. The two things knowable without reading anything — who, and when — and the two
+    /// whitelist gates, the artist first and then the album.
     /// <para>
     /// <b>The artist is checked against the workflow's <see cref="ArtistRole"/> whitelist, and a miss
     /// ends the branch.</b>
     /// The dictionary maps the artist as the provider wrote it to the form this system publishes, so
     /// a hit both admits the item and replaces <c>&lt;descriptive&gt;&lt;artist&gt;</c> with the
-    /// canonical spelling. A miss is <see cref="CancelledException"/> rather than
+    /// canonical spelling. The album is then checked against the <see cref="AlbumRole"/> whitelist the
+    /// same way, and ONLY once the artist has passed: an unlisted artist cancels without the album
+    /// list being asked, so the verdict (<see cref="WhitelistVerdict.ArtistUnlisted"/> or
+    /// <see cref="WhitelistVerdict.AlbumUnlisted"/>) names the list that stopped the document. A miss is <see cref="CancelledException"/> rather than
     /// <see cref="FailedException"/>: an unapproved artist is a document this workflow is not meant
     /// to carry, not a document it could not read, and the two deserve different outcomes on the
     /// step.
@@ -264,7 +274,8 @@ public sealed class AcmeHandler(TimeProvider clock) : ProviderHandlerBase
     /// <b>An absent artist cancels too — the gate fails closed.</b> Artist is optional in the
     /// standardized document, so a sidecar may legitimately omit it, and before the gate existed
     /// such a document normalized fine. It no longer does: a gate that admits every document
-    /// carrying nothing to check is one that any upstream bypasses by dropping the field.
+    /// carrying nothing to check is one that any upstream bypasses by dropping the field. The album
+    /// gate fails closed in the same way, for the same reason.
     /// </para>
     /// </summary>
     public override void Augment(StandardMetadata metadata, SourceItem item, IWhitelists whitelists)
@@ -295,10 +306,28 @@ public sealed class AcmeHandler(TimeProvider clock) : ProviderHandlerBase
             // The verdict is the board's reason for this outcome. The absent-artist cancel above
             // carries none, deliberately: nothing was looked up (the user, 2026-11-28).
             throw new CancelledException(
-                $"artist '{metadata.Artist}' is not on this workflow's whitelist", ArtistVerdict.Unlisted);
+                $"artist '{metadata.Artist}' is not on this workflow's whitelist", WhitelistVerdict.ArtistUnlisted);
         }
 
         metadata.Artist = approved;
+
+        if (string.IsNullOrWhiteSpace(metadata.Album))
+        {
+            // Fail closed, with no verdict: nothing was looked up, as for the absent artist.
+            throw new CancelledException(
+                "the metadata sidecar names no album, and this workflow publishes only whitelisted "
+                + "albums");
+        }
+
+        if (!whitelists.For(AlbumRole).TryGet(metadata.Album, out var approvedAlbum)
+            || string.IsNullOrWhiteSpace(approvedAlbum))
+        {
+            throw new CancelledException(
+                $"album '{metadata.Album}' is not on this workflow's album whitelist",
+                WhitelistVerdict.AlbumUnlisted);
+        }
+
+        metadata.Album = approvedAlbum;
     }
 
     /// <summary>

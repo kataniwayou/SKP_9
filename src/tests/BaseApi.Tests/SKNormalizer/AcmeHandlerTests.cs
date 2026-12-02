@@ -19,9 +19,27 @@ public sealed class AcmeHandlerTests
 
     private static DateTime Stamp => new(2026, 3, 4, 5, 6, 7, DateTimeKind.Utc);
 
-    /// <summary>The role map with only the artist list — the one Acme reads.</summary>
-    private static IWhitelists Artist(IFieldWhitelist list)
-        => FieldWhitelists.Roles((AcmeHandler.ArtistRole, list));
+    /// <summary>
+    /// The role map Acme reads: the artist list, and the album list (admit-all unless a test is about
+    /// the album).
+    /// </summary>
+    private static IWhitelists Artist(IFieldWhitelist list, IFieldWhitelist? album = null)
+        => FieldWhitelists.Roles(
+            (AcmeHandler.ArtistRole, list),
+            (AcmeHandler.AlbumRole, album ?? FieldWhitelists.AdmitAll));
+
+    /// <summary>An album list that counts how often it is asked and lists nothing.</summary>
+    private sealed class RecordingWhitelist : IFieldWhitelist
+    {
+        public int Asked { get; private set; }
+
+        public bool TryGet(string field, out string? value)
+        {
+            Asked++;
+            value = null;
+            return false;
+        }
+    }
 
     private const string Sidecar = """
         {
@@ -467,7 +485,7 @@ public sealed class AcmeHandlerTests
         Assert.Contains("whitelist", ex.Message, StringComparison.Ordinal);
 
         // The outcome's reason, which the board stacks the step by.
-        Assert.Equal(ArtistVerdict.Unlisted, ex.Verdict);
+        Assert.Equal(WhitelistVerdict.ArtistUnlisted, ex.Verdict);
     }
 
     [Fact]
@@ -490,7 +508,7 @@ public sealed class AcmeHandlerTests
     }
 
     [Fact]
-    public void ASidecarWithNoArtistCancelsBecauseTheGateFailsClosed()
+    public void AMissingArtistCancelsWithNoVerdict()
     {
         // Artist is optional in the standardized document, so this shape normalized fine before the
         // gate existed. It cancels now, deliberately: a gate that admits documents carrying nothing
@@ -513,21 +531,103 @@ public sealed class AcmeHandlerTests
         var ex = Assert.Throws<CancelledException>(
             () => handler.Augment(metadata, item, Artist(FieldWhitelists.Empty)));
 
-        Assert.Contains("no artist", ex.Message, StringComparison.Ordinal);
+        Assert.Equal(
+            "the metadata sidecar names no artist, and this workflow publishes only whitelisted artists",
+            ex.Message);
 
         // Nothing was looked up, so there is no verdict (the user, 2026-11-28).
         Assert.Null(ex.Verdict);
     }
 
     [Fact]
-    public void AcmeReadsTheArtistRole()
-        => Assert.Equal([AcmeHandler.ArtistRole], Handler().Whitelists);
+    public void AcmeReadsArtistAndAlbum()
+        => Assert.Equal(["artist", "album"], Handler().Whitelists);
+
+    private static (AcmeHandler Handler, SourceItem Item, StandardMetadata Metadata) Mapped(string sidecar = Sidecar)
+    {
+        var handler = Handler();
+        var item = Assert.Single(handler.Locate(
+            Archive(Leaf("track01.wav", Wav), Leaf("track01.json", sidecar))));
+
+        return (handler, item, handler.Map(item));
+    }
+
+    [Fact]
+    public void AnUnlistedArtistCancelsWithoutLookingUpTheAlbum()
+    {
+        var (handler, item, metadata) = Mapped();
+        var album = new RecordingWhitelist();
+
+        var ex = Assert.Throws<CancelledException>(
+            () => handler.Augment(metadata, item, Artist(FieldWhitelists.Empty, album)));
+
+        Assert.Equal(WhitelistVerdict.ArtistUnlisted, ex.Verdict);
+        Assert.Equal(0, album.Asked);
+    }
+
+    [Fact]
+    public void AListedArtistAndAnUnlistedAlbumCancelsAlbumUnlisted()
+    {
+        var (handler, item, metadata) = Mapped();
+
+        var ex = Assert.Throws<CancelledException>(
+            () => handler.Augment(
+                metadata, item, Artist(FieldWhitelists.AdmitAll, FieldWhitelists.Empty)));
+
+        Assert.Equal("album 'Field Recordings' is not on this workflow's album whitelist", ex.Message);
+        Assert.Equal(WhitelistVerdict.AlbumUnlisted, ex.Verdict);
+    }
+
+    [Fact]
+    public void BothListedCompleteWithBothCanonicalValues()
+    {
+        var (handler, item, metadata) = Mapped("""
+            {
+              "title": "Nocturne in E-flat",
+              "artist": "daft punk",
+              "album": "field recordings",
+              "recordedUtc": "2026-03-04T05:06:07Z",
+              "audio": { "file": "track01.wav", "sampleRateHz": 44100, "channels": 2, "durationSeconds": 184.2 }
+            }
+            """);
+
+        handler.Augment(
+            metadata,
+            item,
+            Artist(
+                FieldWhitelists.Mapping(("daft punk", "Daft Punk")),
+                FieldWhitelists.Mapping(("field recordings", "Field Recordings"))));
+
+        Assert.Equal("Daft Punk", metadata.Artist);
+        Assert.Equal("Field Recordings", metadata.Album);
+    }
+
+    [Fact]
+    public void AMissingAlbumCancelsWithNoVerdict()
+    {
+        var (handler, item, metadata) = Mapped("""
+            {
+              "title": "Nocturne in E-flat",
+              "artist": "Unknown",
+              "recordedUtc": "2026-03-04T05:06:07Z",
+              "audio": { "file": "track01.wav", "sampleRateHz": 44100, "channels": 2, "durationSeconds": 184.2 }
+            }
+            """);
+
+        var ex = Assert.Throws<CancelledException>(
+            () => handler.Augment(metadata, item, Artist(FieldWhitelists.AdmitAll)));
+
+        Assert.Equal(
+            "the metadata sidecar names no album, and this workflow publishes only whitelisted albums",
+            ex.Message);
+        Assert.Null(ex.Verdict);
+    }
 
     [Fact]
     public void ACompletedAcmeDocumentIsListed()
     {
         // Completion means every artist passed the gate, so the reason is the same for every one.
-        Assert.Equal(ArtistVerdict.Listed, Handler().CompletedVerdict);
+        Assert.Equal(WhitelistVerdict.Listed, Handler().CompletedVerdict);
     }
 
     [Fact]

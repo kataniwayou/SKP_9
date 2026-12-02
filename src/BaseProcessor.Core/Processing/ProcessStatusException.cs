@@ -27,7 +27,7 @@ namespace BaseProcessor.Core.Processing;
 /// </para>
 /// <para>
 /// <b>An optional verdict: the author's reason for this outcome.</b> A value of the author's own enum
-/// (<c>ArtistVerdict.Unlisted</c>), written by name onto this outcome's record as
+/// (<c>WhitelistVerdict.ArtistUnlisted</c>), written by name onto this outcome's record as
 /// <c>attributes.Verdict</c> with its type as <c>attributes.VerdictKind</c>, so a board can stack the
 /// step's outcomes by why they happened. The framework never reads its meaning, and it never reaches
 /// the wire or the routing. A value the enum does not define keeps the outcome and drops the verdict.
