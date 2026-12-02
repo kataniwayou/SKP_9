@@ -29,6 +29,14 @@ NF=$(python -c "import json,sys;print(len(json.load(open(sys.argv[1]))['entryCro
 echo "one-shot entry cron: $CRON"
 trap 'echo "ERROR: stopping $WF"; curl -s -X POST "$API/orchestration/stop" -H "Content-Type: application/json" --data "\"$WF\"" -o /dev/null -w "stop %{http_code}\n"' ERR
 curl -sf -X PUT "$API/workflows/$WF" -H 'Content-Type: application/json' --data @"$DIR/wf-oneshot-$LABEL.json" -o /dev/null -w "PUT one-shot %{http_code}\n"
+# BaseApi refuses (422 workflowRunning) a start while the workflow is live, and a stop is queued: stop, wait until it leaves /live
+curl -s -X POST "$API/orchestration/stop" -H 'Content-Type: application/json' --data "\"$WF\"" -o /dev/null -w "stop before start %{http_code}\n"
+for i in $(seq 1 30); do
+  LIVE=$(curl -sf "$API/orchestration/live")
+  case "$LIVE" in *"$WF"*) ;; *) break ;; esac
+  [ "$i" = 30 ] && { echo "$WF still live 60 s after stop"; exit 1; }
+  sleep 2
+done
 SINCE=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 curl -s -X POST "$API/orchestration/start" -H 'Content-Type: application/json' --data "\"$WF\"" -o /dev/null -w "start %{http_code}\n"
 

@@ -6,7 +6,7 @@ import {
   clickEmptyBoard, entry, entryEdge, inspector, marks, newStep, newWorkflow, offMark, openAt, outLine, save, selectWorkflowAlone,
   setCondition, toolbar, wfNode, wire,
 } from '../helpers';
-import { ENTRY_DISPATCHED, FROZEN_SKIPPED, HANDED_OFF, getJson, orchestrate, settledLogs, type LogRecord, type Row } from '../stack';
+import { ENTRY_DISPATCHED, FROZEN_SKIPPED, HANDED_OFF, getJson, orchestrate, settledLogs, stopAndWait, type LogRecord, type Row } from '../stack';
 
 // Regression 12 (user, 2026-11-25): what the board says about an entry arrow that never fires is what the orchestrator does.
 // One workflow, built in the UI, two entry steps on one cron and a third with none:
@@ -94,8 +94,9 @@ test('frozen and unscheduled entries in the orchestrator\'s own records: skipped
     const t1 = Date.now();
     await sleep(22_000);
 
-    // ---- phase 3: Start re-issued (the toolbar offers only Stop while running: BaseApi's start, idempotent), 25 s ----------
+    // ---- phase 3: Start re-issued (the toolbar offers only Stop while running: Stop, wait until it is no longer live, then BaseApi's start, which refuses a live workflow), 25 s ----------
     await offMark();
+    await stopAndWait(saved);
     const restart = await orchestrate('start', saved);
     expect(restart.ok, 'the re-issued Start').toBe(true);
     const t2 = Date.now();
@@ -110,6 +111,7 @@ test('frozen and unscheduled entries in the orchestrator\'s own records: skipped
 
     // ---- phase 5: Start re-issued again: Z is skipped once more, 25 s ------------------------------------------------------
     await offMark();
+    await stopAndWait(saved);
     const restart2 = await orchestrate('start', saved);
     expect(restart2.ok, 'the second re-issued Start').toBe(true);
     const t6 = Date.now();

@@ -237,3 +237,13 @@ export async function settledLogs(terms: Record<string, string>, from: number, t
 export async function orchestrate(action: 'start' | 'stop', workflowId: string): Promise<Response> {
   return fetch(`${API}/orchestration/${action}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(workflowId) });
 }
+
+/** Stop a workflow and wait until it has left /orchestration/live (Stop is queued): a Start is refused with 422 workflowRunning while it is live. */
+export async function stopAndWait(workflowId: string, budgetMs = 60_000): Promise<void> {
+  await orchestrate('stop', workflowId);
+  const deadline = Date.now() + budgetMs;
+  while ((await getJson<string[]>('/orchestration/live')).includes(workflowId)) {
+    if (Date.now() > deadline) throw new Error(`workflow ${workflowId} still live ${budgetMs / 1000} s after Stop`);
+    await new Promise((r) => setTimeout(r, 1_000));
+  }
+}
