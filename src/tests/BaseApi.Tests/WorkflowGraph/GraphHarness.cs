@@ -127,6 +127,7 @@ internal sealed class GraphHarness : IAsyncDisposable
         new WorkflowValidator(
             Db, Loader,
             new CycleDetector(), new SchemaEdgeValidator(), new PayloadConfigSchemaValidator(),
+            new MissingCacheValidator(),
             new ProcessorLivenessValidator(redis, Clock),
             new PassThroughDryRun(Db));
 

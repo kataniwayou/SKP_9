@@ -28,6 +28,12 @@ public interface IWorkflowRunGuard
     /// dictionaries, its deleted steps' name keys). Either way the running marker goes.
     /// </summary>
     Task EndDeleteAsync(Guid workflowId, bool deleted, IReadOnlyCollection<Guid> deletedSteps, CancellationToken ct);
+
+    /// <summary>Takes the starting marker (<c>SET NX EX</c>); false when another start of it holds it.</summary>
+    Task<bool> TryBeginStartAsync(Guid workflowId, CancellationToken ct);
+
+    /// <summary>Releases the starting marker.</summary>
+    Task EndStartAsync(Guid workflowId, CancellationToken ct);
 }
 
 /// <summary>The guard over Redis (<see cref="L2ProjectionKeys"/>).</summary>
@@ -36,11 +42,17 @@ internal sealed class RedisWorkflowRunGuard : IWorkflowRunGuard
     /// <summary>Long enough for any deletion; a crashed one frees the id again by itself.</summary>
     internal static readonly TimeSpan DeletingTtl = TimeSpan.FromMinutes(2);
 
+    /// <summary>Long enough for a start's cache upload; a crashed start frees the id again by itself.</summary>
+    internal static readonly TimeSpan StartingTtl = TimeSpan.FromMinutes(5);
+
     /// <summary>Longer than any start message can wait in the control queue.</summary>
     internal static readonly TimeSpan DeletedTtl = TimeSpan.FromDays(7);
 
     /// <summary>Set while a workflow's deletion runs, with a TTL (<c>skp:deleting:{id}</c>).</summary>
     internal static string Deleting(Guid workflowId) => $"{L2ProjectionKeys.Prefix}deleting:{workflowId:D}";
+
+    /// <summary>Set while a workflow's start uploads its caches, with a TTL (<c>skp:starting:{id}</c>).</summary>
+    internal static string Starting(Guid workflowId) => $"{L2ProjectionKeys.Prefix}starting:{workflowId:D}";
 
     /// <summary>A deleted workflow's tombstone, with a TTL (<c>skp:deleted:{id}</c>).</summary>
     internal static string Deleted(Guid workflowId) => $"{L2ProjectionKeys.Prefix}deleted:{workflowId:D}";
@@ -75,6 +87,19 @@ internal sealed class RedisWorkflowRunGuard : IWorkflowRunGuard
         ct.ThrowIfCancellationRequested();
         return _multiplexer.GetDatabase().StringSetAsync(
             Deleting(workflowId), "1", DeletingTtl, When.Always, CommandFlags.None);
+    }
+
+    public async Task<bool> TryBeginStartAsync(Guid workflowId, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        return await _multiplexer.GetDatabase().StringSetAsync(
+            Starting(workflowId), "1", StartingTtl, When.NotExists, CommandFlags.None);
+    }
+
+    public async Task EndStartAsync(Guid workflowId, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        await _multiplexer.GetDatabase().KeyDeleteAsync(Starting(workflowId));
     }
 
     public async Task EndDeleteAsync(Guid workflowId, bool deleted, IReadOnlyCollection<Guid> deletedSteps, CancellationToken ct)

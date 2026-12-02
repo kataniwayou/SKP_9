@@ -39,6 +39,8 @@ public sealed class RefreshCacheHandlerTests(PostgresFixture fixture) : IAsyncLi
         public Task<bool> IsDeletingAsync(Guid workflowId, CancellationToken ct) => Task.FromResult(Deleting.Contains(workflowId));
         public Task<bool> IsDeletionRunningAsync(Guid workflowId, CancellationToken ct) => throw new NotSupportedException();
         public Task BeginDeleteAsync(Guid workflowId, CancellationToken ct) => throw new NotSupportedException();
+        public Task<bool> TryBeginStartAsync(Guid workflowId, CancellationToken ct) => throw new NotSupportedException();
+        public Task EndStartAsync(Guid workflowId, CancellationToken ct) => throw new NotSupportedException();
         public Task EndDeleteAsync(Guid workflowId, bool deleted, IReadOnlyCollection<Guid> deletedSteps, CancellationToken ct)
             => throw new NotSupportedException();
     }

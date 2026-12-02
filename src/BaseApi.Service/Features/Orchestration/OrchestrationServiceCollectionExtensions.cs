@@ -53,6 +53,7 @@ internal static class OrchestrationServiceCollectionExtensions
         services.AddScoped<CycleDetector>();
         services.AddScoped<SchemaEdgeValidator>();
         services.AddScoped<PayloadConfigSchemaValidator>();
+        services.AddScoped<MissingCacheValidator>();
         // The liveness gate's multiplexer and time-provider dependencies are already in the
         // container, registered by the base API wiring.
         services.AddScoped<ProcessorLivenessValidator>();

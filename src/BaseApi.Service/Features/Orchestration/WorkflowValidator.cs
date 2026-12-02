@@ -33,6 +33,7 @@ internal sealed class WorkflowValidator : IWorkflowValidator
     private readonly CycleDetector _cycles;
     private readonly SchemaEdgeValidator _schemaEdges;
     private readonly PayloadConfigSchemaValidator _payloads;
+    private readonly MissingCacheValidator _missingCaches;
     private readonly ProcessorLivenessValidator _liveness;
     private readonly IGraphDryRun _dryRun;
 
@@ -42,6 +43,7 @@ internal sealed class WorkflowValidator : IWorkflowValidator
         CycleDetector cycles,
         SchemaEdgeValidator schemaEdges,
         PayloadConfigSchemaValidator payloads,
+        MissingCacheValidator missingCaches,
         ProcessorLivenessValidator liveness,
         IGraphDryRun dryRun)
     {
@@ -50,6 +52,7 @@ internal sealed class WorkflowValidator : IWorkflowValidator
         _cycles = cycles;
         _schemaEdges = schemaEdges;
         _payloads = payloads;
+        _missingCaches = missingCaches;
         _liveness = liveness;
         _dryRun = dryRun;
     }
@@ -78,11 +81,12 @@ internal sealed class WorkflowValidator : IWorkflowValidator
             var loaded = await _loader.LoadL1Async(new[] { workflowId }, c);
             try
             {
-                // The start's locked order: cycle and missing step, schema edge, payload, then liveness.
+                // The start's locked order: cycle and missing step, schema edge, payload, missing cache, then liveness.
                 var found = new List<OrchestrationValidationException>();
                 found.AddRange(_cycles.Collect(loaded));
                 found.AddRange(_schemaEdges.Collect(loaded));
                 found.AddRange(_payloads.Collect(loaded));
+                found.AddRange(_missingCaches.Collect(loaded, workflowId));
                 return (loaded, found);
             }
             catch

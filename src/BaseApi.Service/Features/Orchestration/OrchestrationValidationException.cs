@@ -19,7 +19,7 @@ namespace BaseApi.Service.Features.Orchestration;
 /// </summary>
 public sealed class OrchestrationValidationException : Exception
 {
-    /// <summary>Gate discriminator: "cycle", "missingStep", "schemaEdge", "payloadConfigSchema", "missingPayload", "processorLiveness", "noEntryStep", "workflowDeleting" or "workflowRunning".</summary>
+    /// <summary>Gate discriminator: "cycle", "missingStep", "schemaEdge", "payloadConfigSchema", "missingPayload", "processorLiveness", "noEntryStep", "workflowDeleting", "workflowRunning", "missingCache" or "cacheUpload".</summary>
     public string Gate { get; }
 
     /// <summary>Gate-specific problem title.</summary>
@@ -126,6 +126,53 @@ public sealed class OrchestrationValidationException : Exception
             "Workflow is running",
             $"Workflow '{workflowId}' is running: stop it first. Deleted while running, it could never be stopped.",
             new WorkflowOffending(workflowId));
+
+    /// <summary>
+    /// Running gate on a start (2026-12-02) — the workflow is live, or another start of it holds the starting marker
+    /// (<paramref name="starting"/>): a second start would upload its caches over the first one's.
+    /// </summary>
+    public static OrchestrationValidationException WorkflowRunningOnStart(Guid workflowId, bool starting)
+        => new(
+            "workflowRunning",
+            "Workflow is running",
+            starting
+                ? $"Workflow '{workflowId}' is being started already."
+                : $"Workflow '{workflowId}' is running: stop it first, then start it again.",
+            new WorkflowOffending(workflowId));
+
+    /// <summary>Missing-cache gate (2026-12-02) — the workflow is bound to caches that no longer exist.</summary>
+    public static OrchestrationValidationException MissingCache(Guid workflowId, IReadOnlyList<Guid> cacheIds)
+        => new(
+            "missingCache",
+            "Workflow is bound to a missing cache",
+            $"Workflow '{workflowId}' is bound to {(cacheIds.Count == 1 ? "1 cache that does not exist" : $"{cacheIds.Count} caches that do not exist")}: {string.Join(", ", cacheIds.Select(c => $"'{c}'"))}.",
+            new MissingCacheOffending(workflowId, cacheIds));
+
+    /// <summary>Cache-upload gate (2026-12-02) — some of the workflow's caches did not reach L2 whole.</summary>
+    public static OrchestrationValidationException CacheUpload(Guid workflowId, int total, IReadOnlyList<CacheUploadFailure> caches)
+        => new(
+            "cacheUpload",
+            "Caches were not uploaded to L2",
+            $"{caches.Count} of {total} caches of workflow '{workflowId}' were not uploaded to L2: {string.Join(", ", caches.Select(c => $"'{c.root}'"))}.",
+            new CacheUploadOffending(workflowId, caches));
+}
+
+/// <summary>Offending payload for the missing-cache gate — the workflow and the bound cache ids that do not exist.</summary>
+public sealed record MissingCacheOffending(Guid workflowId, IReadOnlyList<Guid> cacheIds);
+
+/// <summary>One cache that did not reach L2 whole: how many items it should hold, how many were written, and why not.</summary>
+public sealed record CacheUploadFailure(Guid cacheId, string root, long expected, long written, string reason);
+
+/// <summary>Offending payload for the cache-upload gate — the workflow and each cache that failed.</summary>
+public sealed record CacheUploadOffending(Guid workflowId, IReadOnlyList<CacheUploadFailure> caches);
+
+/// <summary>The reasons a cache upload fails with.</summary>
+public static class CacheUploadReasons
+{
+    public const string OutOfMemory = "Redis refused the write: out of memory";
+    public const string Refused = "Redis refused the write";
+    public const string CountMismatch = "count mismatch";
+    public const string TimedOut = "timed out";
 }
 
 /// <summary>Offending payload for the deletion and running gates — the workflow.</summary>

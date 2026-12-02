@@ -308,4 +308,20 @@ public sealed class GateCollectionTests
 
         Assert.Equal(first, ((PayloadConfigSchemaOffending)ex.Offending).assignmentId);
     }
+
+    [Fact]
+    public async Task ValidateReportsMissingCache()
+    {
+        await using var h = new BaseApi.Tests.WorkflowGraph.GraphHarness();
+        var a = await h.StepAsync(await h.ProcessorAsync(), "a");
+        var wf = await h.WorkflowAsync("wf", [a]);
+        var gone = Guid.NewGuid();
+        h.Db.Set<WorkflowCaches>().Add(new WorkflowCaches { WorkflowId = wf, CacheId = gone });
+        await h.Db.SaveChangesAsync(h.Ct);
+
+        var result = await h.Validator(BaseApi.Tests.WorkflowGraph.RedisStub.AllLive(h.Clock)).ValidateAsync(wf, h.Ct);
+
+        var problem = Assert.Single(result.Problems, p => p.Gate == "missingCache");
+        Assert.Equal([gone], ((MissingCacheOffending)problem.Offending).cacheIds);
+    }
 }
