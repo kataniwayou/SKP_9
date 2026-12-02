@@ -104,7 +104,7 @@ public sealed class StartOrderTests(PostgresFixture fixture) : IAsyncLifetime
         return s;
     }
 
-    private OrchestrationService Service()
+    private OrchestrationService Service(IWorkflowRunGuard? guard = null)
     {
         var loader = Substitute.For<IWorkflowGraphLoader>();
         loader.LoadL1Async(Arg.Any<IReadOnlyList<Guid>>(), Arg.Any<CancellationToken>()).Returns(_ => Snapshot());
@@ -121,7 +121,7 @@ public sealed class StartOrderTests(PostgresFixture fixture) : IAsyncLifetime
             new StartCacheUploader(_db, Store(), writer, StartCacheUploadOptions.Default),
             _sender,
             NullLogger<OrchestrationService>.Instance,
-            Guard());
+            guard ?? Guard());
     }
 
     private void SendFails(Exception ex)
@@ -148,6 +148,42 @@ public sealed class StartOrderTests(PostgresFixture fixture) : IAsyncLifetime
         Assert.Contains("stop it first", ex.Message);
         Assert.Equal(_workflow, ex.Data["workflowId"]);
         Assert.Empty(Sent());
+        // Taken, then released by the refusal: no marker is left behind.
+        Assert.False(_l2.Has(Marker));
+        Assert.True(await Guard().TryBeginStartAsync(_workflow, Ct));
+    }
+
+    [Fact]
+    public async Task ALiveCheckAfterTheMarkerClosesTheHandlerRace()
+    {
+        // Start A holds the marker; its handler goes live and releases the marker right after start B's
+        // first guard read. Live checked before the marker, B would read "not live", then take the freed
+        // marker and upload over A's running caches. Marker first, B is refused while A still holds it.
+        await BindCacheAsync("k1");
+        Assert.True(await Guard().TryBeginStartAsync(_workflow, Ct));
+        var guard = new HandlerFinishesAfterFirstRead(Guard(), async () =>
+        {
+            await _l2.Db.SetAddAsync(L2ProjectionKeys.Live(), _workflow.ToString("D"));
+            await Guard().EndStartAsync(_workflow, Ct);
+        });
+
+        var ex = await Assert.ThrowsAsync<OrchestrationValidationException>(() => Service(guard).StartAsync(_workflow, Ct));
+
+        Assert.Equal("workflowRunning", ex.Gate);
+        Assert.Empty(Sent());
+        Assert.Equal(["TryBeginStartAsync"], guard.Calls);
+    }
+
+    [Fact]
+    public async Task ALiveWorkflowWithAFreeMarkerIsRefusedAfterTakingAndReleasingIt()
+    {
+        await _l2.Db.SetAddAsync(L2ProjectionKeys.Live(), _workflow.ToString("D"));
+        var guard = new HandlerFinishesAfterFirstRead(Guard(), () => Task.CompletedTask);
+
+        var ex = await Assert.ThrowsAsync<OrchestrationValidationException>(() => Service(guard).StartAsync(_workflow, Ct));
+
+        Assert.Contains("stop it first", ex.Message);
+        Assert.Equal(["TryBeginStartAsync", "IsLiveAsync", "EndStartAsync"], guard.Calls);
         Assert.False(_l2.Has(Marker));
     }
 
@@ -249,6 +285,51 @@ public sealed class StartOrderTests(PostgresFixture fixture) : IAsyncLifetime
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Service().StartAsync(_workflow, caller.Token));
 
         Assert.False(_l2.Has(Marker));
+    }
+
+    /// <summary>
+    /// The real guard, recording the start-path calls, with <c>handler</c> run once right after the first
+    /// <c>IsLiveAsync</c> or <c>TryBeginStartAsync</c> read: another start's handler finishing in between.
+    /// </summary>
+    private sealed class HandlerFinishesAfterFirstRead(IWorkflowRunGuard inner, Func<Task> handler) : IWorkflowRunGuard
+    {
+        private Func<Task>? _handler = handler;
+
+        public List<string> Calls { get; } = [];
+
+        private async Task<T> FirstRead<T>(string name, Task<T> read)
+        {
+            Calls.Add(name);
+            var result = await read;
+            if (_handler is { } h)
+            {
+                _handler = null;
+                await h();
+            }
+
+            return result;
+        }
+
+        public Task<bool> IsLiveAsync(Guid workflowId, CancellationToken ct)
+            => FirstRead(nameof(IsLiveAsync), inner.IsLiveAsync(workflowId, ct));
+
+        public Task<bool> TryBeginStartAsync(Guid workflowId, CancellationToken ct)
+            => FirstRead(nameof(TryBeginStartAsync), inner.TryBeginStartAsync(workflowId, ct));
+
+        public Task EndStartAsync(Guid workflowId, CancellationToken ct)
+        {
+            Calls.Add(nameof(EndStartAsync));
+            return inner.EndStartAsync(workflowId, ct);
+        }
+
+        public Task<bool> IsDeletingAsync(Guid workflowId, CancellationToken ct) => inner.IsDeletingAsync(workflowId, ct);
+
+        public Task<bool> IsDeletionRunningAsync(Guid workflowId, CancellationToken ct) => inner.IsDeletionRunningAsync(workflowId, ct);
+
+        public Task BeginDeleteAsync(Guid workflowId, CancellationToken ct) => inner.BeginDeleteAsync(workflowId, ct);
+
+        public Task EndDeleteAsync(Guid workflowId, bool deleted, IReadOnlyCollection<Guid> deletedSteps, CancellationToken ct)
+            => inner.EndDeleteAsync(workflowId, deleted, deletedSteps, ct);
     }
 
     [Fact]

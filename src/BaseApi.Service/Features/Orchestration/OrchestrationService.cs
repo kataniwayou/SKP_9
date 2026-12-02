@@ -82,15 +82,16 @@ public sealed class OrchestrationService
     /// Validates one workflow and its graph, then sends the validated definition to be projected.
     /// <para>
     /// The gate order is locked: existence, then cycle, then schema edge, then payload against config
-    /// schema, then processor liveness, then running (live or being started), then missing cache, then
-    /// the cache upload; the start message is sent last. The snapshot is disposed by the <c>using</c>
+    /// schema, then processor liveness, then the starting marker (refused while another start holds it),
+    /// then running (live), then missing cache, then the cache upload; the start message is sent last. The snapshot is disposed by the <c>using</c>
     /// declaration on success and on any throw above it.
     /// </para>
     /// <para>
-    /// <b>The starting marker.</b> Taken right after the live check, so two starts of one workflow
-    /// cannot interleave their uploads. It has no owner, so a start refused because another holds it
-    /// leaves it alone; any failure after this request took it releases it (the TTL covers a crash). A
-    /// good start keeps it: the start message's handler releases it after the live add.
+    /// <b>The starting marker.</b> Taken before the live check, so two starts of one workflow cannot
+    /// interleave their uploads, and a start cannot slip in between another start's live read and its
+    /// handler's live add. It has no owner, so a start refused because another holds it leaves it alone;
+    /// any failure after this request took it, the live refusal included, releases it (the TTL covers a
+    /// crash). A good start keeps it: the start message's handler releases it after the live add.
     /// </para>
     /// </summary>
     public async Task StartAsync(Guid workflowId, CancellationToken ct)
@@ -153,13 +154,11 @@ public sealed class OrchestrationService
             throw;
         }
 
-        // Running (2026-12-02): a change reaches a running workflow by Stop then Start, which is also what
-        // keeps a failed upload from damaging the caches its running copy reads.
-        if (await _runGuard.IsLiveAsync(workflowId, ct))
-        {
-            throw Tagged(OrchestrationValidationException.WorkflowRunningOnStart(workflowId, starting: false), workflowId);
-        }
-
+        // The marker FIRST, the live check after it. A good start keeps its marker until its handler has
+        // added the workflow to live, so with the marker held here the live set is final: checked the other
+        // way round, a start could read "not live", the other start's handler could then go live and
+        // release, and this start would take the free marker and upload over a running workflow's caches.
+        //
         // Refused WITHOUT releasing: the marker is the other start's, and it carries no owner token, so a
         // release here would free it while that start is still uploading.
         if (!await _runGuard.TryBeginStartAsync(workflowId, ct))
@@ -169,6 +168,14 @@ public sealed class OrchestrationService
 
         try
         {
+            // Running (2026-12-02): a change reaches a running workflow by Stop then Start, which is also what
+            // keeps a failed upload from damaging the caches its running copy reads. Inside the release
+            // scope: this request holds the marker now, so a refusal here frees it.
+            if (await _runGuard.IsLiveAsync(workflowId, ct))
+            {
+                throw Tagged(OrchestrationValidationException.WorkflowRunningOnStart(workflowId, starting: false), workflowId);
+            }
+
             List<CacheRefL1> versioned;
             try
             {
