@@ -218,6 +218,9 @@ Record the returned id as `<kafka-exporter-config>`.
 
 ### 2.8 `sk-normalizer-config-v5`
 
+The readable definition, valid and refused payloads, and the album cache are in
+`docs/sknormalizer-config-v5-live-example.md` (the row as it runs on dev).
+
 ```http
 POST /api/v1/schemas
 Content-Type: application/json
