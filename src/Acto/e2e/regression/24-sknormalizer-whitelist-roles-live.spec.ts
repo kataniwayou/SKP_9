@@ -50,14 +50,17 @@ async function stopAndClean(wf: string, steps: string[]) {
   for (const k of [`skp:starting:${wf}`, ...steps.map((s) => `skp:step:${s}`)]) { try { redis('unlink', k); } catch { /* none */ } }
 }
 
-/** One workflow whose only (entry) step runs sk-normalizer with `payload`, linking the given caches (root → items). */
-function oneStep(tag: string, payload: string, caches: Record<string, Record<string, string>> = {}): SeedSpec {
+/**
+ * One workflow whose only (entry) step runs sk-normalizer with `payload`, linking the given caches (root → items). `dx` shifts
+ * the whole group right, so two seeded in one test do not overlap on the board (a triangle on top of another takes its click).
+ */
+function oneStep(tag: string, payload: string, caches: Record<string, Record<string, string>> = {}, dx = 0): SeedSpec {
   const roots = Object.keys(caches);
   return {
-    steps: [{ key: 's', name: `${P}-${tag}-step`, at: { x: 300, y: 0 }, processor: NORMALIZER }],
-    caches: roots.map((root, i) => ({ key: `c${i}`, name: `${P}-${tag}-cache-${i}`, at: { x: i * 240, y: 260 }, root, items: caches[root] })),
+    steps: [{ key: 's', name: `${P}-${tag}-step`, at: { x: dx + 300, y: 0 }, processor: NORMALIZER }],
+    caches: roots.map((root, i) => ({ key: `c${i}`, name: `${P}-${tag}-cache-${i}`, at: { x: dx + i * 240, y: 260 }, root, items: caches[root] })),
     payloads: [{ key: `${tag}-p`, step: 's', payload }],
-    workflows: [{ key: 'w', name: `${P}-${tag}-wf`, at: { x: 0, y: 60 }, entry: ['s'], caches: roots.map((_, i) => `c${i}`), payloads: [`${tag}-p`] }],
+    workflows: [{ key: 'w', name: `${P}-${tag}-wf`, at: { x: dx, y: 60 }, entry: ['s'], caches: roots.map((_, i) => `c${i}`), payloads: [`${tag}-p`] }],
   };
 }
 
@@ -110,7 +113,7 @@ test('2 a misspelled role and the old cacheRoot are each refused at Start with a
   test.setTimeout(5 * 60_000);
   const roots = { a: `${P}-typo-artists`, b: `${P}-typo-albums` };
   const typo = await seed(oneStep('typo', JSON.stringify({ handler: 'Acme', whitelists: { artsit: roots.a, album: roots.b } }), { [roots.a]: items('a', 2), [roots.b]: items('b', 2) }));
-  const old = await seed(oneStep('old', JSON.stringify({ handler: 'Acme', cacheRoot: roots.a })));
+  const old = await seed(oneStep('old', JSON.stringify({ handler: 'Acme', cacheRoot: roots.a }), {}, 900));
   try {
     // a role the schema does not have (and Acme then misses its artist role)
     await pressStart(page, typo.w!);
