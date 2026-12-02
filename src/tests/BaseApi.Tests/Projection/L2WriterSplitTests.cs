@@ -114,6 +114,37 @@ public sealed class L2WriterSplitTests
     }
 
     [Fact]
+    public async Task ARefusedSharedCommandIsReportedForEveryRoot()
+    {
+        var l2 = new InMemoryL2();
+        var oom = new RedisServerException("OOM command not allowed");
+        l2.FailWrites(k => k == L2ProjectionKeys.Workflow(W), oom);
+
+        var result = await Writer(l2).WriteCachesAsync(W,
+        [
+            new CacheL1("a", new() { ["k1"] = "v1" }),
+            new CacheL1("b", new() { ["k2"] = "v2" }),
+        ], TestContext.Current.CancellationToken);
+
+        Assert.Equal(new[] { "a", "b" }, result.Keys.Order(StringComparer.Ordinal));
+        Assert.Same(oom, result["a"]);
+        Assert.Same(oom, result["b"]);
+    }
+
+    [Fact]
+    public async Task ARefusedSharedCommandWithNoRootsIsThrown()
+    {
+        var l2 = new InMemoryL2();
+        var oom = new RedisServerException("OOM command not allowed");
+        l2.FailWrites(k => k == L2ProjectionKeys.Workflow(W), oom);
+
+        var thrown = await Assert.ThrowsAsync<RedisServerException>(
+            () => Writer(l2).WriteCachesAsync(W, [], TestContext.Current.CancellationToken));
+
+        Assert.Same(oom, thrown);
+    }
+
+    [Fact]
     public async Task AConnectionFaultPropagates()
     {
         var l2 = new InMemoryL2();

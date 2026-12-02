@@ -218,6 +218,8 @@ internal sealed class ModelChangeRunner : IModelChangesValidator
                 if (entity.Table == "workflows")
                 {
                     if (await _guard.IsLiveAsync(id, ct)) throw OrchestrationValidationException.WorkflowRunning(id);
+                    // a start uploading its caches now: deleted under it, it would go live with no row behind it
+                    if (await _guard.IsStartingAsync(id, ct)) throw OrchestrationValidationException.WorkflowRunningOnStart(id, starting: true);
                     if (await _guard.IsDeletionRunningAsync(id, ct)) throw OrchestrationValidationException.WorkflowDeleting(id, "deleted again");
                 }
                 await Invoke(entity.Service.GetMethod("DeleteAsync")!, service, id, ct);

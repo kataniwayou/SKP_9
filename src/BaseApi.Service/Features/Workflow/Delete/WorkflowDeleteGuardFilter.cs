@@ -23,6 +23,8 @@ internal sealed class WorkflowDeleteGuardFilter : IAsyncActionFilter
         {
             var ct = context.HttpContext.RequestAborted;
             if (await _guard.IsLiveAsync(id, ct)) throw OrchestrationValidationException.WorkflowRunning(id);
+            // a start uploading its caches now: deleted under it, it would go live with no row behind it
+            if (await _guard.IsStartingAsync(id, ct)) throw OrchestrationValidationException.WorkflowRunningOnStart(id, starting: true);
             // a deletion running now (an id already deleted is simply not found)
             if (await _guard.IsDeletionRunningAsync(id, ct)) throw OrchestrationValidationException.WorkflowDeleting(id, "deleted again");
         }

@@ -3,6 +3,7 @@ using BaseApi.Service.Features.Orchestration.Projection;
 using BaseApi.Service.Features.Workflow.Delete;
 using BaseApi.Core.Persistence;
 using BaseApi.Service.Features.Cache;
+using BaseApi.Service.Features.Workflow;
 using Messaging.Contracts;
 using Messaging.Transport;
 using Microsoft.EntityFrameworkCore;
@@ -17,7 +18,7 @@ namespace BaseApi.Service.Features.Orchestration.Messaging;
 /// <b>The caches are already in L2 (the versioned path).</b> The start's HTTP request uploaded and verified every
 /// bound cache (<see cref="StartCacheUploader"/>) and stamped each <see cref="CacheRefL1.Version"/> with the cache
 /// row's <c>xmin</c>, read before its items. A message with no inline caches whose refs all carry a version (no refs
-/// counts) is therefore handled without validating or writing caches: deleting guard → the definition
+/// counts) is therefore handled without validating or writing caches: deleting guard → row check → the definition
 /// (<see cref="L2ProjectionWriter.WriteDefinitionAsync"/>: store, names, removed steps) → <b>the version compare</b>
 /// → the live-set add → the <c>OrchestrationStarted</c> announcement.
 /// </para>
@@ -120,6 +121,15 @@ internal sealed class StartOrchestrationHandler : IQueueMessageHandler
         if (await _runGuard.IsDeletingAsync(workflow.WorkflowId, ct).ConfigureAwait(false))
         {
             _logger.LogWarning("workflow {WorkflowId} is being deleted or was deleted; its start is not projected", workflow.WorkflowId);
+            return;
+        }
+
+        // A workflow deleted while its start uploaded its caches (2026-12-02): projected now, it would be live with no
+        // row behind it. Acknowledged, not parked, like the deleting guard. Both paths; no database (a test) skips it.
+        if (_db is not null
+            && !await _db.Set<WorkflowEntity>().AsNoTracking().AnyAsync(w => w.Id == workflow.WorkflowId, ct).ConfigureAwait(false))
+        {
+            _logger.LogWarning("workflow {WorkflowId} no longer exists; its start is not projected", workflow.WorkflowId);
             return;
         }
 

@@ -7,6 +7,7 @@ using Messaging.Contracts;
 using Messaging.Contracts.Projections;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using StackExchange.Redis;
 using Xunit;
 
@@ -56,8 +57,10 @@ public sealed class StartCacheUploaderTests(PostgresFixture fixture) : IAsyncLif
 
     private L2ProjectionWriter Writer() => new(_l2.Multiplexer, FakeStepRows.Everything());
 
+    private readonly RecordingLogger<StartCacheUploader> _log = new();
+
     private StartCacheUploader Uploader(L2ProjectionWriter? writer = null, StartCacheUploadOptions? options = null)
-        => new(_db, Store(), writer ?? Writer(), options ?? StartCacheUploadOptions.Default);
+        => new(_db, Store(), writer ?? Writer(), options ?? StartCacheUploadOptions.Default, _log);
 
     private Func<string, bool> KeysOf(CacheRefL1 r)
     {
@@ -88,6 +91,7 @@ public sealed class StartCacheUploaderTests(PostgresFixture fixture) : IAsyncLif
         Assert.Equal(await XminAsync(b.CacheId), result[1].Version);
         Assert.Equal("K1", _l2.Value(L2ProjectionKeys.CacheEntry(_workflow, a.Root, "k1")));
         Assert.Equal("X", _l2.Value(L2ProjectionKeys.CacheEntry(_workflow, b.Root, "x")));
+        Assert.Empty(_log.Records);
     }
 
     [Fact]
@@ -148,6 +152,30 @@ public sealed class StartCacheUploaderTests(PostgresFixture fixture) : IAsyncLif
         Assert.Equal(new CacheUploadFailure(b.CacheId, b.Root, 2, 0, CacheUploadReasons.OutOfMemory), offending.caches[0]);
         Assert.StartsWith("2 of 3 caches", ex.Message);
         Assert.DoesNotContain("maxmemory", ex.Message);
+    }
+
+    [Fact]
+    public async Task EachFaultedRootIsLoggedWithTheRawReply()
+    {
+        var a = await CacheAsync("a1");
+        var b = await CacheAsync("b1", "b2");
+        var c = await CacheAsync("c1");
+        var oom = new RedisServerException("OOM command not allowed when used memory > 'maxmemory'.");
+        _l2.FailWrites(KeysOf(b), oom);
+        _l2.FailWrites(KeysOf(c), oom);
+
+        await Assert.ThrowsAsync<OrchestrationValidationException>(() => Uploader().UploadAsync(_workflow, [a, b, c], Ct));
+
+        Assert.Equal(2, _log.Records.Count);
+        Assert.All(_log.Records, r =>
+        {
+            Assert.Equal(LogLevel.Warning, r.Level);
+            Assert.Contains("maxmemory", r.Message);
+            Assert.IsType<RedisServerException>(r.Exception);
+        });
+        Assert.Contains(_log.Records, r => r.Message.StartsWith($"cache {b.Root} of workflow {_workflow} was not uploaded to L2: OOM", StringComparison.Ordinal));
+        Assert.Contains(_log.Records, r => r.Message.StartsWith($"cache {c.Root} of workflow {_workflow} was not uploaded to L2: OOM", StringComparison.Ordinal));
+        Assert.All(_log.Templates, t => Assert.Equal("cache {CacheRoot} of workflow {WorkflowId} was not uploaded to L2: {Reason}", t));
     }
 
     [Fact]

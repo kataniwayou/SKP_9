@@ -40,6 +40,7 @@ public sealed class RefreshCacheItemsHandlerTests(PostgresFixture fixture)
         public Task BeginDeleteAsync(Guid workflowId, CancellationToken ct) => throw new NotSupportedException();
         public Task<bool> TryBeginStartAsync(Guid workflowId, CancellationToken ct) => throw new NotSupportedException();
         public Task EndStartAsync(Guid workflowId, CancellationToken ct) => throw new NotSupportedException();
+        public Task<bool> IsStartingAsync(Guid workflowId, CancellationToken ct) => throw new NotSupportedException();
         public Task EndDeleteAsync(Guid workflowId, bool deleted, IReadOnlyCollection<Guid> deletedSteps, CancellationToken ct)
             => throw new NotSupportedException();
     }

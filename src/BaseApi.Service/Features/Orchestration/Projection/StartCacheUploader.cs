@@ -2,6 +2,7 @@ using BaseApi.Core.Persistence;
 using BaseApi.Service.Features.Cache;
 using Messaging.Contracts;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace BaseApi.Service.Features.Orchestration.Projection;
 
@@ -34,11 +35,13 @@ internal sealed record StartCacheUploadOptions(TimeSpan Timeout)
 /// a ref whose row vanished after the <c>missingCache</c> gate fails "count mismatch" with 0 expected.
 /// Every failed cache is listed in one <see cref="OrchestrationValidationException.CacheUpload"/>.
 /// Anything that is not a server reply (connection loss, a Redis timeout, a zero-root shared fault)
-/// propagates: the outcome is unknown, which is not a 422.
+/// propagates: the outcome is unknown, which is not a 422. The raw server reply never reaches the 422; it is
+/// logged as a warning, once per failed root.
 /// </para>
 /// </summary>
 internal sealed class StartCacheUploader(
-    BaseDbContext db, CacheItemsStore items, L2ProjectionWriter writer, StartCacheUploadOptions options)
+    BaseDbContext db, CacheItemsStore items, L2ProjectionWriter writer, StartCacheUploadOptions options,
+    ILogger<StartCacheUploader> logger)
 {
     public async Task<List<CacheRefL1>> UploadAsync(Guid workflowId, IReadOnlyList<CacheRefL1> refs, CancellationToken ct)
     {
@@ -70,6 +73,7 @@ internal sealed class StartCacheUploader(
 
         // (3) + (4) under the timeout.
         var verified = new HashSet<Guid>();
+        var logged = new HashSet<string>(StringComparer.Ordinal);
         using var timeout = new CancellationTokenSource(options.Timeout);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, timeout.Token);
         try
@@ -82,10 +86,16 @@ internal sealed class StartCacheUploader(
                 var (rootPresent, written) = await writer.ReadCacheStateAsync(workflowId, r.Root)
                     .WaitAsync(linked.Token).ConfigureAwait(false);
                 var want = expected[r.CacheId];
-
-                var reason = faults.GetValueOrDefault(r.Root) switch
+                var fault = faults.GetValueOrDefault(r.Root);
+                if (fault is not null && logged.Add(r.Root))
                 {
-                    { } fault when fault.Message.StartsWith("OOM", StringComparison.Ordinal) => CacheUploadReasons.OutOfMemory,
+                    logger.LogWarning(fault, "cache {CacheRoot} of workflow {WorkflowId} was not uploaded to L2: {Reason}",
+                        r.Root, workflowId, fault.Message);
+                }
+
+                var reason = fault switch
+                {
+                    { } f when f.Message.StartsWith("OOM", StringComparison.Ordinal) => CacheUploadReasons.OutOfMemory,
                     { } => CacheUploadReasons.Refused,
                     null when !rootPresent || written != want => CacheUploadReasons.CountMismatch,
                     null => null,

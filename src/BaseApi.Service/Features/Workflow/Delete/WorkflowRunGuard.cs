@@ -34,6 +34,9 @@ public interface IWorkflowRunGuard
 
     /// <summary>Releases the starting marker.</summary>
     Task EndStartAsync(Guid workflowId, CancellationToken ct);
+
+    /// <summary>Whether a start of it holds the starting marker now: a deletion of it must not happen.</summary>
+    Task<bool> IsStartingAsync(Guid workflowId, CancellationToken ct);
 }
 
 /// <summary>The guard over Redis (<see cref="L2ProjectionKeys"/>).</summary>
@@ -100,6 +103,12 @@ internal sealed class RedisWorkflowRunGuard : IWorkflowRunGuard
     {
         ct.ThrowIfCancellationRequested();
         await _multiplexer.GetDatabase().KeyDeleteAsync(Starting(workflowId));
+    }
+
+    public async Task<bool> IsStartingAsync(Guid workflowId, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        return await _multiplexer.GetDatabase().KeyExistsAsync(Starting(workflowId));
     }
 
     public async Task EndDeleteAsync(Guid workflowId, bool deleted, IReadOnlyCollection<Guid> deletedSteps, CancellationToken ct)

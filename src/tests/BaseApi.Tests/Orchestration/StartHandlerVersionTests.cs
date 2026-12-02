@@ -3,12 +3,14 @@ using BaseApi.Service;
 using BaseApi.Service.Features.Cache;
 using BaseApi.Service.Features.Orchestration.Messaging;
 using BaseApi.Service.Features.Orchestration.Projection;
+using BaseApi.Service.Features.Workflow;
 using BaseApi.Service.Features.Workflow.Delete;
 using BaseApi.Tests.Support;
 using Messaging.Contracts;
 using Messaging.Contracts.Projections;
 using Messaging.Transport;
 using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 using StackExchange.Redis;
@@ -33,12 +35,17 @@ public sealed class StartHandlerVersionTests(PostgresFixture fixture) : IAsyncLi
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    public ValueTask InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         PostgresFixture.SkipUnlessEnabled();
         _db = fixture.NewContext();
-        return ValueTask.CompletedTask;
+        _db.Set<WorkflowEntity>().Add(new WorkflowEntity { Id = _workflow, Name = $"w{_workflow:N}", Version = "1.0.0" });
+        await _db.SaveChangesAsync(Ct);
     }
+
+    /// <summary>The workflow's row deleted, as a delete that slipped in during the upload would leave it.</summary>
+    private async Task DeleteWorkflowRowAsync()
+        => Assert.Equal(1, await _db.Set<WorkflowEntity>().Where(w => w.Id == _workflow).ExecuteDeleteAsync(Ct));
 
     public async ValueTask DisposeAsync()
     {
@@ -69,7 +76,7 @@ public sealed class StartHandlerVersionTests(PostgresFixture fixture) : IAsyncLi
     private async Task<List<CacheRefL1>> UploadAsync(params CacheRefL1[] refs)
     {
         Assert.True(await Guard().TryBeginStartAsync(_workflow, Ct));
-        return await new StartCacheUploader(_db, Store(), Writer(), StartCacheUploadOptions.Default)
+        return await new StartCacheUploader(_db, Store(), Writer(), StartCacheUploadOptions.Default, NullLogger<StartCacheUploader>.Instance)
             .UploadAsync(_workflow, refs, Ct);
     }
 
@@ -167,5 +174,34 @@ public sealed class StartHandlerVersionTests(PostgresFixture fixture) : IAsyncLi
         Assert.Equal("K2", _l2.Value(L2ProjectionKeys.CacheEntry(_workflow, a.Root, "k2")));
         Assert.Equal($"[\"{a.Root}\"]", _l2.HashValue(L2ProjectionKeys.Workflow(_workflow), L2ProjectionKeys.RootsField));
         Assert.True(IsLive);
+    }
+
+    [Fact]
+    public async Task AWorkflowDeletedDuringTheUploadIsNotProjected()
+    {
+        var a = await CacheAsync("k1");
+        var refs = await UploadAsync(a);
+        await DeleteWorkflowRowAsync();
+
+        await HandleAsync(Definition(refs));
+
+        Assert.False(IsLive);
+        Assert.False(MarkerHeld);
+        Assert.Null(_l2.HashValue(L2ProjectionKeys.Workflow(_workflow), L2ProjectionKeys.StoreField));
+    }
+
+    [Fact]
+    public async Task AnOldMessageForADeletedWorkflowIsNotProjected()
+    {
+        var a = await CacheAsync("k1");
+        Assert.True(await Guard().TryBeginStartAsync(_workflow, Ct));
+        await DeleteWorkflowRowAsync();
+
+        await HandleAsync(Definition([a]));
+
+        Assert.False(IsLive);
+        Assert.False(MarkerHeld);
+        Assert.False(_l2.HasHash(L2ProjectionKeys.Workflow(_workflow)));
+        Assert.False(_l2.Has(L2ProjectionKeys.CacheEntry(_workflow, a.Root, "k1")));
     }
 }

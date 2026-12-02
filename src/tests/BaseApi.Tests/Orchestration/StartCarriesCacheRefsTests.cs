@@ -55,13 +55,18 @@ public sealed class StartCarriesCacheRefsTests(PostgresFixture fixture) : IAsync
         Caches: [],
         CacheRefs: refs.ToList());
 
-    private Task StartAsync(WorkflowL1 definition) =>
-        new StartOrchestrationHandler(
+    private async Task StartAsync(WorkflowL1 definition)
+    {
+        // the handler projects only a workflow whose row exists
+        _db.Set<WorkflowEntity>().Add(new WorkflowEntity { Id = definition.WorkflowId, Name = $"w{definition.WorkflowId:N}", Version = "1.0.0" });
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        await new StartOrchestrationHandler(
                 new L2ProjectionWriter(_l2.Multiplexer, FakeStepRows.Everything()), new L2LiveSet(_l2.Multiplexer),
                 Substitute.For<IQueueFanoutPublisher>(), NullLogger<StartOrchestrationHandler>.Instance,
                 new RedisWorkflowRunGuard(_l2.Multiplexer), db: _db, items: Store())
             .HandleAsync(JsonSerializer.SerializeToUtf8Bytes(new StartOrchestration(definition), MessagingJson.Options),
                 TestContext.Current.CancellationToken);
+    }
 
     [Fact]
     public async Task StartMessageCarriesNoItems()

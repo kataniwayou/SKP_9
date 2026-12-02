@@ -118,7 +118,7 @@ public sealed class StartOrderTests(PostgresFixture fixture) : IAsyncLifetime
             new PayloadConfigSchemaValidator(),
             new ProcessorLivenessValidator(_l2.Multiplexer, TimeProvider.System),
             new MissingCacheValidator(),
-            new StartCacheUploader(_db, Store(), writer, StartCacheUploadOptions.Default),
+            new StartCacheUploader(_db, Store(), writer, StartCacheUploadOptions.Default, NullLogger<StartCacheUploader>.Instance),
             _sender,
             NullLogger<OrchestrationService>.Instance,
             guard ?? Guard());
@@ -321,6 +321,8 @@ public sealed class StartOrderTests(PostgresFixture fixture) : IAsyncLifetime
             Calls.Add(nameof(EndStartAsync));
             return inner.EndStartAsync(workflowId, ct);
         }
+
+        public Task<bool> IsStartingAsync(Guid workflowId, CancellationToken ct) => inner.IsStartingAsync(workflowId, ct);
 
         public Task<bool> IsDeletingAsync(Guid workflowId, CancellationToken ct) => inner.IsDeletingAsync(workflowId, ct);
 
