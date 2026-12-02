@@ -3,6 +3,7 @@ using BaseApi.Service;
 using BaseApi.Service.Features.Cache;
 using BaseApi.Service.Features.Orchestration;
 using BaseApi.Service.Features.Orchestration.Messaging;
+using BaseApi.Service.Features.Workflow.Delete;
 using BaseApi.Service.Features.Orchestration.Projection;
 using BaseApi.Tests.Support;
 using Messaging.Contracts;
@@ -58,7 +59,7 @@ public sealed class StartCarriesCacheRefsTests(PostgresFixture fixture) : IAsync
         new StartOrchestrationHandler(
                 new L2ProjectionWriter(_l2.Multiplexer, FakeStepRows.Everything()), new L2LiveSet(_l2.Multiplexer),
                 Substitute.For<IQueueFanoutPublisher>(), NullLogger<StartOrchestrationHandler>.Instance,
-                runGuard: null, db: _db, items: Store())
+                new RedisWorkflowRunGuard(_l2.Multiplexer), db: _db, items: Store())
             .HandleAsync(JsonSerializer.SerializeToUtf8Bytes(new StartOrchestration(definition), MessagingJson.Options),
                 TestContext.Current.CancellationToken);
 

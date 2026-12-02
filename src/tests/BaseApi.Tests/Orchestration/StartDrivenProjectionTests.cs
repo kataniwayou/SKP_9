@@ -1,5 +1,6 @@
 using System.Text.Json;
 using BaseApi.Service.Features.Orchestration.Messaging;
+using BaseApi.Service.Features.Workflow.Delete;
 using BaseApi.Service.Features.Orchestration.Projection;
 using BaseApi.Tests.Support;
 using Messaging.Contracts;
@@ -39,7 +40,7 @@ public sealed class StartDrivenProjectionTests
         public Task StartAsync(WorkflowL1 d) =>
             new StartOrchestrationHandler(
                     new L2ProjectionWriter(L2.Multiplexer, Rows), new L2LiveSet(L2.Multiplexer), Publisher,
-                    NullLogger<StartOrchestrationHandler>.Instance)
+                    NullLogger<StartOrchestrationHandler>.Instance, new RedisWorkflowRunGuard(L2.Multiplexer))
                 .HandleAsync(JsonSerializer.SerializeToUtf8Bytes(new StartOrchestration(d), MessagingJson.Options),
                              CancellationToken.None);
 

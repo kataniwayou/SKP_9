@@ -1,5 +1,6 @@
 using System.Text.Json;
 using BaseApi.Service.Features.Orchestration.Messaging;
+using BaseApi.Service.Features.Workflow.Delete;
 using BaseApi.Service.Features.Orchestration.Projection;
 using BaseApi.Tests.Support;
 using Messaging.Contracts;
@@ -49,7 +50,7 @@ public sealed class FanoutPublishTests
 
         public StartOrchestrationHandler BuildStart() => new(
             new L2ProjectionWriter(Redis, FakeStepRows.Everything()), new L2LiveSet(Redis), Publisher,
-            NullLogger<StartOrchestrationHandler>.Instance);
+            NullLogger<StartOrchestrationHandler>.Instance, Substitute.For<IWorkflowRunGuard>());
 
         public StopOrchestrationHandler BuildStop() => new(
             new L2LiveSet(Redis), Publisher, NullLogger<StopOrchestrationHandler>.Instance);

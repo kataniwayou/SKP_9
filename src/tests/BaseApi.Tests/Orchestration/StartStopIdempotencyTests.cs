@@ -1,5 +1,6 @@
 using System.Text.Json;
 using BaseApi.Service.Features.Orchestration.Messaging;
+using BaseApi.Service.Features.Workflow.Delete;
 using BaseApi.Service.Features.Orchestration.Projection;
 using BaseApi.Tests.Orchestrator;
 using BaseApi.Tests.Support;
@@ -99,7 +100,8 @@ public sealed class StartStopIdempotencyTests
                     new L2ProjectionWriter(L2.Multiplexer, FakeStepRows.Everything()),
                     new L2LiveSet(L2.Multiplexer),
                     Publisher,
-                    NullLogger<StartOrchestrationHandler>.Instance)
+                    NullLogger<StartOrchestrationHandler>.Instance,
+                    new RedisWorkflowRunGuard(L2.Multiplexer))
                 .HandleAsync(Body(new StartOrchestration(definition)), CancellationToken.None);
 
         /// <summary>The API's stop: leave the live set, announce.</summary>
