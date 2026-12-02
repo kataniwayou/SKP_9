@@ -120,6 +120,44 @@ Valid (the live chain's Acme step, assignment `sk-normalizer-sample-assignment`)
 
 Also valid: `{"handler": "AlphaBeta"}`, `{"handler": "Sample"}`.
 
+### Payload example: the assignment that carries it
+
+A payload lives on an assignment row bound to the step; `payload` is the JSON above **as a string**. The live chain's
+row (dev, read back 2026-12-02):
+
+```json
+{
+  "id": "5baddcdb-f356-452f-b05b-29603781383a",
+  "name": "sk-normalizer-sample-assignment",
+  "version": "1.0.0",
+  "stepId": "4e36b683-e52c-45d7-b219-5583a480385f",
+  "payload": "{\"handler\": \"Acme\", \"whitelists\": {\"artist\": \"chain-artists\", \"album\": \"chain-albums\"}}"
+}
+```
+
+Moving an existing v4 payload to v5 (workflow stopped first) — send the row back with the new payload:
+
+```http
+PUT /api/v1/assignments/5baddcdb-f356-452f-b05b-29603781383a
+Content-Type: application/json
+
+{
+  "name": "sk-normalizer-sample-assignment",
+  "version": "1.0.0",
+  "description": "<keep the row's description>",
+  "stepId": "4e36b683-e52c-45d7-b219-5583a480385f",
+  "payload": "{\"handler\": \"Acme\", \"whitelists\": {\"artist\": \"chain-artists\", \"album\": \"chain-albums\"}}"
+}
+```
+
+| | v4 payload (before) | v5 payload (after) |
+|---|---|---|
+| Acme | `{"handler": "Acme", "cacheRoot": "chain-artists"}` | `{"handler": "Acme", "whitelists": {"artist": "chain-artists", "album": "chain-albums"}}` |
+| AlphaBeta | `{"handler": "AlphaBeta"}` | unchanged |
+| Sample | `{"handler": "Sample"}` | unchanged (a v4 `cacheRoot` on it must be removed or moved to `whitelists.artist`) |
+
+The ids are dev's; on another system use that system's assignment and step ids.
+
 Refused at Start (422 `payloadConfigSchema`, a `Start problem` line in Acto):
 
 | Payload | Why |
