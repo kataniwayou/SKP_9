@@ -253,7 +253,36 @@
 
 ---
 
-### Task 9: Callers that restarted a live workflow
+### Task 9: Chat — aligned with the new Start
+
+**Files:**
+- Modify: `src/Acto/src/chat/prompt.ts:24,68,73` (and a new line after 68)
+- Modify: `src/Acto/src/chat/tools/workflows.ts:67-100,185` (`press`, `start`, `stop`, `check_workflow` descriptions)
+- Test: `src/Acto/src/chat/prompt.test.ts`, `src/Acto/src/chat/tools/tools.test.ts`
+
+**Interfaces:**
+- Consumes: `runPending` (Task 8), `statusOf`, `START_ONLY_GATES` (Task 7).
+- Produces: `press()` awaits `runPending` clearing for the workflow (subscribe; resolve when `get(id)` is null) after `runWorkflow` answers `'requested'`, then reads `statusOf(ctx.live.getState(), id)`.
+- Exact result text: confirmed start → `start of ${name}: started, Running. ${lines}`; confirmed stop → `stop of ${name}: stopped, Stopped. ${lines}`; otherwise → `${op} of ${name} accepted but not confirmed after 30 s: read list_workflows. ${lines}` (keep `textOf(lines)` as today).
+- Prompt content (wording free, facts exact), per spec §Chat:
+  - line 24: Start also checks that every linked cache exists and uploads every linked cache to L2; a refused Start sends nothing; Start refuses a workflow that runs or is being started.
+  - line 68: start uploads the workflow's caches first and can take up to 30 s; refused while it runs.
+  - new line: to apply a change to a running workflow: `stop`, wait for its result to say Stopped, then `start` — two calls, each asked; never present it as one restart.
+  - line 73: `check_workflow` lists every problem except a cache that did not upload and a workflow that runs, which only a Start reports: quote the Start's own lines for those.
+  - a cache that did not upload because Redis is out of memory: the fix is the user's (free Redis memory or shrink the cache); do not remove items or unlink the cache unless the user asks.
+- Tool descriptions: `start` adds `It first uploads the workflow's caches to L2 (up to 30 s) and is refused while the workflow runs or is being started: stop it first. Answers once the board shows it Running, or that it was not confirmed.`; `stop` adds `Answers once the board shows it Stopped; start it again only after that.`; `check_workflow` adds `missing caches` to its list and `It cannot check the cache upload or whether the workflow runs: only a Start reports those.`
+
+- [ ] **Step 1: Write failing tests:**
+  - `tools.test.ts`: `start` resolves with `started, Running` only after the live store flips to running (assert the promise is still pending before the flip); a 422 `cacheUpload` result is a failure whose text contains each failed cache's line; `stop` resolves with `stopped, Stopped`; a press never confirmed resolves with `not confirmed after 30 s` (fake timers).
+  - `prompt.test.ts`: the prompt contains `uploads every linked cache to L2`, `stop`…`Stopped`…`start` as two asked calls, and the `check_workflow` exception for cache upload and a running workflow.
+- [ ] **Step 2: Run** `npx vitest run src/chat` — expect FAIL.
+- [ ] **Step 3: Implement.**
+- [ ] **Step 4: Run** `npx vitest run` — expect PASS.
+- [ ] **Step 5: Commit** `feat(acto): chat knows the new Start and waits for the board`.
+
+---
+
+### Task 10: Callers that restarted a live workflow
 
 **Files:**
 - Modify: `tools/analyst-fire-once.sh:30-33`
@@ -262,12 +291,12 @@
 - [ ] **Step 1: Find them:** `grep -rn "startWorkflow\|orchestration/start\|▶ Start" src/Acto/e2e tools` and keep those that can start a workflow already live (live and regression specs; mocked-API specs are unaffected unless their mock asserts a 202 on a live workflow).
 - [ ] **Step 2: `analyst-fire-once.sh`:** before the start, `POST /orchestration/stop`, then poll `GET /orchestration/live` every 2 s up to 60 s until `$WF` is absent; fail loudly on timeout.
 - [ ] **Step 3: e2e specs:** stop first and wait for the board's `stopped` state (or `/orchestration/live`) before Start; a spec that asserted a restart-while-live now asserts the 422 `workflowRunning` line instead.
-- [ ] **Step 4: Run** the changed mocked specs with `npx playwright test <files>` — expect PASS. Live specs run in Task 10.
+- [ ] **Step 4: Run** the changed mocked specs with `npx playwright test <files>` — expect PASS. Live specs run in Task 11.
 - [ ] **Step 5: Commit** `test(acto,tools): stop before starting a running workflow`.
 
 ---
 
-### Task 10: Deploy to dev and verify live (ask the user before deploying)
+### Task 11: Deploy to dev and verify live (ask the user before deploying)
 
 - [ ] **Step 1:** Ask the user to confirm the dev rollout of BaseApi and Acto.
 - [ ] **Step 2:** Build and roll out BaseApi and Acto to dev the way the last rollouts did (images loaded into `desktop-control-plane`, `kubectl -n skp rollout restart`); wait for ready.
@@ -275,5 +304,5 @@
   - Start the chain while live → 422 `workflowRunning`.
   - Stop it, wait for it to leave `/orchestration/live`, Start → 202, live within 30 s, its caches' key counts equal their `itemCount`.
   - Temporarily bind a cache bigger than Redis's free memory to a stopped test workflow → 422 `cacheUpload` with `out of memory`, workflow not live, no start message on the control queue; unbind it and Start → 202.
-- [ ] **Step 4:** Run the live Acto specs changed in Task 9 (`npx playwright test e2e/live e2e/regression/<files>`) — expect PASS except the pre-existing failures in the dev-machine notes.
+- [ ] **Step 4:** Run the live Acto specs changed in Task 10 (`npx playwright test e2e/live e2e/regression/<files>`) — expect PASS except the pre-existing failures in the dev-machine notes.
 - [ ] **Step 5:** Report results to the user with the commands' output.

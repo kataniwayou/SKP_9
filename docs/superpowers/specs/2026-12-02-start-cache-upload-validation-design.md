@@ -170,6 +170,22 @@ after the live add (the TTL covers a crash). The running check therefore refuses
   `errors.offending` through `problemParts` — one line per failed cache — and add them to the problem count instead of
   letting Validate's count reset it to 0.
 
+## Chat (user asked 2026-12-02: "align the chat with the new ability"; wording is Claude's call)
+
+- **System prompt (`chat/prompt.ts`).** What Start checks now includes: every bound cache exists and is uploaded to L2
+  (a refused Start sends nothing). Start refuses a workflow that runs or is being started. Applying a change to a
+  running workflow is `stop`, wait until its result says Stopped, then `start`: two calls, each asked with buttons,
+  never one "restart". `check_workflow` lists every problem except `cacheUpload` and `workflowRunning`, which only a
+  Start reports: for those, quote the Start's own lines and do not call `check_workflow` to look for them. A
+  `cacheUpload` out-of-memory fix is the user's (free Redis memory or shrink the cache): say so and do not shrink a
+  cache or unlink it unasked.
+- **`start` / `stop` tool descriptions** say the same in one line each (start: uploads the workflow's caches first, can
+  take up to 30 s, refused while it runs: stop it first).
+- **`check_workflow` description** adds missing caches and says it cannot check the cache upload or whether it runs.
+- **The tool waits for the board, like the spinner.** `start` / `stop` answer once the press is confirmed (Running /
+  Stopped) or the not-confirmed timeout passes, instead of "accepted; not confirmed yet": the result says
+  `started: Running` / `stopped: Stopped`, or `not confirmed after 30 s: read list_workflows`.
+
 ## Other callers
 
 - `tools/analyst-fire-once.sh` PUTs a workflow then starts it — if it is live it now gets 422 `workflowRunning`; add a
