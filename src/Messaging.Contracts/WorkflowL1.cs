@@ -53,7 +53,10 @@ public sealed record WorkflowL1(
 /// </summary>
 /// <param name="CacheId">The cache row.</param>
 /// <param name="Root">The cache's root, the second segment of its L2 keys.</param>
-public sealed record CacheRefL1(Guid CacheId, string Root);
+/// <param name="Version">The cache row's <c>xmin</c> when the request read its items; the handler
+/// re-writes the cache when the row's <c>xmin</c> differs. Null on an older message, which the handler
+/// treats the old way.</param>
+public sealed record CacheRefL1(Guid CacheId, string Root, uint? Version = null);
 
 /// <summary>
 /// One step of a <see cref="WorkflowL1"/> — the flat projection of a step plus its resolved payload
