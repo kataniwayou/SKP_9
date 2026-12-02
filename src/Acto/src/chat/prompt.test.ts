@@ -29,6 +29,15 @@ describe('systemPrompt', () => {
     expect(prompt).toMatch(/read_board gives each step's bent wires under bends/);
   });
 
+  it('teaches the new Start: cache upload, no restart in one call, and what check_workflow cannot see', () => {
+    expect(prompt).toMatch(/uploads every linked cache to L2/);
+    expect(prompt).toMatch(/refuses a workflow that runs or is being started/);
+    expect(prompt).toMatch(/up to 30 s/);
+    expect(prompt).toMatch(/stop, wait for its result to say Stopped, then start: two calls, each asked; never present it as one restart/);
+    expect(prompt).toMatch(/check_workflow lists every problem except a cache that did not upload and a workflow that runs, which only a Start reports: quote the Start's own lines/);
+    expect(prompt).toMatch(/Redis is out of memory.*the fix is the user's.*do not remove items or unlink the cache unless the user asks/);
+  });
+
   it('names every family and every destructive tool, and says they ask the user', () => {
     for (const c of CONDITIONS) expect(prompt).toContain(c.name);
     for (const name of DESTRUCTIVE) expect(prompt).toContain(name);

@@ -239,6 +239,11 @@ describe('runPending', () => {
     expect(runPending.get('w1')).toBeNull();
     expect(subs.size).toBe(0);
   });
+  it('aRejectedRequestClearsThePendingEntry', async () => {
+    const api = { startWorkflow: vi.fn(async () => { throw new Error('socket closed'); }), validateWorkflow: vi.fn() } as unknown as StudioApi;
+    await expect(runWorkflow(api, storeOf(entry('orders', {})), createOutputStore(null), liveStub(), 'w1', 'start', () => undefined)).rejects.toThrow('socket closed');
+    expect(runPending.get('w1')).toBeNull();
+  });
   it('subscribers hear each change and version moves', async () => {
     const l = vi.fn(); const off = runPending.subscribe(l); const v = runPending.version();
     runPending.set('w1', 'start'); runPending.clear('w1');

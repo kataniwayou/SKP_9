@@ -30,17 +30,19 @@ export function linesSince(ctx: ToolContext, before: OutputLine | undefined): Ou
 }
 
 /** True for the lines a workflow's own action logs: they start with its name (`<name> ...` or `<name>: ...`). */
-const ownLine = (name: string, l: OutputLine): boolean => l.text === name || l.text.startsWith(`${name} `) || l.text.startsWith(`${name}:`);
+const ownLine = (name: string, l: OutputLine, id?: string): boolean => l.text === name || l.text.startsWith(`${name} `) || l.text.startsWith(`${name}:`)
+  // a failure line starts with what failed and names the workflow by its id
+  || (id !== undefined && l.text.includes(` [id ${id}]`));
 
 /**
  * Runs `fn` and returns the Output lines the action itself logged meanwhile: those appended during the call that
  * begin with the workflow's name. Lines of other workflows or of the live set, logged while the call waited, are not
  * its result.
  */
-export async function withOutput<T>(ctx: ToolContext, name: string, fn: () => T | Promise<T>): Promise<{ value: T; lines: OutputLine[]; entries: ChatEntry[] }> {
+export async function withOutput<T>(ctx: ToolContext, name: string, fn: () => T | Promise<T>, id?: string): Promise<{ value: T; lines: OutputLine[]; entries: ChatEntry[] }> {
   const before = ctx.output.lines().at(-1);
   const value = await fn();
-  const lines = linesSince(ctx, before).filter((l) => ownLine(name, l));
+  const lines = linesSince(ctx, before).filter((l) => ownLine(name, l, id));
   return { value, lines, entries: lines.map((l) => entryOf(l, name)) };
 }
 

@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { moveItems, setEntryCron } from '../../design/edits';
 import { TOOL_DEFS } from '../tools';
+import { runPending } from '../../operate/runWorkflow';
 import { liveStub } from '../../test/liveStub';
 import { call, done, setup } from './testContext';
 
-afterEach(() => { vi.useRealTimers(); });
+afterEach(() => { vi.useRealTimers(); runPending.clear('daily'); });
 
 describe('reading tools', () => {
   it('list_workflows names each workflow with its state and what reaches it', async () => {
@@ -78,27 +79,78 @@ describe('workflow tools', () => {
     expect(done(await call(ctx, 'new_workflow', { name: 'feed' })).result).toContain('workflow feed');
   });
 
-  it('start asks first (user, 2026-11-18); Cancel sends nothing; Start sends the request and answers that it was accepted, not that it runs', async () => {
+  it('start asks first (user, 2026-11-18); Cancel sends nothing; Start sends the request and answers once the board shows it Running', async () => {
     vi.useFakeTimers();
-    const { ctx, api, focus } = setup();
+    const live = liveStub(); live.known([]);
+    const { ctx, api, focus } = setup(live);
     expect(await call(ctx, 'start', { workflow_id: 'daily' })).toEqual({ kind: 'ask', question: { text: 'Start daily?', choices: ['Start', 'Cancel'], pin: 'daily' } });
     expect(done(await call(ctx, 'start', { workflow_id: 'daily' }, 'Cancel', 'daily'))).toMatchObject({ ok: false, result: 'the user declined' });
     expect(api.startWorkflow).not.toHaveBeenCalled();
-    const o = done(await call(ctx, 'start', {}, 'Start', 'daily'));
-    expect(o.ok).toBe(true);
+    let settled = false;
+    const p = call(ctx, 'start', {}, 'Start', 'daily').then((o) => { settled = true; return o; });
+    await vi.advanceTimersByTimeAsync(5000);
     expect(api.startWorkflow).toHaveBeenCalledWith('daily');
-    expect(o.result).toContain('not confirmed yet');
     expect(focus).toHaveBeenCalledWith('daily');
+    expect(settled).toBe(false);
+    live.known(['daily']);
+    const o = done(await p);
+    expect(o.ok).toBe(true);
+    expect(o.result).toContain('start of daily: started, Running.');
+    expect(runPending.get('daily')).toBeNull();
   });
 
-  it('stop asks first; Stop sends it, Cancel sends nothing', async () => {
+  it('a start the board never confirms answers not confirmed after 30 s', async () => {
     vi.useFakeTimers();
-    const { ctx, api } = setup();
+    const live = liveStub(); live.known([]);
+    const { ctx } = setup(live);
+    const p = call(ctx, 'start', {}, 'Start', 'daily');
+    await vi.advanceTimersByTimeAsync(30_000);
+    const o = done(await p);
+    expect(o.ok).toBe(true);
+    expect(o.result).toContain('start of daily accepted but not confirmed after 30 s: read list_workflows.');
+    expect(o.result).toContain('Start not confirmed');
+  });
+
+  it('a start already Running when the request answers resolves at once', async () => {
+    const live = liveStub(); live.known(['daily']);
+    const { ctx } = setup(live);
+    expect(done(await call(ctx, 'start', {}, 'Start', 'daily')).result).toContain('start of daily: started, Running.');
+  });
+
+  it('a 422 cacheUpload is a failure whose text has each failed cache line', async () => {
+    const live = liveStub(); live.known([]);
+    const { ctx, api } = setup(live);
+    const c = (cacheId: string) => ({ cacheId, root: 'r', expected: 10, written: 4, reason: 'OOM command not allowed' });
+    api.startWorkflow!.mockResolvedValue({ ok: false, error: { kind: 'unprocessable', status: 422, detail: 'refused', problem: { gate: 'cacheUpload', offending: { workflowId: 'daily', caches: [c('c1'), c('c9')] } } } });
+    const o = done(await call(ctx, 'start', {}, 'Start', 'daily'));
+    expect(o.ok).toBe(false);
+    expect(o.result.match(/did not upload to L2: 4 of 10 items written; OOM command not allowed/g)).toHaveLength(2);
+  });
+
+  it('stop asks first; Stop answers once the board shows it Stopped, Cancel sends nothing', async () => {
+    vi.useFakeTimers();
+    const live = liveStub(); live.known(['daily']);
+    const { ctx, api } = setup(live);
     expect(await call(ctx, 'stop', { workflow_id: 'daily' })).toEqual({ kind: 'ask', question: { text: 'Stop daily?', choices: ['Stop', 'Cancel'], pin: 'daily' } });
     expect(done(await call(ctx, 'stop', { workflow_id: 'daily' }, 'Cancel', 'daily')).ok).toBe(false);
     expect(api.stopWorkflow).not.toHaveBeenCalled();
-    expect(done(await call(ctx, 'stop', {}, 'Stop', 'daily')).ok).toBe(true);
+    let settled = false;
+    const p = call(ctx, 'stop', {}, 'Stop', 'daily').then((o) => { settled = true; return o; });
+    await vi.advanceTimersByTimeAsync(5000);
     expect(api.stopWorkflow).toHaveBeenCalledWith('daily');
+    expect(settled).toBe(false);
+    live.known([]);
+    const o = done(await p);
+    expect(o.ok).toBe(true);
+    expect(o.result).toContain('stop of daily: stopped, Stopped.');
+  });
+
+  it('the start, stop and check_workflow descriptions tell the new behaviour', () => {
+    const desc = (n: string) => TOOL_DEFS.find((t) => t.name === n)!.description;
+    expect(desc('start')).toContain("It first uploads the workflow's caches to L2 (up to 30 s) and is refused while the workflow runs or is being started: stop it first. Answers once the board shows it Running, or that it was not confirmed.");
+    expect(desc('stop')).toContain('Answers once the board shows it Stopped; start it again only after that.');
+    expect(desc('check_workflow')).toContain('missing caches');
+    expect(desc('check_workflow')).toContain('It cannot check the cache upload or whether the workflow runs: only a Start reports those.');
   });
 
   it('delete_workflow asks, then makes the workflow a ghost: nothing is sent, its steps stay, Undo brings it back [user, 2026-11-23]', async () => {

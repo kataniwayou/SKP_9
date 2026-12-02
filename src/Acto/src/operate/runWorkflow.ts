@@ -59,7 +59,13 @@ export async function runWorkflow(api: StudioApi, store: BoardStore, output: Out
   const press = (presses.get(workflowId) ?? 0) + 1;
   presses.set(workflowId, press);
   runPending.set(workflowId, op);
-  const answer = await (op === 'start' ? api.startWorkflow(workflowId) : api.stopWorkflow(workflowId));
+  let answer;
+  try { answer = await (op === 'start' ? api.startWorkflow(workflowId) : api.stopWorkflow(workflowId)); }
+  catch (e) {
+    // a rejected request would leave the spinner (and a chat tool waiting on it) hanging: only this press's entry is cleared
+    if (presses.get(workflowId) === press) runPending.clear(workflowId);
+    throw e;
+  }
   if (!answer.ok) {
     if (presses.get(workflowId) === press) runPending.clear(workflowId);
     output.log(answer.error.kind === 'unprocessable'

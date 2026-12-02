@@ -3,7 +3,7 @@ import { deletePicks, deleteRefusal } from '../../board/picks';
 import { boardChanges } from '../../design/changes';
 import { addWorkflow, setWorkflowField } from '../../design/edits';
 import { keepMine, nameOf, pullBoard, saveBoard, takeStored } from '../../design/saveBoard';
-import { runWorkflow, type RunOp } from '../../operate/runWorkflow';
+import { runPending, runWorkflow, type RunOp } from '../../operate/runWorkflow';
 import { statusOf } from '../../live/liveState';
 import { USER_ONLY } from '../../output/failure';
 import { problemParts } from '../../output/problemLines';
@@ -64,18 +64,34 @@ const save: ToolDef = {
   },
 };
 
+/** Resolves once the workflow's pending press is cleared (confirmed by the board, or the 30 s timer): at once if it already is. */
+function untilSettled(id: string): Promise<void> {
+  return new Promise((resolve) => {
+    if (runPending.get(id) === null) { resolve(); return; }
+    const off = runPending.subscribe(() => { if (runPending.get(id) === null) { off(); resolve(); } });
+  });
+}
+
 async function press(ctx: ToolContext, id: string, name: string, op: RunOp): Promise<ToolOutcome> {
   ctx.commands.focus(id);
-  const { value, lines, entries } = await withOutput(ctx, name, () => runWorkflow(ctx.api, ctx.store, ctx.output, ctx.live, id, op));
+  // waits inside withOutput so the 30 s timer's red line is part of the result
+  const { value, lines, entries } = await withOutput(ctx, name, async () => {
+    const r = await runWorkflow(ctx.api, ctx.store, ctx.output, ctx.live, id, op);
+    if (r === 'requested') await untilSettled(id);
+    return r;
+  }, id);
   if (value === 'requested') {
-    return done(true, `${op} of ${name} requested and accepted; not confirmed yet: read list_workflows for ${op === 'start' ? 'Running' : 'Stopped'}. ${textOf(lines)}`, `${op} ${name}`, entries);
+    const want = op === 'start' ? 'running' : 'stopped';
+    return statusOf(ctx.live.getState(), id) === want
+      ? done(true, op === 'start' ? `start of ${name}: started, Running. ${textOf(lines)}` : `stop of ${name}: stopped, Stopped. ${textOf(lines)}`, `${op} ${name}`, entries)
+      : done(true, `${op} of ${name} accepted but not confirmed after 30 s: read list_workflows. ${textOf(lines)}`, `${op} ${name}`, entries);
   }
   return fail(`${op} of ${name} did not go through: ${textOf(lines, value)}`, `${op} ${name} failed`, entries);
 }
 
 const start: ToolDef = {
   name: 'start',
-  description: "Start the saved workflow in BaseAPI (what its Start button does). It runs the saved version: unsaved changes do not block it and are not run. A workflow never pushed is refused (push it first). Not undoable. The user is asked first. Answers BaseAPI's refusal reason, or that the start was accepted.",
+  description: "Start the saved workflow in BaseAPI (what its Start button does). It runs the saved version: unsaved changes do not block it and are not run. A workflow never pushed is refused (push it first). Not undoable. The user is asked first. It first uploads the workflow's caches to L2 (up to 30 s) and is refused while the workflow runs or is being started: stop it first. Answers once the board shows it Running, or that it was not confirmed. Answers BaseAPI's refusal reason otherwise.",
   parameters: ARG,
   async run(ctx, args, answer, pin) {
     const t = target(ctx, args, 'start', answer === undefined ? undefined : pin);
@@ -90,7 +106,7 @@ const start: ToolDef = {
 
 const stop: ToolDef = {
   name: 'stop',
-  description: 'Stop the workflow in BaseAPI (what its Stop button does). Not undoable. The user is asked first.',
+  description: 'Stop the workflow in BaseAPI (what its Stop button does). Answers once the board shows it Stopped; start it again only after that. Not undoable. The user is asked first.',
   parameters: ARG,
   async run(ctx, args, answer, pin) {
     const t = target(ctx, args, 'stop', answer === undefined ? undefined : pin);
@@ -182,7 +198,7 @@ const pull: ToolDef = {
 /** What a Start would refuse, asked of BaseAPI without starting (Save checks only the design rules) [user, 2026-11-23 rev 2]. */
 const checkWorkflow: ToolDef = {
   name: 'check_workflow',
-  description: "Ask BaseAPI what a Start of the saved workflow would refuse — cycles, missing steps, schema-edge mismatches, payloads off their config schema, missing required payloads, processor liveness — without starting it. It checks the saved version: push first to check unsaved changes. Answers every problem, or that there is none.",
+  description: "Ask BaseAPI what a Start of the saved workflow would refuse — cycles, missing steps, missing caches, schema-edge mismatches, payloads off their config schema, missing required payloads, processor liveness — without starting it. It checks the saved version: push first to check unsaved changes. It cannot check the cache upload or whether the workflow runs: only a Start reports those. Answers every problem, or that there is none.",
   parameters: ARG,
   async run(ctx, args) {
     const t = target(ctx, args, 'check workflow');
