@@ -122,4 +122,76 @@ public sealed class SKNormalizerConfigSchemaTests
 
         Assert.False(ok);
     }
+
+    private static IReadOnlyList<IProviderHandler> Handlers()
+    {
+        using var host = ProcessorHost.Create(
+            ["--environment", "Development"],
+            Identity,
+            cfg => cfg.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Service:Name"]            = "processor",
+                ["Service:Version"]         = "0.0.0",
+                ["ConnectionStrings:Redis"] = "localhost:6379,abortConnect=false",
+                ["RabbitMq:Host"]           = "localhost",
+                ["RabbitMq:Username"]       = "guest",
+                ["RabbitMq:Password"]       = "guest",
+            }));
+
+        return host.Services.GetServices<IProviderHandler>().ToList();
+    }
+
+    [Fact]
+    public void EveryHandlersRolesMatchTheSchema()
+    {
+        var root = JsonDocument.Parse(Definition()).RootElement;
+        var allowed = root.GetProperty("properties").GetProperty("whitelists")
+            .GetProperty("propertyNames").GetProperty("enum")
+            .EnumerateArray().Select(e => e.GetString()!).ToHashSet();
+
+        var required = new Dictionary<string, string[]>();
+        foreach (var entry in root.GetProperty("allOf").EnumerateArray())
+        {
+            var name = entry.GetProperty("if").GetProperty("properties").GetProperty("handler")
+                .GetProperty("const").GetString()!;
+            required[name] = entry.GetProperty("then").GetProperty("properties").GetProperty("whitelists")
+                .GetProperty("required").EnumerateArray().Select(e => e.GetString()!).ToArray();
+        }
+
+        var handlers = Handlers();
+        Assert.NotEmpty(handlers);
+        foreach (var h in handlers)
+        {
+            var expected = required.TryGetValue(h.Name, out var r) ? r : [];
+            Assert.Equal(expected.Order().ToArray(), h.Whitelists.Order().ToArray());
+            Assert.All(h.Whitelists, role => Assert.Contains(role, allowed));
+        }
+    }
+
+    private static bool Valid(string json)
+        => ProcessorJsonSchemaValidator.TryValidate(Definition(), Encoding.UTF8.GetBytes(json), out _);
+
+    [Fact]
+    public void AnAcmePayloadWithBothRolesValidates()
+        => Assert.True(Valid("""{"handler":"Acme","whitelists":{"artist":"artists","album":"albums"}}"""));
+
+    [Fact]
+    public void AnAcmePayloadWithoutAlbumIsRejected()
+        => Assert.False(Valid("""{"handler":"Acme","whitelists":{"artist":"artists"}}"""));
+
+    [Fact]
+    public void AMisspelledRoleIsRejected()
+        => Assert.False(Valid("""{"handler":"Acme","whitelists":{"artsit":"artists","album":"albums"}}"""));
+
+    [Fact]
+    public void ARootWithAColonIsRejected()
+        => Assert.False(Valid("""{"handler":"Acme","whitelists":{"artist":"a:b","album":"albums"}}"""));
+
+    [Fact]
+    public void ACacheRootPayloadIsRejected()
+        => Assert.False(Valid("""{"handler":"Sample","cacheRoot":"artists"}"""));
+
+    [Fact]
+    public void ASamplePayloadWithoutWhitelistsValidates()
+        => Assert.True(Valid("""{"handler":"Sample"}"""));
 }

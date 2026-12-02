@@ -65,8 +65,8 @@ it. Its one runtime field, `StepShort`, is display only: `attributes.StepName` c
 (the version suffix), computed at query time. *Step outcomes over time* splits by it so the legend
 reads `split-importer - outcomes`. The chart has two layers: every step ordered by first seen, and
 the step that gives an outcome verdict (today `sk-normalizer-sample`: excluded by name from the
-first layer, included by name in its own) stacked by `attributes.Verdict`. Another verdict step needs
-its own stacked layer, because one stacked layer piles every series into one bar, e.g. `sk-normalizer-sample › Unlisted -
+first layer, included by name in its own) stacked by `attributes.Verdict` (`Listed`, `ArtistUnlisted`, `AlbumUnlisted`). Another verdict step needs
+its own stacked layer, because one stacked layer piles every series into one bar, e.g. `sk-normalizer-sample › ArtistUnlisted -
 verdicts`. The ` - outcomes` / ` - verdicts` suffix is Lens's: it names the metric whenever two
 layers have a breakdown. See `docs/superpowers/specs/2026-11-28-step-outcome-verdict-design.md`.
 

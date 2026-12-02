@@ -8,11 +8,18 @@
       "description": "The provider handler to apply. One of the names this processor version carries.",
       "enum": ["Acme", "AlphaBeta", "Sample"]
     },
-    "cacheRoot": {
-      "type": ["string", "null"],
-      "description": "The NAME of one projected dictionary for whitelist lookups, not its address. The full L2 address is skp:{workflowId}:cache:{root}; the workflow id half is composed at dispatch from the id the message already carries, so it is never authored here and cannot drift from the workflow it names. Must match a cache Root bound to the workflow through WorkflowCaches -- nothing validates that, and a mismatch is a deterministic failed step naming this root. Declared here because ConfigSchemaConformance compares the record's shape to this definition at startup, so every property on the config record must be described."
+    "whitelists": {
+      "anyOf": [{ "type": "object" }, { "type": "null" }],
+      "description": "Role -> cache root. Each key is a whitelist role the handler looks up (artist, album); each value is the NAME of a cache Root, not its address (the L2 address skp:{workflowId}:cache:{root} is composed at dispatch from the workflow id the message carries). Each root must be a cache bound to the workflow through WorkflowCaches -- nothing validates that, and a mismatch is a deterministic failed step naming the root. Acme requires both roles; AlphaBeta and Sample need none. Declared here because ConfigSchemaConformance compares the record's shape to this definition at startup, so every property on the config record must be described. The object-or-null type is an anyOf, not a type keyword, because ConfigSchemaConformance reads a Dictionary as a CLR array and would refuse a type of object.",
+      "propertyNames":        { "enum": ["artist", "album"] },
+      "additionalProperties": { "type": "string", "minLength": 1, "pattern": "^[^:]+$" }
     }
   },
   "required": ["handler"],
-  "additionalProperties": false
+  "additionalProperties": false,
+  "allOf": [
+    { "if":   { "properties": { "handler": { "const": "Acme" } } },
+      "then": { "required": ["whitelists"],
+                "properties": { "whitelists": { "required": ["artist", "album"] } } } }
+  ]
 }

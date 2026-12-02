@@ -19,7 +19,7 @@ Ship each one's `nugets/1.0.0/*.nupkg`. On the offline machine, clear `~/.nuget/
 | Project | What changed |
 | --- | --- |
 | BaseApi.Service | cache items (paging, the 413 for over-limit bodies, statements in slices), and the schema-registry leak fix |
-| Processor.SKNormalizer | `ArtistVerdict` (Listed / Unlisted) |
+| Processor.SKNormalizer | `WhitelistVerdict` (Listed / ArtistUnlisted / AlbumUnlisted) |
 | Acto | cache-items pages, jump to key, chat paging; its `openapi/baseapi.v1.json` is inside the project |
 | Processor.Analyst | the light agent replaces the BIT and the staged loop (commits f22d481e..0ec1014e); `appsettings.json` gains `Analyst:Memory:ElasticBaseUrl`, which falls back to `Analyst:Panels:ElasticBaseUrl` when blank, so the manifest needs no new setting. Only if the offline machine runs it |
 
