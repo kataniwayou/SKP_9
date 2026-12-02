@@ -4,14 +4,14 @@ simulate-approved-feed.py with a MIXED cycle: --listed archives whose artist is 
 whitelist and --unlisted archives whose artist is not (default 28 + 14 = 42 per cycle, 126 a minute:
 above the approved feed's 90, under the importer's ceiling of 150). It exercises both Acme outcome verdicts on every cycle:
 
-    file                         artist (sidecar)          outcome / verdict
+    file                         artist (sidecar)          outcome / WhitelistVerdict
     ---------------------------------------------------------------------------------
     ok-NNNNNN-01.zip             SKP Feed Artist 1         Completed / Listed   -> out/
     ...                          (round-robin over 5)      ...
     ok-NNNNNN-28.zip             SKP Feed Artist 5         Completed / Listed   -> out/
-    no-NNNNNN-01.zip             Unapproved Sim Artist     Cancelled / Unlisted
+    no-NNNNNN-01.zip             Unapproved Sim Artist     Cancelled / ArtistUnlisted
     ...                          ...                       ...
-    no-NNNNNN-14.zip             Unapproved Sim Artist     Cancelled / Unlisted
+    no-NNNNNN-14.zip             Unapproved Sim Artist     Cancelled / ArtistUnlisted
 
 The listed artists are appended to the `chain-artists` cache first, exactly as the approved feed
 does; the unlisted artist is never added. Everything else -- landing the files, seeding the
@@ -225,7 +225,7 @@ def main():
     parser.add_argument("--listed", type=int, default=LISTED,
                         help="files per cycle with an approved artist (Completed / Listed)")
     parser.add_argument("--unlisted", type=int, default=UNLISTED,
-                        help="files per cycle with an unapproved artist (Cancelled / Unlisted)")
+                        help="files per cycle with an unapproved artist (Cancelled / ArtistUnlisted)")
     args = parser.parse_args()
 
     if args.listed < 0 or args.unlisted < 0 or args.listed + args.unlisted == 0:

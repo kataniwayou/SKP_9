@@ -216,21 +216,21 @@ Content-Type: application/json
 
 Record the returned id as `<kafka-exporter-config>`.
 
-### 2.8 `sk-normalizer-config-v4`
+### 2.8 `sk-normalizer-config-v5`
 
 ```http
 POST /api/v1/schemas
 Content-Type: application/json
 
 {
-  "name": "sk-normalizer-config-v4",
-  "version": "4.0.0",
-  "description": "SKNormalizer step payload. Supersedes sk-normalizer-config-v3 3.0.0, which declared cacheAddress -- the full L2 address, authored by hand into the step payload. The record now declares cacheRoot, the dictionary's NAME alone, and composes skp:{workflowId}:cache:{root} from the workflow id the dispatch already carries. A referenced definition cannot be edited, so renaming a property needs a new row.",
-  "definition": "{\"type\": \"object\", \"title\": \"SKNormalizer step payload\", \"$schema\": \"https://json-schema.org/draft/2020-12/schema\", \"required\": [\"handler\"], \"properties\": {\"handler\": {\"enum\": [\"Acme\", \"AlphaBeta\", \"Sample\"], \"type\": \"string\", \"description\": \"The provider handler to apply. One of the names this processor version carries.\"}, \"cacheRoot\": {\"type\": [\"string\", \"null\"], \"description\": \"The NAME of one projected dictionary for whitelist lookups, not its address. Must match a cache Root bound to this workflow through WorkflowCaches; nothing validates that, and a mismatch is a deterministic failed step naming this root. Declared here because ConfigSchemaConformance compares the record's shape to this definition at startup, so every property on the config record must be described.\"}}, \"additionalProperties\": false}"
+  "name": "sk-normalizer-config-v5",
+  "version": "5.0.0",
+  "description": "SKNormalizer step payload. Supersedes sk-normalizer-config-v4 4.0.0, which declared cacheRoot -- one dictionary's name for the one list a handler could check. The record now declares whitelists, a map from role (artist, album) to cache root, and Acme requires both roles. A referenced definition cannot be edited, so renaming a property needs a new row.",
+  "definition": "{\"$schema\": \"https://json-schema.org/draft/2020-12/schema\", \"title\": \"SKNormalizer step payload\", \"type\": \"object\", \"properties\": {\"handler\": {\"type\": \"string\", \"description\": \"The provider handler to apply. One of the names this processor version carries.\", \"enum\": [\"Acme\", \"AlphaBeta\", \"Sample\"]}, \"whitelists\": {\"anyOf\": [{\"type\": \"object\"}, {\"type\": \"null\"}], \"description\": \"Role -> cache root. Each key is a whitelist role the handler looks up (artist, album); each value is the NAME of a cache Root, not its address (the L2 address skp:{workflowId}:cache:{root} is composed at dispatch from the workflow id the message carries). Each root must be a cache bound to the workflow through WorkflowCaches -- nothing validates that, and a mismatch is a deterministic failed step naming the root. Acme requires both roles; AlphaBeta and Sample need none. Declared here because ConfigSchemaConformance compares the record's shape to this definition at startup, so every property on the config record must be described. The object-or-null type is an anyOf, not a type keyword, because ConfigSchemaConformance reads a Dictionary as a CLR array and would refuse a type of object.\", \"propertyNames\": {\"enum\": [\"artist\", \"album\"]}, \"additionalProperties\": {\"type\": \"string\", \"minLength\": 1, \"pattern\": \"^[^:]+$\"}}}, \"required\": [\"handler\"], \"additionalProperties\": false, \"allOf\": [{\"if\": {\"properties\": {\"handler\": {\"const\": \"Acme\"}}}, \"then\": {\"required\": [\"whitelists\"], \"properties\": {\"whitelists\": {\"type\": \"object\", \"required\": [\"artist\", \"album\"]}}}}]}"
 }
 ```
 
-Record the returned id as `<sk-normalizer-config-v4>`.
+Record the returned id as `<sk-normalizer-config-v5>`.
 
 **Why the payload names a root and not an address.** The address is
 `skp:wf:{workflowId}:cache:{root}`, and the workflow id half is the workflow's own. Putting the whole
@@ -241,13 +241,16 @@ passes any string at all. Recreate the workflow and the payload quietly names a 
 never be projected. The processor now composes the address from the id its dispatch already carries,
 so the only half left to author is the name.
 
-**`cacheRoot` must be declared here or the replica will not start.**
+**`whitelists` must be declared here or the replica will not start.**
 `ConfigSchemaConformance.Check` compares the *shape of the config record* against the definition at
 startup, not against any payload. A build of `sk-normalizer` whose `SKNormalizerConfig` declares
-`CacheRoot`, pointed at a row that still declares `cacheAddress`, fails conformance and publishes
-UNHEALTHY — and `ProcessorLivenessValidator` then refuses every workflow using it.
+`Whitelists`, pointed at a row that still declares `cacheRoot`, fails conformance and publishes
+UNHEALTHY — and `ProcessorLivenessValidator` then refuses every workflow using it. The top-level
+`whitelists` type is an `anyOf` of object and null rather than a `type` keyword because
+conformance reads the record's dictionary as an array; Acme's `allOf` branch is what demands an
+object carrying both roles.
 
-**If v3 is already live, it cannot be edited into this.** Definitions are frozen once referenced, so
+**If v4 is already live, it cannot be edited into this.** Definitions are frozen once referenced, so
 the fix is this new row, the processor's `configSchemaId` re-pointed at it (§3.6), and a restart.
 Only the processor row carries a `configSchemaId`; a step does not, so there is exactly one row to
 re-point. Note that both workflows on this processor are affected, `sc-chain` as well as this chain —
@@ -404,7 +407,7 @@ Content-Type: application/json
   "instanceId": null,
   "inputSchemaId": "<archive-document>",
   "outputSchemaId": "<archive-document>",
-  "configSchemaId": "<sk-normalizer-config-v4>"
+  "configSchemaId": "<sk-normalizer-config-v5>"
 }
 ```
 
@@ -915,7 +918,7 @@ Content-Type: application/json
   "version": "1.0.0",
   "description": "handler Sample: identity. Acme would reject these fixtures -- they are nested outer-*.zip archives, not the wav+json pairs Acme pairs by basename.",
   "stepId": "<step:sk-normalizer-sample>",
-  "payload": "{\"handler\": \"Acme\", \"cacheRoot\": \"chain-artists\"}"
+  "payload": "{\"handler\": \"Acme\", \"whitelists\": {\"artist\": \"chain-artists\", \"album\": \"chain-albums\"}}"
 }
 ```
 
@@ -928,14 +931,16 @@ There was no ordering that worked, so this row was created short and a step 7b c
 address on afterwards. Naming the root instead removes the dependency — `chain-artists` is knowable
 now — and step 7b with it.
 
-**`chain-artists` must match the cache row created in step 6b and named by the workflow in step 7.**
-Nothing checks that, at start or before: a root naming no cache bound to this workflow is a
-deterministic failed step at the first Acme lookup, naming both the composed address and this root.
-See Appendix C7.
+**`chain-artists` and `chain-albums` must match the cache rows created in step 6b and named by the
+workflow in step 7.** Each key under `whitelists` is a role Acme checks — `artist`, then `album` —
+and each value is the root of the cache that role reads; Acme requires both, and the payload gate
+refuses a missing or misspelled role at start. Nothing checks the roots themselves, at start or
+before: a root naming no cache bound to this workflow is a deterministic failed step at the first
+Acme lookup of that role, naming the composed address, the role and this root. See Appendix C7.
 
-**The other `sk-normalizer` step needs no root.** §6.8 runs the AlphaBeta handler, which consults no
-whitelist. A missing root is only a defect for a handler that reaches for a list, which is why that
-step keeps running with a bare `{"handler": "AlphaBeta"}`.
+**The other `sk-normalizer` step needs no `whitelists`.** §6.8 runs the AlphaBeta handler, which
+consults no whitelist. A missing root is only a defect for a handler that reaches for a list, which
+is why that step keeps running with a bare `{"handler": "AlphaBeta"}`.
 
 ### 6.7 `split-archivecollapser-assignment` → step `split-archivecollapser`
 
@@ -1006,14 +1011,14 @@ Content-Type: application/json
 Record the returned id as `<asg:split-exporter-cfg>`.
 
 
-## Step 6b — create the artist whitelist cache
+## Step 6b — create the artist and album whitelist caches
 
-`sk-normalizer`'s Acme handler gates the artist on a whitelist and publishes the whitelist's value
-rather than the provider's. A workflow that names no cache still starts, but every Acme item on it
-then fails with a payload defect — see §6.6 and C7.
+`sk-normalizer`'s Acme handler gates the artist, then the album, each on its own whitelist, and
+publishes the whitelists' values rather than the provider's. A workflow that names no cache still
+starts, but every Acme item on it then fails with a payload defect — see §6.6 and C7.
 
-The dictionary is key/value: the key is the artist exactly as the provider's sidecar writes it, the
-value is the spelling the standardized XML will carry.
+Each dictionary is key/value: the key is the artist (or album) exactly as the provider's sidecar
+writes it, the value is the spelling the standardized XML will carry.
 
 ```http
 POST /api/v1/caches
@@ -1029,6 +1034,21 @@ Content-Type: application/json
 ```
 
 Record the returned id as `<cache:chain-artists>`, and the root as `chain-artists`.
+
+```http
+POST /api/v1/caches
+Content-Type: application/json
+
+{
+  "name": "chain-album-whitelist",
+  "version": "1.0.0",
+  "description": "Albums this chain is allowed to publish. Key is the album as the provider wrote it; value is the spelling the standardized XML carries.",
+  "root": "chain-albums",
+  "items": "{\"SKP Endless Feed\": \"SKP Endless Feed\", \"SKP Seed Archives\": \"SKP Seed Archives\"}"
+}
+```
+
+Record the returned id as `<cache:chain-albums>`, and the root as `chain-albums`.
 
 **`root` is unique across the whole table**, not per workflow, and it is the half of the L2 address
 an operator types. A duplicate is a `409` naming `root`.
@@ -1065,7 +1085,8 @@ Content-Type: application/json
     "<asg:split-exporter-cfg>"
   ],
   "cacheIds": [
-    "<cache:chain-artists>"
+    "<cache:chain-artists>",
+    "<cache:chain-albums>"
   ],
   "entryCrons": {
     "<step:split-importer>": "0 * * * * *"
@@ -1203,15 +1224,17 @@ A few seconds after step 8, against the same Redis the processors use:
 redis-cli KEYS  'skp:<workflow>:cache:*'
 redis-cli GET   'skp:<workflow>:cache:chain-artists'
 redis-cli GET   'skp:<workflow>:cache:chain-artists:SKP Live Suite'
+redis-cli GET   'skp:<workflow>:cache:chain-albums'
 ```
 
-Expect two keys, the root answering `["SKP Live Suite"]` — a JSON array of the key names, not the
-dictionary — and the entry answering `SKP Live Suite (Approved)`. The root is written even for an
-empty dictionary, as `[]`, and that is what lets a processor tell "projected but empty" from
+Expect five keys (two roots, three entries), the artist root answering `["SKP Live Suite"]` — a
+JSON array of the key names, not the dictionary — and its entry answering
+`SKP Live Suite (Approved)`; the album root lists `SKP Endless Feed` and `SKP Seed Archives`.
+A root is written even for an empty dictionary, as `[]`, and that is what lets a processor tell "projected but empty" from
 "never projected". An absent root with the workflow running means the cache was never named in
 step 7; check the workflow's `cacheIds`.
 
-Then `POST /api/v1/orchestration/stop` and re-run the `KEYS`: both keys must be gone. A cache
+Then `POST /api/v1/orchestration/stop` and re-run the `KEYS`: every key must be gone. A cache
 that outlives its workflow is the one state this design does not allow, and cleanup reads the key
 list out of the root to do it — so a root you edited by hand in Redis will strand its entries.
 
@@ -1233,7 +1256,7 @@ identical.
 **C2. `422` naming a payload that does not conform.** The payload gate validates each assignment's
 `payload` against its processor's `configSchemaId` definition. `additionalProperties: false` is
 set on all of them, so an extra field fails as loudly as a missing one. Note that
-`sk-normalizer-config-v4` pins `handler` to an enum of exactly `Acme`, `AlphaBeta`, `Sample` —
+`sk-normalizer-config-v5` pins `handler` to an enum of exactly `Acme`, `AlphaBeta`, `Sample` —
 a handler name outside that list is refused here, at start, rather than at dispatch.
 
 **C3. `422` naming a count of unhealthy processors.** The liveness gate reads per-replica
@@ -1286,17 +1309,18 @@ IPv6 case, with a different cause.
 **C7. The chain runs, and Acme documents quietly stop arriving.** The whitelist has three
 failure shapes and only one of them is an error you can search for.
 
-- **No `cacheRoot` on the payload** — §6.6's payload was copied short. The step ends `Failed` with
-  *"step payload rejected: this handler gates a field on a whitelist, but the payload names no
-  cacheRoot"*, and takes the `record-outcome` edge like any other failure. Loud, and correct:
+- **No root for a role on the payload** — §6.6's payload was copied short. The step ends `Failed`
+  with *"step payload rejected: this handler checks a field against the 'album' whitelist, but the
+  payload's whitelists names no root for it"* (naming whichever role is missing), and takes the
+  `record-outcome` edge like any other failure. Loud, and correct:
   refusing every document instead would read in the logs exactly like a whitelist that approves
   nobody.
 - **A root naming no projected dictionary** — a typo in the root, or the workflow never named the
-  cache in step 7. Also `Failed`, with *"no whitelist is projected at 'skp:…'. This workflow binds no
-  cache with root '…'"*. The workflow id half can no longer be the cause — it is composed from the
-  dispatch rather than authored — so the root is the only half left to doubt. This is the one B4
+  cache in step 7. Also `Failed`, with *"no whitelist is projected at 'skp:…' for the '…' role. This
+  workflow binds no cache with root '…'"*. The workflow id half can no longer be the cause — it is
+  composed from the dispatch rather than authored — so the root is the only half left to doubt. This is the one B4
   catches before a document ever arrives.
-- **An artist that is not on the list, or a sidecar naming no artist at all** — the step ends
+- **An artist or album that is not on its list, or a sidecar naming none** — the step ends
   **`Cancelled`**, which is neither of the above. No successor in this graph declares
   `entryCondition: 3`, so the branch simply stops: nothing is collapsed, nothing is persisted,
   and `record-outcome` does **not** fire — it is wired here at `entryCondition: 2`, and a cancel is
@@ -1307,8 +1331,9 @@ failure shapes and only one of them is an error you can search for.
 
 The third shape is the expected one in normal operation — it is what the gate is for — so treat
 "fewer documents than inputs, no errors anywhere" as a whitelist question first. Step 6b ships
-one approved artist, `SKP Live Suite`; every other artist in your fixtures cancels until you add
-it with a `PUT /api/v1/caches/<cache:chain-artists>`.
+one approved artist, `SKP Live Suite`, and two approved albums, `SKP Endless Feed` and
+`SKP Seed Archives`; every other artist or album in your fixtures cancels until you add it with a
+`PUT /api/v1/caches/<cache:chain-artists>` (or `<cache:chain-albums>`).
 
 **C8. `422` naming a missing step, from a gate you did not know you had.** The gate name is
 `missingStep`, not `cycle`, and the detail reads *"Step '…' references missing child step '…'"*.
