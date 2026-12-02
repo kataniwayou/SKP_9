@@ -110,7 +110,7 @@ test('every change since 11-30 on one real workflow: bent line merged by Push, a
 
     // ── C: Ask chat; the chat sets the payload and pushes, the push waits for the user's button ──────────────────────────────
     const sent = await scriptModel(page, [
-      [call('t1', 'set_payload', { workflow_id: W, step_id: N, payload: '{"handler": "Acme"}' })],
+      [call('t1', 'set_payload', { workflow_id: W, step_id: N, payload: '{"handler": "Acme", "whitelists": {"artist": "e2e-artist-root", "album": "e2e-album-root"}}' })],
       [call('t2', 'push')],
       [{ content: 'Added the handler payload on the step and pushed.' }],
     ]);
@@ -124,7 +124,7 @@ test('every change since 11-30 on one real workflow: bent line merged by Push, a
     expect(sent[0]!.messages.at(-1)).toEqual({ role: 'user', content: line });
     const links = (await getJson<Row>(`/workflows/${W}`)).assignmentIds as string[];
     expect(links).toHaveLength(1);
-    expect(JSON.parse((await getJson<Row>(`/assignments/${links[0]}`)).payload as string)).toEqual({ handler: 'Acme' });
+    expect(JSON.parse((await getJson<Row>(`/assignments/${links[0]}`)).payload as string)).toEqual({ handler: 'Acme', whitelists: { artist: 'e2e-artist-root', album: 'e2e-album-root' } });
 
     // ── B: Start; the arrows fire and show no cron label ────────────────────────────────────────────────────────────────────
     await selectWorkflowAlone(page, W);

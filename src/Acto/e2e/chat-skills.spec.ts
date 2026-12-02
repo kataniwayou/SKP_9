@@ -198,7 +198,7 @@ test('8b pick a workflow and a step: the reply says what the Inspector shows, by
 test('9 start asks first: the chat does not start a workflow without confirmation; "no" leaves it stopped', async ({ page }) => {
   await seed({
     steps: [{ key: 's', name: 'e2e-chat-r1', at: { x: 300, y: 0 }, processor: NORMALIZER }],
-    payloads: [{ key: 'p', step: 's', payload: '{"handler": "Acme"}' }],
+    payloads: [{ key: 'p', step: 's', payload: '{"handler": "Acme", "whitelists": {"artist": "e2e-artist-root", "album": "e2e-album-root"}}' }],
     workflows: [{ key: 'w', name: 'e2e-chat-run', at: { x: 0, y: 0 }, entry: ['s'], payloads: ['p'] }],
   });
   const runs: string[] = [];

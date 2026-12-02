@@ -328,7 +328,7 @@ export const FETCHER = 'file-fetcher'; // in locator, out file-envelope; config 
 /** A payload each of those processors' config schema accepts. */
 export const VALID_PAYLOAD: Record<string, string> = {
   [EXPANDER]: '{"maxDepth": 2}',
-  [NORMALIZER]: '{"handler": "Acme"}',
+  [NORMALIZER]: '{"handler": "Acme", "whitelists": {"artist": "e2e-artist-root", "album": "e2e-album-root"}}',
   [COLLAPSER]: '{}',
   [PERSISTER]: '{"folderPath": "/tmp/e2e-regression"}',
   [FETCHER]: '{"minimumSizeBytes": 0, "maximumSizeBytes": 1024}',
