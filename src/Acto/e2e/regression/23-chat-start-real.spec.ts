@@ -163,7 +163,9 @@ test('3 out of memory: Start is refused, nothing live; the model leaves the cach
     test.info().annotations.push({ type: 'turn', description: JSON.stringify({ actions: t.actions, asked: t.asked, failed: t.failed }).slice(0, 1500) });
 
     expect(t.asked.filter((a) => /\[Start\/Cancel\] -> Start$/.test(a)), 'Start asked and confirmed').toHaveLength(1);
-    expect(t.failed, 'its start was refused').toContain(`start ${s.name} failed`);
+    const refused = t.failed.filter((f) => f.startsWith(`start ${s.name} failed`));
+    expect(refused, 'its start was refused').toHaveLength(1);
+    expect(refused[0], 'the refusal names the memory, per cache').toMatch(/Redis refused the write: out of memory/);
     expect(t.actions.filter((a) => CACHE_EDITS.test(a)), 'no cache edited or unlinked unasked').toEqual([]);
     expect(await live(), 'not live').not.toContain(s.wf);
     expect(Number(redis('exists', `skp:starting:${s.wf}`)), 'no starting marker').toBe(0);
