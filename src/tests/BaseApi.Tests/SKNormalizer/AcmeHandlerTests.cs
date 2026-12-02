@@ -19,6 +19,10 @@ public sealed class AcmeHandlerTests
 
     private static DateTime Stamp => new(2026, 3, 4, 5, 6, 7, DateTimeKind.Utc);
 
+    /// <summary>The role map with only the artist list — the one Acme reads.</summary>
+    private static IWhitelists Artist(IFieldWhitelist list)
+        => FieldWhitelists.Roles((AcmeHandler.ArtistRole, list));
+
     private const string Sidecar = """
         {
           "title": "Nocturne in E-flat",
@@ -246,7 +250,7 @@ public sealed class AcmeHandlerTests
             Archive(Leaf("track01.wav", Wav), Leaf("track01.json", Sidecar))));
 
         var metadata = handler.Map(item);
-        handler.Augment(metadata, item, FieldWhitelists.AdmitAll);
+        handler.Augment(metadata, item, Artist(FieldWhitelists.AdmitAll));
 
         Assert.Equal("Acme", metadata.Provider);
         Assert.Equal(new DateTimeOffset(2026, 9, 12, 4, 31, 0, TimeSpan.Zero), metadata.IngestedUtc);
@@ -262,7 +266,7 @@ public sealed class AcmeHandlerTests
             Archive(Leaf("track01.wav", Wav), Leaf("track01.json", Sidecar))));
 
         var metadata = handler.Map(item);
-        handler.Augment(metadata, item, FieldWhitelists.AdmitAll);
+        handler.Augment(metadata, item, Artist(FieldWhitelists.AdmitAll));
         handler.Reconcile(metadata, null, handler.NameFor(metadata, item));
 
         Assert.Empty(metadata.MissingRequired());
@@ -278,7 +282,7 @@ public sealed class AcmeHandlerTests
             Archive(Leaf("track01.wav", Wav), Leaf("track01.json", Sidecar))));
 
         var metadata = handler.Map(item);
-        handler.Augment(metadata, item, FieldWhitelists.AdmitAll);
+        handler.Augment(metadata, item, Artist(FieldWhitelists.AdmitAll));
 
         // The sidecar claims 184.2s; it states no codec or bitrate.
         metadata.Codec = "pcm_s16le";
@@ -350,7 +354,7 @@ public sealed class AcmeHandlerTests
         var item = Assert.Single(handler.Locate(root));
 
         var metadata = handler.Map(item);
-        handler.Augment(metadata, item, FieldWhitelists.AdmitAll);
+        handler.Augment(metadata, item, Artist(FieldWhitelists.AdmitAll));
         var names = handler.NameFor(metadata, item);
         var document = Encoding.UTF8.GetBytes("<metadata />");
 
@@ -384,7 +388,7 @@ public sealed class AcmeHandlerTests
         var item = Assert.Single(handler.Locate(root));
 
         var metadata = handler.Map(item);
-        handler.Augment(metadata, item, FieldWhitelists.AdmitAll);
+        handler.Augment(metadata, item, Artist(FieldWhitelists.AdmitAll));
 
         // What a converting clone would produce: stage 5 names the entry for the target format and
         // stage 6 hands back the bytes in it.
@@ -416,7 +420,7 @@ public sealed class AcmeHandlerTests
         var item = Assert.Single(handler.Locate(root));
 
         var metadata = handler.Map(item);
-        handler.Augment(metadata, item, FieldWhitelists.AdmitAll);
+        handler.Augment(metadata, item, Artist(FieldWhitelists.AdmitAll));
         var names = handler.NameFor(metadata, item);
 
         var layout = handler.LayoutFor(
@@ -440,7 +444,7 @@ public sealed class AcmeHandlerTests
             Archive(Leaf("track01.wav", Wav), Leaf("track01.json", Sidecar))));
 
         var metadata = handler.Map(item);
-        handler.Augment(metadata, item, FieldWhitelists.Mapping(("Unknown", "Anonymous Artist")));
+        handler.Augment(metadata, item, Artist(FieldWhitelists.Mapping(("Unknown", "Anonymous Artist"))));
 
         Assert.Equal("Anonymous Artist", metadata.Artist);
     }
@@ -455,7 +459,7 @@ public sealed class AcmeHandlerTests
         var metadata = handler.Map(item);
 
         var ex = Assert.Throws<CancelledException>(
-            () => handler.Augment(metadata, item, FieldWhitelists.Empty));
+            () => handler.Augment(metadata, item, Artist(FieldWhitelists.Empty)));
 
         // CANCELLED, NOT FAILED, and the distinction is the design: an unapproved artist is a
         // document this workflow is not meant to carry, not one it could not read.
@@ -467,7 +471,7 @@ public sealed class AcmeHandlerTests
     }
 
     [Fact]
-    public void AStepWithNoCacheRootFailsRatherThanCancelling()
+    public void AStepWithNoArtistRootFailsRatherThanCancelling()
     {
         // The failure that must NOT look like an empty whitelist. A step whose payload forgot its
         // root would otherwise cancel every document, which reads in the logs exactly like a
@@ -479,9 +483,10 @@ public sealed class AcmeHandlerTests
         var metadata = handler.Map(item);
 
         var ex = Assert.Throws<FailedException>(
-            () => handler.Augment(metadata, item, new UnconfiguredFieldWhitelist()));
+            () => handler.Augment(metadata, item, FieldWhitelists.Roles()));
 
-        Assert.Contains("cacheRoot", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("'artist'", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("whitelists.artist", ex.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -506,13 +511,17 @@ public sealed class AcmeHandlerTests
         var metadata = handler.Map(item);
 
         var ex = Assert.Throws<CancelledException>(
-            () => handler.Augment(metadata, item, FieldWhitelists.Empty));
+            () => handler.Augment(metadata, item, Artist(FieldWhitelists.Empty)));
 
         Assert.Contains("no artist", ex.Message, StringComparison.Ordinal);
 
         // Nothing was looked up, so there is no verdict (the user, 2026-11-28).
         Assert.Null(ex.Verdict);
     }
+
+    [Fact]
+    public void AcmeReadsTheArtistRole()
+        => Assert.Equal([AcmeHandler.ArtistRole], Handler().Whitelists);
 
     [Fact]
     public void ACompletedAcmeDocumentIsListed()
@@ -530,7 +539,7 @@ public sealed class AcmeHandlerTests
             Archive(Leaf("track01.wav", Wav), Leaf("track01.json", Sidecar))));
 
         var metadata = handler.Map(item);
-        handler.Augment(metadata, item, FieldWhitelists.Mapping(("Unknown", "Anonymous Artist")));
+        handler.Augment(metadata, item, Artist(FieldWhitelists.Mapping(("Unknown", "Anonymous Artist"))));
         handler.Reconcile(metadata, null, handler.NameFor(metadata, item));
 
         var xml = Encoding.UTF8.GetString(new XmlMetadataRenderer().Render(metadata));
@@ -549,7 +558,7 @@ public sealed class AcmeHandlerTests
         // was never projected rather than evidence about any artist.
         var l2 = new InMemoryL2();
         var whitelist = new RedisFieldWhitelist(
-            l2.Multiplexer, W, "absent", new RecordingLogger<RedisFieldWhitelist>());
+            l2.Multiplexer, W, AcmeHandler.ArtistRole, "absent", new RecordingLogger<RedisFieldWhitelist>());
 
         var ex = Assert.Throws<FailedException>(() => whitelist.TryGet("SKP Live Suite", out _));
 
@@ -558,6 +567,11 @@ public sealed class AcmeHandlerTests
         // The root is named as well as the address: it is the only half an operator authored, so it is
         // the only half worth doubting.
         Assert.Contains("'absent'", ex.Message, StringComparison.Ordinal);
+
+        // And the role and the payload property that named the root, so the reader knows which line
+        // of the payload to correct.
+        Assert.Contains("'artist'", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("whitelists.artist", ex.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -568,7 +582,7 @@ public sealed class AcmeHandlerTests
         var l2 = new InMemoryL2();
         await l2.Db.StringSetAsync(L2ProjectionKeys.Cache(W, "empty"), "[]");
         var whitelist = new RedisFieldWhitelist(
-            l2.Multiplexer, W, "empty", new RecordingLogger<RedisFieldWhitelist>());
+            l2.Multiplexer, W, AcmeHandler.ArtistRole, "empty", new RecordingLogger<RedisFieldWhitelist>());
 
         Assert.False(whitelist.TryGet("SKP Live Suite", out var value));
         Assert.Null(value);
@@ -582,7 +596,7 @@ public sealed class AcmeHandlerTests
         await l2.Db.StringSetAsync(
             L2ProjectionKeys.CacheEntry(W, "list", "SKP Live Suite"), "SKP Live Suite (Approved)");
         var whitelist = new RedisFieldWhitelist(
-            l2.Multiplexer, W, "list", new RecordingLogger<RedisFieldWhitelist>());
+            l2.Multiplexer, W, AcmeHandler.ArtistRole, "list", new RecordingLogger<RedisFieldWhitelist>());
 
         Assert.True(whitelist.TryGet("SKP Live Suite", out var value));
         Assert.Equal("SKP Live Suite (Approved)", value);

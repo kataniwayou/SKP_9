@@ -196,7 +196,7 @@ public sealed class EnvelopeContractTests : IDisposable
 
         await normalizer.ExecuteAsync(
             document,
-            $$"""{"handler":"{{handler}}","cacheRoot":"{{CacheRoot}}"}""",
+            $$$"""{"handler":"{{{handler}}}","whitelists":{"artist":"{{{CacheRoot}}}"}}""",
             E, CancellationToken.None);
 
         return Assert.Single(sends).Data;

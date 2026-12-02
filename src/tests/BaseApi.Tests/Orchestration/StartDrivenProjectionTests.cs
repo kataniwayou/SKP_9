@@ -187,7 +187,7 @@ public sealed class StartDrivenProjectionTests
         await h.StartAsync(Def(W, [S1], [Whitelist("acme", "globex")]));
         await h.StartAsync(Def(W, [S1], [Whitelist("acme")]));
 
-        var whitelist = new RedisFieldWhitelist(h.L2.Multiplexer, W, "sk-whitelist", new RecordingLogger<RedisFieldWhitelist>());
+        var whitelist = new RedisFieldWhitelist(h.L2.Multiplexer, W, "artist", "sk-whitelist", new RecordingLogger<RedisFieldWhitelist>());
 
         Assert.True(whitelist.TryGet("acme", out _));
         Assert.False(whitelist.TryGet("globex", out _));

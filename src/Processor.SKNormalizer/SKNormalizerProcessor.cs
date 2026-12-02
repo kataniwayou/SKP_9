@@ -23,14 +23,14 @@ internal sealed class SKNormalizerProcessor(
     {
         // Config first: it is the cheapest check and it depends on nothing else.
         var handler = Resolve(config);
-        var whitelist = WhitelistFor(config);
+        var whitelists = WhitelistsFor(config);
         var root = ReadDocument(data);
 
         NormalizationResult result;
 
         try
         {
-            result = pipeline.Run(root, handler, whitelist, ct);
+            result = pipeline.Run(root, handler, whitelists, ct);
         }
         catch (NormalizationException ex)
         {
@@ -78,20 +78,22 @@ internal sealed class SKNormalizerProcessor(
     }
 
     /// <summary>
-    /// Builds this dispatch's whitelist from the root on the step payload and this dispatch's own
-    /// workflow id.
+    /// Builds this dispatch's role map from the step payload's <c>whitelists</c> and this dispatch's
+    /// own workflow id.
     /// <para>
-    /// <b>A missing root is not refused here.</b> Only a handler that gates a field needs one,
-    /// and Sample and AlphaBeta do not — refusing at this point would fail every step of theirs for
-    /// a field their payloads have no reason to carry. The unconfigured whitelist defers the
-    /// complaint to the first lookup, which happens only inside a handler that actually wants a
-    /// list.
+    /// <b>Nothing is built or read here.</b> Each role's list is built when a handler first asks for
+    /// it, so a handler that reads no role never touches the store, whatever the payload names.
+    /// </para>
+    /// <para>
+    /// <b>A missing role is not refused here.</b> Only a handler that checks a field needs a root for
+    /// that field's role, and Sample and AlphaBeta read none — refusing at this point would fail every
+    /// step of theirs for a property their payloads have no reason to carry. The unconfigured
+    /// whitelist defers the complaint to the first lookup, which happens only inside a handler that
+    /// actually wants the list.
     /// </para>
     /// </summary>
-    private IFieldWhitelist WhitelistFor(SKNormalizerConfig? config)
-        => string.IsNullOrWhiteSpace(config?.CacheRoot)
-            ? new UnconfiguredFieldWhitelist()
-            : new RedisFieldWhitelist(multiplexer, WorkflowId, config.CacheRoot, whitelistLogger);
+    private PayloadWhitelists WhitelistsFor(SKNormalizerConfig? config)
+        => new(multiplexer, WorkflowId, config?.Whitelists, whitelistLogger);
 
     private IProviderHandler Resolve(SKNormalizerConfig? config)
     {

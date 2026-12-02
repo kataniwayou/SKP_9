@@ -39,6 +39,18 @@ public interface IProviderHandler
     /// </summary>
     Enum? CompletedVerdict { get; }
 
+    /// <summary>
+    /// The whitelist roles this handler reads, by the names it hard-codes (<c>artist</c>,
+    /// <c>album</c>). Empty for a handler that checks nothing.
+    /// <para>
+    /// <b>A declaration, not a gate.</b> Nothing at dispatch refuses a payload for lacking one of
+    /// these: the config schema requires each handler's roles at Start, and a role still missing at
+    /// dispatch fails on first use as a payload defect naming it. This list is what a test aligns
+    /// against that schema, so the two cannot drift apart unnoticed.
+    /// </para>
+    /// </summary>
+    IReadOnlyList<string> Whitelists { get; }
+
     /// <summary>Stage 1. Finds the units of work in the incoming tree.</summary>
     IReadOnlyList<SourceItem> Locate(FileNode root);
 
@@ -52,8 +64,11 @@ public interface IProviderHandler
     /// <summary>Stage 3. Projects the provider's fields into the standard metadata.</summary>
     StandardMetadata Map(SourceItem item);
 
-    /// <summary>Stage 4. Adds fields knowable BEFORE conversion.</summary>
-    void Augment(StandardMetadata metadata, SourceItem item, IFieldWhitelist whitelist);
+    /// <summary>
+    /// Stage 4. Adds fields knowable BEFORE conversion. <paramref name="whitelists"/> hands out one
+    /// list per role (<c>whitelists.For(role)</c>); a handler asks only for the roles it reads.
+    /// </summary>
+    void Augment(StandardMetadata metadata, SourceItem item, IWhitelists whitelists);
 
     /// <summary>
     /// Stage 5. Decides output names. Runs before conversion because the transcoder needs a target

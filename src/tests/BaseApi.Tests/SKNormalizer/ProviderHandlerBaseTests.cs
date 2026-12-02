@@ -41,6 +41,10 @@ public sealed class ProviderHandlerBaseTests
         => Assert.Null(new Bare().CompletedVerdict);
 
     [Fact]
+    public void TheBaseReadsNoWhitelists()
+        => Assert.Empty(new Bare().Whitelists);
+
+    [Fact]
     public void TheMirrorPreservesEveryFieldOfATwoLevelDocument()
     {
         // TOPOLOGY IS NOT JUST SHAPE. Nesting, entry counts, names, extensions, sizes and BOTH

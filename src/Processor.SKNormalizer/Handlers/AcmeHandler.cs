@@ -59,6 +59,15 @@ public sealed class AcmeHandler(TimeProvider clock) : ProviderHandlerBase
     public override string Name => "Acme";
 
     /// <summary>
+    /// The role whose list checks the artist. Must match a name in the config schema's
+    /// <c>whitelists.propertyNames</c> and Acme's required roles there.
+    /// </summary>
+    public const string ArtistRole = "artist";
+
+    /// <summary>The roles <see cref="Augment"/> reads.</summary>
+    public override IReadOnlyList<string> Whitelists => [ArtistRole];
+
+    /// <summary>
     /// A completed Acme document passed the artist gate for every item (<see cref="Augment"/> cancels
     /// otherwise), so its reason is always <see cref="ArtistVerdict.Listed"/>.
     /// </summary>
@@ -236,7 +245,8 @@ public sealed class AcmeHandler(TimeProvider clock) : ProviderHandlerBase
     /// Stage 4. The two things knowable without reading anything — who, and when — and the artist
     /// gate.
     /// <para>
-    /// <b>The artist is checked against the workflow's whitelist, and a miss ends the branch.</b>
+    /// <b>The artist is checked against the workflow's <see cref="ArtistRole"/> whitelist, and a miss
+    /// ends the branch.</b>
     /// The dictionary maps the artist as the provider wrote it to the form this system publishes, so
     /// a hit both admits the item and replaces <c>&lt;descriptive&gt;&lt;artist&gt;</c> with the
     /// canonical spelling. A miss is <see cref="CancelledException"/> rather than
@@ -257,11 +267,11 @@ public sealed class AcmeHandler(TimeProvider clock) : ProviderHandlerBase
     /// carrying nothing to check is one that any upstream bypasses by dropping the field.
     /// </para>
     /// </summary>
-    public override void Augment(StandardMetadata metadata, SourceItem item, IFieldWhitelist whitelist)
+    public override void Augment(StandardMetadata metadata, SourceItem item, IWhitelists whitelists)
     {
         ArgumentNullException.ThrowIfNull(metadata);
         ArgumentNullException.ThrowIfNull(item);
-        ArgumentNullException.ThrowIfNull(whitelist);
+        ArgumentNullException.ThrowIfNull(whitelists);
 
         metadata.Provider = Name;
         metadata.IngestedUtc = clock.GetUtcNow();
@@ -279,7 +289,8 @@ public sealed class AcmeHandler(TimeProvider clock) : ProviderHandlerBase
                 + "artists");
         }
 
-        if (!whitelist.TryGet(metadata.Artist, out var approved) || string.IsNullOrWhiteSpace(approved))
+        if (!whitelists.For(ArtistRole).TryGet(metadata.Artist, out var approved)
+            || string.IsNullOrWhiteSpace(approved))
         {
             // The verdict is the board's reason for this outcome. The absent-artist cancel above
             // carries none, deliberately: nothing was looked up (the user, 2026-11-28).

@@ -20,9 +20,26 @@ internal static class FieldWhitelists
     public static IFieldWhitelist Mapping(params (string Field, string Value)[] pairs)
         => new DictionaryWhitelist(pairs.ToDictionary(p => p.Field, p => p.Value, StringComparer.Ordinal));
 
+    /// <summary>
+    /// The per-dispatch role map a handler is handed, built from (role, list) pairs.
+    /// <para>
+    /// <b>An unknown role answers the way the processor does</b> — with the unconfigured whitelist,
+    /// a payload defect on first use — so a test that forgot to supply a role a handler reads fails
+    /// the same way a payload that forgot it would, instead of silently admitting or refusing.
+    /// </para>
+    /// </summary>
+    public static IWhitelists Roles(params (string Role, IFieldWhitelist List)[] lists)
+        => new RoleWhitelists(lists.ToDictionary(l => l.Role, l => l.List, StringComparer.Ordinal));
+
     /// <summary>Lists nothing at all — every lookup misses.</summary>
     public static IFieldWhitelist Empty { get; } =
         new DictionaryWhitelist(new Dictionary<string, string>(StringComparer.Ordinal));
+
+    private sealed class RoleWhitelists(IReadOnlyDictionary<string, IFieldWhitelist> lists) : IWhitelists
+    {
+        public IFieldWhitelist For(string role)
+            => lists.TryGetValue(role, out var list) ? list : new UnconfiguredFieldWhitelist(role);
+    }
 
     private sealed class IdentityWhitelist : IFieldWhitelist
     {

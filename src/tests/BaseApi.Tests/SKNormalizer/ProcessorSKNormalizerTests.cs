@@ -35,6 +35,10 @@ public sealed class ProcessorSKNormalizerTests
 
     private static (SKNormalizerProcessor Processor, RecordingLogger<SKNormalizerProcessor> Log)
         Build(params IProviderHandler[] handlers)
+        => Build(new InMemoryL2(), handlers);
+
+    private static (SKNormalizerProcessor Processor, RecordingLogger<SKNormalizerProcessor> Log)
+        Build(InMemoryL2 l2, params IProviderHandler[] handlers)
     {
         var log = new RecordingLogger<SKNormalizerProcessor>();
 
@@ -46,17 +50,19 @@ public sealed class ProcessorSKNormalizerTests
             // null for every item. If this throws, the handler stopped being identity.
             new NormalizationPipeline(
                 new TreeAssembler(), new XmlMetadataRenderer(), new ExplodingTranscoder()),
-            // These tests drive SampleHandler, which consults no whitelist, so the store is never
-            // read. Supplied because the processor builds one per dispatch regardless of handler.
-            new InMemoryL2().Multiplexer,
+            // Most of these tests drive SampleHandler, which reads no whitelist, so the store is never
+            // read — and the role tests below assert exactly that, by asking the substituted
+            // multiplexer whether anything asked it for a database.
+            l2.Multiplexer,
             new RecordingLogger<RedisFieldWhitelist>());
 
         return (processor, log);
     }
 
-    private static async Task<ProcessedData> Run(byte[] data, string payload)
+    private static async Task<ProcessedData> Run(
+        byte[] data, string payload, InMemoryL2? l2 = null, IProviderHandler? handler = null)
     {
-        var (processor, _) = Build(new SampleHandler());
+        var (processor, _) = Build(l2 ?? new InMemoryL2(), handler ?? new SampleHandler());
 
         var sender = Substitute.For<IQueueSender>();
         var sends = new List<ProcessedData>();
@@ -69,15 +75,68 @@ public sealed class ProcessorSKNormalizerTests
         return Assert.Single(sends);
     }
 
-    private static async Task<FailedException> Fails(byte[] data, string payload)
+    private static async Task<FailedException> Fails(
+        byte[] data, string payload, IProviderHandler? handler = null)
     {
-        var (processor, _) = Build(new SampleHandler());
+        var (processor, _) = Build(handler ?? new SampleHandler());
 
         var sender = Substitute.For<IQueueSender>();
         processor.BeginDispatch(TestDispatch.State(sender, C, W, S, P));
 
         return await Assert.ThrowsAsync<FailedException>(
             () => processor.ExecuteAsync(data, payload, E, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task AHandlerWithNoRolesNeverTouchesRedis()
+    {
+        // A handler that checks nothing runs on a payload that names nothing, and pays for no store
+        // round trip: the role map is built per dispatch, but each whitelist only when a handler asks.
+        var l2 = new InMemoryL2();
+
+        var sent = await Run(
+            Document(Archive("in.zip", Leaf("a.csv", "id"))), """{"handler":"Sample"}""", l2);
+
+        Assert.NotNull(sent.Data);
+        l2.Multiplexer.DidNotReceive().GetDatabase();
+    }
+
+    [Fact]
+    public async Task ARoleTheHandlerDoesNotUseIsIgnored()
+    {
+        // A role on the payload is an offer, not an order. Sample reads no list, so a root named for
+        // one is neither an error nor a lookup — refusing it would fail a step over a field the
+        // handler has no use for.
+        var l2 = new InMemoryL2();
+
+        var sent = await Run(
+            Document(Archive("in.zip", Leaf("a.csv", "id"))),
+            """{"handler":"Sample","whitelists":{"artist":"r"}}""",
+            l2);
+
+        Assert.NotNull(sent.Data);
+        l2.Multiplexer.DidNotReceive().GetDatabase();
+    }
+
+    [Fact]
+    public async Task AnOldCacheRootPayloadFailsAcmeAsAPayloadDefect()
+    {
+        // THE ROLLOUT GAP, made loud. An assignment still carrying cacheRoot binds nothing against the
+        // new record, so Acme's artist lookup finds no root for its role — and that must be a FAILED
+        // step naming the role, never a cancel that reads like a list approving nobody.
+        var acme = new AcmeHandler(TimeProvider.System);
+
+        var ex = await Fails(
+            Document(Archive(
+                "in.zip",
+                Leaf("track01.wav", "RIFF"),
+                Leaf("track01.json", """{"title":"t","artist":"Unknown"}"""))),
+            """{"handler":"Acme","cacheRoot":"approved-artists"}""",
+            acme);
+
+        Assert.StartsWith("step payload rejected:", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("'artist'", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("whitelists.artist", ex.Message, StringComparison.Ordinal);
     }
 
     [Theory]

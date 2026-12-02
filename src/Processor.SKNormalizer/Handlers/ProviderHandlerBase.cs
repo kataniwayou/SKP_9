@@ -11,6 +11,9 @@ public abstract class ProviderHandlerBase : IProviderHandler
     /// <summary>No verdict by default: a handler without a gate has no reason to give.</summary>
     public virtual Enum? CompletedVerdict => null;
 
+    /// <summary>No roles by default: a handler that checks nothing reads no list.</summary>
+    public virtual IReadOnlyList<string> Whitelists => [];
+
     public abstract IReadOnlyList<SourceItem> Locate(FileNode root);
 
     public virtual void ValidateContent(SourceItem item)
@@ -20,11 +23,12 @@ public abstract class ProviderHandlerBase : IProviderHandler
     public virtual StandardMetadata Map(SourceItem item) => new();
 
     /// <summary>
-    /// Stage 4, and a no-op by default. <paramref name="whitelist"/> is accepted by every handler
-    /// and consulted only by those that gate a field on one — Sample and AlphaBeta ignore it, which
-    /// is why their steps need no cacheRoot on the payload.
+    /// Stage 4, and a no-op by default. <paramref name="whitelists"/> is accepted by every handler
+    /// and consulted only by those that check a field against a role's list — Sample and AlphaBeta
+    /// ignore it, which is why their steps need no <c>whitelists</c> on the payload, and why a role
+    /// their payload does name is never read.
     /// </summary>
-    public virtual void Augment(StandardMetadata metadata, SourceItem item, IFieldWhitelist whitelist)
+    public virtual void Augment(StandardMetadata metadata, SourceItem item, IWhitelists whitelists)
     {
     }
 

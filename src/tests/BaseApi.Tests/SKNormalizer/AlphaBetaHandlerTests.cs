@@ -57,7 +57,9 @@ public sealed class AlphaBetaHandlerTests
         var pipeline = new NormalizationPipeline(
             new TreeAssembler(), new XmlMetadataRenderer(), new FakeTranscoder());
 
-        return pipeline.Run(root, handler, FieldWhitelists.AdmitAll, CancellationToken.None).Document;
+        return pipeline.Run(
+            root, handler, FieldWhitelists.Roles((AcmeHandler.ArtistRole, FieldWhitelists.AdmitAll)),
+            CancellationToken.None).Document;
     }
 
     /// <summary>
@@ -211,7 +213,7 @@ public sealed class AlphaBetaHandlerTests
         var item = Assert.Single(Handler().Locate(AcmeUpstream()));
 
         var metadata = Handler().Map(item);
-        Handler().Augment(metadata, item, FieldWhitelists.AdmitAll);
+        Handler().Augment(metadata, item, FieldWhitelists.Roles());
         Handler().Reconcile(metadata, null, Handler().NameFor(metadata, item));
 
         Assert.True(metadata.IsUnset);

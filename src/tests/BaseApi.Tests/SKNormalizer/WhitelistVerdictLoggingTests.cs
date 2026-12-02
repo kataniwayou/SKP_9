@@ -23,6 +23,8 @@ public sealed class WhitelistVerdictLoggingTests
 
     private const string Root = "chain-artists";
 
+    private const string Role = "artist";
+
     /// <summary>The address the whitelist will compose, built here the same way, for seeding.</summary>
     private static readonly string Address = L2ProjectionKeys.Cache(W, Root);
 
@@ -30,7 +32,7 @@ public sealed class WhitelistVerdictLoggingTests
         Build(InMemoryL2 l2, string root = Root)
     {
         var log = new RecordingLogger<RedisFieldWhitelist>();
-        return (new RedisFieldWhitelist(l2.Multiplexer, W, root, log), log);
+        return (new RedisFieldWhitelist(l2.Multiplexer, W, Role, root, log), log);
     }
 
     private static async Task<InMemoryL2> Projected(params string[] listed)
@@ -57,6 +59,20 @@ public sealed class WhitelistVerdictLoggingTests
         Assert.Equal("chain-artists", scope["WhitelistRoot"]);
         Assert.Equal("SKP Live Suite", scope["WhitelistValue"]);
         Assert.Equal("Listed", scope["WhitelistVerdict"]);
+    }
+
+    [Fact]
+    public async Task TheScopeCarriesTheRoleBesideTheRoot()
+    {
+        // THE ROLE IS WHAT A ROOT CANNOT SAY. Two lists on one board are told apart by root, but which
+        // field a list was checking — artist or album — is the handler's knowledge, not the cache's.
+        var (whitelist, log) = Build(await Projected("SKP Live Suite"));
+
+        whitelist.TryGet("SKP Live Suite", out _);
+
+        var scope = Assert.Single(log.Scopes);
+        Assert.Equal("artist", scope["WhitelistRole"]);
+        Assert.Equal(Root, scope["WhitelistRoot"]);
     }
 
     [Fact]
@@ -120,7 +136,7 @@ public sealed class WhitelistVerdictLoggingTests
 
         Assert.Throws<ArgumentException>(() =>
             new RedisFieldWhitelist(
-                l2.Multiplexer, W, "chain:artists", new RecordingLogger<RedisFieldWhitelist>()));
+                l2.Multiplexer, W, Role, "chain:artists", new RecordingLogger<RedisFieldWhitelist>()));
     }
 
     [Fact]
