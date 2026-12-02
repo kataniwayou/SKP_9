@@ -143,6 +143,11 @@ on a conflict line it names theirs and mine and asks which, never picking; told,
 buttons; on a Start problem line it lays the payload out from the config schema, asks for a value it cannot know (the handler),
 and its push waits for the button (an offered Start is declined). 18's real-model test follows the same rule.
 
+`22-start-cache-upload-live.spec.ts` is live only (spec `docs/superpowers/specs/2026-12-02-start-cache-upload-validation-design.md`):
+Start uploads every bound cache to L2 before it answers 202 (one cache; three with one empty), refuses a running workflow with
+`workflowRunning`, the toolbar's busy `Starting…`/`Stopping…` then Stop → Start, and a restart picks up item edits. It reads Redis
+through `kubectl -n skp exec redis-0` and removes its workflows' L2 keys.
+
 ## Last run — 2026-12-01
 
 | Run | Result |

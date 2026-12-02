@@ -85,6 +85,8 @@ export const allSteps = (page: Page) => page.locator('.react-flow__node-step');
 export const allCaches = (page: Page) => page.locator('.react-flow__node-cache');
 
 export const toolbar = (page: Page, kind: 'workflow' | 'step' | 'wire' | 'cache' | 'entry' | 'cacheLink' | 'ghost') => page.getByRole('toolbar', { name: `${kind} actions` });
+/** The triangle toolbar's run button in any of its states: `▶ Start`, `Starting…` (busy), `■ Stop`, `Stopping…` (busy). */
+export const runButton = (page: Page) => toolbar(page, 'workflow').getByRole('button', { name: /^(▶ Start|Starting…|■ Stop|Stopping…)$/ });
 export const selbar = (page: Page) => page.getByRole('toolbar', { name: 'selection actions' });
 export const inspector = (page: Page) => page.locator('[data-panel="inspector"]');
 export const field = (page: Page, label: string | RegExp) =>
