@@ -46,6 +46,8 @@ internal static class OrchestrationServiceCollectionExtensions
             sp.GetRequiredService<SchemaEdgeValidator>(),
             sp.GetRequiredService<PayloadConfigSchemaValidator>(),
             sp.GetRequiredService<ProcessorLivenessValidator>(),
+            sp.GetRequiredService<MissingCacheValidator>(),
+            sp.GetRequiredService<StartCacheUploader>(),
             sp.GetRequiredService<IQueueSender>(),
             sp.GetRequiredService<ILogger<OrchestrationService>>(),
             sp.GetRequiredService<IWorkflowRunGuard>()));

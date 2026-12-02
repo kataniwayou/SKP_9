@@ -2,6 +2,7 @@ using BaseApi.Core.Exceptions;
 using BaseApi.Core.Persistence;
 using BaseApi.Service.Features.Cache;
 using BaseApi.Service.Features.Orchestration.Loading;
+using BaseApi.Service.Features.Orchestration.Projection;
 using BaseApi.Service.Features.Orchestration.Validation;
 using BaseApi.Service.Features.Workflow;
 using BaseApi.Service.Features.Workflow.Delete;
@@ -26,9 +27,12 @@ namespace BaseApi.Service.Features.Orchestration;
 /// step that must survive the store being unavailable, and no HTTP request can wait that long.
 /// </para>
 /// <para>
-/// <b>Neither path touches the projection store for writing.</b> The only contact here is the
-/// liveness gate's reads, which produce a 422 for a dead processor and a 500 for a transport fault —
-/// tagged with a stable operation name so the response body names an operation rather than an error.
+/// <b>The start writes one thing to the projection store itself: the workflow's caches</b> (2026-12-02).
+/// It refuses a workflow that is running or being started, takes the starting marker, uploads every bound
+/// cache and reads it back, and only then sends the start message — a cache that did not arrive whole is a
+/// 422 and nothing is sent. The stop path still writes nothing. Every other contact is a read, such as the
+/// liveness gate's, which produce a 422 for a dead processor and a 500 for a transport fault — tagged with
+/// a stable operation name so the response body names an operation rather than an error.
 /// </para>
 /// </summary>
 public sealed class OrchestrationService
@@ -39,9 +43,11 @@ public sealed class OrchestrationService
     private readonly SchemaEdgeValidator _schemaEdgeValidator;
     private readonly PayloadConfigSchemaValidator _payloadConfigSchemaValidator;
     private readonly ProcessorLivenessValidator _processorLivenessValidator;
+    private readonly MissingCacheValidator _missingCacheValidator;
+    private readonly StartCacheUploader _cacheUploader;
     private readonly IQueueSender _sender;
     private readonly ILogger<OrchestrationService> _logger;
-    private readonly IWorkflowRunGuard? _runGuard;
+    private readonly IWorkflowRunGuard _runGuard;
 
     // The constructor is internal rather than public: it accepts internal seam types, which the
     // compiler forbids on a public member. The class itself stays public and sealed so the
@@ -53,11 +59,15 @@ public sealed class OrchestrationService
         SchemaEdgeValidator schemaEdgeValidator,
         PayloadConfigSchemaValidator payloadConfigSchemaValidator,
         ProcessorLivenessValidator processorLivenessValidator,
+        MissingCacheValidator missingCacheValidator,
+        StartCacheUploader cacheUploader,
         IQueueSender sender,
         ILogger<OrchestrationService> logger,
-        IWorkflowRunGuard? runGuard = null)
+        IWorkflowRunGuard runGuard)
     {
-        _runGuard = runGuard;
+        _runGuard                     = runGuard                     ?? throw new ArgumentNullException(nameof(runGuard));
+        _missingCacheValidator        = missingCacheValidator        ?? throw new ArgumentNullException(nameof(missingCacheValidator));
+        _cacheUploader                = cacheUploader                ?? throw new ArgumentNullException(nameof(cacheUploader));
         _db                           = db                           ?? throw new ArgumentNullException(nameof(db));
         _loader                       = loader                       ?? throw new ArgumentNullException(nameof(loader));
         _cycleDetector                = cycleDetector                ?? throw new ArgumentNullException(nameof(cycleDetector));
@@ -72,8 +82,15 @@ public sealed class OrchestrationService
     /// Validates one workflow and its graph, then sends the validated definition to be projected.
     /// <para>
     /// The gate order is locked: existence, then cycle, then schema edge, then payload against config
-    /// schema, then processor liveness. The snapshot is disposed by the <c>using</c> declaration on
-    /// success and on any throw above it.
+    /// schema, then processor liveness, then running (live or being started), then missing cache, then
+    /// the cache upload; the start message is sent last. The snapshot is disposed by the <c>using</c>
+    /// declaration on success and on any throw above it.
+    /// </para>
+    /// <para>
+    /// <b>The starting marker.</b> Taken right after the live check, so two starts of one workflow
+    /// cannot interleave their uploads. It has no owner, so a start refused because another holds it
+    /// leaves it alone; any failure after this request took it releases it (the TTL covers a crash). A
+    /// good start keeps it: the start message's handler releases it after the live add.
     /// </para>
     /// </summary>
     public async Task StartAsync(Guid workflowId, CancellationToken ct)
@@ -82,7 +99,7 @@ public sealed class OrchestrationService
 
         // A workflow being deleted (or deleted) is never started (2026-10-10): started then, its id would be live with no
         // row left to stop it by.
-        if (_runGuard is not null && await _runGuard.IsDeletingAsync(workflowId, ct))
+        if (await _runGuard.IsDeletingAsync(workflowId, ct))
             throw OrchestrationValidationException.WorkflowDeleting(workflowId);
 
         // The loader takes a list; this path always supplies exactly one id.
@@ -136,24 +153,90 @@ public sealed class OrchestrationService
             throw;
         }
 
-        var definition = ToDefinition(snapshot, workflowId);
+        // Running (2026-12-02): a change reaches a running workflow by Stop then Start, which is also what
+        // keeps a failed upload from damaging the caches its running copy reads.
+        if (await _runGuard.IsLiveAsync(workflowId, ct))
+        {
+            throw Tagged(OrchestrationValidationException.WorkflowRunningOnStart(workflowId, starting: false), workflowId);
+        }
 
-        // The broker is a hard dependency for this path: a send that fails means the projection will
-        // never be applied, and the caller has to learn that now rather than be told the work was
-        // accepted. The fault is tagged so the response body names a stable operation instead of
-        // leaking a transport message that can carry host and credential detail.
+        // Refused WITHOUT releasing: the marker is the other start's, and it carries no owner token, so a
+        // release here would free it while that start is still uploading.
+        if (!await _runGuard.TryBeginStartAsync(workflowId, ct))
+        {
+            throw Tagged(OrchestrationValidationException.WorkflowRunningOnStart(workflowId, starting: true), workflowId);
+        }
+
         try
         {
-            await _sender.SendAsync(
-                OrchestratorQueues.Control, MessageTypes.StartOrchestration, new StartOrchestration(definition), ct);
+            List<CacheRefL1> versioned;
+            try
+            {
+                _missingCacheValidator.Validate(snapshot, workflowId);
+                versioned = await _cacheUploader.UploadAsync(workflowId, BoundCacheRefs(snapshot, workflowId), ct);
+            }
+            catch (OrchestrationValidationException ex)
+            {
+                ex.Data["workflowId"] = workflowId;
+                throw;
+            }
+            catch (RedisException ex)
+            {
+                // Connection loss, a Redis timeout or a zero-root server fault: the outcome is unknown,
+                // which is a 500 naming the operation, not a 422.
+                ex.Data["redisOp"] = "CacheUpload";
+                throw;
+            }
+
+            var definition = ToDefinition(snapshot, workflowId, versioned);
+
+            // The broker is a hard dependency for this path: a send that fails means the projection will
+            // never be applied, and the caller has to learn that now rather than be told the work was
+            // accepted. The fault is tagged so the response body names a stable operation instead of
+            // leaking a transport message that can carry host and credential detail.
+            try
+            {
+                await _sender.SendAsync(
+                    OrchestratorQueues.Control, MessageTypes.StartOrchestration, new StartOrchestration(definition), ct);
+            }
+            catch (Exception ex)
+            {
+                ex.Data["brokerOp"] = "SendStartOrchestration";
+                throw;
+            }
         }
-        catch (Exception ex)
+        catch (Exception)
         {
-            ex.Data["brokerOp"] = "SendStartOrchestration";
+            // Anything after the marker was taken, the caller's cancellation included, frees the workflow
+            // for the next start.
+            await ReleaseStartAsync(workflowId);
             throw;
         }
 
         _logger.LogInformation("accepted start for workflow {WorkflowId}", workflowId);
+    }
+
+    private static OrchestrationValidationException Tagged(OrchestrationValidationException ex, Guid workflowId)
+    {
+        ex.Data["workflowId"] = workflowId;
+        return ex;
+    }
+
+    /// <summary>
+    /// Releases the starting marker after a failed start, on <see cref="CancellationToken.None"/> so a
+    /// cancelled request still releases it. A release that fails itself is logged and swallowed: the
+    /// marker's TTL frees the workflow anyway, and the start's own failure is what the caller must see.
+    /// </summary>
+    private async Task ReleaseStartAsync(Guid workflowId)
+    {
+        try
+        {
+            await _runGuard.EndStartAsync(workflowId, CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "could not release the starting marker of workflow {WorkflowId}; its TTL frees it", workflowId);
+        }
     }
 
     /// <summary>
@@ -189,8 +272,12 @@ public sealed class OrchestrationService
     /// run, and the projection never reads them. The assignment payload is resolved here, while both
     /// sides of that binding are in hand, so the consumer never has to know the junction exists.
     /// </para>
+    /// <para>
+    /// The cache refs are not built here: they are the uploaded ones, each carrying the row version the
+    /// upload read (<see cref="StartCacheUploader"/>).
+    /// </para>
     /// </summary>
-    private static WorkflowL1 ToDefinition(WorkflowGraphSnapshot snapshot, Guid workflowId)
+    private static WorkflowL1 ToDefinition(WorkflowGraphSnapshot snapshot, Guid workflowId, IReadOnlyList<CacheRefL1> cacheRefs)
     {
         var workflow = snapshot.Workflows[workflowId];
 
@@ -203,21 +290,6 @@ public sealed class OrchestrationService
             Payload: snapshot.Assignments.Values
                 .FirstOrDefault(a => a.StepId == step.Id)?.Payload ?? string.Empty,
             NextStepIds: step.NextStepIds ?? new List<Guid>())).ToList();
-
-        // Resolved here, while both sides of the junction are in hand, so the consumer never has to
-        // know the junction exists — the same reason the assignment payload is resolved above.
-        //
-        // A cache id naming no loaded row is skipped rather than throwing. The foreign key makes
-        // that unreachable, and turning an impossible state into a failed start would refuse a
-        // workflow for a reason no operator could act on.
-        //
-        // Identity and root only: a cache's items can outgrow one broker message, so the start
-        // consumer reads the rows when it writes L2.
-        var cacheRefs = (workflow.CacheIds ?? new List<Guid>())
-            .Select(id => snapshot.Caches.TryGetValue(id, out var dto) ? new CacheRefL1(id, dto.Root) : null)
-            .Where(r => r is not null)
-            .Select(r => r!)
-            .ToList();
 
         // The workflow and each of its steps, each id once. Processors are absent on purpose: every
         // processor instance writes its own name key.
@@ -239,16 +311,31 @@ public sealed class OrchestrationService
             Caches: [],
             Names: names,
             EntryCrons: workflow.EntryCrons,
-            CacheRefs: cacheRefs);
+            CacheRefs: [.. cacheRefs]);
     }
 
     /// <summary>
-    /// Exposes <see cref="ToDefinition"/> to the test assembly. The method is static and pure, and
-    /// reaching it through a constructed service would mean supplying seven dependencies none of
-    /// which it touches.
+    /// The workflow's bound caches as refs — identity and root, no version yet — resolved while both
+    /// sides of the junction are in hand, so the consumer never has to know the junction exists.
+    /// <para>
+    /// A cache id naming no loaded row is skipped rather than throwing: on the start path the
+    /// <c>missingCache</c> gate has refused one already. Identity and root only: a cache's items can
+    /// outgrow one broker message, so the upload reads the rows itself.
+    /// </para>
+    /// </summary>
+    private static List<CacheRefL1> BoundCacheRefs(WorkflowGraphSnapshot snapshot, Guid workflowId)
+        => (snapshot.Workflows[workflowId].CacheIds ?? new List<Guid>())
+            .Where(snapshot.Caches.ContainsKey)
+            .Select(id => new CacheRefL1(id, snapshot.Caches[id].Root))
+            .ToList();
+
+    /// <summary>
+    /// Exposes <see cref="ToDefinition"/> to the test assembly, fed the unversioned refs the snapshot
+    /// binds. The method is static and pure, and reaching it through a constructed service would mean
+    /// supplying dependencies none of which it touches.
     /// </summary>
     internal static WorkflowL1 ToDefinitionForTests(WorkflowGraphSnapshot snapshot, Guid workflowId)
-        => ToDefinition(snapshot, workflowId);
+        => ToDefinition(snapshot, workflowId, BoundCacheRefs(snapshot, workflowId));
 
     /// <summary>
     /// Rejects an empty id, then verifies the workflow row exists. An empty id raises a validation
