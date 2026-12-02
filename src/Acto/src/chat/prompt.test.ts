@@ -38,6 +38,12 @@ describe('systemPrompt', () => {
     expect(prompt).toMatch(/Redis is out of memory.*the fix is the user's.*do not remove items or unlink the cache unless the user asks/);
   });
 
+  it('has no line that contradicts the new Start', () => {
+    expect(prompt).not.toContain('act at once');
+    expect(prompt).not.toMatch(/check_workflow for a refused Start, which lists every problem/);
+    expect(prompt).toMatch(/check_workflow for a refused Start: it lists every problem it can check, but not a cache that did not upload or a workflow that runs/);
+  });
+
   it('names every family and every destructive tool, and says they ask the user', () => {
     for (const c of CONDITIONS) expect(prompt).toContain(c.name);
     for (const name of DESTRUCTIVE) expect(prompt).toContain(name);

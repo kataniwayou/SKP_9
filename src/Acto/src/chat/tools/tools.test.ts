@@ -150,6 +150,8 @@ describe('workflow tools', () => {
     expect(desc('start')).toContain("It first uploads the workflow's caches to L2 (up to 30 s) and is refused while the workflow runs or is being started: stop it first. Answers once the board shows it Running, or that it was not confirmed.");
     expect(desc('stop')).toContain('Answers once the board shows it Stopped; start it again only after that.');
     expect(desc('check_workflow')).toContain('missing caches');
+    expect(desc('check_workflow')).toContain('Answers every problem it can check, or that there is none.');
+    expect(desc('check_workflow')).not.toContain('Answers every problem, or');
     expect(desc('check_workflow')).toContain('It cannot check the cache upload or whether the workflow runs: only a Start reports those.');
   });
 

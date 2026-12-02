@@ -198,7 +198,7 @@ const pull: ToolDef = {
 /** What a Start would refuse, asked of BaseAPI without starting (Save checks only the design rules) [user, 2026-11-23 rev 2]. */
 const checkWorkflow: ToolDef = {
   name: 'check_workflow',
-  description: "Ask BaseAPI what a Start of the saved workflow would refuse — cycles, missing steps, missing caches, schema-edge mismatches, payloads off their config schema, missing required payloads, processor liveness — without starting it. It checks the saved version: push first to check unsaved changes. It cannot check the cache upload or whether the workflow runs: only a Start reports those. Answers every problem, or that there is none.",
+  description: "Ask BaseAPI what a Start of the saved workflow would refuse — cycles, missing steps, missing caches, schema-edge mismatches, payloads off their config schema, missing required payloads, processor liveness — without starting it. It checks the saved version: push first to check unsaved changes. It cannot check the cache upload or whether the workflow runs: only a Start reports those. Answers every problem it can check, or that there is none.",
   parameters: ARG,
   async run(ctx, args) {
     const t = target(ctx, args, 'check workflow');
