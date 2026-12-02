@@ -18,7 +18,10 @@ import { getJson, type Row } from '../stack';
 
 const P = 'e2e-s-';
 const N = { w1: `${P}w1`, w2: `${P}w2`, w3: `${P}w3`, s: `${P}shared`, u: `${P}entry-or-wire`, t: `${P}wires-only`, o: `${P}orphan`, c1: `${P}c-all`, c2: `${P}c-w1`, c3: `${P}c-none` };
-const PAY = { w1: '{"handler": "Acme"}', w2: '{"handler": "Sample", "cacheRoot": "e2e-s-root"}' };
+const PAY = {
+  w1: '{"handler": "Acme", "whitelists": {"artist": "e2e-s-artist-root", "album": "e2e-s-album-root"}}',
+  w2: '{"handler": "Sample", "whitelists": {"artist": "e2e-s-root"}}',
+};
 
 type Ids = Record<'w1' | 'w2' | 'w3' | 's' | 'u' | 't' | 'o' | 'c1' | 'c2' | 'c3', string>;
 

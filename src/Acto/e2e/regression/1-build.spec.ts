@@ -43,7 +43,12 @@ function payloadFor(wf: string, step: StepPlan): string {
   const n = { a: 1, b: 2, c: 3 }[wf]!;
   switch (step.proc) {
     case EXPANDER: return `{"maxDepth": ${n + 1}}`;
-    case NORMALIZER: return `{"handler": "${['Acme', 'AlphaBeta', 'Sample'][n - 1]}", "cacheRoot": "${P}${wf}-${step.key}"}`;
+    case NORMALIZER: {
+      const root = `${P}${wf}-${step.key}`;
+      // Acme checks the artist then the album, so it names both roles; the others take the map but need no role
+      const whitelists = n === 1 ? `{"artist": "${root}", "album": "${root}-album"}` : `{"artist": "${root}"}`;
+      return `{"handler": "${['Acme', 'AlphaBeta', 'Sample'][n - 1]}", "whitelists": ${whitelists}}`;
+    }
     case PERSISTER: return `{"folderPath": "/tmp/${P}${wf}"}`;
     case FETCHER: return `{"minimumSizeBytes": ${n}, "maximumSizeBytes": ${n * 1000}}`;
     default: return VALID_PAYLOAD[step.proc]!;
