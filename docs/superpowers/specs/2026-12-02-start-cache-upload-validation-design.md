@@ -27,6 +27,12 @@ sent only after every check, including the cache upload, has passed.
 - No change to the BaseApi-memory issue of big caches (I4 in the cache-items-append design): the whole cache is still
   read into BaseApi memory, now in the request instead of the handler.
 - The Validate dry run does not check the upload (it writes nothing); only Start reports `cacheUpload`.
+- **A processor config's cache root is the operator's responsibility (user, 2026-12-02).** Start does not check that a
+  root a step payload names (e.g. SK Normalizer's `cacheRoot`) belongs to a cache bound to the workflow; a wrong root
+  still fails at the first lookup, as documented in `SKNormalizerConfig`. The system's responsibility is uploading
+  every bound cache to L2. Several caches per workflow (e.g. a future SK Normalizer with two whitelists) are already
+  supported by the L2 keys (`roots` list, one key space per root) and by this design (every bound cache is uploaded
+  and verified); the processor-side change for two whitelists is separate work.
 
 ## Anti-goals
 
