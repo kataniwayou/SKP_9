@@ -23,9 +23,9 @@ public sealed class AcmeHandlerTests
     /// The role map Acme reads: the artist list, and the album list (admit-all unless a test is about
     /// the album).
     /// </summary>
-    private static IWhitelists Artist(IFieldWhitelist list, IFieldWhitelist? album = null)
+    private static IWhitelists Lists(IFieldWhitelist artist, IFieldWhitelist? album = null)
         => FieldWhitelists.Roles(
-            (AcmeHandler.ArtistRole, list),
+            (AcmeHandler.ArtistRole, artist),
             (AcmeHandler.AlbumRole, album ?? FieldWhitelists.AdmitAll));
 
     /// <summary>An album list that counts how often it is asked and lists nothing.</summary>
@@ -268,7 +268,7 @@ public sealed class AcmeHandlerTests
             Archive(Leaf("track01.wav", Wav), Leaf("track01.json", Sidecar))));
 
         var metadata = handler.Map(item);
-        handler.Augment(metadata, item, Artist(FieldWhitelists.AdmitAll));
+        handler.Augment(metadata, item, Lists(FieldWhitelists.AdmitAll));
 
         Assert.Equal("Acme", metadata.Provider);
         Assert.Equal(new DateTimeOffset(2026, 9, 12, 4, 31, 0, TimeSpan.Zero), metadata.IngestedUtc);
@@ -284,7 +284,7 @@ public sealed class AcmeHandlerTests
             Archive(Leaf("track01.wav", Wav), Leaf("track01.json", Sidecar))));
 
         var metadata = handler.Map(item);
-        handler.Augment(metadata, item, Artist(FieldWhitelists.AdmitAll));
+        handler.Augment(metadata, item, Lists(FieldWhitelists.AdmitAll));
         handler.Reconcile(metadata, null, handler.NameFor(metadata, item));
 
         Assert.Empty(metadata.MissingRequired());
@@ -300,7 +300,7 @@ public sealed class AcmeHandlerTests
             Archive(Leaf("track01.wav", Wav), Leaf("track01.json", Sidecar))));
 
         var metadata = handler.Map(item);
-        handler.Augment(metadata, item, Artist(FieldWhitelists.AdmitAll));
+        handler.Augment(metadata, item, Lists(FieldWhitelists.AdmitAll));
 
         // The sidecar claims 184.2s; it states no codec or bitrate.
         metadata.Codec = "pcm_s16le";
@@ -372,7 +372,7 @@ public sealed class AcmeHandlerTests
         var item = Assert.Single(handler.Locate(root));
 
         var metadata = handler.Map(item);
-        handler.Augment(metadata, item, Artist(FieldWhitelists.AdmitAll));
+        handler.Augment(metadata, item, Lists(FieldWhitelists.AdmitAll));
         var names = handler.NameFor(metadata, item);
         var document = Encoding.UTF8.GetBytes("<metadata />");
 
@@ -406,7 +406,7 @@ public sealed class AcmeHandlerTests
         var item = Assert.Single(handler.Locate(root));
 
         var metadata = handler.Map(item);
-        handler.Augment(metadata, item, Artist(FieldWhitelists.AdmitAll));
+        handler.Augment(metadata, item, Lists(FieldWhitelists.AdmitAll));
 
         // What a converting clone would produce: stage 5 names the entry for the target format and
         // stage 6 hands back the bytes in it.
@@ -438,7 +438,7 @@ public sealed class AcmeHandlerTests
         var item = Assert.Single(handler.Locate(root));
 
         var metadata = handler.Map(item);
-        handler.Augment(metadata, item, Artist(FieldWhitelists.AdmitAll));
+        handler.Augment(metadata, item, Lists(FieldWhitelists.AdmitAll));
         var names = handler.NameFor(metadata, item);
 
         var layout = handler.LayoutFor(
@@ -462,7 +462,7 @@ public sealed class AcmeHandlerTests
             Archive(Leaf("track01.wav", Wav), Leaf("track01.json", Sidecar))));
 
         var metadata = handler.Map(item);
-        handler.Augment(metadata, item, Artist(FieldWhitelists.Mapping(("Unknown", "Anonymous Artist"))));
+        handler.Augment(metadata, item, Lists(FieldWhitelists.Mapping(("Unknown", "Anonymous Artist"))));
 
         Assert.Equal("Anonymous Artist", metadata.Artist);
     }
@@ -477,7 +477,7 @@ public sealed class AcmeHandlerTests
         var metadata = handler.Map(item);
 
         var ex = Assert.Throws<CancelledException>(
-            () => handler.Augment(metadata, item, Artist(FieldWhitelists.Empty)));
+            () => handler.Augment(metadata, item, Lists(FieldWhitelists.Empty)));
 
         // CANCELLED, NOT FAILED, and the distinction is the design: an unapproved artist is a
         // document this workflow is not meant to carry, not one it could not read.
@@ -529,7 +529,7 @@ public sealed class AcmeHandlerTests
         var metadata = handler.Map(item);
 
         var ex = Assert.Throws<CancelledException>(
-            () => handler.Augment(metadata, item, Artist(FieldWhitelists.Empty)));
+            () => handler.Augment(metadata, item, Lists(FieldWhitelists.Empty)));
 
         Assert.Equal(
             "the metadata sidecar names no artist, and this workflow publishes only whitelisted artists",
@@ -559,7 +559,7 @@ public sealed class AcmeHandlerTests
         var album = new RecordingWhitelist();
 
         var ex = Assert.Throws<CancelledException>(
-            () => handler.Augment(metadata, item, Artist(FieldWhitelists.Empty, album)));
+            () => handler.Augment(metadata, item, Lists(FieldWhitelists.Empty, album)));
 
         Assert.Equal(WhitelistVerdict.ArtistUnlisted, ex.Verdict);
         Assert.Equal(0, album.Asked);
@@ -572,7 +572,7 @@ public sealed class AcmeHandlerTests
 
         var ex = Assert.Throws<CancelledException>(
             () => handler.Augment(
-                metadata, item, Artist(FieldWhitelists.AdmitAll, FieldWhitelists.Empty)));
+                metadata, item, Lists(FieldWhitelists.AdmitAll, FieldWhitelists.Empty)));
 
         Assert.Equal("album 'Field Recordings' is not on this workflow's album whitelist", ex.Message);
         Assert.Equal(WhitelistVerdict.AlbumUnlisted, ex.Verdict);
@@ -594,7 +594,7 @@ public sealed class AcmeHandlerTests
         handler.Augment(
             metadata,
             item,
-            Artist(
+            Lists(
                 FieldWhitelists.Mapping(("daft punk", "Daft Punk")),
                 FieldWhitelists.Mapping(("field recordings", "Field Recordings"))));
 
@@ -615,7 +615,7 @@ public sealed class AcmeHandlerTests
             """);
 
         var ex = Assert.Throws<CancelledException>(
-            () => handler.Augment(metadata, item, Artist(FieldWhitelists.AdmitAll)));
+            () => handler.Augment(metadata, item, Lists(FieldWhitelists.AdmitAll)));
 
         Assert.Equal(
             "the metadata sidecar names no album, and this workflow publishes only whitelisted albums",
@@ -639,7 +639,7 @@ public sealed class AcmeHandlerTests
             Archive(Leaf("track01.wav", Wav), Leaf("track01.json", Sidecar))));
 
         var metadata = handler.Map(item);
-        handler.Augment(metadata, item, Artist(FieldWhitelists.Mapping(("Unknown", "Anonymous Artist"))));
+        handler.Augment(metadata, item, Lists(FieldWhitelists.Mapping(("Unknown", "Anonymous Artist"))));
         handler.Reconcile(metadata, null, handler.NameFor(metadata, item));
 
         var xml = Encoding.UTF8.GetString(new XmlMetadataRenderer().Render(metadata));

@@ -20,6 +20,6 @@
   "allOf": [
     { "if":   { "properties": { "handler": { "const": "Acme" } } },
       "then": { "required": ["whitelists"],
-                "properties": { "whitelists": { "required": ["artist", "album"] } } } }
+                "properties": { "whitelists": { "type": "object", "required": ["artist", "album"] } } } }
   ]
 }

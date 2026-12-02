@@ -90,4 +90,17 @@ public sealed class PayloadWhitelistsTests
 
         Assert.Contains("'artist'", ex.Message, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void ARootWithAColonIsAPayloadDefectNamingTheRole()
+    {
+        // The schema refuses a colon at Start; a payload that slipped past it must surface as the
+        // payload defect it is, not as RedisFieldWhitelist's ArgumentException (a programming error).
+        var whitelists = Build(new InMemoryL2(), new() { ["artist"] = "a:b" });
+
+        var ex = Assert.Throws<FailedException>(() => whitelists.For("artist").TryGet("x", out _));
+
+        Assert.Contains("'artist'", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("':'", ex.Message, StringComparison.Ordinal);
+    }
 }

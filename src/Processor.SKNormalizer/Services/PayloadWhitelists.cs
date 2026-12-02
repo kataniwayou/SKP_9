@@ -47,11 +47,21 @@ internal sealed class PayloadWhitelists(
         // A BLANK ROOT IS A MISSING ROOT. The schema refuses one at Start (minLength 1), but a payload
         // that slipped past it must not reach RedisFieldWhitelist's constructor, whose ArgumentException
         // would surface as a programming error rather than the payload defect it is.
-        IFieldWhitelist list = roots is not null
-                               && roots.TryGetValue(role, out var root)
-                               && !string.IsNullOrWhiteSpace(root)
-            ? new RedisFieldWhitelist(multiplexer, workflowId, role, root, logger)
-            : new UnconfiguredFieldWhitelist(role);
+        // A COLON IN THE ROOT IS THE SAME KIND OF DEFECT, for the same reason: the schema refuses it
+        // (pattern ^[^:]+$), and one that slipped past is the payload's fault, not the constructor's.
+        IFieldWhitelist list;
+        if (roots is null || !roots.TryGetValue(role, out var root) || string.IsNullOrWhiteSpace(root))
+        {
+            list = new UnconfiguredFieldWhitelist(role);
+        }
+        else if (root.Contains(':', StringComparison.Ordinal))
+        {
+            list = UnconfiguredFieldWhitelist.ColonInRoot(role, root);
+        }
+        else
+        {
+            list = new RedisFieldWhitelist(multiplexer, workflowId, role, root, logger);
+        }
 
         _built[role] = list;
         return list;

@@ -154,9 +154,18 @@ public sealed class EnvelopeContractTests : IDisposable
     /// the processor uses means the seed and the lookup cannot disagree even if W changes.
     /// </para>
     /// </summary>
-    private const string CacheRoot = "envelope-tests";
+    private const string ArtistRoot = "envelope-tests";
 
-    private static readonly string CacheAddress = L2ProjectionKeys.Cache(W, CacheRoot);
+    /// <summary>
+    /// The album role's root. Acme checks the album after the artist, so a sidecar naming an album
+    /// with no root under <c>whitelists.album</c> fails the step rather than reaching the envelope
+    /// assertions these tests exist for.
+    /// </summary>
+    private const string AlbumRoot = "envelope-albums";
+
+    private static readonly string ArtistAddress = L2ProjectionKeys.Cache(W, ArtistRoot);
+
+    private static readonly string AlbumAddress = L2ProjectionKeys.Cache(W, AlbumRoot);
 
     private static async Task<byte[]> Normalize(
         byte[] document, string handler = "Sample", IAudioTranscoder? transcoder = null)
@@ -175,8 +184,12 @@ public sealed class EnvelopeContractTests : IDisposable
         // BOTH KEYS, and the root is not optional. RedisFieldWhitelist reads the cache root once to
         // tell "this dictionary was never projected" (a deterministic failure) from "this artist is
         // not on it" (a cancel) — so seeding only the entry makes the whole address look unprojected.
-        await l2.Db.StringSetAsync(CacheAddress, """["Unknown"]""");
-        await l2.Db.StringSetAsync($"{CacheAddress}:Unknown", "Unknown");
+        await l2.Db.StringSetAsync(ArtistAddress, """["Unknown"]""");
+        await l2.Db.StringSetAsync($"{ArtistAddress}:Unknown", "Unknown");
+
+        // The album list, seeded the same way: every Acme fixture's album mapped to itself.
+        await l2.Db.StringSetAsync(AlbumAddress, """["Field Recordings"]""");
+        await l2.Db.StringSetAsync($"{AlbumAddress}:Field Recordings", "Field Recordings");
 
         var normalizer = new SKNormalizerProcessor(
             new RecordingLogger<SKNormalizerProcessor>(),
@@ -196,7 +209,7 @@ public sealed class EnvelopeContractTests : IDisposable
 
         await normalizer.ExecuteAsync(
             document,
-            $$$"""{"handler":"{{{handler}}}","whitelists":{"artist":"{{{CacheRoot}}}"}}""",
+            $$$"""{"handler":"{{{handler}}}","whitelists":{"artist":"{{{ArtistRoot}}}","album":"{{{AlbumRoot}}}"}}""",
             E, CancellationToken.None);
 
         return Assert.Single(sends).Data;
@@ -750,7 +763,7 @@ public sealed class EnvelopeContractTests : IDisposable
         // Its output schema IS the shared tree row, and the collapser must be able to pack what it
         // emits -- the two ends of §1.2's reuse claim, for a handler that actually reshapes content.
         const string sidecar = """
-            {"title":"T","artist":"Unknown","audio":{"file":"track01.wav"}}
+            {"title":"T","artist":"Unknown","album":"Field Recordings","audio":{"file":"track01.wav"}}
             """;
 
         var envelope = await Fetch(

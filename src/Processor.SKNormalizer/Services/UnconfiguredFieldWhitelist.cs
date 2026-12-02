@@ -23,12 +23,22 @@ namespace Processor.SKNormalizer;
 /// enough to say which line of it to add.
 /// </para>
 /// </summary>
-internal sealed class UnconfiguredFieldWhitelist(string role) : IFieldWhitelist
+internal sealed class UnconfiguredFieldWhitelist(string role, string? reason = null) : IFieldWhitelist
 {
     public bool TryGet(string field, out string? value)
-        => throw new FailedException(
+        => throw new FailedException(reason ?? (
             $"step payload rejected: this handler checks a field against the '{role}' whitelist, but "
             + $"the payload's whitelists names no root for it. Bind a cache to the workflow and put "
             + $"that cache's root under whitelists.{role} on the step payload — the root alone, not an "
-            + "address.");
+            + "address."));
+
+    /// <summary>
+    /// The whitelist for a role whose root carries a colon. The address is built by concatenation, so
+    /// such a root would read another dictionary's entries; the schema refuses it at Start, and this
+    /// is the second line for a payload that slipped past.
+    /// </summary>
+    public static UnconfiguredFieldWhitelist ColonInRoot(string role, string root)
+        => new(role,
+            $"step payload rejected: whitelists.{role} names the root '{root}' for the '{role}' "
+            + "whitelist, but a root must not contain ':'. Name the cache's root alone, not an address.");
 }

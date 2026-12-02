@@ -259,10 +259,10 @@ public sealed class AcmeHandler(TimeProvider clock) : ProviderHandlerBase
     /// canonical spelling. The album is then checked against the <see cref="AlbumRole"/> whitelist the
     /// same way, and ONLY once the artist has passed: an unlisted artist cancels without the album
     /// list being asked, so the verdict (<see cref="WhitelistVerdict.ArtistUnlisted"/> or
-    /// <see cref="WhitelistVerdict.AlbumUnlisted"/>) names the list that stopped the document. A miss is <see cref="CancelledException"/> rather than
-    /// <see cref="FailedException"/>: an unapproved artist is a document this workflow is not meant
-    /// to carry, not a document it could not read, and the two deserve different outcomes on the
-    /// step.
+    /// <see cref="WhitelistVerdict.AlbumUnlisted"/>) names the list that stopped the document. A miss
+    /// is <see cref="CancelledException"/> rather than <see cref="FailedException"/>: an unapproved
+    /// artist is a document this workflow is not meant to carry, not a document it could not read,
+    /// and the two deserve different outcomes on the step.
     /// </para>
     /// <para>
     /// <b>The raw artist is in the exception message and in no log template of ours.</b> The

@@ -160,6 +160,9 @@ public sealed class SKNormalizerConfigSchemaTests
 
         var handlers = Handlers();
         Assert.NotEmpty(handlers);
+
+        // A branch for a handler that is not registered would require roles nobody reads.
+        Assert.All(required.Keys, name => Assert.Contains(name, handlers.Select(h => h.Name)));
         foreach (var h in handlers)
         {
             var expected = required.TryGetValue(h.Name, out var r) ? r : [];
@@ -178,6 +181,15 @@ public sealed class SKNormalizerConfigSchemaTests
     [Fact]
     public void AnAcmePayloadWithoutAlbumIsRejected()
         => Assert.False(Valid("""{"handler":"Acme","whitelists":{"artist":"artists"}}"""));
+
+    [Fact]
+    public void AnAcmePayloadWithNullWhitelistsIsRejected()
+    {
+        // Acto's payload skeleton emits "whitelists": null. The top-level anyOf admits null so the
+        // record's nullable dictionary conforms; Acme's own branch must not, or Start accepts a step
+        // that fails on its first document.
+        Assert.False(Valid("""{"handler":"Acme","whitelists":null}"""));
+    }
 
     [Fact]
     public void AMisspelledRoleIsRejected()
