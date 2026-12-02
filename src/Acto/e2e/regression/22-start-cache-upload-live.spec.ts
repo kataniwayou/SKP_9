@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import type { Page } from '@playwright/test';
 import { test, expect } from '../fixtures';
-import { openAt, runButton, selectWorkflowAlone, wfNode } from '../helpers';
+import { openAt, out, runButton, selectWorkflowAlone, wfNode } from '../helpers';
 import { seed } from '../seed';
 import { appendItems, getJson, orchestrate, removeItems, stopAndWait, type Row } from '../stack';
 
@@ -14,6 +14,8 @@ import { appendItems, getJson, orchestrate, removeItems, stopAndWait, type Row }
 // 2 three caches (two with items, one empty): all three roots, markers and key sets in L2; sampled entries match.
 // 3 a running workflow: a direct Start is refused with workflowRunning and it stays running; Stop → Start from the toolbar works.
 // 4 stopped, an item appended and one removed through the API, started again: L2 follows the edits.
+// 5 (SKP_OOM=1 only: it briefly lowers dev Redis's maxmemory) Redis out of memory: the Start is refused, one red line per cache,
+//   nothing live, no starting marker; with the memory restored the next Start goes through.
 //
 // Live only (ACTO_E2E_LIVE=1; reads Redis through `kubectl -n skp exec redis-0`). Every step is outcome-recorder, no cron (nothing
 // fires). Everything is named e2e-r22-; each test stops its workflow and removes its L2 keys (the product never removes a deleted
@@ -50,9 +52,9 @@ async function expectInL2(wf: string, cache: string, root: string, stored: Recor
 async function stopAndClean(wf: string, steps: string[]) {
   await stopAndWait(wf).catch(() => null);
   try {
-    kubectl('exec', 'redis-0', '--', 'sh', '-c', `redis-cli --scan --pattern 'skp:wf:${wf}*' | xargs -r -n 1000 redis-cli unlink > /dev/null`);
+    kubectl('exec', 'redis-0', '--', 'sh', '-c', `redis-cli --scan --pattern 'skp:wf:${wf}*' | xargs -n 1000 redis-cli unlink > /dev/null`);
   } catch { /* nothing left to remove */ }
-  for (const s of steps) { try { redis('unlink', `skp:step:${s}`); } catch { /* none */ } }
+  for (const k of [`skp:starting:${wf}`, ...steps.map((s) => `skp:step:${s}`)]) { try { redis('unlink', k); } catch { /* none */ } }
 }
 
 const status = (page: Page, wf: string, s: 'running' | 'stopped') => wfNode(page, wf).locator(`.tri-st[data-status="${s}"]`);
@@ -194,6 +196,74 @@ test('4 a restart picks up item edits: one appended and one removed while stoppe
     expect(Number(redis('sismember', keySet(wf, root), 'edit-k1')), 'the removed key left the key set').toBe(0);
     expect(card(keySet(wf, root))).toBe(4);
   } finally {
+    await stopAndClean(wf, [id.s!]);
+  }
+});
+
+const log = (page: Page) => out(page).locator('[role="listitem"]');
+const redLine = (page: Page, re: RegExp | string) => log(page).filter({ has: page.locator('.k-err', { hasText: re }) });
+
+test('5 out of memory: the Start is refused with a line per cache, nothing starts; with the memory back the next Start runs', async ({ page }) => {
+  test.skip(process.env.SKP_OOM !== '1', 'lowers dev Redis maxmemory for a few seconds: set SKP_OOM=1');
+  test.setTimeout(5 * 60_000);
+  const kb = 'x'.repeat(1024);
+  const roots = { a: `${P}-oom-a`, b: `${P}-oom-b` };
+  const A = Object.fromEntries(Array.from({ length: 300 }, (_, i) => [`oa-${String(i).padStart(3, '0')}`, `${i}:${kb}`]));
+  const B = Object.fromEntries(Array.from({ length: 300 }, (_, i) => [`ob-${String(i).padStart(3, '0')}`, `${i}:${kb}`]));
+  const names = { a: `${P}-oom-a-cache`, b: `${P}-oom-b-cache` };
+  const id = await seed({
+    steps: [{ key: 's', name: `${P}-oom-step`, at: { x: 300, y: 0 }, processor: RECORDER }],
+    caches: [
+      { key: 'a', name: names.a, at: { x: 0, y: 260 }, root: roots.a, items: A },
+      { key: 'b', name: names.b, at: { x: 260, y: 260 }, root: roots.b, items: B },
+    ],
+    workflows: [{ key: 'w', name: `${P}-oom-wf`, at: { x: 0, y: 60 }, entry: ['s'], caches: ['a', 'b'] }],
+  });
+  const wf = id.w!;
+  const original = redis('config', 'get', 'maxmemory').split(/\r?\n/)[1]!.trim();
+  expect(original, 'maxmemory as found').toMatch(/^\d+$/);
+  let restored = false;
+  const restore = () => { if (!restored) { redis('config', 'set', 'maxmemory', original); restored = true; } };
+  try {
+    await openAt(page);
+    await expect(status(page, wf, 'stopped')).toBeVisible({ timeout: 20_000 });
+    await selectWorkflowAlone(page, wf);
+    await expect(runButton(page)).toHaveText('▶ Start');
+
+    // the limit: what Redis holds now plus ~150 KB, under the ~600 KB the two caches need
+    const used = Number(/used_memory:(\d+)/.exec(redis('info', 'memory'))![1]);
+    redis('config', 'set', 'maxmemory', String(used + 150 * 1024));
+    let sawStop = false;
+    const watch = setInterval(() => { void runButton(page).textContent().then((t) => { if (t?.includes('■ Stop')) sawStop = true; }).catch(() => null); }, 100);
+    try {
+      await runButton(page).click();
+      await expect(redLine(page, /^Start refused · /)).toHaveCount(1, { timeout: 60_000 });
+      for (const n of [names.a, names.b]) {
+        const line = redLine(page, new RegExp(`^Start problem · .*${n}`));
+        await expect(line, `the line for ${n}`).toHaveCount(1);
+        await expect(line).toContainText('did not upload to L2');
+        await expect(line).toContainText('Redis refused the write: out of memory');
+      }
+      await expect(redLine(page, /^Start problem · /)).toHaveCount(2);
+      restore();
+      await expect(runButton(page)).toHaveText('▶ Start', { timeout: 30_000 });
+      await expect(runButton(page)).toBeEnabled();
+    } finally {
+      clearInterval(watch);
+      restore();
+    }
+    expect(sawStop, 'the button never showed ■ Stop').toBe(false);
+    expect(await getJson<string[]>('/orchestration/live'), 'not live').not.toContain(wf);
+    expect(Number(redis('exists', `skp:starting:${wf}`)), 'no starting marker left').toBe(0);
+    await expect(status(page, wf, 'stopped')).toBeVisible();
+
+    // the memory back: the same Start goes through and both caches are complete in L2
+    await press(page, '▶ Start');
+    await expect(status(page, wf, 'running')).toBeVisible({ timeout: 30_000 });
+    await expectInL2(wf, id.a!, roots.a, A, 5);
+    await expectInL2(wf, id.b!, roots.b, B, 5);
+  } finally {
+    try { restore(); } catch (e) { console.error(`[r22] RESTORE maxmemory ${original} BY HAND:`, e); }
     await stopAndClean(wf, [id.s!]);
   }
 });
