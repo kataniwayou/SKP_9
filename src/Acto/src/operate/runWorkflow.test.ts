@@ -73,6 +73,27 @@ describe('runWorkflow', () => {
       .toEqual(['Start problem · workflow orders 1.0.0 [id w1] — it is running. Fix: stop it first, then try again']);
     expect(store.setProblems).toHaveBeenCalledWith('w1', 1);
   });
+  it("a refused Start's first line names the fix of a start-only gate, not the workflow's check [final review minor]", async () => {
+    const first = async (problem: object) => {
+      const store = storeOf(entry('orders', {})); const o = createOutputStore(null);
+      await runWorkflow(startRefused(problem), store, o, liveStub(), 'w1', 'start', () => undefined);
+      return o.lines().map((l) => l.text).find((t) => t.startsWith('Start refused'));
+    };
+    const c = { cacheId: 'c1', root: 'r', expected: 10, written: 4, reason: 'connection reset' };
+    expect(await first({ gate: 'cacheUpload', offending: { workflowId: 'w1', caches: [c] } }))
+      .toBe('Start refused · workflow orders 1.0.0 [id w1] — refused. Fix: correct each failed cache below, then start the workflow again');
+    expect(await first({ gate: 'workflowRunning', detail: "Workflow 'w1' is running: stop it first, then start it again.", offending: { workflowId: 'w1' } }))
+      .toBe('Start refused · workflow orders 1.0.0 [id w1] — refused. Fix: stop it first, then try again');
+    expect(await first({ gate: 'workflowRunning', detail: "Workflow 'w1' is being started already.", offending: { workflowId: 'w1' } }))
+      .toBe('Start refused · workflow orders 1.0.0 [id w1] — refused. Fix: wait for that start to finish (yours: the chat cannot do this)');
+  });
+  it('a refusal while it is being started already logs that, and the user waits', async () => {
+    const api = startRefused({ gate: 'workflowRunning', detail: "Workflow 'w1' is being started already.", offending: { workflowId: 'w1' } });
+    const store = storeOf(entry('orders', {})); const o = createOutputStore(null);
+    await runWorkflow(api, store, o, liveStub(), 'w1', 'start', () => undefined);
+    expect(o.lines().map((l) => l.text).filter((t) => t.startsWith('Start problem')))
+      .toEqual(['Start problem · workflow orders 1.0.0 [id w1] — it is being started already. Fix: wait for that start to finish (yours: the chat cannot do this)']);
+  });
   it('a workflow edited while its refused Start is being checked gets no count (it would describe the stored version) [review minor]', async () => {
     const { api } = refusedWith([{ gate: 'cycle', title: 'Workflow contains a cycle', detail: 'a -> a' }]);
     const e = entry('orders', {});

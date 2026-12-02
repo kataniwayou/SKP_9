@@ -1,5 +1,6 @@
 import type { StudioApi } from '../api/client';
 import { describeError } from '../api/describeError';
+import type { BoardState } from '../design/board';
 import type { BoardStore } from '../design/boardStore';
 import { affectedWorkflows } from '../design/changes';
 import type { LiveStore } from '../live/liveClient';
@@ -7,7 +8,7 @@ import { statusOf } from '../live/liveState';
 import type { Id } from '../model/graph';
 import { failLine, type FailRef } from '../output/failure';
 import type { OutputStore } from '../output/outputStore';
-import { problemParts, splitStartProblem, START_ONLY_GATES, withRefs } from '../output/problemLines';
+import { problemParts, splitStartProblem, START_ONLY_GATES, withRefs, type StartProblem } from '../output/problemLines';
 
 export const RUN_TIMEOUT_MS = 30_000;
 export type RunOp = 'start' | 'stop';
@@ -33,6 +34,17 @@ export const runPending = {
     if (pending.delete(wf)) changed();
   },
 };
+
+/**
+ * The fix of a refused Start/Stop's first line. A start-only gate is not in the workflow's check, so its fix is its own:
+ * a failed upload points at the cache lines below it, a running workflow (or one being started already) at what to do.
+ */
+function refusedFix(op: RunOp, problem: StartProblem | null | undefined, boards: readonly BoardState[], workflowId: Id): { fix: string; by?: 'user' } {
+  if (op === 'stop') return { fix: 'correct what the reason names, then stop it again' };
+  if (problem?.gate === 'cacheUpload') return { fix: 'correct each failed cache below, then start the workflow again' };
+  if (problem?.gate === 'workflowRunning') { const { fix, by } = problemParts(problem, boards, workflowId); return by ? { fix, by } : { fix }; }
+  return { fix: "correct every problem the workflow's check lists, push, then start it again" };
+}
 
 /**
  * Start or Stop acts on the workflow BaseAPI holds, never on the drawing (the names come from the board). Output logs the press and BaseAPI's answer;
@@ -69,7 +81,7 @@ export async function runWorkflow(api: StudioApi, store: BoardStore, output: Out
   if (!answer.ok) {
     if (presses.get(workflowId) === press) runPending.clear(workflowId);
     output.log(answer.error.kind === 'unprocessable'
-      ? failLine({ what: `${verb} refused`, ref, reason: withRefs(answer.error.detail, [store.base(), store.state()]), fix: op === 'start' ? "correct every problem the workflow's check lists, push, then start it again" : 'correct what the reason names, then stop it again' })
+      ? failLine({ what: `${verb} refused`, ref, reason: withRefs(answer.error.detail, [store.base(), store.state()]), ...refusedFix(op, answer.error.problem, [store.base(), store.state()], workflowId) })
       : failLine({ what: `${verb} failed`, ref, reason: describeError(answer.error), fix: `${op} it again once BaseAPI answers` }), 'error');
     // the start names its first problem only: the workflow's check lists them all and sets the count [user, 2026-11-23 rev 2]
     if (op === 'start' && answer.error.kind === 'unprocessable') {

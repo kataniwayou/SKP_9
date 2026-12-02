@@ -90,4 +90,10 @@ describe('withRefs', () => {
     expect(splitStartProblem(other)).toEqual([other]);
     expect(START_ONLY_GATES).toEqual(['cacheUpload', 'workflowRunning']);
   });
+  it('workflowRunning: a running workflow is stopped first; one being started already is waited for, by the user', () => {
+    const running = problemParts({ gate: 'workflowRunning', detail: "Workflow 'daily' is running: stop it first, then start it again.", offending: { workflowId: 'daily' } }, b(), 'daily');
+    expect(running).toEqual({ reason: 'it is running', fix: 'stop it first, then try again' });
+    const starting = problemParts({ gate: 'workflowRunning', detail: "Workflow 'daily' is being started already.", offending: { workflowId: 'daily' } }, b(), 'daily');
+    expect(starting).toEqual({ reason: 'it is being started already', fix: 'wait for that start to finish', by: 'user' });
+  });
 });

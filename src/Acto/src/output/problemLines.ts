@@ -183,6 +183,8 @@ export function problemParts(p: StartProblem, boards: readonly BoardState[], wor
     case 'workflowDeleting':
       return { reason: 'it is being deleted', fix: 'nothing to start: wait for the delete to finish', by: 'user' };
     case 'workflowRunning':
+      // the same gate answers a start already under way: BaseAPI's detail tells them apart
+      if (/is being started already/.test(p.detail ?? '')) return { reason: 'it is being started already', fix: 'wait for that start to finish', by: 'user' };
       return { reason: 'it is running', fix: 'stop it first, then try again' };
     default:
       return fallback();
