@@ -91,6 +91,39 @@ public sealed class InMemoryL2Tests
     }
 
     [Fact]
+    public async Task SetLengthCountsMembers()
+    {
+        var l2 = new InMemoryL2();
+        await l2.Db.SetAddAsync("skp:set", ["a", "b", "c"]);
+
+        Assert.Equal(3, await l2.Db.SetLengthAsync("skp:set"));
+        Assert.Equal(0, await l2.Db.SetLengthAsync("skp:absent"));
+    }
+
+    [Fact]
+    public async Task FailWritesFaultsMatchingKeysOnly()
+    {
+        var l2 = new InMemoryL2();
+        var oom = new RedisServerException("OOM command not allowed");
+        l2.FailWrites(k => k.StartsWith("bad:", StringComparison.Ordinal), oom);
+
+        Assert.Same(oom, await Assert.ThrowsAsync<RedisServerException>(() => l2.Db.StringSetAsync("bad:s", "v")));
+        await Assert.ThrowsAsync<RedisServerException>(() => l2.Db.SetAddAsync("bad:set", "m"));
+        await Assert.ThrowsAsync<RedisServerException>(() => l2.Db.SetAddAsync("bad:set", ["m"]));
+        await Assert.ThrowsAsync<RedisServerException>(() => l2.Db.HashSetAsync("bad:h", "f", "v"));
+        await Assert.ThrowsAsync<RedisServerException>(() => l2.Db.HashSetAsync("bad:h", [new HashEntry("f", "v")]));
+        await Assert.ThrowsAsync<RedisServerException>(() => l2.Db.CreateBatch().StringSetAsync("bad:b", "v"));
+
+        Assert.False(l2.Has("bad:s"));
+        Assert.Empty(l2.Members("bad:set"));
+        Assert.False(l2.HasHash("bad:h"));
+        Assert.False(l2.Has("bad:b"));
+
+        Assert.True(await l2.Db.StringSetAsync("good:s", "v"));
+        Assert.Equal("v", l2.Value("good:s"));
+    }
+
+    [Fact]
     public async Task SetNotExistsWritesOnlyAnAbsentKey()
     {
         var l2 = new InMemoryL2();

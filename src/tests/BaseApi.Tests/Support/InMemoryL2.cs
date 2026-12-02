@@ -30,6 +30,7 @@ internal sealed class InMemoryL2
     private readonly Dictionary<string, SortedSet<string>> _sets = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Dictionary<string, string>> _hashes = new(StringComparer.Ordinal);
     private readonly Dictionary<string, TimeSpan> _ttls = new(StringComparer.Ordinal);
+    private readonly List<(Func<string, bool> KeyMatches, Exception Error)> _failures = [];
 
     public InMemoryL2()
     {
@@ -114,6 +115,33 @@ internal sealed class InMemoryL2
         }
     }
 
+    /// <summary>
+    /// From now on, every <c>StringSetAsync</c>, <c>SetAddAsync</c> and <c>HashSetAsync</c> — on the
+    /// database and on its batches — whose key matches <paramref name="keyMatches"/> returns a task
+    /// faulted with <paramref name="ex"/> and stores nothing. Models a server refusing writes (OOM) or a
+    /// connection dropping, for one cache root or for all keys.
+    /// </summary>
+    public void FailWrites(Func<string, bool> keyMatches, Exception ex)
+    {
+        ArgumentNullException.ThrowIfNull(keyMatches);
+        ArgumentNullException.ThrowIfNull(ex);
+        _failures.Add((keyMatches, ex));
+    }
+
+    private Exception? FailureFor(RedisKey key)
+    {
+        var name = key.ToString();
+        foreach (var (matches, error) in _failures)
+        {
+            if (matches(name))
+            {
+                return error;
+            }
+        }
+
+        return null;
+    }
+
     private bool Exists(string key)
         => _strings.ContainsKey(key) || _hashes.ContainsKey(key)
            || (_sets.TryGetValue(key, out var set) && set.Count > 0);
@@ -150,7 +178,7 @@ internal sealed class InMemoryL2
     /// <summary>
     /// Backs the string, set, hash, key-existence, delete and expire operations these paths use onto
     /// the dictionaries (both string-set overloads, including SET NX/XX, GET and MGET, COPY without
-    /// REPLACE, SADD/SREM/SMEMBERS/SISMEMBER, both HSET overloads and HGET, EXISTS, single- and
+    /// REPLACE, SADD/SREM/SMEMBERS/SISMEMBER/SCARD, both HSET overloads and HGET, EXISTS, single- and
     /// multi-key DEL, EXPIRE). <see cref="IBatch"/> derives
     /// from <see cref="IDatabaseAsync"/>, so the database and its batches are wired by one method and
     /// cannot drift apart.
@@ -166,6 +194,11 @@ internal sealed class InMemoryL2
         // precisely to pin its overload against the keepTtl one, so this side has to cover both.
         Task<bool> Store(NSubstitute.Core.CallInfo ci)
         {
+            if (FailureFor(ci.ArgAt<RedisKey>(0)) is { } failure)
+            {
+                return Task.FromException<bool>(failure);
+            }
+
             _strings[ci.ArgAt<RedisKey>(0).ToString()] = ci.ArgAt<RedisValue>(1).ToString();
             return Task.FromResult(true);
         }
@@ -176,6 +209,11 @@ internal sealed class InMemoryL2
                               Arg.Any<When>(), Arg.Any<CommandFlags>())
             .Returns(ci =>
             {
+                if (FailureFor(ci.ArgAt<RedisKey>(0)) is { } failure)
+                {
+                    return Task.FromException<bool>(failure);
+                }
+
                 var key = ci.ArgAt<RedisKey>(0).ToString();
                 var when = ci.ArgAt<When>(3);
 
@@ -237,6 +275,11 @@ internal sealed class InMemoryL2
         target.SetAddAsync(Arg.Any<RedisKey>(), Arg.Any<RedisValue>())
             .Returns(ci =>
             {
+                if (FailureFor(ci.ArgAt<RedisKey>(0)) is { } failure)
+                {
+                    return Task.FromException<bool>(failure);
+                }
+
                 var key = ci.ArgAt<RedisKey>(0).ToString();
                 if (!_sets.TryGetValue(key, out var set))
                 {
@@ -244,7 +287,7 @@ internal sealed class InMemoryL2
                     _sets[key] = set;
                 }
 
-                return set.Add(ci.ArgAt<RedisValue>(1).ToString());
+                return Task.FromResult(set.Add(ci.ArgAt<RedisValue>(1).ToString()));
             });
 
         target.SetRemoveAsync(Arg.Any<RedisKey>(), Arg.Any<RedisValue>())
@@ -256,6 +299,11 @@ internal sealed class InMemoryL2
         target.SetAddAsync(Arg.Any<RedisKey>(), Arg.Any<RedisValue[]>(), Arg.Any<CommandFlags>())
             .Returns(ci =>
             {
+                if (FailureFor(ci.ArgAt<RedisKey>(0)) is { } failure)
+                {
+                    return Task.FromException<long>(failure);
+                }
+
                 var key = ci.ArgAt<RedisKey>(0).ToString();
                 if (!_sets.TryGetValue(key, out var set))
                 {
@@ -263,7 +311,7 @@ internal sealed class InMemoryL2
                     _sets[key] = set;
                 }
 
-                return (long)ci.ArgAt<RedisValue[]>(1).Count(m => set.Add(m.ToString()));
+                return Task.FromResult((long)ci.ArgAt<RedisValue[]>(1).Count(m => set.Add(m.ToString())));
             });
 
         target.SetRemoveAsync(Arg.Any<RedisKey>(), Arg.Any<RedisValue[]>(), Arg.Any<CommandFlags>())
@@ -284,6 +332,10 @@ internal sealed class InMemoryL2
                 return removed;
             });
 
+        // SCARD. An absent key counts zero, as on a real server.
+        target.SetLengthAsync(Arg.Any<RedisKey>(), Arg.Any<CommandFlags>())
+            .Returns(ci => _sets.TryGetValue(ci.ArgAt<RedisKey>(0).ToString(), out var set) ? (long)set.Count : 0L);
+
         target.SetMembersAsync(Arg.Any<RedisKey>())
             .Returns(ci => _sets.TryGetValue(ci.ArgAt<RedisKey>(0).ToString(), out var set)
                 ? set.Select(m => (RedisValue)m).ToArray()
@@ -293,6 +345,11 @@ internal sealed class InMemoryL2
                             Arg.Any<When>(), Arg.Any<CommandFlags>())
             .Returns(ci =>
             {
+                if (FailureFor(ci.ArgAt<RedisKey>(0)) is { } failure)
+                {
+                    return Task.FromException<bool>(failure);
+                }
+
                 if (HoldsNonHash(ci.ArgAt<RedisKey>(0).ToString()))
                 {
                     return Task.FromException<bool>(WrongType());
@@ -308,6 +365,11 @@ internal sealed class InMemoryL2
         target.HashSetAsync(Arg.Any<RedisKey>(), Arg.Any<HashEntry[]>(), Arg.Any<CommandFlags>())
             .Returns(ci =>
             {
+                if (FailureFor(ci.ArgAt<RedisKey>(0)) is { } failure)
+                {
+                    return Task.FromException(failure);
+                }
+
                 var h = Hash(ci.ArgAt<RedisKey>(0).ToString());
                 foreach (var entry in ci.ArgAt<HashEntry[]>(1))
                 {
