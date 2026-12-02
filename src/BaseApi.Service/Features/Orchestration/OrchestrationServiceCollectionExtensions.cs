@@ -75,6 +75,10 @@ internal static class OrchestrationServiceCollectionExtensions
         services.AddScoped<ILiveWorkflowReader>(sp => sp.GetRequiredService<L2LiveSet>());
         services.AddScoped<IStepRowLookup, DbStepRowLookup>();
         services.AddScoped<L2ProjectionWriter>();
+        // The start's cache upload and read-back, called by the start request before it sends the
+        // start message. Scoped like the context and the item store it reads; its options are fixed.
+        services.AddSingleton(StartCacheUploadOptions.Default);
+        services.AddScoped<StartCacheUploader>();
 
         // The instance-index sweep. Singleton rather than scoped, because its only consumer is a
         // hosted service that outlives any request scope; both it and the store are stateless over

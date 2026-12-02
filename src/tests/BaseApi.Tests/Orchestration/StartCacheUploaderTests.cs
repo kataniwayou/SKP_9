@@ -1,0 +1,260 @@
+using BaseApi.Service;
+using BaseApi.Service.Features.Cache;
+using BaseApi.Service.Features.Orchestration;
+using BaseApi.Service.Features.Orchestration.Projection;
+using BaseApi.Tests.Support;
+using Messaging.Contracts;
+using Messaging.Contracts.Projections;
+using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
+using StackExchange.Redis;
+using Xunit;
+
+namespace BaseApi.Tests.Orchestration;
+
+/// <summary>
+/// The start's HTTP request uploads every bound cache to L2 and reads it back before it sends the start
+/// message: a cache that did not arrive whole is a 422 <c>cacheUpload</c> listing every failed cache.
+/// </summary>
+[Collection("Postgres")]
+public sealed class StartCacheUploaderTests(PostgresFixture fixture) : IAsyncLifetime
+{
+    private readonly InMemoryL2 _l2 = new();
+    private readonly Guid _workflow = Guid.NewGuid();
+    private AppDbContext _db = null!;
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    public ValueTask InitializeAsync()
+    {
+        PostgresFixture.SkipUnlessEnabled();
+        _db = fixture.NewContext();
+        return ValueTask.CompletedTask;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_db is not null) await _db.DisposeAsync();
+    }
+
+    private CacheItemsStore Store() => new(_db, TimeProvider.System, new HttpContextAccessor());
+
+    /// <summary>A cache row with the given keys (value = key upper-cased); returns its ref.</summary>
+    private async Task<CacheRefL1> CacheAsync(params string[] keys)
+    {
+        var id = Guid.NewGuid();
+        var root = $"r{Guid.NewGuid():N}";
+        _db.Set<CacheEntity>().Add(new CacheEntity { Id = id, Name = $"c{Guid.NewGuid():N}", Version = "1.0.0", Root = root });
+        await _db.SaveChangesAsync(Ct);
+        if (keys.Length > 0)
+        {
+            await Store().AppendAsync(id, keys.Select(k => new CacheItemDto(k, k.ToUpperInvariant())).ToList(), Ct);
+        }
+
+        return new CacheRefL1(id, root);
+    }
+
+    private L2ProjectionWriter Writer() => new(_l2.Multiplexer, FakeStepRows.Everything());
+
+    private StartCacheUploader Uploader(L2ProjectionWriter? writer = null, StartCacheUploadOptions? options = null)
+        => new(_db, Store(), writer ?? Writer(), options ?? StartCacheUploadOptions.Default);
+
+    private Func<string, bool> KeysOf(CacheRefL1 r)
+    {
+        var root = L2ProjectionKeys.Cache(_workflow, r.Root);
+        return k => k == root || k.StartsWith(root + ":", StringComparison.Ordinal);
+    }
+
+    private async Task<uint> XminAsync(Guid id)
+        => await _db.Set<CacheEntity>().AsNoTracking().Where(c => c.Id == id)
+            .Select(c => EF.Property<uint>(c, "xmin")).SingleAsync(Ct);
+
+    private static CacheUploadOffending Offending(OrchestrationValidationException ex)
+    {
+        Assert.Equal("cacheUpload", ex.Gate);
+        return Assert.IsType<CacheUploadOffending>(ex.Offending);
+    }
+
+    [Fact]
+    public async Task AllCachesUploadAndReturnVersions()
+    {
+        var a = await CacheAsync("k1", "k2");
+        var b = await CacheAsync("x");
+
+        var result = await Uploader().UploadAsync(_workflow, [a, b], Ct);
+
+        Assert.Equal([a.CacheId, b.CacheId], result.Select(r => r.CacheId));
+        Assert.Equal(await XminAsync(a.CacheId), result[0].Version);
+        Assert.Equal(await XminAsync(b.CacheId), result[1].Version);
+        Assert.Equal("K1", _l2.Value(L2ProjectionKeys.CacheEntry(_workflow, a.Root, "k1")));
+        Assert.Equal("X", _l2.Value(L2ProjectionKeys.CacheEntry(_workflow, b.Root, "x")));
+    }
+
+    [Fact]
+    public async Task AnEmptyCachePasses()
+    {
+        var empty = await CacheAsync();
+
+        var result = await Uploader().UploadAsync(_workflow, [empty], Ct);
+
+        Assert.NotNull(Assert.Single(result).Version);
+        Assert.True(_l2.Has(L2ProjectionKeys.Cache(_workflow, empty.Root)));
+    }
+
+    [Fact]
+    public async Task NoRefsIsANoOpThatPasses()
+    {
+        var old = await CacheAsync("k");
+        await Uploader().UploadAsync(_workflow, [old], Ct);
+
+        var result = await Uploader().UploadAsync(_workflow, [], Ct);
+
+        Assert.Empty(result);
+        // The previous start's root is aligned away, and the roots field records none.
+        Assert.False(_l2.Has(L2ProjectionKeys.Cache(_workflow, old.Root)));
+        Assert.Equal("[]", _l2.HashValue(L2ProjectionKeys.Workflow(_workflow), L2ProjectionKeys.RootsField));
+    }
+
+    [Fact]
+    public async Task AnEmptyKeyDoesNotCauseAMismatch()
+    {
+        var c = await CacheAsync("a", "b");
+        await _db.Database.ExecuteSqlAsync(
+            $"INSERT INTO cache_items (cache_id, key, value) VALUES ({c.CacheId}, '', 'blank')", Ct);
+
+        var result = await Uploader().UploadAsync(_workflow, [c], Ct);
+
+        Assert.Single(result);
+        Assert.Equal(2, _l2.Members(L2ProjectionKeys.CacheKeySet(_workflow, c.Root)).Count);
+    }
+
+    [Fact]
+    public async Task OutOfMemoryListsEveryFailedCache()
+    {
+        var a = await CacheAsync("a1");
+        var b = await CacheAsync("b1", "b2");
+        var c = await CacheAsync("c1");
+        var oom = new RedisServerException("OOM command not allowed when used memory > 'maxmemory'.");
+        _l2.FailWrites(KeysOf(b), oom);
+        _l2.FailWrites(KeysOf(c), oom);
+
+        var ex = await Assert.ThrowsAsync<OrchestrationValidationException>(
+            () => Uploader().UploadAsync(_workflow, [a, b, c], Ct));
+
+        var offending = Offending(ex);
+        Assert.Equal(_workflow, offending.workflowId);
+        Assert.Equal([b.CacheId, c.CacheId], offending.caches.Select(f => f.cacheId));
+        Assert.All(offending.caches, f => Assert.Equal(CacheUploadReasons.OutOfMemory, f.reason));
+        Assert.Equal(new CacheUploadFailure(b.CacheId, b.Root, 2, 0, CacheUploadReasons.OutOfMemory), offending.caches[0]);
+        Assert.StartsWith("2 of 3 caches", ex.Message);
+        Assert.DoesNotContain("maxmemory", ex.Message);
+    }
+
+    [Fact]
+    public async Task OtherServerErrorIsRefused()
+    {
+        var a = await CacheAsync("a1");
+        _l2.FailWrites(KeysOf(a), new RedisServerException("ERR something"));
+
+        var ex = await Assert.ThrowsAsync<OrchestrationValidationException>(
+            () => Uploader().UploadAsync(_workflow, [a], Ct));
+
+        var f = Assert.Single(Offending(ex).caches);
+        Assert.Equal(CacheUploadReasons.Refused, f.reason);
+        Assert.Equal(1, f.expected);
+    }
+
+    [Fact]
+    public async Task ACountMismatchFails()
+    {
+        var a = await CacheAsync("a1", "a2", "a3");
+        var writer = new ShortRead(_l2.Multiplexer, (present, keys) => (true, keys - 1));
+
+        var ex = await Assert.ThrowsAsync<OrchestrationValidationException>(
+            () => Uploader(writer).UploadAsync(_workflow, [a], Ct));
+
+        var f = Assert.Single(Offending(ex).caches);
+        Assert.Equal(CacheUploadReasons.CountMismatch, f.reason);
+        Assert.Equal(3, f.expected);
+        Assert.Equal(2, f.written);
+    }
+
+    [Fact]
+    public async Task AMissingRootMarkerFails()
+    {
+        var a = await CacheAsync("a1", "a2");
+        var writer = new ShortRead(_l2.Multiplexer, (present, keys) => (false, keys));
+
+        var ex = await Assert.ThrowsAsync<OrchestrationValidationException>(
+            () => Uploader(writer).UploadAsync(_workflow, [a], Ct));
+
+        var f = Assert.Single(Offending(ex).caches);
+        Assert.Equal(CacheUploadReasons.CountMismatch, f.reason);
+        Assert.Equal(2, f.expected);
+        Assert.Equal(2, f.written);
+    }
+
+    [Fact]
+    public async Task ATimeoutFailsEveryUnverifiedCache()
+    {
+        var a = await CacheAsync("a1");
+        var b = await CacheAsync("b1", "b2");
+        using var caller = new CancellationTokenSource();
+
+        var ex = await Assert.ThrowsAsync<OrchestrationValidationException>(
+            () => Uploader(options: new StartCacheUploadOptions(TimeSpan.Zero)).UploadAsync(_workflow, [a, b], caller.Token));
+
+        var offending = Offending(ex);
+        Assert.Equal([a.CacheId, b.CacheId], offending.caches.Select(f => f.cacheId));
+        Assert.All(offending.caches, f => Assert.Equal(CacheUploadReasons.TimedOut, f.reason));
+        Assert.All(offending.caches, f => Assert.Equal(0, f.written));
+        Assert.Equal(2, offending.caches[1].expected);
+        Assert.False(caller.IsCancellationRequested);
+    }
+
+    [Fact]
+    public async Task TheCallersCancellationPropagates()
+    {
+        var a = await CacheAsync("a1");
+        using var caller = new CancellationTokenSource();
+        await caller.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => Uploader().UploadAsync(_workflow, [a], caller.Token));
+    }
+
+    [Fact]
+    public async Task AConnectionFaultIsNotA422()
+    {
+        var a = await CacheAsync("a1");
+        _l2.FailWrites(_ => true, new RedisConnectionException(ConnectionFailureType.SocketFailure, "down"));
+
+        await Assert.ThrowsAsync<RedisConnectionException>(
+            () => Uploader().UploadAsync(_workflow, [a], Ct));
+    }
+
+    [Fact]
+    public async Task AVanishedCacheFailsWithExpectedZero()
+    {
+        var a = await CacheAsync("a1");
+        var gone = new CacheRefL1(Guid.NewGuid(), $"gone{Guid.NewGuid():N}");
+
+        var ex = await Assert.ThrowsAsync<OrchestrationValidationException>(
+            () => Uploader().UploadAsync(_workflow, [a, gone], Ct));
+
+        var f = Assert.Single(Offending(ex).caches);
+        Assert.Equal(new CacheUploadFailure(gone.CacheId, gone.Root, 0, 0, CacheUploadReasons.CountMismatch), f);
+        Assert.StartsWith("1 of 2 caches", ex.Message);
+    }
+
+    /// <summary>A writer whose read-back is bent by <c>shape</c> — a short or marker-less L2 after a clean write.</summary>
+    private sealed class ShortRead(IConnectionMultiplexer multiplexer, Func<bool, long, (bool, long)> shape)
+        : L2ProjectionWriter(multiplexer, FakeStepRows.Everything())
+    {
+        public override async Task<(bool RootPresent, long Keys)> ReadCacheStateAsync(Guid workflowId, string root)
+        {
+            var (present, keys) = await base.ReadCacheStateAsync(workflowId, root);
+            return shape(present, keys);
+        }
+    }
+}
