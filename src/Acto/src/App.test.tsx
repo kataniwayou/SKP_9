@@ -315,16 +315,24 @@ describe('App', () => {
       const api = boardApi();
       const answer = { ok: true, value: null };
       Object.assign(api, { startWorkflow: vi.fn().mockResolvedValue(answer), stopWorkflow: vi.fn().mockResolvedValue(answer) });
-      renderApp(api);
+      const live = liveStub();
+      renderApp(api, { live });
       await loaded();
+      act(() => live.known([]));
       const bar = await pickBoth();
       expect(within(bar).getAllByRole('button').map((b) => b.textContent)).toEqual(['▶ Start', '■ Stop', 'Copy', 'Delete']);
       fireEvent.click(within(bar).getByText('▶ Start'));
       await waitFor(() => expect(api.startWorkflow).toHaveBeenCalledTimes(2));
       expect(api.startWorkflow).toHaveBeenCalledWith('daily');
       expect(api.startWorkflow).toHaveBeenCalledWith('hourly');
+      // until the board confirms, both run buttons are disabled and Start shows its spinner
+      await waitFor(() => expect(within(bar).getByText(/Starting…/).closest('button')).toBeDisabled());
+      expect(within(bar).getByText('■ Stop')).toBeDisabled();
+      act(() => live.known(['daily', 'hourly']));
+      await waitFor(() => expect(within(bar).getByText('■ Stop')).toBeEnabled());
       fireEvent.click(within(bar).getByText('■ Stop'));
       await waitFor(() => expect(api.stopWorkflow).toHaveBeenCalledTimes(2));
+      act(() => live.known([]));
       expect(api.startWorkflow).toHaveBeenCalledTimes(2);
     });
 

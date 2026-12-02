@@ -143,6 +143,10 @@ body.wire-grabbing, body.wire-grabbing * { cursor: grabbing !important; }
 .toolbar button.primary { background: var(--accent); color: var(--on-colour); }
 .toolbar button.go { background: var(--go); color: var(--on-colour); } .toolbar button.go:hover:not(:disabled) { background: var(--go-hover); }
 .toolbar button.stop { background: var(--stop); color: var(--on-colour); } .toolbar button.stop:hover:not(:disabled) { background: var(--stop-hover); }
+.toolbar .spin, .selbar .spin { display: inline-block; animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .toolbar .spin, .selbar .spin { animation: none; } }
+.selbar button:disabled { opacity: .5; cursor: default; }
 .toolbar .sep, .selbar .sep { width: 1px; background: var(--bar-hover); margin: 4px 3px; flex: none; }
 
 /* selection bar (several picks): the light bar pinned top-centre, with the pink "n SELECTED" pill */

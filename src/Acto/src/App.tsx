@@ -37,7 +37,7 @@ import { signalRHub } from './live/signalrHub';
 import type { Point } from './model/geometry';
 import type { Id } from './model/graph';
 import { copyClip, copyMessage, pasteClip, pasteMessage, readClip, writeClip, type PastedRef } from './operate/clipboard';
-import { runWorkflow } from './operate/runWorkflow';
+import { runPending, runWorkflow } from './operate/runWorkflow';
 import { watchTransitions } from './operate/transitions';
 import { OutputPanel } from './output/OutputPanel';
 import { failLine } from './output/failure';
@@ -118,6 +118,7 @@ export function App(props: AppProps) {
   useEffect(() => store.subscribe(bump), [store]);
   const liveState = useSyncExternalStore(live.subscribe, live.getState);
   const ghosts = useSyncExternalStore(ghostStore.subscribe, ghostStore.ghosts);
+  const pendingRuns = useSyncExternalStore(runPending.subscribe, runPending.version);
   // for the tabs of hidden panels: a dot on Output / Chat when something new comes in
   const outputLines = useSyncExternalStore(output.subscribe, output.lines);
   const chatEntries = useSyncExternalStore(chat.subscribe, () => chat.getState().entries);
@@ -314,19 +315,21 @@ export function App(props: AppProps) {
     picks: sel.picks,
     run: (wf) => statusOf(live.getState(), wf),
     saved: (wf) => !!store.base().workflows[wf],
+    pending: (wf) => runPending.get(wf),
     start: (wf) => run(wf, 'start'),
     stop: (wf) => run(wf, 'stop'),
     copy: (ref) => copyItems([ref]),
     remove: (x) => removePicks([x]),
     restore, removeGhosts,
     schemaState: (id) => schemaStates(store.state())[id] ?? 'orphan',
-  }), [sel.picks, live, run, copyItems, removePicks, restore, removeGhosts, store]);
+  }), [sel.picks, live, run, copyItems, removePicks, restore, removeGhosts, store, pendingRuns]);
 
   const bar = barOf(sel.picks, store.state());
   const ghostKeys = () => selRef.current.picks.flatMap((p) => (p.kind === 'ghost' ? [p.key] : []));
   const triangleIds = () => selRef.current.picks.flatMap((p) => (p.kind === 'workflow' ? [p.id] : []));
   const barView = bar && (
-    <SelectionBar bar={bar} startDisabled={bar.run && triangleIds().some((id) => !store.base().workflows[id])} actions={{
+    <SelectionBar bar={bar} startDisabled={bar.run && triangleIds().some((id) => !store.base().workflows[id])}
+      pending={triangleIds().map((id) => runPending.get(id)).find((op) => op !== null) ?? null} actions={{
       copy: () => copyItems(selRef.current.picks.flatMap((p) => (p.kind === 'step' || p.kind === 'cache' || p.kind === 'workflow' ? [{ kind: p.kind, id: p.id }] : []))),
       del: () => removePicks(selRef.current.picks),
       restore: () => restore(ghostKeys()),

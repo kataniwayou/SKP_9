@@ -2,6 +2,7 @@ import type { LiveStatus } from '../api/liveStatus';
 import type { ItemRef } from '../design/board';
 import type { Id } from '../model/graph';
 import type { SchemaState } from '../design/schemaStates';
+import type { RunOp } from '../operate/runWorkflow';
 import type { ToolbarItem } from './nodes/boardContext';
 import { pickKey, type Pick } from './picks';
 
@@ -13,6 +14,8 @@ export interface ToolbarDeps {
   run(wf: Id): LiveStatus;
   /** Whether BaseAPI holds the workflow: a never-saved one cannot be started [user, 2026-11-23 rev 2]. */
   saved(wf: Id): boolean;
+  /** The Start/Stop pressed on the workflow and not yet confirmed by the board. */
+  pending(wf: Id): RunOp | null;
   start(wf: Id): void;
   stop(wf: Id): void;
   /** Copy of a triangle, step or cache for Ctrl+V. */
@@ -36,7 +39,10 @@ export function toolbarFor(p: Pick, d: ToolbarDeps): ToolbarItem[] | null {
     case 'workflow': {
       if (!d.picks.some((x) => pickKey(x) === pickKey(p))) return null;
       const run = d.run(p.id);
-      const runItem: ToolbarItem = run === 'running'
+      const wait = d.pending(p.id);
+      const runItem: ToolbarItem = wait
+        ? { label: wait === 'start' ? 'Starting…' : 'Stopping…', tone: wait === 'start' ? 'go' : 'stop', disabled: true, busy: true, onClick: () => undefined }
+        : run === 'running'
         ? { label: '■ Stop', tone: 'stop', onClick: () => d.stop(p.id) }
         : { label: '▶ Start', tone: 'go', disabled: run !== 'stopped' || !d.saved(p.id), onClick: () => d.start(p.id) };
       return [runItem, { label: 'Copy', onClick: () => d.copy({ kind: 'workflow', id: p.id }) }, del];

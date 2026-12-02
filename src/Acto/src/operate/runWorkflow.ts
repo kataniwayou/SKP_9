@@ -15,6 +15,25 @@ export type RunOp = 'start' | 'stop';
 /** Per workflow, how many Start/Stop presses were sent: a timer only speaks for the latest press. */
 const presses = new Map<Id, number>();
 
+/** Start/Stop pressed and not yet confirmed by the live store: the toolbars show a spinner meanwhile. */
+const pending = new Map<Id, RunOp>();
+const watching = new Map<Id, () => void>();
+const listeners = new Set<() => void>();
+let changes = 0;
+const changed = () => { changes++; for (const l of [...listeners]) l(); };
+export const runPending = {
+  get: (wf: Id): RunOp | null => pending.get(wf) ?? null,
+  /** Bumps on every change: the snapshot for useSyncExternalStore. */
+  version: () => changes,
+  subscribe(l: () => void): () => void { listeners.add(l); return () => { listeners.delete(l); }; },
+  /** A newer press replaces the older one's entry and its live-store subscription. */
+  set(wf: Id, op: RunOp): void { runPending.clear(wf); pending.set(wf, op); changed(); },
+  clear(wf: Id): void {
+    watching.get(wf)?.(); watching.delete(wf);
+    if (pending.delete(wf)) changed();
+  },
+};
+
 /**
  * Start or Stop acts on the workflow BaseAPI holds, never on the drawing (the names come from the board). Output logs the press and BaseAPI's answer;
  * that it runs or stopped is the liveness store's own line (watchTransitions). An accepted press the live set has not
@@ -39,8 +58,10 @@ export async function runWorkflow(api: StudioApi, store: BoardStore, output: Out
   output.log(`${name}: ${verb} requested`);
   const press = (presses.get(workflowId) ?? 0) + 1;
   presses.set(workflowId, press);
+  runPending.set(workflowId, op);
   const answer = await (op === 'start' ? api.startWorkflow(workflowId) : api.stopWorkflow(workflowId));
   if (!answer.ok) {
+    if (presses.get(workflowId) === press) runPending.clear(workflowId);
     output.log(answer.error.kind === 'unprocessable'
       ? failLine({ what: `${verb} refused`, ref, reason: withRefs(answer.error.detail, [store.base(), store.state()]), fix: op === 'start' ? "correct every problem the workflow's check lists, push, then start it again" : 'correct what the reason names, then stop it again' })
       : failLine({ what: `${verb} failed`, ref, reason: describeError(answer.error), fix: `${op} it again once BaseAPI answers` }), 'error');
@@ -66,8 +87,18 @@ export async function runWorkflow(api: StudioApi, store: BoardStore, output: Out
   }
   if (op === 'start') store.setProblems(workflowId, 0);
   const want = op === 'start' ? 'running' : 'stopped';
+  if (presses.get(workflowId) === press) {
+    // the board confirms the new state through the live store: clear on it, now or when it arrives
+    const confirmed = () => statusOf(live.getState(), workflowId) === want;
+    if (confirmed()) runPending.clear(workflowId);
+    else {
+      const unsub = live.subscribe(() => { if (presses.get(workflowId) === press && confirmed()) runPending.clear(workflowId); });
+      watching.set(workflowId, unsub);
+    }
+  }
   later(() => {
     if (presses.get(workflowId) !== press) return;
+    runPending.clear(workflowId);
     const now = statusOf(live.getState(), workflowId);
     if (now === want) return;
     const s = RUN_TIMEOUT_MS / 1000;

@@ -9,7 +9,7 @@ export function ItemToolbar({ pick }: { pick: Pick }) {
     <div className="toolbar nodrag nopan" role="toolbar" aria-label={`${pick.kind} actions`} onClick={(e) => e.stopPropagation()}>
       {items.map((it) => it.note
         ? <span key={it.label} className="confirm-text">{it.label}</span>
-        : <button key={it.label} type="button" className={it.tone} disabled={it.disabled} onClick={it.onClick}>{it.label}</button>)}
+        : <button key={it.label} type="button" className={it.tone} disabled={it.disabled} aria-busy={it.busy ? 'true' : undefined} onClick={it.onClick}>{it.busy && <><span className="spin" aria-hidden="true">◌</span> </>}{it.label}</button>)}
       <span className="toolbar-arrow" />
     </div>
   );

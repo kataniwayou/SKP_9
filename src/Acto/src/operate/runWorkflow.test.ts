@@ -1,11 +1,11 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ApiResult, StudioApi } from '../api/client';
 import type { BoardState } from '../design/board';
 import { board } from '../design/boardFixtures';
 import type { BoardStore } from '../design/boardStore';
 import { liveStub } from '../test/liveStub';
 import { createOutputStore } from '../output/outputStore';
-import { RUN_TIMEOUT_MS, runWorkflow } from './runWorkflow';
+import { RUN_TIMEOUT_MS, runPending, runWorkflow } from './runWorkflow';
 
 /** A board holding workflow w1 (and w2) named `name`: in BaseAPI unless `base` is null, changed on the board when `unsaved`. */
 function entry(name: string, base: object | null, unsaved = false) {
@@ -173,5 +173,77 @@ describe('runWorkflow', () => {
     await runWorkflow(api, storeOf(entry('orders', {})), o, live, 'w1', 'start', (r) => { run = r; });
     live.set({ workflows: k }); run();
     expect(texts(o).at(-1)).toEqual(['error', 'Start not confirmed · workflow orders 1.0.0 [id w1] — accepted, but it could not be confirmed after 30 s. Fix: read its state; start it again if it is still not running']);
+  });
+});
+
+describe('runPending', () => {
+  afterEach(() => { runPending.clear('w1'); runPending.clear('w2'); });
+  const deferred = () => {
+    let release: (a: ApiResult<null>) => void = () => undefined;
+    const answer = new Promise<ApiResult<null>>((r) => { release = r; });
+    const call = vi.fn(() => answer);
+    return { api: { startWorkflow: call, stopWorkflow: call, validateWorkflow: vi.fn(async () => ({ ok: true, value: { valid: true, problems: [] } })) } as unknown as StudioApi, release };
+  };
+  const flush = () => new Promise((r) => setTimeout(r, 0));
+  it('a start is pending during the request and until the live store reports running', async () => {
+    const live = liveStub(); live.known([]);
+    const { api, release } = deferred();
+    const done = runWorkflow(api, storeOf(entry('orders', {})), createOutputStore(null), live, 'w1', 'start', () => undefined);
+    expect(runPending.get('w1')).toBe('start');
+    release(ok); await done;
+    expect(runPending.get('w1')).toBe('start');
+    live.known(['w1']);
+    expect(runPending.get('w1')).toBeNull();
+  });
+  it('clears at once when the live store already reports the wanted state after the answer', async () => {
+    const live = liveStub(); live.known(['w1']);
+    await runWorkflow(apiOf(ok).api, storeOf(entry('orders', {})), createOutputStore(null), live, 'w1', 'start', () => undefined);
+    expect(runPending.get('w1')).toBeNull();
+  });
+  it('a stop is pending until stopped', async () => {
+    const live = liveStub(); live.known(['w1']);
+    await runWorkflow(apiOf(ok).api, storeOf(entry('orders', {})), createOutputStore(null), live, 'w1', 'stop', () => undefined);
+    expect(runPending.get('w1')).toBe('stop');
+    live.known([]);
+    expect(runPending.get('w1')).toBeNull();
+  });
+  it('clears on a 422', async () => {
+    const api = { startWorkflow: vi.fn(async () => ({ ok: false, error: { kind: 'unprocessable', status: 422, detail: 'no', problem: null } })), validateWorkflow: vi.fn(async () => ({ ok: false, error: { kind: 'network', status: 0, message: 'x' } })) } as unknown as StudioApi;
+    await runWorkflow(api, storeOf(entry('orders', {})), createOutputStore(null), liveStub(), 'w1', 'start', () => undefined);
+    expect(runPending.get('w1')).toBeNull();
+  });
+  it('is never set for a never-saved workflow', async () => {
+    await runWorkflow(apiOf(ok).api, storeOf(entry('orders', null)), createOutputStore(null), liveStub(), 'w1', 'start', () => undefined);
+    expect(runPending.get('w1')).toBeNull();
+  });
+  it('clears in the timeout callback', async () => {
+    const live = liveStub(); live.known([]);
+    let run: () => void = () => undefined;
+    await runWorkflow(apiOf(ok).api, storeOf(entry('orders', {})), createOutputStore(null), live, 'w1', 'start', (r) => { run = r; });
+    expect(runPending.get('w1')).toBe('start');
+    run();
+    expect(runPending.get('w1')).toBeNull();
+  });
+  it('a newer press owns the entry; the older one neither clears it nor leaks its subscription', async () => {
+    const subs = new Set<() => void>();
+    const live = liveStub(); live.known([]);
+    const base = live.subscribe;
+    live.subscribe = (l) => { const u = base(l); subs.add(l); return () => { subs.delete(l); u(); }; };
+    const runs: (() => void)[] = [];
+    await runWorkflow(apiOf(ok).api, storeOf(entry('orders', {})), createOutputStore(null), live, 'w1', 'start', (r) => { runs.push(r); });
+    await runWorkflow(apiOf(ok).api, storeOf(entry('orders', {})), createOutputStore(null), live, 'w1', 'start', (r) => { runs.push(r); });
+    expect(subs.size).toBe(1);
+    runs[0]!();
+    expect(runPending.get('w1')).toBe('start');
+    live.known(['w1']);
+    expect(runPending.get('w1')).toBeNull();
+    expect(subs.size).toBe(0);
+  });
+  it('subscribers hear each change and version moves', async () => {
+    const l = vi.fn(); const off = runPending.subscribe(l); const v = runPending.version();
+    runPending.set('w1', 'start'); runPending.clear('w1');
+    expect(l).toHaveBeenCalledTimes(2); expect(runPending.version()).toBe(v + 2);
+    off(); runPending.set('w1', 'stop'); expect(l).toHaveBeenCalledTimes(2);
+    await flush();
   });
 });

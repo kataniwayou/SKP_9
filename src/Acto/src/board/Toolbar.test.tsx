@@ -6,7 +6,7 @@ import { toolbarFor, type ToolbarDeps } from './Toolbar';
 const tri: Pick = { kind: 'workflow', id: 'w1' };
 function deps(over: Partial<ToolbarDeps> = {}): ToolbarDeps {
   return {
-    picks: [tri], run: () => 'stopped' as LiveStatus, saved: () => true,
+    picks: [tri], run: () => 'stopped' as LiveStatus, saved: () => true, pending: () => null,
     start: vi.fn(), stop: vi.fn(), copy: vi.fn(), remove: vi.fn(),
     restore: vi.fn(), removeGhosts: vi.fn(),
     schemaState: (id: string) => (id === 'o' ? 'orphan' : id === 'h' ? 'held' : 'wired'),
@@ -64,5 +64,9 @@ describe('toolbarFor', () => {
     expect(labels({ kind: 'schema', id: 'h' }, d)).toBeNull();
     expect(labels({ kind: 'schema', id: 'w' }, d)).toBeNull();
     expect(labels({ kind: 'processor', id: 'p' }, d)).toBeNull();
+  });
+  it('a pending Start is a disabled busy Starting… item; a pending Stop a Stopping… one', () => {
+    expect(toolbarFor(tri, deps({ pending: () => 'start' }))![0]).toMatchObject({ label: 'Starting…', tone: 'go', disabled: true, busy: true });
+    expect(toolbarFor(tri, deps({ run: () => 'running', pending: () => 'stop' }))![0]).toMatchObject({ label: 'Stopping…', tone: 'stop', disabled: true, busy: true });
   });
 });
