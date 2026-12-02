@@ -27,7 +27,7 @@ const texts = (o: ReturnType<typeof createOutputStore>) => o.lines().map((l) => 
 describe('runWorkflow', () => {
   // the orchestration rules are checked at Start only [user, 2026-11-23 rev 2]: a refusal shows every problem and the count
   const refusedWith = (problems: object[] | null) => {
-    const startWorkflow = vi.fn(async () => ({ ok: false, error: { kind: 'unprocessable', status: 422, detail: 'Workflow contains a cycle' } }));
+    const startWorkflow = vi.fn(async () => ({ ok: false, error: { kind: 'unprocessable', status: 422, detail: 'Workflow contains a cycle', problem: null } }));
     const validateWorkflow = vi.fn(async () => (problems === null
       ? { ok: false, error: { kind: 'network', status: 0, message: 'down' } }
       : { ok: true, value: { valid: false, problems } }));
@@ -48,6 +48,30 @@ describe('runWorkflow', () => {
       'Start problem · workflow orders 1.0.0 [id w1] — step expand 1.0.0 [id expand] has no payload in this workflow, but the config schema of processor proc 1.0.0 [id p1] requires: handler. Fix: add a payload on step expand 1.0.0 [id expand] in this workflow with handler; push, then start the workflow again']);
     expect(o.lines().slice(1).every((l) => l.level === 'error')).toBe(true);
     expect(store.setProblems).toHaveBeenCalledWith('w1', 2);
+  });
+  const startRefused = (problem: object, validateProblems: object[] = []) => {
+    const startWorkflow = vi.fn(async () => ({ ok: false, error: { kind: 'unprocessable', status: 422, detail: 'refused', problem } }));
+    const validateWorkflow = vi.fn(async () => ({ ok: true, value: { valid: validateProblems.length === 0, problems: validateProblems } }));
+    return { startWorkflow, validateWorkflow } as unknown as StudioApi;
+  };
+  it("the start's own cacheUpload refusal logs one Start problem per cache, plus Validate's, and counts them all", async () => {
+    const c = (cacheId: string) => ({ cacheId, root: 'r', expected: 10, written: 4, reason: 'connection reset' });
+    const api = startRefused({ gate: 'cacheUpload', offending: { workflowId: 'w1', caches: [c('c1'), c('c2')] } },
+      [{ gate: 'cycle', title: 'Workflow contains a cycle', detail: 'a -> a' }]);
+    const store = storeOf(entry('orders', {})); const o = createOutputStore(null);
+    await runWorkflow(api, store, o, liveStub(), 'w1', 'start', () => undefined);
+    const lines = o.lines().map((l) => l.text);
+    expect(lines.filter((t) => t.startsWith('Start problem')).length).toBe(3);
+    expect(lines.filter((t) => t.includes('did not upload to L2: 4 of 10 items written; connection reset')).length).toBe(2);
+    expect(store.setProblems).toHaveBeenCalledWith('w1', 3);
+  });
+  it('a workflowRunning refusal logs it is running and counts 1', async () => {
+    const api = startRefused({ gate: 'workflowRunning', offending: { workflowId: 'w1' } });
+    const store = storeOf(entry('orders', {})); const o = createOutputStore(null);
+    await runWorkflow(api, store, o, liveStub(), 'w1', 'start', () => undefined);
+    expect(o.lines().map((l) => l.text).filter((t) => t.startsWith('Start problem')))
+      .toEqual(['Start problem · workflow orders 1.0.0 [id w1] — it is running. Fix: stop it first, then try again']);
+    expect(store.setProblems).toHaveBeenCalledWith('w1', 1);
   });
   it('a workflow edited while its refused Start is being checked gets no count (it would describe the stored version) [review minor]', async () => {
     const { api } = refusedWith([{ gate: 'cycle', title: 'Workflow contains a cycle', detail: 'a -> a' }]);
@@ -88,7 +112,7 @@ describe('runWorkflow', () => {
       'orders: started the saved workflow; your unsaved changes are not part of this run', 'orders: Start requested']);
   });
   it('a 422 is a failure with the reason BaseAPI gave', async () => {
-    const { api } = apiOf({ ok: false, error: { kind: 'unprocessable', status: 422, detail: 'processor liveness: x is not live' } });
+    const { api } = apiOf({ ok: false, error: { kind: 'unprocessable', status: 422, detail: 'processor liveness: x is not live', problem: null } });
     const o = createOutputStore(null);
     expect(await runWorkflow(api, storeOf(entry('orders', {})), o, liveStub(), 'w1', 'start')).toBe('failed');
     expect(texts(o).at(-1)).toEqual(['error', "Start refused · workflow orders 1.0.0 [id w1] — processor liveness: x is not live. Fix: correct every problem the workflow's check lists, push, then start it again"]);

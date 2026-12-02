@@ -7,7 +7,7 @@ import { statusOf } from '../live/liveState';
 import type { Id } from '../model/graph';
 import { failLine, type FailRef } from '../output/failure';
 import type { OutputStore } from '../output/outputStore';
-import { problemParts, withRefs } from '../output/problemLines';
+import { problemParts, splitStartProblem, START_ONLY_GATES, withRefs } from '../output/problemLines';
 
 export const RUN_TIMEOUT_MS = 30_000;
 export type RunOp = 'start' | 'stop';
@@ -46,6 +46,11 @@ export async function runWorkflow(api: StudioApi, store: BoardStore, output: Out
       : failLine({ what: `${verb} failed`, ref, reason: describeError(answer.error), fix: `${op} it again once BaseAPI answers` }), 'error');
     // the start names its first problem only: the workflow's check lists them all and sets the count [user, 2026-11-23 rev 2]
     if (op === 'start' && answer.error.kind === 'unprocessable') {
+      // the gates only the Start raises (a failed upload, a running workflow) come from its own answer: Validate never lists them
+      const own = answer.error.problem;
+      const startOnly = own && (START_ONLY_GATES as readonly string[]).includes(own.gate ?? '') ? splitStartProblem(own) : [];
+      const boards = [store.base(), store.state()];
+      for (const p of startOnly) output.log(failLine({ what: 'Start problem', ref, ...problemParts(p, boards, workflowId) }), 'error');
       const before = store.state();
       const check = await api.validateWorkflow(workflowId);
       // an edit meanwhile clears the count; the check describes the stored version, so it would put back a stale one
@@ -54,7 +59,7 @@ export async function runWorkflow(api: StudioApi, store: BoardStore, output: Out
         const problems = check.value.problems ?? [];
         // each problem named precisely from the board [user, 2026-12-01]: the stored rows first (the check is of them)
         for (const p of problems) output.log(failLine({ what: 'Start problem', ref, ...problemParts(p, [store.base(), store.state()], workflowId) }), 'error');
-        store.setProblems(workflowId, problems.length);
+        store.setProblems(workflowId, problems.length + startOnly.length);
       }
     }
     return 'failed';

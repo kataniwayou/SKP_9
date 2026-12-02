@@ -43,8 +43,15 @@ describe('createApi', () => {
     const api422 = createApi('/api/v1', vi.fn().mockResolvedValue(respond(422, { title: 'Unprocessable Entity' })));
     const api500 = createApi('/api/v1', vi.fn().mockResolvedValue(respond(500, { title: 'Boom', detail: 'db down' })));
 
-    expect(await api422.getStep('wf1')).toEqual({ ok: false, error: { kind: 'unprocessable', status: 422, detail: 'Unprocessable Entity' } });
+    expect(await api422.getStep('wf1')).toEqual({ ok: false, error: { kind: 'unprocessable', status: 422, detail: 'Unprocessable Entity', problem: null } });
     expect(await api500.getStep('wf1')).toEqual({ ok: false, error: { kind: 'http', status: 500, detail: 'db down' } });
+  });
+
+  it('a 422 body with errors.gate carries the problem', async () => {
+    const body = { title: 'Cache upload failed', detail: 'c1 did not upload', errors: { gate: 'cacheUpload', offending: { workflowId: 'w1', caches: [] } } };
+    const api = createApi('/api/v1', vi.fn().mockResolvedValue(respond(422, body)));
+    expect(await api.getStep('wf1')).toEqual({ ok: false, error: { kind: 'unprocessable', status: 422, detail: 'c1 did not upload',
+      problem: { gate: 'cacheUpload', title: 'Cache upload failed', detail: 'c1 did not upload', offending: { workflowId: 'w1', caches: [] } } } });
   });
 
   it('maps a thrown fetch to a network error', async () => {

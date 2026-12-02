@@ -57,6 +57,17 @@ export function withRefs(text: string, boards: readonly BoardState[]): string {
 /** A start problem as BaseAPI's workflow check and refused start give it. */
 export interface StartProblem { gate?: string | null; title?: string | null; detail?: string | null; offending?: unknown }
 
+/** The gates only the Start itself raises: Validate never reports them, so a refused Start's own line is the only one. */
+export const START_ONLY_GATES = ['cacheUpload', 'workflowRunning'] as const;
+
+/** A cacheUpload problem becomes one problem per cache it lists, so each cache gets its own line; any other stays whole. */
+export function splitStartProblem(p: StartProblem): StartProblem[] {
+  if (p.gate !== 'cacheUpload') return [p];
+  const o = (p.offending && typeof p.offending === 'object' ? p.offending : {}) as Record<string, unknown>;
+  if (!Array.isArray(o.caches) || o.caches.length === 0) return [p];
+  return o.caches.map((c) => ({ ...p, offending: { workflowId: o.workflowId, caches: [c] } }));
+}
+
 export interface ProblemParts { reason: string; fix: string; by?: 'user' }
 
 const AGAIN = 'push, then start the workflow again';
@@ -145,6 +156,26 @@ export function problemParts(p: StartProblem, boards: readonly BoardState[], wor
         reason: `${proc(pid)}${steps.length ? `, run by ${steps.join(', ')},` : ''} is not live${reason ? `: ${reason}` : ''}`,
         fix: `get that processor's pod running and healthy, then start the workflow again`,
         by: 'user',
+      };
+    }
+    case 'missingCache': {
+      const ids = strs(o.cacheIds);
+      if (ids.length === 0) return fallback();
+      return {
+        reason: `it is bound to ${ids.map((id) => named(boards, 'caches', id)).join(', ')}, which BaseAPI does not have`,
+        fix: `unbind that cache from the workflow; ${AGAIN}`,
+      };
+    }
+    case 'cacheUpload': {
+      const c = (Array.isArray(o.caches) ? o.caches[0] : null) as Record<string, unknown> | null;
+      const cid = str(c?.cacheId);
+      if (!c || !cid) return fallback();
+      const reason = str(c.reason) ?? '';
+      const oom = reason.startsWith('Redis refused the write: out of memory');
+      return {
+        reason: `${named(boards, 'caches', cid)} did not upload to L2: ${String(c.written)} of ${String(c.expected)} items written; ${reason}`,
+        fix: oom ? 'free Redis memory or shrink the cache, then start the workflow again' : 'start the workflow again',
+        ...(oom ? { by: 'user' as const } : {}),
       };
     }
     case 'noEntryStep':

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { schemaBoard } from '../design/boardFixtures';
 import { ID_MARK } from './failure';
-import { named, problemParts, withRefs } from './problemLines';
+import { named, problemParts, splitStartProblem, START_ONLY_GATES, withRefs } from './problemLines';
 
 const G1 = '11111111-2222-3333-4444-555555555555';
 
@@ -62,5 +62,32 @@ describe('withRefs', () => {
     expect(withRefs(`schema '${G1}' is frozen`, s)).toBe(`schema analyst-config 3.0.0 [id ${G1}] is frozen`);
     expect(withRefs(`[id ${G1}] x`, s)).toBe(`[id ${G1}] x`);
     expect(withRefs('row 99999999-2222-3333-4444-555555555555 gone', s)).toBe('row 99999999-2222-3333-4444-555555555555 gone');
+  });
+  it('missing cache: names each cache the board holds, and one it does not', () => {
+    const boards = b(); boards[0]!.caches.c1 = { ...boards[0]!.caches.c1!, name: 'orders-cache' };
+    const p = problemParts({ gate: 'missingCache', offending: { workflowId: 'daily', cacheIds: ['c1', 'gone'] } }, boards, 'daily');
+    expect(p.reason).toBe('it is bound to cache orders-cache 1.0.0 [id c1], cache [id gone] (not on the board), which BaseAPI does not have');
+    expect(p.fix).toBe('unbind that cache from the workflow; push, then start the workflow again');
+  });
+  const upload = (reason: string) => ({ gate: 'cacheUpload', offending: { workflowId: 'daily', caches: [{ cacheId: 'c1', root: 'r', expected: 50000, written: 41200, reason }] } });
+  it('cache upload out of memory: says how far it got, and the user frees Redis memory', () => {
+    const boards = b(); boards[0]!.caches.c1 = { ...boards[0]!.caches.c1!, name: 'orders-cache' };
+    const p = problemParts(upload('Redis refused the write: out of memory'), boards, 'daily');
+    expect(p.reason).toBe('cache orders-cache 1.0.0 [id c1] did not upload to L2: 41200 of 50000 items written; Redis refused the write: out of memory');
+    expect(p.fix).toBe('free Redis memory or shrink the cache, then start the workflow again');
+    expect(p.by).toBe('user');
+  });
+  it('cache upload for another reason: start again, no by', () => {
+    const p = problemParts(upload('connection reset'), b(), 'daily');
+    expect(p.fix).toBe('start the workflow again');
+    expect(p.by).toBeUndefined();
+  });
+  it('a cacheUpload problem splits into one per cache; any other stays whole', () => {
+    const c = (cacheId: string) => ({ cacheId, root: 'r', expected: 2, written: 1, reason: 'x' });
+    const split = splitStartProblem({ gate: 'cacheUpload', title: 't', offending: { workflowId: 'w', caches: [c('a'), c('b')] } });
+    expect(split.map((q) => q.offending)).toEqual([{ workflowId: 'w', caches: [c('a')] }, { workflowId: 'w', caches: [c('b')] }]);
+    const other = { gate: 'cycle' };
+    expect(splitStartProblem(other)).toEqual([other]);
+    expect(START_ONLY_GATES).toEqual(['cacheUpload', 'workflowRunning']);
   });
 });

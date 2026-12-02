@@ -1,4 +1,5 @@
 import { ENTITY_PATH, type EntityKind, type ReadDtoOf, type UpdateDtoOf } from './entities';
+import type { StartProblem } from '../output/problemLines';
 import type { ModelChange } from '../design/changes';
 import type { AssignmentCreateDto, AssignmentReadDto, CacheItemsPage, CacheReadDto, ItemsAt, ModelApplyResultDto, ModelValidateResultDto, ProcessorReadDto, SchemaReadDto, StepReadDto, WorkflowReadDto, WorkflowValidationDto } from './types';
 
@@ -10,7 +11,7 @@ export type ApiError =
   | { kind: 'notFound'; status: 404 }
   | { kind: 'badRequest'; status: 400; detail: string; errors: Record<string, string[]> }
   | { kind: 'conflict'; status: 409; detail: string; entity: { kind: string; id: string } | null }
-  | { kind: 'unprocessable'; status: 422; detail: string }
+  | { kind: 'unprocessable'; status: 422; detail: string; problem: StartProblem | null }
   | { kind: 'http'; status: number; detail: string }
   | { kind: 'network'; message: string };
 
@@ -95,6 +96,15 @@ function fieldErrorsOf(value: unknown): Record<string, string[]> {
   return out;
 }
 
+/** The refusal a 422 names (`errors: { gate, offending }`); null when the body names no gate. */
+function startProblemOf(problem: Problem): StartProblem | null {
+  const e = problem.errors;
+  if (typeof e !== 'object' || e === null || Array.isArray(e)) return null;
+  const { gate, offending } = e as { gate?: unknown; offending?: unknown };
+  if (typeof gate !== 'string' || !gate) return null;
+  return { gate, title: problem.title ?? null, detail: problem.detail ?? null, offending };
+}
+
 async function toError(response: Response): Promise<ApiError> {
   if (response.status === 404) return { kind: 'notFound', status: 404 };
   const problem = await readProblem(response);
@@ -108,7 +118,7 @@ async function toError(response: Response): Promise<ApiError> {
         entity: problem.kind && problem.id ? { kind: problem.kind, id: problem.id } : null,
       };
     case 422:
-      return { kind: 'unprocessable', status: 422, detail };
+      return { kind: 'unprocessable', status: 422, detail, problem: startProblemOf(problem) };
     default:
       return { kind: 'http', status: response.status, detail };
   }
