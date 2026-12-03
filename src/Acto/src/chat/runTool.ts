@@ -1,5 +1,6 @@
 import type { ToolCall } from './kimi';
 import { TOOL_DEFS } from './tools';
+import { toReveal } from './tools/common';
 import type { ToolContext, ToolOutcome } from './toolTypes';
 
 const failed = (result: string, action: string): ToolOutcome => ({ kind: 'done', ok: false, result, action, entries: [] });
@@ -19,10 +20,13 @@ export async function runTool(ctx: ToolContext, call: ToolCall, answer?: string,
     return failed(`the arguments of ${call.name} are not valid JSON (cut off?): ${call.arguments.slice(0, 200)}`, `${call.name}: bad arguments`);
   }
   if (typeof args !== 'object' || args === null || Array.isArray(args)) return failed(`the arguments of ${call.name} must be a JSON object`, `${call.name}: bad arguments`);
+  toReveal.length = 0;
   ctx.commands.takeRevealed();   // rows the user's own jumps showed are not the chat's to report [spec rule 14]
   try {
     const out = await def.run(ctx, args as Record<string, unknown>, answer, pin);
     if (out.kind !== 'done') return out;
+    // what the call touched is shown only when it went through; a refused call changes nothing on screen
+    if (out.ok && toReveal.length > 0) ctx.commands.reveal(toReveal.splice(0));
     const shown = ctx.commands.takeRevealed();
     if (shown.length === 0) return out;
     const tail = ` · showed ${shown.join(', ')} to act on them`;

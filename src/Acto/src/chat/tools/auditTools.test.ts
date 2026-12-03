@@ -86,6 +86,16 @@ describe('G2 ghosts through the chat: list_ghosts, restore_ghosts, remove_ghosts
     expect(store.state().steps.lonely).toBeUndefined();
   });
 
+  it('restore_ghosts of a step whose workflow is hidden shows it and says so', async () => {
+    const { ctx, reveals } = await deleted();
+    await call(ctx, 'set_shown', { workflows: { hide: ['no-workflow'] } });
+    reveals.mockClear();
+    const o = done(await call(ctx, 'restore_ghosts', { ghosts: ['lonely'] }));
+    expect(reveals).toHaveBeenCalledWith([{ kind: 'step', id: 'lonely' }]);
+    expect(o.result).toMatch(/ · showed steps in no workflow to act on them$/);
+    expect(ctx.commands.shown().hiddenWorkflows).not.toContain('no-workflow');
+  });
+
   it('a link whose end is a ghost is refused with the edit\'s own words; an unknown ghost fails naming it', async () => {
     const t = setup();
     const ghosts = createGhostStore(t.store);

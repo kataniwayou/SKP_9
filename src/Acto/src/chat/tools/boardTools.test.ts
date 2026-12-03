@@ -388,10 +388,15 @@ describe('acting on hidden items shows them [spec rule 14]', () => {
     await call(ctx, 'set_shown', { workflows: { none: true } });
     reveals.mockClear();
     const o = done(await call(ctx, 'connect', { from: 'expand', to: 'lonely' }));
-    expect(reveals).toHaveBeenCalledWith([{ kind: 'step', id: 'expand' }]);
-    expect(reveals).toHaveBeenCalledWith([{ kind: 'step', id: 'lonely' }]);
+    expect(reveals).toHaveBeenCalledWith([{ kind: 'step', id: 'expand' }, { kind: 'step', id: 'lonely' }]);
     expect(o.result).toMatch(/ · showed .+ to act on them$/);
     reveals.mockClear();
+    await call(ctx, 'set_shown', { workflows: { none: true } });
+    reveals.mockClear();
+    const refused = done(await call(ctx, 'disconnect', { from: 'fetch', to: 'lonely' }));
+    expect(refused.ok).toBe(false);
+    expect(reveals).not.toHaveBeenCalled();
+    expect(refused.result).not.toMatch(/showed/);
     const r = done(await call(ctx, 'read_board'));
     expect(reveals).not.toHaveBeenCalled();
     expect(r.result).not.toMatch(/showed/);

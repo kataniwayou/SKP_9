@@ -11,7 +11,7 @@ import { cronText } from '../../model/cronText';
 import { copyClip, copyMessage, countWords, pasteClip, pasteMessage, readClip, writeClip, type PastedRef } from '../../operate/clipboard';
 import { freeOffset } from '../../operate/freeOffset';
 import type { ToolContext, ToolDef, ToolOutcome } from '../toolTypes';
-import { applyEdit, applyState, CACHE_ID, done, fail, linesSince, NO_ARGS, onBoard, STEP_ID, text, WORKFLOW_ID } from './common';
+import { applyEdit, applyState, CACHE_ID, done, fail, linesSince, NO_ARGS, onBoard, STEP_ID, text, toReveal, WORKFLOW_ID } from './common';
 import { cardDeleteRefusal, onCard, shownRows } from './cards';
 import { setSchemas, setWorkflows } from '../../shell/shown';
 
@@ -460,6 +460,13 @@ const restoreGhostsTool: ToolDef = {
     if ('out' in items) return items.out;
     const store = ctx.ghosts!;
     const names = items.map((g) => ghostName(g, store.get)).join(', ');
+    // what comes back must be seen: a restored item can be hidden by its workflows [spec rule 14]; a wire, entry or cache line by its ends
+    for (const g of withTheirWires(ctx.store.state(), items, store.ghosts())) {
+      if (g.kind === 'step' || g.kind === 'cache' || g.kind === 'workflow') toReveal.push({ kind: g.kind, id: g.row.id });
+      else if (g.kind === 'wire') toReveal.push({ kind: 'step', id: g.from }, { kind: 'step', id: g.to });
+      else if (g.kind === 'entry') toReveal.push({ kind: 'workflow', id: g.workflowId }, { kind: 'step', id: g.stepId });
+      else if (g.kind === 'cacheLink') toReveal.push({ kind: 'workflow', id: g.workflowId }, { kind: 'cache', id: g.cacheId });
+    }
     return applyEdit(ctx, (b) => restoreGhosts(b, ctx.store.base(), withTheirWires(b, items, store.ghosts()), store.get), 'restore ghosts', `restored ${names}; not saved yet`);
   },
 };
