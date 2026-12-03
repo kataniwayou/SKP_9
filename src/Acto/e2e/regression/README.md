@@ -194,7 +194,14 @@ The Schemas toggle is gone: 13, 14 and `e2e/chat-schemas.spec.ts` turn the mode 
 13 · 1 checks Show ▾ is first in the top bar, right before Board only (`/\bshow-menu\b/`), and the ticks kept under `acto.shown`;
 13 · 6 still opens with the old `acto.schemas = '1'`, so it also exercises the migration.
 
-Run 2026-12-03, headed: 26 + 13 → 18 passed, 1 failed (26 · 7b); full `npx playwright test --headed` → 199 passed, 56 skipped,
-1 failed (26 · 7b), teardown `e2e- rows left: 0; real rows changed beyond location: 0`. 7b fails on the code: a menu tick
-(`setSchemas`) leaves `schemaGroupsAll` as it was, and only `reconcile` (a board change) recomputes it, so a Pull that brings a new
-orphan reads the stale empty list and leaves the newcomer unticked (spec rule 7).
+Runs 2026-12-03, headed:
+- 7b found a bug: a menu tick left `schemaGroupsAll` stale until a board change, so a Pull did not tick a new orphan (spec rule 7).
+  It is fixed in `c85a5623`: `commitShown` passes every change through `withGroups`.
+- After the fix: 26 → 9 passed; 13 → 10 passed (twice in a row); 14 live → 1 passed; `chat-schemas` (real model) → passed on
+  its retry (the first attempt's model asked no delete question). Teardown, every run: `e2e- rows left: 0; real rows changed
+  beyond location: 0`.
+- The full suite before the fix: 199 passed, 56 skipped, 1 failed (7b).
+- 13 · 8 now puts the real cards it moves back where it found them (try/finally, a location-only /model/apply). Every run used to
+  leave one about 800 units lower, and the board's growing extent moved the seed in every framed view.
+- 13 · 9 opens on its seed with every schema ticked (zoom 0.5, as 13 · 6 does), and its wobble stays more than 40 px clear of the
+  board's edges. In the framed view it had come into React Flow's auto-pan band, and the view panned.

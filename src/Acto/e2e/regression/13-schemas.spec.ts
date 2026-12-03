@@ -514,11 +514,20 @@ test('8 · moves save: a real wired schema and a real stepless processor, locati
   // and the board's growing extent moved the seed in every framed view (13 · 9 auto-panned, 2026-12-03)
   const real = [{ table: 'schemas' as const, id: wired!.id }, ...(stepless ? [{ table: 'processors' as const, id: stepless.id }] : [])];
   const found = await Promise.all(real.map(async (r) => ({ ...r, row: await getJson<Row>(`/${r.table}/${r.id}`) })));
+  // a failed put-back does not hide the test's own failure: it is logged, and thrown only when the test passed
+  let failure: unknown = null;
   try {
     await moveRealCards(page, wired!, stepless);
-  } finally {
-    await putBack(found);
+  } catch (e) {
+    failure = e;
   }
+  try {
+    await putBack(found);
+  } catch (e) {
+    console.log(`[13 · 8] the put-back failed: ${e instanceof Error ? e.message : String(e)}`);
+    if (failure === null) throw e;
+  }
+  if (failure !== null) throw failure;
 });
 
 /** Puts each real card back at the place it was found, through /model/apply (location only, as an Acto Save sends it). */

@@ -156,7 +156,7 @@ test('3 · Pull: a workflow seeded through the API meanwhile arrives shown; one 
   await expect(stNode(page, id.b!)).toHaveCount(1);
 });
 
-test('4 · fake hub reports w1 running → w1 moves to Running in the menu, tick unchanged', async ({ page }) => {
+test('4 · fake hub reports w1 running → w1 is in Running; Pull reads it stopped → it moves to Stopped; its tick unchanged both ways', async ({ page }) => {
   const id = await seedTwo();
   // the hub says w1 runs (it does not: nothing here starts a workflow); a Pull then reads the actual state, stopped
   await staleHub(page, { sequence: 1, known: true, runningWorkflowIds: [id.w1!], processors: [] });
