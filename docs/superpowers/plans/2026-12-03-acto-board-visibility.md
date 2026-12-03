@@ -233,6 +233,7 @@
   - a workflow → itself.
 
   Each revealed name is pushed to the list `takeRevealed()` returns.
+- **Top bar (user, 2026-12-03).** Show ▾ and Board only move into `.topbar-actions` (App.tsx header), before Discard, sized by `.topbar-actions .pbtn`. Shell stops rendering `.board-btns`; Board only's state stays Shell's (panelLayout), so Shell exports a `BoardOnlyButton`-style piece or takes a render prop — the implementer picks the smallest change that keeps Shell owning the layout state. Regression 25's top-bar test must include both new buttons (same size, same line, 6px gaps, flush right).
 - **Chip.** The new board chip reads `board · ${total} workflows`, or `board · ${shown} of ${total} workflows shown` while any workflow row is unticked (spec rule 4).
 
 - [ ] **Step 1: Write the failing tests** (App-level, with `testApi`):

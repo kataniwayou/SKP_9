@@ -10,7 +10,7 @@ Replaces the **Schemas** toggle (2026-11-26, `shell/schemasMode.ts`, key `acto.s
 
 ## The menu
 
-**Show ▾** sits at the board's top right, before **Board only** (the place the Schemas toggle had).
+**Show ▾** and **Board only** sit in the **top bar above the canvas**, in `.topbar-actions` before Discard · Pull · Push, at exactly the top bar's button size (26px high, 12.5px, padding 0 12px, 6px gaps) [user, 2026-12-03: "locate the dropdown and board only above canvas, align it with the buttons"]. Nothing is overlaid on the board's top right any more. The menu drops down from its button, right-aligned to it.
 
 - **Button.** It reads `Show`, with a triangle icon and a caret.
   - It always carries the red orphan count (as the toggle did, whether the Schemas mode is on or off).
