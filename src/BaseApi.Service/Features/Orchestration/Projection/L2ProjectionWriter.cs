@@ -349,6 +349,146 @@ internal class L2ProjectionWriter
     }
 
     /// <summary>
+    /// Writes one cache root from a stream of batches, holding no more than one batch (and one
+    /// <see cref="L2CacheRoot.Chunk"/> of stale names) at a time. Returns the distinct non-empty names written.
+    /// <para>
+    /// <b>The order is what makes a torn run safe to rerun</b> (spec §2): a legacy JSON list is copied into
+    /// the key set; the <c>[]</c> marker is written; each batch's entries are SET and their names SADDed to
+    /// both the live key set and this run's run set (TTL refreshed), and the batch is awaited before the next
+    /// is read; only then are the names the key set holds but the run did not write (<c>SDIFFSTORE</c>)
+    /// deleted, chunk by chunk, entry first and name second; last the run and stale sets go. Kept keys are
+    /// overwritten in place and removed ones go only after every new one is in, so a running workflow never
+    /// misses a key the cache still holds; every entry is in the key set from the moment it is written, so
+    /// nothing a torn run leaves is unrecorded; its run and stale sets expire on their own.
+    /// </para>
+    /// <para>
+    /// An entry with an empty key is written, as the old writer did, but recorded in neither set nor
+    /// counted. A Redis server reply error (an OOM, say) throws <see cref="RedisServerException"/> once every
+    /// command of its batch has settled; connection faults, timeouts and cancellation propagate.
+    /// </para>
+    /// </summary>
+    public virtual async Task<long> WriteCachePagedAsync(Guid workflowId, string root,
+        IAsyncEnumerable<IReadOnlyList<KeyValuePair<string, string>>> batches, CancellationToken ct)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(root);
+        ArgumentNullException.ThrowIfNull(batches);
+        ct.ThrowIfCancellationRequested();
+
+        var db = _multiplexer.GetDatabase();
+        var runId = Guid.NewGuid();
+        var setKey = L2ProjectionKeys.CacheKeySet(workflowId, root);
+        var runKey = L2CacheRoot.RunSet(workflowId, root, runId);
+        var staleKey = L2CacheRoot.StaleSet(workflowId, root, runId);
+
+        await L2CacheRoot.MigrateLegacyNamesAsync(db, workflowId, root).ConfigureAwait(false);
+        await db.StringSetAsync(L2ProjectionKeys.Cache(workflowId, root), EmptyMarker).ConfigureAwait(false);
+
+        long written = 0;
+        await foreach (var page in batches.WithCancellation(ct).ConfigureAwait(false))
+        {
+            ct.ThrowIfCancellationRequested();
+            if (page is null || page.Count == 0) continue;
+
+            var batch = db.CreateBatch();
+            var writes = new List<Task>();
+            foreach (var (key, value) in page)
+            {
+                writes.Add(batch.StringSetAsync(L2ProjectionKeys.CacheEntry(workflowId, root, key), value));
+            }
+
+            var names = page.Select(p => p.Key).ToList();
+            writes.AddRange(QueueKeySet(batch, setKey, names));
+
+            // The run set is fresh per run, so the sum of its SADD replies is the distinct count across batches.
+            var runAdds = QueueKeySet(batch, runKey, names).ToList();
+            writes.AddRange(runAdds);
+            if (runAdds.Count > 0)
+            {
+                writes.Add(batch.KeyExpireAsync(runKey, L2CacheRoot.RunSetTtl, ExpireWhen.Always, CommandFlags.None));
+            }
+
+            batch.Execute();
+            await SettleAsync(writes, ct).ConfigureAwait(false);
+            written += runAdds.Sum(t => t.Result);
+        }
+
+        await db.SetCombineAndStoreAsync(SetOperation.Difference, staleKey, setKey, runKey).ConfigureAwait(false);
+        await db.KeyExpireAsync(staleKey, L2CacheRoot.RunSetTtl, ExpireWhen.Always, CommandFlags.None).ConfigureAwait(false);
+
+        var chunk = new List<string>(L2CacheRoot.Chunk);
+        await foreach (var member in db.SetScanAsync(staleKey, default, L2CacheRoot.Chunk, 0, 0, CommandFlags.None)
+                           .ConfigureAwait(false))
+        {
+            chunk.Add(member.ToString());
+            if (chunk.Count >= L2CacheRoot.Chunk)
+            {
+                await DropStaleAsync(db, workflowId, root, setKey, chunk, ct).ConfigureAwait(false);
+                chunk.Clear();
+            }
+        }
+
+        if (chunk.Count > 0)
+        {
+            await DropStaleAsync(db, workflowId, root, setKey, chunk, ct).ConfigureAwait(false);
+        }
+
+        await db.KeyDeleteAsync([runKey, staleKey]).ConfigureAwait(false);
+        return written;
+    }
+
+    /// <summary>
+    /// <see cref="WriteCachePagedAsync"/> for a root the workflow's last start recorded in its <c>roots</c>
+    /// field; false, with nothing written, for any other (see <see cref="WriteCacheAsync"/> for why).
+    /// </summary>
+    public async Task<bool> RewriteRecordedCacheAsync(Guid workflowId, string root,
+        IAsyncEnumerable<IReadOnlyList<KeyValuePair<string, string>>> batches, CancellationToken ct)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(root);
+        ct.ThrowIfCancellationRequested();
+
+        var db = _multiplexer.GetDatabase();
+        var roots = ReadList(await db.HashGetAsync(L2ProjectionKeys.Workflow(workflowId), L2ProjectionKeys.RootsField)
+            .ConfigureAwait(false));
+        if (!roots.Contains(root, StringComparer.Ordinal))
+        {
+            return false;
+        }
+
+        await WriteCachePagedAsync(workflowId, root, batches, ct).ConfigureAwait(false);
+        return true;
+    }
+
+    /// <summary>One chunk of stale names: the entries first, then their names, so no entry is left unrecorded.</summary>
+    private static async Task DropStaleAsync(
+        IDatabase db, Guid workflowId, string root, string setKey, List<string> names, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        await db.KeyDeleteAsync(names.Select(n => (RedisKey)L2ProjectionKeys.CacheEntry(workflowId, root, n)).ToArray())
+            .ConfigureAwait(false);
+        await db.SetRemoveAsync(setKey, names.Select(n => (RedisValue)n).ToArray()).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Awaits a batch's commands; every task settles before any is inspected, so a connection fault queued
+    /// behind a server fault is not hidden by it. Non-server faults rethrow first, then the first server fault.
+    /// </summary>
+    private static async Task SettleAsync(List<Task> writes, CancellationToken ct)
+    {
+        await Task.WhenAll(writes).WaitAsync(ct).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        ct.ThrowIfCancellationRequested();
+
+        foreach (var task in writes.Where(t => t.IsCanceled || (t.IsFaulted && ServerFault(t) is null)))
+        {
+            await task.ConfigureAwait(false); // rethrows the connection fault, timeout or cancellation
+        }
+
+        if (writes.Select(ServerFault).FirstOrDefault(e => e is not null) is { } fault)
+        {
+            ExceptionDispatchInfo.Throw(fault);
+        }
+    }
+
+    /// <summary>
     /// Applies a delta to one cache of an already projected workflow: each key with a value is written
     /// (<c>SET entry</c> + <c>SADD</c>), each key with a null value is dropped (<c>DEL entry</c> +
     /// <c>SREM</c>). Nothing else is read or written, so the cost follows the keys passed - except once
@@ -437,7 +577,7 @@ internal class L2ProjectionWriter
     private const string EmptyMarker = "[]";
 
     /// <summary>SADD in chunks, so a large dictionary is not one oversized command.</summary>
-    private static IEnumerable<Task> QueueKeySet(IBatch batch, string setKey, IEnumerable<string> names)
+    private static IEnumerable<Task<long>> QueueKeySet(IBatch batch, string setKey, IEnumerable<string> names)
     {
         foreach (var chunk in names.Where(k => !string.IsNullOrEmpty(k)).Distinct(StringComparer.Ordinal).Chunk(1000))
         {
