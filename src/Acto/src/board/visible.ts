@@ -1,0 +1,131 @@
+import type { Id } from '../model/graph';
+import { reachOf, type BoardState, type Slot } from '../design/board';
+import type { GhostItem } from '../design/ghosts';
+import { heldBy, schemaRefs, schemaStates, steplessProcessors, type SchemaState } from '../design/schemaStates';
+import { NO_WORKFLOW, type Shown } from '../shell/shown';
+import { SLOT_LETTER } from './toFlow';
+
+/** What the board draws, from the Show state [spec rules 1-3]. `ghost` answers for a ghost item. */
+export interface Visible {
+  workflows: ReadonlySet<Id>; steps: ReadonlySet<Id>; caches: ReadonlySet<Id>;
+  schemas: ReadonlySet<Id>; processors: ReadonlySet<Id>; schemasOn: boolean;
+  ghost(g: GhostItem): boolean;
+}
+
+/** The workflows that reach each step, in workflow-id order; a step no workflow reaches has no key. */
+export function workflowsOfStep(b: BoardState): Map<Id, Id[]> {
+  const out = new Map<Id, Id[]>();
+  for (const wf of Object.keys(b.workflows).sort()) {
+    for (const sid of reachOf(b, wf)) out.set(sid, [...(out.get(sid) ?? []), wf]);
+  }
+  return out;
+}
+
+export function visibleOf(b: BoardState, ghosts: readonly GhostItem[], s: Shown): Visible {
+  const hidden = new Set(s.hiddenWorkflows);
+  const workflows = new Set(Object.keys(b.workflows).filter((id) => !hidden.has(id)));
+  const parkedShown = !hidden.has(NO_WORKFLOW);
+
+  // [rule 1] a step shows when a shown workflow reaches it, or none reaches it and No workflow is shown.
+  const reach = workflowsOfStep(b);
+  const steps = new Set(Object.keys(b.steps).filter((id) => {
+    const wfs = reach.get(id);
+    return wfs ? wfs.some((w) => workflows.has(w)) : parkedShown;
+  }));
+
+  // [rule 2] a cache shows when a shown workflow lists it; one no workflow lists follows No workflow.
+  const listing = new Map<Id, Id[]>();
+  for (const w of Object.values(b.workflows)) for (const c of w.cacheIds) listing.set(c, [...(listing.get(c) ?? []), w.id]);
+  const caches = new Set(Object.keys(b.caches).filter((id) => {
+    const wfs = listing.get(id);
+    return wfs && wfs.length > 0 ? wfs.some((w) => workflows.has(w)) : parkedShown;
+  }));
+
+  // [rule 3] schemas: wired needs a shown step, held and orphan only the tick; a processor card shows with a shown schema.
+  const schemasOn = s.shownSchemas.length > 0;
+  const ticked = new Set(s.shownSchemas);
+  const states = schemaStates(b);
+  const onShownStep = new Set(schemaRefs(b).filter((r) => r.owner.kind === 'step' && steps.has(r.owner.id)).map((r) => r.schemaId));
+  const schemas = new Set(Object.keys(b.schemas).filter((id) => ticked.has(id) && (states[id] !== 'wired' || onShownStep.has(id))));
+  const heldRefs = new Map<Id, Id[]>();
+  for (const r of schemaRefs(b)) if (r.owner.kind === 'processor') heldRefs.set(r.owner.id, [...(heldRefs.get(r.owner.id) ?? []), r.schemaId]);
+  const processors = new Set(steplessProcessors(b).filter((p) => (heldRefs.get(p) ?? []).some((id) => schemas.has(id))));
+
+  const ghostByKey = new Map(ghosts.map((g) => [g.key, g]));
+  const ghostWorkflow = (id: Id) => ghostByKey.get(`workflow:${id}`)?.kind === 'workflow';
+  const workflowShown = (id: Id) => workflows.has(id) || ghostWorkflow(id);
+  const listingLive = (cacheId: Id) => Object.values(b.workflows).filter((w) => w.cacheIds.includes(cacheId));
+
+  function ghost(g: GhostItem): boolean {
+    switch (g.kind) {
+      case 'workflow': return true;
+      case 'step': {
+        const asg = g.assignments;
+        return !asg || asg.length === 0 || asg.some((a) => a.workflowIds.some(workflowShown));
+      }
+      case 'cache': {
+        const live = listingLive(g.row.id);
+        return live.length === 0 || live.some((w) => workflows.has(w.id));
+      }
+      case 'schema': return schemasOn;
+      case 'wire': return stepEnd(g.from) && stepEnd(g.to);
+      case 'entry': return workflowShown(g.workflowId) && stepEnd(g.stepId);
+      case 'cacheLink': return workflowShown(g.workflowId) && cacheEnd(g.cacheId);
+    }
+  }
+  const stepEnd = (id: Id): boolean => {
+    if (b.steps[id]) return steps.has(id);
+    const g = ghostByKey.get(`step:${id}`);
+    return g !== undefined && ghost(g);
+  };
+  const cacheEnd = (id: Id): boolean => {
+    if (b.caches[id]) return caches.has(id);
+    const g = ghostByKey.get(`cache:${id}`);
+    return g !== undefined && ghost(g);
+  };
+  return { workflows, steps, caches, schemas, processors, schemasOn, ghost };
+}
+
+export interface WorkflowRowView { id: string; name: string; group: 'running' | 'stopped' | 'none'; steps: number; shown: boolean }
+export interface SchemaRowView { id: Id; name: string; version: string; group: SchemaState; where: string; shown: boolean }
+
+const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+const SLOT_ORDER: Slot[] = ['input', 'output', 'config'];
+const GROUP_ORDER: SchemaState[] = ['orphan', 'held', 'wired'];
+
+/** The Show menu's rows: workflows (running, stopped, then No workflow) and schemas (orphan, held, wired), A-Z in a group. */
+export function menuRows(b: BoardState, s: Shown, running: (wf: Id) => boolean): { workflows: WorkflowRowView[]; schemas: SchemaRowView[] } {
+  const hidden = new Set(s.hiddenWorkflows);
+  const reach = workflowsOfStep(b);
+  const wf: WorkflowRowView[] = Object.values(b.workflows).map((w) => ({
+    id: w.id, name: w.name, group: running(w.id) ? 'running' : 'stopped', steps: reachOf(b, w.id).size, shown: !hidden.has(w.id),
+  }));
+  const rank = { running: 0, stopped: 1, none: 2 } as const;
+  wf.sort((x, y) => rank[x.group] - rank[y.group] || cmp(x.name, y.name) || cmp(x.id, y.id));
+  wf.push({
+    id: NO_WORKFLOW, name: 'steps in no workflow', group: 'none',
+    steps: Object.keys(b.steps).filter((id) => !reach.has(id)).length, shown: !hidden.has(NO_WORKFLOW),
+  });
+
+  const states = schemaStates(b);
+  const uses = new Map<Id, { step: string; slot: Slot }[]>();
+  for (const r of schemaRefs(b)) {
+    if (r.owner.kind !== 'step') continue;
+    uses.set(r.schemaId, [...(uses.get(r.schemaId) ?? []), { step: b.steps[r.owner.id]!.name, slot: r.slot }]);
+  }
+  const ticked = new Set(s.shownSchemas);
+  const where = (id: Id): string => {
+    if (states[id] === 'wired') {
+      return (uses.get(id) ?? [])
+        .sort((x, y) => cmp(x.step, y.step) || SLOT_ORDER.indexOf(x.slot) - SLOT_ORDER.indexOf(y.slot))
+        .map((u) => `${SLOT_LETTER[u.slot]} · ${u.step}`).join(', ');
+    }
+    if (states[id] === 'held') return `held by ${heldBy(b, id).map((p) => b.processors[p]!.name).sort(cmp).join(', ')}`;
+    return 'no processor';
+  };
+  const sc: SchemaRowView[] = Object.values(b.schemas).map((x) => ({
+    id: x.id, name: x.name, version: x.version, group: states[x.id]!, where: where(x.id), shown: ticked.has(x.id),
+  }));
+  sc.sort((x, y) => GROUP_ORDER.indexOf(x.group) - GROUP_ORDER.indexOf(y.group) || cmp(x.name, y.name) || cmp(x.version, y.version) || cmp(x.id, y.id));
+  return { workflows: wf, schemas: sc };
+}

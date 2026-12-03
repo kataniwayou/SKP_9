@@ -1,0 +1,150 @@
+import { describe, expect, it } from 'vitest';
+import type { BoardState } from '../design/board';
+import type { GhostItem } from '../design/ghosts';
+import { DEFAULT_SHOWN, NO_WORKFLOW, type Shown } from '../shell/shown';
+import { menuRows, visibleOf, workflowsOfStep } from './visible';
+
+interface Fx {
+  wfs?: Record<string, { entry: string[]; caches?: string[] }>;
+  steps?: Record<string, { next?: string[]; proc?: string | null; name?: string }>;
+  caches?: string[];
+  procs?: Record<string, { i?: string; o?: string; c?: string; name?: string }>;
+  schemas?: Record<string, { name?: string; version?: string }>;
+}
+function mk(f: Fx): BoardState {
+  const workflows = Object.fromEntries(Object.entries(f.wfs ?? {}).map(([id, w]) => [id,
+    { id, name: id, entryStepIds: w.entry, cacheIds: w.caches ?? [], assignmentIds: [], entryCrons: {} }]));
+  const steps = Object.fromEntries(Object.entries(f.steps ?? {}).map(([id, s]) => [id,
+    { id, name: s.name ?? id, nextStepIds: s.next ?? [], processorId: s.proc ?? null, entryCondition: 0 }]));
+  const caches = Object.fromEntries((f.caches ?? []).map((id) => [id, { id, name: id }]));
+  const processors = Object.fromEntries(Object.entries(f.procs ?? {}).map(([id, p]) => [id,
+    { id, name: p.name ?? id, inputSchemaId: p.i ?? null, outputSchemaId: p.o ?? null, configSchemaId: p.c ?? null }]));
+  const schemas = Object.fromEntries(Object.entries(f.schemas ?? {}).map(([id, s]) => [id, { id, name: s.name ?? id, version: s.version ?? '1' }]));
+  return { workflows, steps, caches, assignments: {}, processors, schemas } as unknown as BoardState;
+}
+const show = (o: Partial<Shown>): Shown => ({ ...DEFAULT_SHOWN, ...o });
+const set = (xs: Iterable<string>) => [...xs].sort();
+
+const chain = mk({
+  wfs: { w1: { entry: ['a'], caches: ['c1'] }, w2: { entry: ['b'], caches: ['c2'] } },
+  steps: { a: { next: ['b'] }, b: { next: ['c'] }, c: {}, parked: {}, orphanStep: {} },
+  caches: ['c1', 'c2', 'free'],
+});
+
+describe('visibleOf', () => {
+  it('all shown by default; no schemas', () => {
+    const v = visibleOf(chain, [], DEFAULT_SHOWN);
+    expect(set(v.workflows)).toEqual(['w1', 'w2']);
+    expect(set(v.steps)).toEqual(['a', 'b', 'c', 'orphanStep', 'parked']);
+    expect(set(v.caches)).toEqual(['c1', 'c2', 'free']);
+    expect(v.schemasOn).toBe(false);
+    expect(v.schemas.size).toBe(0);
+  });
+
+  it('shared step stays, wire to a hidden end goes', () => {
+    // w1: a→b; w2: d→b (shared b); parked→a is a wire from a step no workflow reaches.
+    const b = mk({
+      wfs: { w1: { entry: ['a'] }, w2: { entry: ['d'] } },
+      steps: { a: { next: ['b'] }, d: { next: ['b'] }, b: {}, parked: { next: ['a'] } },
+    });
+    expect(set(workflowsOfStep(b).get('b')!)).toEqual(['w1', 'w2']);
+    const wire = (from: string, to: string): GhostItem => ({ key: `wire:${from}:${to}`, kind: 'wire', from, to, condition: 0 });
+    const v = visibleOf(b, [], show({ hiddenWorkflows: ['w2', NO_WORKFLOW] }));
+    expect(set(v.steps)).toEqual(['a', 'b']);
+    expect(v.ghost(wire('a', 'b'))).toBe(true);
+    expect(v.ghost(wire('d', 'b'))).toBe(false);
+    expect(v.ghost(wire('parked', 'a'))).toBe(false);
+  });
+
+  it('no-workflow hides parked and orphan steps', () => {
+    const v = visibleOf(chain, [], show({ hiddenWorkflows: [NO_WORKFLOW] }));
+    expect(set(v.steps)).toEqual(['a', 'b', 'c']);
+  });
+
+  it('cache follows the workflows that link it', () => {
+    expect(set(visibleOf(chain, [], show({ hiddenWorkflows: ['w1'] })).caches)).toEqual(['c2', 'free']);
+    expect(set(visibleOf(chain, [], show({ hiddenWorkflows: [NO_WORKFLOW] })).caches)).toEqual(['c1', 'c2']);
+  });
+
+  const sb = mk({
+    wfs: { w1: { entry: ['a'] } },
+    steps: { a: { proc: 'p1' }, other: { proc: 'p3' } },
+    procs: { p1: { i: 'wired' }, p2: { o: 'held1', c: 'held2' }, p3: { i: 'wired2' } },
+    schemas: { wired: {}, wired2: {}, held1: {}, held2: {}, orph: {} },
+  });
+  it('wired schema shows only with a shown step; held shows with its processor card; orphan on its own tick', () => {
+    const all = Object.keys(sb.schemas);
+    let v = visibleOf(sb, [], show({ shownSchemas: all }));
+    expect(set(v.schemas)).toEqual(['held1', 'held2', 'orph', 'wired', 'wired2']);
+    expect(set(v.processors)).toEqual(['p2']);
+    v = visibleOf(sb, [], show({ shownSchemas: all, hiddenWorkflows: ['w1', NO_WORKFLOW] }));
+    expect(v.schemas.has('wired')).toBe(false);
+    expect(v.schemas.has('wired2')).toBe(false);
+    expect(v.schemas.has('held1')).toBe(true);
+    v = visibleOf(sb, [], show({ shownSchemas: ['held1'] }));
+    expect(set(v.processors)).toEqual(['p2']);
+    expect(set(v.schemas)).toEqual(['held1']);
+    v = visibleOf(sb, [], show({ shownSchemas: ['orph'] }));
+    expect(set(v.schemas)).toEqual(['orph']);
+    expect(v.processors.size).toBe(0);
+    expect(v.schemasOn).toBe(true);
+    // ticked but wired to a step that is not shown
+    v = visibleOf(sb, [], show({ shownSchemas: ['wired'], hiddenWorkflows: ['w1'] }));
+    expect(v.schemas.size).toBe(0);
+  });
+
+  it('a ghost workflow is always shown, and so are ghosts of its steps', () => {
+    const hidden = show({ hiddenWorkflows: ['w1', 'w2', NO_WORKFLOW, 'gw'] });
+    const gw = { key: 'workflow:gw', kind: 'workflow', row: { id: 'gw' }, assignments: [] } as unknown as GhostItem;
+    const gs = { key: 'step:gs', kind: 'step', row: { id: 'gs' }, assignments: [{ row: {}, workflowIds: ['gw'] }] } as unknown as GhostItem;
+    const lone = { key: 'step:lone', kind: 'step', row: { id: 'lone' } } as unknown as GhostItem;
+    const gone = { key: 'step:gone', kind: 'step', row: { id: 'gone' }, assignments: [{ row: {}, workflowIds: ['w1'] }] } as unknown as GhostItem;
+    const entry = { key: 'entry:gw:gs', kind: 'entry', workflowId: 'gw', stepId: 'gs' } as unknown as GhostItem;
+    const v = visibleOf(chain, [gw, gs, lone, gone, entry], hidden);
+    expect(v.ghost(gw)).toBe(true);
+    expect(v.ghost(gs)).toBe(true);
+    expect(v.ghost(lone)).toBe(true);
+    expect(v.ghost(gone)).toBe(false);
+    expect(v.ghost(entry)).toBe(true);
+  });
+
+  it('a schema ghost shows only while schemasOn', () => {
+    const g = { key: 'schema:s', kind: 'schema', row: { id: 's' } } as unknown as GhostItem;
+    expect(visibleOf(chain, [g], DEFAULT_SHOWN).ghost(g)).toBe(false);
+    expect(visibleOf(chain, [g], show({ shownSchemas: ['x'] })).ghost(g)).toBe(true);
+  });
+
+  it('a cache ghost goes only when every live workflow listing it is hidden', () => {
+    const g = { key: 'cache:c1', kind: 'cache', row: { id: 'c1' } } as unknown as GhostItem;
+    const free = { key: 'cache:zz', kind: 'cache', row: { id: 'zz' } } as unknown as GhostItem;
+    const b = mk({ wfs: { w1: { entry: [], caches: ['c1'] } } });
+    expect(visibleOf(b, [g], show({ hiddenWorkflows: ['w1'] })).ghost(g)).toBe(false);
+    expect(visibleOf(b, [g], DEFAULT_SHOWN).ghost(g)).toBe(true);
+    expect(visibleOf(b, [free], show({ hiddenWorkflows: ['w1'] })).ghost(free)).toBe(true);
+  });
+});
+
+describe('menuRows', () => {
+  const b = mk({
+    wfs: { w1: { entry: ['a'] }, w2: { entry: ['b'] }, w3: { entry: [] } },
+    steps: { a: { name: 'normalizer', proc: 'p1' }, b: { name: 'x', proc: 'p1' }, parked: {} },
+    procs: { p1: { i: 'S1', o: 'S2', name: 'proc1' }, p2: { c: 'H', name: 'holder' } },
+    schemas: { S1: { name: 'Beta', version: '2' }, S2: { name: 'Alpha', version: '1' }, H: { name: 'Held' }, O: { name: 'Orph' }, S1b: { name: 'Beta', version: '1' } },
+  });
+  const rows = menuRows(b, show({ hiddenWorkflows: ['w2'], shownSchemas: ['S1'] }), (id) => id === 'w3');
+  it('groups, sorts and describes', () => {
+    expect(rows.workflows.map((r) => [r.id, r.group, r.steps, r.shown])).toEqual([
+      ['w3', 'running', 0, true],
+      ['w1', 'stopped', 1, true],
+      ['w2', 'stopped', 1, false],
+      [NO_WORKFLOW, 'none', 1, true],
+    ]);
+    expect(rows.schemas.map((r) => [r.id, r.group, r.where, r.shown])).toEqual([
+      ['S1b', 'orphan', 'no processor', false],
+      ['O', 'orphan', 'no processor', false],
+      ['H', 'held', 'held by holder', false],
+      ['S2', 'wired', 'O · normalizer, O · x', false],
+      ['S1', 'wired', 'I · normalizer, I · x', true],
+    ]);
+  });
+});
