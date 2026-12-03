@@ -437,6 +437,67 @@ public sealed class CacheItemsStoreTests(PostgresFixture fixture)
         Assert.Equal(["x"], rep2);
     }
 
+    private async Task<List<IReadOnlyList<KeyValuePair<string, string>>>> BatchesAsync(
+        Guid id, int? rows = null, long? charBudget = null)
+    {
+        await using var db = fixture.NewContext();
+        var batches = new List<IReadOnlyList<KeyValuePair<string, string>>>();
+        var store = Store(db);
+        var source = (rows, charBudget) switch
+        {
+            (null, null) => store.ReadBatchesAsync(id, Ct),
+            (int r, null) => store.ReadBatchesAsync(id, Ct, rows: r),
+            (null, long b) => store.ReadBatchesAsync(id, Ct, charBudget: b),
+            (int r, long b) => store.ReadBatchesAsync(id, Ct, r, b),
+        };
+        await foreach (var batch in source) batches.Add(batch);
+        return batches;
+    }
+
+    private async Task<Guid> SeedPairsAsync(IEnumerable<(string k, string v)> pairs)
+    {
+        var id = await NewCacheAsync();
+        await using var db = fixture.NewContext();
+        await Store(db).AppendAsync(id, pairs.Select(p => new CacheItemDto(p.k, p.v)).ToList(), Ct);
+        return id;
+    }
+
+    [Fact]
+    public async Task EveryRowArrivesOnceInKeyOrder()
+    {
+        var keys = Enumerable.Range(0, 12).Select(i => $"k{i:D2}").ToArray();
+        var id = await SeedKeysAsync(keys.Reverse().ToArray());
+        var batches = await BatchesAsync(id, rows: 5);
+
+        Assert.Equal([5, 5, 2], batches.Select(b => b.Count));
+        Assert.Equal(keys, batches.SelectMany(b => b).Select(p => p.Key));
+    }
+
+    [Fact]
+    public async Task ABatchStopsAtTheCharacterBudget()
+    {
+        var id = await SeedPairsAsync(Enumerable.Range(0, 4).Select(i => ($"k{i}", new string('v', 10))));
+        var batches = await BatchesAsync(id, charBudget: 25);
+
+        Assert.Equal([2, 2], batches.Select(b => b.Count));
+    }
+
+    [Fact]
+    public async Task AValueOverTheBudgetTravelsAlone()
+    {
+        var id = await SeedPairsAsync(Enumerable.Range(0, 3).Select(i => ($"k{i}", new string('v', 1_048_576))));
+
+        Assert.Equal([3], (await BatchesAsync(id)).Select(b => b.Count));
+        Assert.Equal([1, 1, 1], (await BatchesAsync(id, charBudget: 1_000)).Select(b => b.Count));
+    }
+
+    [Fact]
+    public async Task AnEmptyCacheYieldsNoBatch()
+    {
+        var id = await NewCacheAsync();
+        Assert.Empty(await BatchesAsync(id));
+    }
+
     private async Task<Guid> SeedKeysAsync(params string[] keys)
     {
         var id = await NewCacheAsync();

@@ -1,4 +1,5 @@
 using System.Data.Common;
+using System.Runtime.CompilerServices;
 using BaseApi.Core.Exceptions;
 using BaseApi.Core.Persistence;
 using Microsoft.AspNetCore.Http;
@@ -264,6 +265,53 @@ public sealed class CacheItemsStore(BaseDbContext db, TimeProvider clock, IHttpC
             if (total > budget && i > 0) return i;
         }
         return chars.Count;
+    }
+
+    /// <summary>
+    /// The cache's items as bounded batches, ascending by key, so a caller copying a cache never holds more than
+    /// one batch: at most <paramref name="rows"/> rows and, past the first row, at most
+    /// <paramref name="charBudget"/> key + value characters. Each batch is its own keyset read after the last key
+    /// of the one before, with <see cref="PageAsync(Guid, CachePageAt, int, CancellationToken, long)"/>'s two-step
+    /// cut (sizes first, then only the chosen rows' values). Never yields an empty batch; a missing or empty cache
+    /// yields nothing. Batches are separate snapshots: rows changed while reading may be missed or seen once.
+    /// </summary>
+    public async IAsyncEnumerable<IReadOnlyList<KeyValuePair<string, string>>> ReadBatchesAsync(
+        Guid cacheId, [EnumeratorCancellation] CancellationToken ct,
+        int rows = SliceSize, long charBudget = CacheRules.PageCharBudget)
+    {
+        string? after = null;
+        while (true)
+        {
+            var last = after;
+            var batch = await ReadingAsync(async (conn, tx) =>
+            {
+                var sizes = new List<(string Key, long Chars)>();
+                var sql = "SELECT key, char_length(key) + char_length(value) FROM cache_items WHERE cache_id = @id"
+                    + (last is null ? "" : " AND key > @k") + " ORDER BY key LIMIT @n";
+                await using (var cmd = Command(conn, tx, sql))
+                {
+                    cmd.Parameters.AddWithValue("id", cacheId);
+                    if (last is not null) cmd.Parameters.AddWithValue("k", NpgsqlDbType.Varchar, last);
+                    cmd.Parameters.AddWithValue("n", rows);
+                    await using var reader = await cmd.ExecuteReaderAsync(ct);
+                    while (await reader.ReadAsync(ct)) sizes.Add((reader.GetString(0), Convert.ToInt64(reader.GetValue(1))));
+                }
+                if (sizes.Count == 0) return new List<KeyValuePair<string, string>>();
+
+                var chosen = sizes.Take(CutByBudget(sizes.Select(s => s.Chars).ToList(), charBudget)).Select(s => s.Key).ToArray();
+                var values = new Dictionary<string, string>(chosen.Length, StringComparer.Ordinal);
+                await using (var cmd = Command(conn, tx, "SELECT key, value FROM cache_items WHERE cache_id = @id AND key = ANY(@keys)", cacheId, chosen))
+                await using (var reader = await cmd.ExecuteReaderAsync(ct))
+                    while (await reader.ReadAsync(ct)) values[reader.GetString(0)] = reader.GetString(1);
+
+                // The cursor advances past every chosen key, even one deleted between the two reads.
+                after = chosen[^1];
+                return chosen.Where(values.ContainsKey).Select(k => new KeyValuePair<string, string>(k, values[k])).ToList();
+            }, ct);
+
+            if (after == last) yield break;   // no rows read
+            if (batch.Count > 0) yield return batch;
+        }
     }
 
     /// <summary>Every item of the cache. Memory grows with the cache: for callers that already need all of it.</summary>
