@@ -598,8 +598,21 @@ async function wobbleAndCancel(page: Page, from: { x: number; y: number }, dx: n
 }
 
 test('9 · a dragged card stays lifted: hovering on and off schema cards mid-drag never drops it, nor the wires\' thickness', async ({ page }) => {
-  const id = await openSeeded(page);
-  await modeOn(page);
+  // opened with every schema already ticked, at a fixed view on the seed (zoom 0.5), as 6 does: turning the mode on frames the
+  // whole board, and where the seed lands in that frame depends on the real rows' places. Each run of 8 moves a real card ~800
+  // units down, so by 2026-12-03 the frame put e2e-in 50 px under the board's top edge and the wobble entered React Flow's
+  // 40 px auto-pan band (the view panned 8-12 px down)
+  await page.addInitScript(() => {
+    try {
+      if (!sessionStorage.getItem('e2e.shown')) {
+        localStorage.setItem('acto.shown', JSON.stringify({ hiddenWorkflows: [], shownSchemas: [], schemaGroupsAll: ['orphan', 'held', 'wired'] }));
+        sessionStorage.setItem('e2e.shown', '1');
+      }
+    } catch { /* no storage */ }
+  });
+  const id = await seed(SEED);
+  await openAt(page, { x: 0, y: 0 }, 0.5);
+  await expectSchemasOn(page, true);
   await flushPlacements(page);
 
   // a wired schema, dragged with a wobble: lifted in every frame from its lift to the release, its two wires thick throughout
@@ -609,11 +622,17 @@ test('9 · a dragged card stays lifted: hovering on and off schema cards mid-dra
   await page.mouse.move(nm.x, nm.y);
   await expect.poll(() => refsInto(page, id.IN!).locator('path.schema-ref-line').evaluateAll((ps) => ps.map((p) => p.getAttribute('stroke-width'))), 'hovered before the press: its wires thick').toEqual(['2.6', '2.6']);
   let stop = await watchLift(page, `sc:${id.IN}`, id.IN);
-  // leftwards, into the board: the card sits near its right edge, and a drag past an edge pans the view (React Flow's auto-pan)
-  // for as long as the pointer stays there — a slowed run stayed long enough to pan the step below off screen [2026-12-03]
+  // the whole wobble stays clear of the board's edges: a drag past an edge pans the view (React Flow's auto-pan) for as long as
+  // the pointer stays there — a slowed run stayed long enough to pan the step below off screen [2026-12-03]
   const view = () => page.evaluate(() => (document.querySelector('.react-flow__viewport') as HTMLElement).style.transform);
   const viewBefore = await view();
-  await wobbleAndCancel(page, nm, -200, 60);
+  const board = await box(pane(page));
+  for (const [x, y] of [[nm.x, nm.y - 24], [nm.x + 200, nm.y + 60 + 24]] as const) {
+    expect(board.x + board.width - x, 'the wobble keeps 40 px from the right edge').toBeGreaterThan(40);
+    expect(y - board.y, 'and from the top edge').toBeGreaterThan(40);
+    expect(board.y + board.height - y, 'and from the bottom edge').toBeGreaterThan(40);
+  }
+  await wobbleAndCancel(page, nm, 200, 60);
   await page.keyboard.press('Escape');
   await page.mouse.up();
   let frames = await stop();
