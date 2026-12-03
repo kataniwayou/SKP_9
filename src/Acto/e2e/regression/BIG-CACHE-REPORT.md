@@ -93,3 +93,26 @@ Run notes:
 - **Known pre-existing failure:** `13-schemas.spec.ts` "9 · a dragged card stays lifted" fails in the slowed, headed `npm run e2e:regression`
   ("the step lifted": 0 frames). It fails identically with `src/Acto/src` checked out at `a2872bc0` (before this change's UI) and passes headless
   (`npx playwright test e2e/regression/13-schemas.spec.ts -g "dragged card stays lifted"`). Regression run 2026-11-27: 46 passed, 11 skipped, that 1 failed.
+
+## Paged upload, 2026-12-03
+
+Spec `docs/superpowers/specs/2026-12-03-paged-cache-upload-design.md` (acceptance 1 and 4), BaseApi at `ab49a3d4` deployed to dev
+(scale to 0, image import, scale to 1; no overlap). BaseApi limit **512Mi**, unchanged. Working set = cgroup `memory.current` −
+`inactive_file`, read inside the BaseApi container every 0.5 s (no metrics-server on dev; the 02c92334 series are the same cgroup files).
+
+| # | Scenario | Threshold | Measured | Result |
+|---|---|---|---|---|
+| P0 | Live spec 22 (`ACTO_E2E_LIVE=1 SKP_OOM=1`), on the new BaseApi | all pass, test 5 included | 5 passed (34.7 s); `maxmemory` 144mb afterwards | PASS |
+| P1 | Start of a workflow bound to the 1M short-artist cache (`SKP Big Artist 0000001`..`1000000`, values `<key> (Approved v1)`), through Acto/nginx, Redis `maxmemory` raised to 700mb | 202 within 30 s; peak − idle < 50 MB; no BaseApi OOM | **Redis was OOM-killed** (exit 137, 07:52:08Z) about 11 s into the upload: `CONFIG SET maxmemory 700mb` lifts Redis's own cap but its container limit is still **192Mi**. The start answered **500** (`redisOp: ListLiveWorkflows`, connection reset) after 17.1 s. BaseApi up to then: idle 385.7 MB (just after building the 1M cache over HTTP), peak 403.1 MB at +3.2 s, rise **17.4 MB**; no BaseApi restart | NOT MEASURED (blocked) |
+| P2 | Full refresh (`PUT …/items`, ~400k short items) while live | peak − idle < 50 MB; entries = rows; stale keys gone | not run: P1 never went live | NOT RUN |
+| P3/P4 | Start and full refresh of a 200k × 500-character cache | as P1/P2 | not run | NOT RUN |
+
+Run notes:
+
+- **The 11-27 test raised Redis's container limit (192Mi → 1700Mi) as well as `maxmemory`**; this run was allowed only `CONFIG SET`. With
+  the container at 192Mi, a Redis holding the 1M cache (hundreds of MB) cannot exist, so acceptance 1 cannot be measured on dev without
+  raising the Redis statefulset's memory limit (a restart, which wipes L2 for every running workflow).
+- The kill restarted Redis: L2 was wiped for every workflow (the live set was empty afterwards) and `maxmemory` came back at 144mb from
+  the statefulset args. The test workflow, step and cache were deleted; nothing of them is left in L2.
+- What the partial run shows: during the 11 s of paged writes before the kill BaseApi rose 17.4 MB over idle, against 6Gi needed by the
+  one-batch writer on 11-27 for the 1M × 500-character cache. Not a measurement of acceptance 1.
