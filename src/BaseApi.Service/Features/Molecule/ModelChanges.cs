@@ -111,47 +111,71 @@ internal sealed class ModelChangeRunner : IModelChangesValidator
             // the keys each cache's item edits touched, for the refresh sent after the commit
             var touched = new Dictionary<Guid, HashSet<string>>();
             var applied = false;
-            await using var tx = await _db.Database.BeginTransactionAsync(ct);
+            // the workflows this apply deletes, each holding the deletion marker, and the steps it deletes; null on a dry run
+            var deletions = commit ? new Deletions() : null;
             try
             {
-                for (var i = 0; i < changes.Count; i++)
+                await using var tx = await _db.Database.BeginTransactionAsync(ct);
+                try
                 {
-                    var change = changes[i];
-                    var savepoint = $"change_{i}";
-                    await tx.CreateSavepointAsync(savepoint, ct);
-                    try
+                    for (var i = 0; i < changes.Count; i++)
                     {
-                        await CheckFreshAsync(change, tables, made, checkedRows, itemBaseline, ct);
-                        var (status, report) = await RunAsync(change, tables, made, itemBaseline, touched, ct);
-                        list.Add(new ModelChangeResultDto(i, change.Op, change.Table, change.Id, true, status, null, report));
+                        var change = changes[i];
+                        var savepoint = $"change_{i}";
+                        await tx.CreateSavepointAsync(savepoint, ct);
+                        try
+                        {
+                            await CheckFreshAsync(change, tables, made, checkedRows, itemBaseline, ct);
+                            var (status, report) = await RunAsync(change, tables, made, itemBaseline, touched, deletions, ct);
+                            list.Add(new ModelChangeResultDto(i, change.Op, change.Table, change.Id, true, status, null, report));
+                        }
+                        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+                        {
+                            await tx.RollbackToSavepointAsync(savepoint, ct);
+                            var (status, problem) = await ProblemOfAsync(Unwrap(ex), http, ct);
+                            list.Add(new ModelChangeResultDto(i, change.Op, change.Table, change.Id, false, status, problem));
+                        }
+                        finally
+                        {
+                            _db.ChangeTracker.Clear(); // the next change reads its row afresh, as a separate request would (and no entity keeps an xmin a cache_items stamp moved)
+                        }
                     }
-                    catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+                }
+                finally
+                {
+                    if (commit && list.Count == changes.Count && list.All(r => r.Ok))
                     {
-                        await tx.RollbackToSavepointAsync(savepoint, ct);
-                        var (status, problem) = await ProblemOfAsync(Unwrap(ex), http, ct);
-                        list.Add(new ModelChangeResultDto(i, change.Op, change.Table, change.Id, false, status, problem));
+                        await tx.CommitAsync(ct); // the apply: every change passed, all of them are kept
+                        applied = true;
                     }
-                    finally
+                    else
                     {
-                        _db.ChangeTracker.Clear(); // the next change reads its row afresh, as a separate request would (and no entity keeps an xmin a cache_items stamp moved)
+                        await tx.RollbackAsync(CancellationToken.None); // a dry run, or an apply with a refused change: none kept
                     }
+                    _db.ChangeTracker.Clear();
                 }
             }
             finally
             {
-                if (commit && list.Count == changes.Count && list.All(r => r.Ok))
-                {
-                    await tx.CommitAsync(ct); // the apply: every change passed, all of them are kept
-                    applied = true;
-                }
-                else
-                {
-                    await tx.RollbackAsync(CancellationToken.None); // a dry run, or an apply with a refused change: none kept
-                }
-                _db.ChangeTracker.Clear();
+                // After the transaction ended: a committed delete sets the tombstone and clears what the workflow projected
+                // (its hash, its cache dictionaries, and the name keys of the steps this Save deleted); a rolled-back one
+                // only releases the marker. Not the request's token: an aborted request must still release it.
+                foreach (var workflowId in deletions?.Workflows ?? [])
+                    await _guard.EndDeleteAsync(workflowId, applied, applied ? deletions!.Steps : [], CancellationToken.None);
             }
             return (list, made, applied, touched);
         });
+    }
+
+    /// <summary>
+    /// What a real apply deletes, for the L2 cleanup after its transaction (2026-12-03): the workflows, each of which took
+    /// the deletion marker before its live check, as the removed <c>WorkflowDeleter</c> did, and the steps, whose name
+    /// keys go with a deleted workflow's projection. Without it a deleted workflow's L2 keys stayed for good.
+    /// </summary>
+    private sealed class Deletions
+    {
+        public HashSet<Guid> Workflows { get; } = [];
+        public List<Guid> Steps { get; } = [];
     }
 
     /// <summary>
@@ -178,7 +202,7 @@ internal sealed class ModelChangeRunner : IModelChangesValidator
     private static long Micros(DateTime t) => (t.Kind == DateTimeKind.Local ? t.ToUniversalTime() : t).Ticks / 10;
 
     /// <summary>One change through its entity's service; the status the real call would answer on success.</summary>
-    private async Task<(int Status, JsonElement? Report)> RunAsync(ModelChangeDto change, IReadOnlyDictionary<string, ModelEntity> tables, Dictionary<Guid, Guid> made, Dictionary<Guid, DateTime> itemBaseline, Dictionary<Guid, HashSet<string>> touched, CancellationToken ct)
+    private async Task<(int Status, JsonElement? Report)> RunAsync(ModelChangeDto change, IReadOnlyDictionary<string, ModelEntity> tables, Dictionary<Guid, Guid> made, Dictionary<Guid, DateTime> itemBaseline, Dictionary<Guid, HashSet<string>> touched, Deletions? deletions, CancellationToken ct)
     {
         var id = made.TryGetValue(change.Id, out var real) ? real : change.Id;
         // a row naming a row created earlier in this run names it by the id BaseApi gave it
@@ -217,12 +241,16 @@ internal sealed class ModelChangeRunner : IModelChangesValidator
                 // DELETE /workflows/{id} runs the delete guard first (WorkflowDeleteGuardFilter); so does its dry run
                 if (entity.Table == "workflows")
                 {
+                    // read before this Save takes the marker itself
+                    if (await _guard.IsDeletionRunningAsync(id, ct)) throw OrchestrationValidationException.WorkflowDeleting(id, "deleted again");
+                    // a real apply holds the marker from before its live check until RunAllAsync ends (see Deletions)
+                    if (deletions is not null && deletions.Workflows.Add(id)) await _guard.BeginDeleteAsync(id, ct);
                     if (await _guard.IsLiveAsync(id, ct)) throw OrchestrationValidationException.WorkflowRunning(id);
                     // a start uploading its caches now: deleted under it, it would go live with no row behind it
                     if (await _guard.IsStartingAsync(id, ct)) throw OrchestrationValidationException.WorkflowRunningOnStart(id, starting: true);
-                    if (await _guard.IsDeletionRunningAsync(id, ct)) throw OrchestrationValidationException.WorkflowDeleting(id, "deleted again");
                 }
                 await Invoke(entity.Service.GetMethod("DeleteAsync")!, service, id, ct);
+                if (entity.Table == "steps") deletions?.Steps.Add(id);
                 return (StatusCodes.Status204NoContent, null);
             default:
                 throw new ModelChangeException($"'{change.Op}' is not a change: create, update or delete.");
