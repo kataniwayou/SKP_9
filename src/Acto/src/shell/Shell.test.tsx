@@ -104,6 +104,14 @@ describe('Shell', () => {
     expect(on.querySelector('.schemas-n')).toBeNull();
   });
 
+  it('the Show button sits before Board only', () => {
+    const show = { rows: { workflows: [], schemas: [] }, orphans: 0, isDefault: true, onWorkflows: vi.fn(), onSchemas: vi.fn() };
+    render(<Shell toolbox="T" board="B" inspector="I" output="O" chat="C" storage={null} show={show} />);
+    const btn = screen.getByRole('button', { name: /^Show/ });
+    expect(btn.closest('.show-wrap')!.nextElementSibling).toBe(screen.getByRole('button', { name: 'Board only' }));
+    expect(screen.queryByRole('button', { name: /^Schemas/ })).toBeNull();
+  });
+
   it('in Board only, showing a panel from its tab ends Board only: the button reads Board only again', () => {
     render(<Shell toolbox="T" board="B" inspector="I" output="O" chat="C" storage={null} />);
     fireEvent.click(screen.getByRole('button', { name: 'Board only' }));
