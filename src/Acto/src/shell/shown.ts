@@ -67,8 +67,7 @@ export function setSchemas(s: Shown, ids: readonly Id[], show: boolean): Shown {
 const same = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 
 /** The groups every schema of which is ticked (a group with no schema is never "all"). */
-function fullGroups(b: BoardState, ticked: ReadonlySet<Id>): SchemaState[] {
-  const states = schemaStates(b);
+function fullGroups(b: BoardState, ticked: ReadonlySet<Id>, states: Record<Id, SchemaState> = schemaStates(b)): SchemaState[] {
   return GROUPS.filter((g) => {
     const ids = Object.keys(b.schemas).filter((id) => states[id] === g);
     return ids.length > 0 && ids.every((id) => ticked.has(id));
@@ -87,18 +86,29 @@ export function withGroups(s: Shown, b: BoardState): Shown {
 /**
  * Brings the state in line with the board: drops ids that are gone, ticks a new schema that arrives in a group
  * whose schemas were all ticked, and recomputes which groups are fully ticked. `prevSchemaIds` is the schema ids
- * seen last time (null: every unticked schema counts as new). The same object comes back when nothing changes.
+ * seen last time (null: every unticked schema counts as new). A deleted schema keeps its tick while its ghost waits
+ * (`ghostSchemaIds`), so deleting the ticked orphans leaves the mode on and their ghosts drawn, and Undo finds them
+ * ticked [spec rule 3]; the tick goes with the ghost (Push, Discard, Remove). The same object when nothing changes.
  */
-export function reconcile(s: Shown, b: BoardState, prevSchemaIds: ReadonlySet<Id> | null): Shown {
+export function reconcile(s: Shown, b: BoardState, prevSchemaIds: ReadonlySet<Id> | null, ghostSchemaIds: ReadonlySet<Id> = new Set()): Shown {
   const states = schemaStates(b);
   const hiddenWorkflows = s.hiddenWorkflows.filter((id) => id === NO_WORKFLOW || Object.hasOwn(b.workflows, id));
-  const ticked = new Set(s.shownSchemas.filter((id) => Object.hasOwn(b.schemas, id)));
+  const ticked = new Set(s.shownSchemas.filter((id) => Object.hasOwn(b.schemas, id) || ghostSchemaIds.has(id)));
   const shownSchemas = [...ticked];
   for (const id of Object.keys(b.schemas)) {
     if (ticked.has(id) || (prevSchemaIds !== null && prevSchemaIds.has(id))) continue;
     if (s.schemaGroupsAll.includes(states[id]!)) shownSchemas.push(id);
   }
-  const schemaGroupsAll = fullGroups(b, new Set(shownSchemas));
+  const schemaGroupsAll = fullGroups(b, new Set(shownSchemas), states);
   if (same(hiddenWorkflows, s.hiddenWorkflows) && same(shownSchemas, s.shownSchemas) && same(schemaGroupsAll, s.schemaGroupsAll)) return s;
   return { hiddenWorkflows, shownSchemas, schemaGroupsAll };
+}
+
+/**
+ * After an untick (the menu, set_shown): the ticks a deleted schema keeps while its ghost waits do not keep the mode on by
+ * themselves, so None (or unticking the last schema on the board) turns it off. The same object when nothing goes.
+ */
+export function dropLoneGhostTicks(s: Shown, b: BoardState): Shown {
+  if (s.shownSchemas.length === 0 || s.shownSchemas.some((id) => Object.hasOwn(b.schemas, id))) return s;
+  return { ...s, shownSchemas: [] };
 }

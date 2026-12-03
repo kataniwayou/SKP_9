@@ -469,6 +469,21 @@ describe('App', () => {
       expect(showButton()).not.toHaveClass('on');
     });
 
+    it('after a failed first load, the first Pull that brings the board drops the ids that are gone', async () => {
+      const storage = memoryStorage({ 'acto.view': JSON.stringify({ x: 0, y: 0, zoom: 1, selection: null }),
+        'acto.shown': JSON.stringify({ hiddenWorkflows: ['gone', 'weekly'], shownSchemas: [], schemaGroupsAll: [] }) });
+      const api = showApi();
+      const lists = (api.listWorkflows as unknown as ReturnType<typeof vi.fn>);
+      const good = await (api.listWorkflows as () => Promise<unknown>)();
+      lists.mockResolvedValue({ ok: false, error: { kind: 'http', status: 503, detail: 'unavailable' } });
+      renderApp(api, { storage });
+      await screen.findByText(/^Could not load the board/);
+      lists.mockResolvedValue(good);
+      pull();
+      expect(await screen.findByTestId('rf__node-wf:daily')).toBeInTheDocument();
+      await waitFor(() => expect(shownOf(storage).hiddenWorkflows).toEqual(['weekly']));
+    });
+
     it('a new workflow from Pull is shown; a new orphan from Pull is ticked only if Orphan was all ticked', async () => {
       const pulled = async (shown: object, schemas: string[]) => {
         const storage = memoryStorage({ 'acto.view': JSON.stringify({ x: 0, y: 0, zoom: 1, selection: null }), 'acto.shown': JSON.stringify(shown) });
@@ -598,6 +613,20 @@ describe('App', () => {
       expect(storage.getItem('acto.schemas')).toBeNull();
       expect(screen.queryByTestId('rf__node-sc:sn')).toBeNull();
       expect(JSON.parse(storage.getItem('acto.view')!).selection.picks).toEqual([{ kind: 'step', id: 'expand' }]);
+    });
+    it('deleting the only ticked orphan keeps the mode on and its ghost drawn; Undo brings it back ticked [spec rule 3]', async () => {
+      const storage = memoryStorage({ 'acto.view': JSON.stringify({ x: 0, y: 0, zoom: 1, selection: null }),
+        'acto.shown': JSON.stringify({ hiddenWorkflows: [], shownSchemas: ['sn'], schemaGroupsAll: ['orphan'] }) });
+      renderApp(schemaApi(), { storage });
+      await loaded();
+      fireEvent.click(await screen.findByText('schema-sn'));
+      await waitFor(() => expect(toolbarLabels()).toContain('Delete'));
+      fireEvent.click(inToolbar().getByRole('button', { name: 'Delete' }));
+      await waitFor(() => expect(ghost('schema:sn')).not.toBeNull());
+      expect(JSON.parse(storage.getItem('acto.shown')!).shownSchemas).toEqual(['sn']);
+      fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true });
+      await screen.findByTestId('rf__node-sc:sn');
+      expect(JSON.parse(storage.getItem('acto.shown')!)).toEqual({ hiddenWorkflows: [], shownSchemas: ['sn'], schemaGroupsAll: ['orphan'] });
     });
     it('a nudge of a schema into a step is refused', async () => {
       const storage = memoryStorage({ 'acto.view': JSON.stringify({ x: 0, y: 0, zoom: 1, selection: null }), 'acto.schemas': '1' });

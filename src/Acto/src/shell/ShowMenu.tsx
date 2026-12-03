@@ -1,11 +1,14 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Id } from '../model/graph';
-import type { menuRows } from '../board/visible';
+import type { menuRows, ShowCounts } from '../board/visible';
 
 type Rows = ReturnType<typeof menuRows>;
 
 export interface ShowMenuProps {
-  rows: Rows;
+  /** The rows, or how to make them: a function is called only while the menu is open (with 50+ workflows they cost). */
+  rows: Rows | (() => Rows);
+  /** The button's counts while the menu is closed; derived from the rows when not given. */
+  counts?: ShowCounts;
   /** Orphan schemas, always shown in red on the button. */
   orphans: number;
   /** The state is the default one: the button is filled otherwise. */
@@ -19,6 +22,7 @@ export interface ShowMenuProps {
 const ICON_SHOW = 'M2 8s2.3-4.5 6-4.5S14 8 14 8s-2.3 4.5-6 4.5S2 8 2 8z';
 const WF_GROUPS = [['running', 'Running'], ['stopped', 'Stopped'], ['none', 'No workflow']] as const;
 const SC_GROUPS = [['orphan', 'Orphan'], ['held', 'Held'], ['wired', 'Wired']] as const;
+const EMPTY: Rows = { workflows: [], schemas: [] };
 const steps = (n: number) => `${n} step${n === 1 ? '' : 's'}`;
 
 /** A group's tick: on when every row is, indeterminate when some are; a click ticks all, or unticks all when all were. */
@@ -36,7 +40,7 @@ function GroupTick({ label, ids, on, count, act, extra }: { label: string; ids: 
 }
 
 /** The Show menu, in the top bar before Board only: what the board draws, as ticks on workflows and schemas [spec rules 1-3]. */
-export function ShowMenu({ rows, orphans, isDefault, onWorkflows, onSchemas, hue }: ShowMenuProps) {
+export function ShowMenu({ rows: given, counts, orphans, isDefault, onWorkflows, onSchemas, hue }: ShowMenuProps) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState('');
   const root = useRef<HTMLDivElement>(null);
@@ -52,10 +56,16 @@ export function ShowMenu({ rows, orphans, isDefault, onWorkflows, onSchemas, hue
     return () => { document.removeEventListener('mousedown', down); document.removeEventListener('keydown', key, true); };
   }, [open]);
 
+  const lazy = typeof given === 'function';
+  const rows = useMemo<Rows>(() => (typeof given === 'function' ? (open || !counts ? given() : EMPTY) : given), [given, open, counts]);
   const real = rows.workflows.filter((w) => w.group !== 'none');
-  const wfShown = real.filter((w) => w.shown).length;
-  const anyHidden = rows.workflows.some((w) => !w.shown);
-  const scShown = rows.schemas.filter((s) => s.shown).length;
+  const c: ShowCounts = lazy && counts ? counts : {
+    workflows: real.length, workflowsShown: real.filter((w) => w.shown).length,
+    anyHidden: rows.workflows.some((w) => !w.shown), schemasShown: rows.schemas.filter((s) => s.shown).length,
+  };
+  const wfShown = c.workflowsShown;
+  const anyHidden = c.anyHidden;
+  const scShown = c.schemasShown;
 
   const m = q.trim().toLowerCase();
   const wfFound = rows.workflows.filter((w) => !m || w.name.toLowerCase().includes(m));
@@ -67,7 +77,7 @@ export function ShowMenu({ rows, orphans, isDefault, onWorkflows, onSchemas, hue
         title="Choose what the board shows" onClick={() => setOpen((o) => !o)}>
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d={ICON_SHOW} /><circle cx="8" cy="8" r="1.8" /></svg>
         Show
-        {anyHidden && <span className="show-n" title="workflows shown">{wfShown}/{real.length}</span>}
+        {anyHidden && <span className="show-n" title="workflows shown">{wfShown}/{c.workflows}</span>}
         {scShown > 0 && <span className="show-n" title="schemas shown">{scShown}</span>}
         {orphans > 0 && <span className="schemas-n" title={`${orphans} orphan schema${orphans === 1 ? '' : 's'}`}>{orphans}</span>}
         <span className="show-car" aria-hidden="true">▾</span>
@@ -78,7 +88,7 @@ export function ShowMenu({ rows, orphans, isDefault, onWorkflows, onSchemas, hue
           <div className="show-list">
             <div className="show-sec">
               <span>Workflows</span><span className="sp" />
-              <span className="cnt">{wfShown} of {real.length}</span>
+              <span className="cnt">{wfShown} of {c.workflows}</span>
               <button type="button" className="link" aria-label="All workflows" onClick={() => onWorkflows(rows.workflows.map((w) => w.id), true)}>All</button>
               <button type="button" className="link" aria-label="No workflows" onClick={() => onWorkflows(rows.workflows.map((w) => w.id), false)}>None</button>
             </div>

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { BoardState } from '../design/board';
 import type { GhostItem } from '../design/ghosts';
 import { DEFAULT_SHOWN, NO_WORKFLOW, type Shown } from '../shell/shown';
-import { menuRows, pickVisible, revealFor, visibleOf, workflowsOfStep } from './visible';
+import { menuRows, pickVisible, revealFor, showCounts, visibleOf, workflowsOfStep } from './visible';
 
 interface Fx {
   wfs?: Record<string, { entry: string[]; caches?: string[] }>;
@@ -146,6 +146,23 @@ describe('menuRows', () => {
       ['S2', 'wired', 'O · normalizer, O · x', false],
       ['S1', 'wired', 'I · normalizer, I · x', true],
     ]);
+  });
+  it('showCounts gives the counts of the rows, without the rows', () => {
+    const counts = (sh: Shown) => {
+      const r = menuRows(b, sh, () => false);
+      const real = r.workflows.filter((w) => w.group !== 'none');
+      return { workflows: real.length, workflowsShown: real.filter((w) => w.shown).length, anyHidden: r.workflows.some((w) => !w.shown), schemasShown: r.schemas.filter((x) => x.shown).length };
+    };
+    for (const sh of [DEFAULT_SHOWN, show({ hiddenWorkflows: ['w2'], shownSchemas: ['S1', 'gone'] }), show({ hiddenWorkflows: [NO_WORKFLOW], shownSchemas: ['H', 'O'] })]) {
+      expect(showCounts(b, sh)).toEqual(counts(sh));
+    }
+  });
+  it('A-Z ignores case: zeta after alpha and Beta', () => {
+    const lower = mk({ wfs: { z: { entry: [] }, a: { entry: [] }, B: { entry: [] } }, schemas: { s1: { name: 'zeta' }, s2: { name: 'Beta' }, s3: { name: 'alpha' } } });
+    for (const [id, name] of [['z', 'zeta'], ['a', 'alpha'], ['B', 'Beta']] as const) lower.workflows[id]!.name = name;
+    const r = menuRows(lower, DEFAULT_SHOWN, () => false);
+    expect(r.workflows.map((w) => w.name)).toEqual(['alpha', 'Beta', 'zeta', 'steps in no workflow']);
+    expect(r.schemas.map((x) => x.name)).toEqual(['alpha', 'Beta', 'zeta']);
   });
 });
 

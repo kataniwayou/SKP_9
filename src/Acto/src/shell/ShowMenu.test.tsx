@@ -5,7 +5,8 @@ import { ShowMenu, type ShowMenuProps } from './ShowMenu';
 const wf = (id: string, name: string, group: 'running' | 'stopped' | 'none', steps = 2, shown = true) => ({ id, name, group, steps, shown });
 const sc = (id: string, name: string, group: 'orphan' | 'held' | 'wired', shown = false) => ({ id, name, version: '1.0.0', group, where: 'x', shown });
 
-const props = (over: Partial<ShowMenuProps> = {}): ShowMenuProps => ({
+type Rows = Exclude<ShowMenuProps['rows'], () => unknown>;
+const props = (over: Partial<ShowMenuProps> & { rows?: Rows } = {}): ShowMenuProps & { rows: Rows } => ({
   rows: {
     workflows: [wf('a', 'archive', 'running'), wf('em1', 'ems-in', 'stopped', 1), wf('em2', 'ems-out', 'stopped'), wf('z', 'zeta', 'stopped'), wf('no-workflow', 'steps in no workflow', 'none', 3)],
     schemas: [sc('o1', 'old-feed', 'orphan'), sc('h1', 'held-one', 'held'), sc('w1', 'wired-a', 'wired'), sc('w2', 'wired-b', 'wired')],
@@ -29,6 +30,18 @@ describe('ShowMenu', () => {
     expect(b).toHaveClass('on');
     const ns = [...b.querySelectorAll('.show-n')].map((n) => n.textContent);
     expect(ns).toEqual(['3/4', '1']);
+  });
+
+  it('rows given as a function are made only while the menu is open; the button reads the counts meanwhile', () => {
+    const p = props();
+    const make = vi.fn(() => p.rows);
+    render(<ShowMenu {...p} rows={make} counts={{ workflows: 4, workflowsShown: 3, anyHidden: true, schemasShown: 2 }} />);
+    expect(make).not.toHaveBeenCalled();
+    const b = screen.getByRole('button', { name: /^Show/ });
+    expect([...b.querySelectorAll('.show-n')].map((n) => n.textContent)).toEqual(['3/4', '2']);
+    fireEvent.click(b);
+    expect(make).toHaveBeenCalled();
+    expect(screen.getByRole('checkbox', { name: 'ems-in' })).toBeInTheDocument();
   });
 
   it('opens on click; Esc closes and refocuses the button; click outside closes', () => {

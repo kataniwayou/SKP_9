@@ -16,9 +16,9 @@ import { orphanCount, schemaStates, steplessProcessors } from './design/schemaSt
 import { SelectionBar } from './board/SelectionBarView';
 import { toolbarFor } from './board/Toolbar';
 import type { BoardView } from './board/toFlow';
-import { menuRows, pickVisible, revealFor, visibleOf } from './board/visible';
+import { menuRows, pickVisible, revealFor, showCounts, visibleOf } from './board/visible';
 import { hueOf } from './board/hues';
-import { isDefault, readShown, reconcile, setSchemas, setWorkflows, withGroups, writeShown, type Shown } from './shell/shown';
+import { dropLoneGhostTicks, isDefault, readShown, reconcile, setSchemas, setWorkflows, withGroups, writeShown, type Shown } from './shell/shown';
 import { ChatHost } from './chat/ChatHost';
 import { sendToChat } from './chat/useChat';
 import { createChatStore, type ChatStore } from './chat/chatStore';
@@ -134,6 +134,10 @@ export function App(props: AppProps) {
   const shownRef = useRef(shown);
   const schemasOn = shown.shownSchemas.length > 0;
   const schemasRef = useRef(schemasOn);
+  // what the board draws: only a board, ghost or tick change recomputes it, not a pick, a live state or a problem
+  const visible = useMemo(() => visibleOf(state, ghosts, shown), [state, ghosts, shown]);
+  const visibleRef = useRef({ visible, shown });
+  visibleRef.current = { visible, shown };
   // the names rule 10 showed since the chat last asked [spec rule 14]
   const revealed = useRef<string[]>([]);
   const [sel, setSel] = useState<SelectionState>(() => saved?.selection ?? NONE);
@@ -173,6 +177,9 @@ export function App(props: AppProps) {
     });
     return () => { cancelled = true; };
   }, [api, output, store]);
+
+  // a Pull (button or chat) after a failed first load brings BaseAPI's board: what is shown is reconciled with it from then on
+  useEffect(() => store.onRebase(() => { boardRead.current = true; }), [store]);
 
   const persist = useCallback((s: SelectionState) => {
     const v = viewport.current;
@@ -226,18 +233,22 @@ export function App(props: AppProps) {
   useEffect(() => {
     if (!loaded || !boardRead.current) return;
     const first = prevSchemaIds.current === null;
-    const next = reconcile(shownRef.current, state, prevSchemaIds.current);
+    // a deleted schema keeps its tick while its ghost waits, and loses it when the ghost goes [spec rule 3]
+    const ghostSchemas = new Set(ghosts.flatMap((g) => (g.kind === 'schema' ? [g.row.id] : [])));
+    const next = reconcile(shownRef.current, state, prevSchemaIds.current, ghostSchemas);
     prevSchemaIds.current = new Set(Object.keys(state.schemas));
     if (next !== shownRef.current) applyShown(next);
     else if (first) writeShown(storage, next); // the migrated state is kept under its new key at once
-  }, [loaded, state, applyShown, storage]);
+  }, [loaded, state, ghosts, applyShown, storage]);
 
   // a picked thing that leaves the board (deleted, undone away) leaves the selection; so does a ghost restored or removed,
   // and a thing a board change alone hides (a Pull or an edit; nothing is shown again for it) [spec rule 9]
   useEffect(() => {
     if (!loaded) return;
     const s0 = trimmed(selRef.current, state, ghosts);
-    const vis = visibleOf(state, ghosts, shownRef.current);
+    // the render's own (state, ghosts, shown) unless a tick in an earlier effect of this commit moved on from it
+    const drawn = visibleRef.current;
+    const vis = drawn.shown === shownRef.current ? drawn.visible : visibleOf(state, ghosts, shownRef.current);
     const picks = s0.picks.filter((p) => pickVisible(p, vis, ghosts));
     const workflows = s0.workflows.filter((id) => vis.workflows.has(id));
     const s = picks.length === s0.picks.length && workflows.length === s0.workflows.length ? s0 : { workflows, picks };
@@ -422,20 +433,23 @@ export function App(props: AppProps) {
     failed: (key) => store.failures().has(key),
     unsaved: (key) => marks.has(key),
     ghosts,
-    visible: visibleOf(state, ghosts, shown),
+    visible,
   // tick: the problems and failures are read through the store, so a change of theirs is a new view
-  }), [sel, liveState, store, tick, marks, ghosts, shown, state]);
+  }), [sel, liveState, store, tick, marks, ghosts, visible]);
 
   // the Show menu's rows and the board chip [spec rules 4, 6]
-  const rows = useMemo(() => menuRows(state, shown, (wf) => statusOf(liveState, wf) === 'running'), [state, shown, liveState]);
-  const real = rows.workflows.filter((w) => w.group !== 'none');
-  const chip = rows.workflows.some((w) => !w.shown)
-    ? `board · ${real.filter((w) => w.shown).length} of ${real.length} workflows shown`
-    : `board · ${real.length} workflows`;
+  // the rows are made only while the menu is open (a live state change would remake them); the button and chip need counts
+  const rows = useCallback(() => menuRows(state, shown, (wf) => statusOf(liveState, wf) === 'running'), [state, shown, liveState]);
+  const counts = useMemo(() => showCounts(state, shown), [state, shown]);
+  const chip = counts.anyHidden
+    ? `board · ${counts.workflowsShown} of ${counts.workflows} workflows shown`
+    : `board · ${counts.workflows} workflows`;
   const showMenu = {
-    rows, orphans: orphanCount(state), isDefault: isDefault(shown),
+    rows, counts, orphans: orphanCount(state), isDefault: isDefault(shown),
     onWorkflows: (ids: string[], on: boolean) => applyShown(setWorkflows(shownRef.current, ids, on)),
-    onSchemas: (ids: Id[], on: boolean) => applyShown(setSchemas(shownRef.current, ids, on)),
+    // an untick that leaves only a deleted schema's ghost ticked turns the mode off [spec rule 3]
+    onSchemas: (ids: Id[], on: boolean) => applyShown(on ? setSchemas(shownRef.current, ids, true)
+      : dropLoneGhostTicks(setSchemas(shownRef.current, ids, false), store.state())),
     hue: (wf: string) => hueOf(sel, wf) ?? undefined,
   };
   /** A jump to an item on the board (an Inspector chip, the chat's focus) shows it first [spec rule 10]. */

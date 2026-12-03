@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { memoryStorage } from '../test/memoryStorage';
 import { schemaBoard } from '../design/boardFixtures';
-import { DEFAULT_SHOWN, isDefault, readShown, reconcile, setSchemas, setWorkflows, withGroups, writeShown, type Shown } from './shown';
+import type { GhostItem } from '../design/ghosts';
+import { visibleOf } from '../board/visible';
+import { DEFAULT_SHOWN, dropLoneGhostTicks, isDefault, readShown, reconcile, setSchemas, setWorkflows, withGroups, writeShown, type Shown } from './shown';
 
 const base = (over: Partial<Shown> = {}): Shown => ({ ...DEFAULT_SHOWN, ...over });
 const throwing = { getItem: () => { throw new Error('blocked'); }, setItem: () => { throw new Error('blocked'); }, removeItem: () => { throw new Error('blocked'); } } as unknown as Storage;
@@ -65,6 +67,41 @@ describe('shown', () => {
     const r = reconcile(s, b, new Set(Object.keys(b.schemas)));
     expect(r.shownSchemas).toEqual(['sx']);
     expect(r.schemaGroupsAll).toEqual([]);
+  });
+
+  it('a ticked orphan deleted keeps its tick while its ghost waits: the mode stays on, Undo finds it ticked [spec rule 3]', () => {
+    const b = schemaBoard();
+    const ids = (x: typeof b) => new Set(Object.keys(x.schemas));
+    // only the orphan ticked, as the Orphan group's tick does
+    const s = withGroups(setSchemas(DEFAULT_SHOWN, ['so'], true), b);
+    expect(s.schemaGroupsAll).toEqual(['orphan']);
+    // Delete: so leaves the board and waits as a ghost
+    const { so, ...rest } = b.schemas;
+    const deleted = { ...b, schemas: rest };
+    const ghost: GhostItem = { key: 'schema:so', kind: 'schema', row: so! };
+    const r = reconcile(s, deleted, ids(b), new Set(['so']));
+    expect(r.shownSchemas).toEqual(['so']);
+    const v = visibleOf(deleted, [ghost], r);
+    expect(v.schemasOn).toBe(true);
+    expect(v.ghost(ghost)).toBe(true);
+    // Undo: so is back (no ghost), still ticked, and the Orphan group is fully ticked again
+    const undone = reconcile(r, b, ids(deleted), new Set());
+    expect(undone.shownSchemas).toEqual(['so']);
+    expect(undone.schemaGroupsAll).toEqual(['orphan']);
+    // the ghost goes (Push, Discard, Remove): the tick goes with it
+    expect(reconcile(r, deleted, ids(deleted), new Set()).shownSchemas).toEqual([]);
+  });
+
+  it('an untick that leaves only ghost ticks drops them too, so None turns the mode off', () => {
+    const b = schemaBoard();
+    const s = base({ shownSchemas: ['sx', 'gone'] });
+    // sx unticked: only the ghost's tick is left, and it goes as well
+    expect(dropLoneGhostTicks(setSchemas(s, ['sx'], false), b).shownSchemas).toEqual([]);
+    // a tick on the board is left: the ghost keeps its tick
+    const kept = base({ shownSchemas: ['sx', 'so', 'gone'] });
+    expect(dropLoneGhostTicks(setSchemas(kept, ['so'], false), b).shownSchemas).toEqual(['sx', 'gone']);
+    const same = setSchemas(kept, ['so'], false);
+    expect(dropLoneGhostTicks(same, b)).toBe(same);
   });
 
   it('reconcile returns the same object when nothing changes', () => {

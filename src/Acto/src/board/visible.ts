@@ -13,11 +13,13 @@ export interface Visible {
   ghost(g: GhostItem): boolean;
 }
 
+const pushTo = <K, V>(m: Map<K, V[]>, k: K, v: V) => { const l = m.get(k); if (l) l.push(v); else m.set(k, [v]); };
+
 /** The workflows that reach each step, in workflow-id order; a step no workflow reaches has no key. */
 export function workflowsOfStep(b: BoardState): Map<Id, Id[]> {
   const out = new Map<Id, Id[]>();
   for (const wf of Object.keys(b.workflows).sort()) {
-    for (const sid of reachOf(b, wf)) out.set(sid, [...(out.get(sid) ?? []), wf]);
+    for (const sid of reachOf(b, wf)) pushTo(out, sid, wf);
   }
   return out;
 }
@@ -36,7 +38,7 @@ export function visibleOf(b: BoardState, ghosts: readonly GhostItem[], s: Shown)
 
   // [rule 2] a cache shows when a shown workflow lists it; one no workflow lists follows No workflow.
   const listing = new Map<Id, Id[]>();
-  for (const w of Object.values(b.workflows)) for (const c of w.cacheIds) listing.set(c, [...(listing.get(c) ?? []), w.id]);
+  for (const w of Object.values(b.workflows)) for (const c of w.cacheIds) pushTo(listing, c, w.id);
   const caches = new Set(Object.keys(b.caches).filter((id) => {
     const wfs = listing.get(id);
     return wfs && wfs.length > 0 ? wfs.some((w) => workflows.has(w)) : parkedShown;
@@ -46,10 +48,11 @@ export function visibleOf(b: BoardState, ghosts: readonly GhostItem[], s: Shown)
   const schemasOn = s.shownSchemas.length > 0;
   const ticked = new Set(s.shownSchemas);
   const states = schemaStates(b);
-  const onShownStep = new Set(schemaRefs(b).filter((r) => r.owner.kind === 'step' && steps.has(r.owner.id)).map((r) => r.schemaId));
+  const refs = schemaRefs(b);
+  const onShownStep = new Set(refs.filter((r) => r.owner.kind === 'step' && steps.has(r.owner.id)).map((r) => r.schemaId));
   const schemas = new Set(Object.keys(b.schemas).filter((id) => ticked.has(id) && (states[id] !== 'wired' || onShownStep.has(id))));
   const heldRefs = new Map<Id, Id[]>();
-  for (const r of schemaRefs(b)) if (r.owner.kind === 'processor') heldRefs.set(r.owner.id, [...(heldRefs.get(r.owner.id) ?? []), r.schemaId]);
+  for (const r of refs) if (r.owner.kind === 'processor') pushTo(heldRefs, r.owner.id, r.schemaId);
   const processors = new Set(steplessProcessors(b).filter((p) => (heldRefs.get(p) ?? []).some((id) => schemas.has(id))));
 
   const ghostByKey = new Map(ghosts.map((g) => [g.key, g]));
@@ -90,7 +93,10 @@ export function visibleOf(b: BoardState, ghosts: readonly GhostItem[], s: Shown)
 export interface WorkflowRowView { id: string; name: string; group: 'running' | 'stopped' | 'none'; steps: number; shown: boolean }
 export interface SchemaRowView { id: Id; name: string; version: string; group: SchemaState; where: string; shown: boolean }
 
+/** Ids: a plain order, for ties. */
 const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+/** Names: A-Z ignoring case and accents. */
+const az = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'base' });
 const SLOT_ORDER: Slot[] = ['input', 'output', 'config'];
 const GROUP_ORDER: SchemaState[] = ['orphan', 'held', 'wired'];
 
@@ -102,7 +108,7 @@ export function menuRows(b: BoardState, s: Shown, running: (wf: Id) => boolean):
     id: w.id, name: w.name, group: running(w.id) ? 'running' : 'stopped', steps: reachOf(b, w.id).size, shown: !hidden.has(w.id),
   }));
   const rank = { running: 0, stopped: 1, none: 2 } as const;
-  wf.sort((x, y) => rank[x.group] - rank[y.group] || cmp(x.name, y.name) || cmp(x.id, y.id));
+  wf.sort((x, y) => rank[x.group] - rank[y.group] || az(x.name, y.name) || cmp(x.id, y.id));
   wf.push({
     id: NO_WORKFLOW, name: 'steps in no workflow', group: 'none',
     steps: Object.keys(b.steps).filter((id) => !reach.has(id)).length, shown: !hidden.has(NO_WORKFLOW),
@@ -112,23 +118,36 @@ export function menuRows(b: BoardState, s: Shown, running: (wf: Id) => boolean):
   const uses = new Map<Id, { step: string; slot: Slot }[]>();
   for (const r of schemaRefs(b)) {
     if (r.owner.kind !== 'step') continue;
-    uses.set(r.schemaId, [...(uses.get(r.schemaId) ?? []), { step: b.steps[r.owner.id]!.name, slot: r.slot }]);
+    pushTo(uses, r.schemaId, { step: b.steps[r.owner.id]!.name, slot: r.slot });
   }
   const ticked = new Set(s.shownSchemas);
   const where = (id: Id): string => {
     if (states[id] === 'wired') {
       return (uses.get(id) ?? [])
-        .sort((x, y) => cmp(x.step, y.step) || SLOT_ORDER.indexOf(x.slot) - SLOT_ORDER.indexOf(y.slot))
+        .sort((x, y) => az(x.step, y.step) || SLOT_ORDER.indexOf(x.slot) - SLOT_ORDER.indexOf(y.slot))
         .map((u) => `${SLOT_LETTER[u.slot]} · ${u.step}`).join(', ');
     }
-    if (states[id] === 'held') return `held by ${heldBy(b, id).map((p) => b.processors[p]!.name).sort(cmp).join(', ')}`;
+    if (states[id] === 'held') return `held by ${heldBy(b, id).map((p) => b.processors[p]!.name).sort(az).join(', ')}`;
     return 'no processor';
   };
   const sc: SchemaRowView[] = Object.values(b.schemas).map((x) => ({
     id: x.id, name: x.name, version: x.version, group: states[x.id]!, where: where(x.id), shown: ticked.has(x.id),
   }));
-  sc.sort((x, y) => GROUP_ORDER.indexOf(x.group) - GROUP_ORDER.indexOf(y.group) || cmp(x.name, y.name) || cmp(x.version, y.version) || cmp(x.id, y.id));
+  sc.sort((x, y) => GROUP_ORDER.indexOf(x.group) - GROUP_ORDER.indexOf(y.group) || az(x.name, y.name) || az(x.version, y.version) || cmp(x.id, y.id));
   return { workflows: wf, schemas: sc };
+}
+
+/** What the Show button and the board chip need while the menu is closed: the counts of `menuRows`, without its rows. */
+export interface ShowCounts { workflows: number; workflowsShown: number; anyHidden: boolean; schemasShown: number }
+
+export function showCounts(b: BoardState, s: Shown): ShowCounts {
+  const hidden = new Set(s.hiddenWorkflows);
+  const ids = Object.keys(b.workflows);
+  const workflowsShown = ids.filter((id) => !hidden.has(id)).length;
+  return {
+    workflows: ids.length, workflowsShown, anyHidden: workflowsShown < ids.length || hidden.has(NO_WORKFLOW),
+    schemasShown: new Set(s.shownSchemas.filter((id) => Object.hasOwn(b.schemas, id))).size,
+  };
 }
 
 /** Whether a pick is drawn [spec rule 9]: a wire, entry arrow or cache line by both its ends; a ghost no longer there counts as drawn. */
@@ -159,7 +178,7 @@ export function revealFor(b: BoardState, ghosts: readonly GhostItem[], s: Shown,
   let seen = cur;
   let drawn = visibleOf(b, ghosts, cur);
   const vis = () => { if (seen !== cur) { seen = cur; drawn = visibleOf(b, ghosts, cur); } return drawn; };
-  const firstByName = (ids: readonly Id[]) => [...ids].sort((x, y) => cmp(b.workflows[x]!.name, b.workflows[y]!.name) || cmp(x, y))[0];
+  const firstByName = (ids: readonly Id[]) => [...ids].sort((x, y) => az(b.workflows[x]!.name, b.workflows[y]!.name) || cmp(x, y))[0];
   const workflow = (id: string) => {
     if (id !== NO_WORKFLOW && !b.workflows[id]) return;
     if (!cur.hiddenWorkflows.includes(id)) return;
@@ -182,7 +201,7 @@ export function revealFor(b: BoardState, ghosts: readonly GhostItem[], s: Shown,
     }
     if (vis().schemas.has(id)) return;
     const users = schemaRefs(b).filter((r) => r.owner.kind === 'step' && r.schemaId === id).map((r) => r.owner.id)
-      .sort((x, y) => cmp(b.steps[x]!.name, b.steps[y]!.name) || cmp(x, y));
+      .sort((x, y) => az(b.steps[x]!.name, b.steps[y]!.name) || cmp(x, y));
     if (users[0]) step(users[0]);
   };
   for (const p of picks) {
