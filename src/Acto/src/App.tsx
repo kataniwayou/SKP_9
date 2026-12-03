@@ -457,9 +457,6 @@ export function App(props: AppProps) {
       shown: () => shownRef.current,
       setShown: applyShown,
       takeRevealed: () => revealed.current.splice(0),
-      // until the chat's set_shown replaces set_schemas_mode: the mode is any schema ticked; on ticks every one, off none
-      schemasMode: () => shownRef.current.shownSchemas.length > 0,
-      setSchemasMode: (on) => applyShown({ ...shownRef.current, shownSchemas: on ? Object.keys(store.state().schemas) : [] }),
     },
   }), [store, api, output, live, session, ghostStore, setSelection, applyShown, focus]);
 

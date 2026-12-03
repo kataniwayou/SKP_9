@@ -14,7 +14,7 @@ function context(): ToolContext {
   store.load(oneWorkflow());
   return {
     store, api: fakeApi(), output, live: liveStub(),
-    commands: { focus: vi.fn(), setPicks: vi.fn(), picks: () => [], newWorkflowAt: () => ({ x: 0, y: 0 }), shown: () => ({ hiddenWorkflows: [], shownSchemas: [], schemaGroupsAll: [] }), setShown: vi.fn(), takeRevealed: () => [], schemasMode: () => false, setSchemasMode: vi.fn() },
+    commands: { focus: vi.fn(), setPicks: vi.fn(), picks: () => [], newWorkflowAt: () => ({ x: 0, y: 0 }), shown: () => ({ hiddenWorkflows: [], shownSchemas: [], schemaGroupsAll: [] }), setShown: vi.fn(), takeRevealed: () => [] },
     processors: () => [], caches: () => [], session: null, newId: () => 'n1',
   };
 }
@@ -88,5 +88,19 @@ describe('runTool', () => {
     const ctx = context();
     await runTool(ctx, { id: 'c', name: 'x', arguments: '{"a":1}' }, 'Yes', 'wf1');
     expect(run).toHaveBeenCalledWith(ctx, { a: 1 }, 'Yes', 'wf1');
+  });
+
+  it('connect on a hidden step shows its workflow and says so; reveals the user caused are not reported', async () => {
+    let revealed = ['by-the-user'];
+    const ctx = context();
+    ctx.commands.takeRevealed = () => revealed.splice(0);
+    TOOL_DEFS.push({ name: 'connect', description: '', parameters: {}, run: async () => { revealed.push('ems-export'); return { kind: 'done', ok: true, result: 'connected a to b', action: 'connect a > b', entries: [] }; } });
+    const o = done(await runTool(ctx, { id: 'c', name: 'connect', arguments: '{}' }));
+    expect(o.result).toBe('connected a to b · showed ems-export to act on them');
+    expect(o.action).toBe('connect a > b · showed ems-export to act on them');
+    expect(done(await runTool(ctx, { id: 'c', name: 'connect', arguments: '{}' })).result).toMatch(/showed ems-export to act/);
+    TOOL_DEFS.splice(0, 1, { name: 'read', description: '', parameters: {}, run: async () => ({ kind: 'done', ok: true, result: 'r', action: 'r', entries: [] }) });
+    revealed = ['x', 'y'];
+    expect(done(await runTool(ctx, { id: 'c', name: 'read', arguments: '{}' })).result).toBe('r');
   });
 });

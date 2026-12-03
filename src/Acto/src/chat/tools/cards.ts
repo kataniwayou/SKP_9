@@ -2,6 +2,8 @@ import type { Pick } from '../../board/selection';
 import type { BoardState } from '../../design/board';
 import { schemaRefs, schemaStates, steplessProcessors } from '../../design/schemaStates';
 import type { Id } from '../../model/graph';
+import { menuRows, visibleOf } from '../../board/visible';
+import { statusOf } from '../../live/liveState';
 import type { ToolContext, ToolOutcome } from '../toolTypes';
 import { fail } from './common';
 
@@ -9,11 +11,22 @@ import { fail } from './common';
 // (wired: a processor some step runs fills one of its slots; held: only a processor no step uses does; orphan: none), a
 // processor no step uses that holds a schema is a read-only card, and only while the mode is on are they drawn.
 
-export const MODE_OFF = 'the Schemas mode is off, so schema and processor cards are not on the board: set_schemas_mode turns it on';
+export const MODE_OFF = 'the Schemas mode is off (no schema is shown), so schema and processor cards are not on the board: set_shown shows schemas';
+
+/** Whether the Schemas mode is on: any schema ticked in the Show menu [spec rule 12]. */
+export const schemasOn = (ctx: ToolContext): boolean => ctx.commands.shown().shownSchemas.length > 0;
+
+/** The Show menu's rows as the chat sees them [spec rules 11-12]. */
+export function shownRows(ctx: ToolContext) {
+  return menuRows(ctx.store.state(), ctx.commands.shown(), (wf) => statusOf(ctx.live.getState(), wf) === 'running');
+}
+
+/** What the board draws now (steps and caches have no row of their own, so `shown` for them is this) [spec rule 13]. */
+export const drawnNow = (ctx: ToolContext) => visibleOf(ctx.store.state(), ctx.ghosts?.ghosts() ?? [], ctx.commands.shown());
 
 /** A schema or processor card the board draws now; the failed outcome otherwise. */
 export function onCard(ctx: ToolContext, kind: 'schema' | 'processor', id: string, action: string): { id: Id } | { out: ToolOutcome } {
-  if (!ctx.commands.schemasMode()) return { out: fail(MODE_OFF, action) };
+  if (!schemasOn(ctx)) return { out: fail(MODE_OFF, action) };
   const b = ctx.store.state();
   const none = `no ${kind} ${id === '' ? '(none given)' : id} on the board`;
   if (kind === 'schema') return b.schemas[id] ? { id } : { out: fail(none, action) };
@@ -38,8 +51,9 @@ export function cardsOf(ctx: ToolContext) {
   const b = ctx.store.state();
   const states = schemaStates(b);
   const refs = schemaRefs(b);
+  const ticked = new Set(ctx.commands.shown().shownSchemas);
   const schemas = Object.values(b.schemas).map((s) => ({
-    id: s.id, name: s.name, version: s.version, description: s.description, state: states[s.id],
+    id: s.id, name: s.name, version: s.version, description: s.description, state: states[s.id], shown: ticked.has(s.id),
     usedBy: refs.filter((r) => r.schemaId === s.id && r.owner.kind === 'step').map((r) => ({ stepId: r.owner.id, slot: r.slot })),
     heldBy: refs.filter((r) => r.schemaId === s.id && r.owner.kind === 'processor').map((r) => ({ processorId: r.owner.id, slot: r.slot })),
     at: s.at,
@@ -48,7 +62,7 @@ export function cardsOf(ctx: ToolContext) {
     const p = b.processors[id]!;
     return { id, name: p.name, version: p.version, holds: refs.filter((r) => r.owner.kind === 'processor' && r.owner.id === id).map((r) => ({ schemaId: r.schemaId, slot: r.slot })), at: p.at };
   });
-  return { schemasMode: ctx.commands.schemasMode() ? 'on' : 'off', schemas, processorCards };
+  return { schemasMode: schemasOn(ctx) ? 'on' : 'off', schemas, processorCards };
 }
 
 /**

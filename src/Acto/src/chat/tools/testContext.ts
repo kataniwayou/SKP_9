@@ -35,8 +35,6 @@ export function setup(live: ReturnType<typeof liveStub> = liveStub()) {
       // as the page does: the Schemas mode turned off lets go of the picked schema and processor cards
       setShown: (next) => { shown = next; if (next.shownSchemas.length === 0) picked = picked.filter((p) => p.kind !== 'schema' && p.kind !== 'processor'); },
       takeRevealed: () => { const r = revealed; revealed = []; return r; },
-      schemasMode: () => shown.shownSchemas.length > 0,
-      setSchemasMode(on) { this.setShown({ ...shown, shownSchemas: on ? Object.keys(store.state().schemas) : [] }); },
     },
     processors: () => Object.values(store.state().processors), caches: () => [], session: memoryStorage(), newId: () => `n${++n}`,
   };

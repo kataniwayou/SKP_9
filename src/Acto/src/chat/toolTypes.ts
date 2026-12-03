@@ -26,10 +26,6 @@ export interface ActoCommands {
   setShown(next: Shown): void;
   /** The rows a jump to hidden items showed since the last call (names), then cleared [spec rules 10, 14]. */
   takeRevealed(): string[];
-  /** Whether the board's Schemas mode is on (any schema ticked). Until set_shown: Task 6 removes it. */
-  schemasMode(): boolean;
-  /** Ticks every schema (on) or none (off). Until set_shown: Task 6 removes it. */
-  setSchemasMode(on: boolean): void;
 }
 
 /**

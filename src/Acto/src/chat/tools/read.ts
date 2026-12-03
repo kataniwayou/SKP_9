@@ -11,7 +11,7 @@ import { withPicks } from '../../board/selection';
 import { focusOf, listOf as pickListOf, processorTabsOf, stepTabsOf, tabsOf } from '../../inspector/tabs';
 import type { ToolContext, ToolDef } from '../toolTypes';
 import { ghostName } from './design';
-import { cardsOf } from './cards';
+import { cardsOf, drawnNow, schemasOn, shownRows } from './cards';
 import { done, fail, NO_ARGS } from './common';
 
 const json = (value: unknown, action: string) => done(true, JSON.stringify(value), action);
@@ -38,14 +38,15 @@ async function listOf(call: (() => Promise<ApiResult<Row[]>>) | undefined, fallb
 
 const listWorkflows: ToolDef = {
   name: 'list_workflows',
-  description: 'List every workflow on the board: id, name, version, Running or Stopped, whether the board has unsaved changes that touch it (and whether it was ever saved), and how many steps it reaches.',
+  description: 'List every workflow on the board: id, name, version, Running or Stopped, whether the board has unsaved changes that touch it (and whether it was ever saved), and how many steps it reaches, and whether it is shown on the board now (its Show row is ticked).',
   parameters: NO_ARGS,
   async run(ctx) {
     const b = ctx.store.state();
     const base = ctx.store.base();
     const touched = new Set(affectedWorkflows(base, b));
+    const hidden = new Set(ctx.commands.shown().hiddenWorkflows);
     const rows = Object.values(b.workflows).map((w) => ({
-      id: w.id, name: w.name, version: w.version, status: runWord(ctx, w.id), unsaved: touched.has(w.id),
+      id: w.id, name: w.name, version: w.version, status: runWord(ctx, w.id), shown: !hidden.has(w.id), unsaved: touched.has(w.id),
       saved: !!base.workflows[w.id], steps: reachOf(b, w.id).size,
     }));
     return json(rows, `list workflows (${rows.length})`);
@@ -66,48 +67,52 @@ const listProcessors: ToolDef = {
 
 const listCaches: ToolDef = {
   name: 'list_caches',
-  description: 'List every cache: id, name, version and root.',
+  description: 'List every cache: id, name, version, root, and whether the board draws it now.',
   parameters: NO_ARGS,
   async run(ctx) {
     const list = await listOf(ctx.api.listCaches?.bind(ctx.api), ctx.caches, 'caches');
     if (!list.ok) return fail(list.error, 'list caches');
-    return json(list.value.map((c) => ({ id: c.id, name: c.name, version: c.version, root: c.root })), `list caches (${list.value.length})`);
+    const drawn = drawnNow(ctx).caches;
+    return json(list.value.map((c) => ({ id: c.id, name: c.name, version: c.version, root: c.root, shown: !!c.id && drawn.has(c.id) })), `list caches (${list.value.length})`);
   },
 };
 
 const listSchemas: ToolDef = {
   name: 'list_schemas',
-  description: 'List every schema: id, name and version.',
+  description: 'List every schema: id, name, version, and whether it is shown (its Show row is ticked).',
   parameters: NO_ARGS,
   async run(ctx) {
     const list = await listOf(ctx.api.listSchemas?.bind(ctx.api), undefined, 'schemas');
     if (!list.ok) return fail(list.error, 'list schemas');
-    return json(list.value.map((s) => ({ id: s.id, name: s.name, version: s.version })), `list schemas (${list.value.length})`);
+    const ticked = new Set(ctx.commands.shown().shownSchemas);
+    return json(list.value.map((s) => ({ id: s.id, name: s.name, version: s.version, shown: !!s.id && ticked.has(s.id) })), `list schemas (${list.value.length})`);
   },
 };
 
 const readBoard: ToolDef = {
   name: 'read_board',
-  description: 'Read the whole board as it is now, unsaved edits included: every step (id, name, version, description, processor with health, entry condition, next step ids = wires, position), every cache (id, name, version, description, root, item_count (stored items; read them with read_cache_items), unsaved_items {set, removed} (the unsaved item edits of this session), position), and every workflow triangle (fields, Running or Stopped, unsaved and saved flags, problems of the last refused Start, entry steps (id and its own cron, or null), the steps it reaches, linked caches, and its payloads: assignment id, name, version, description, step id, payload, and the other workflows sharing that payload). Also the Schemas mode (on or off) and, drawn as cards only while it is on, every schema (id, name, version, description, state: wired = a processor some step runs fills one of its slots, held = only a processor no step uses does, orphan = none; the steps using it and the processor holding it, with the slot; position) and the processor cards (a processor no step uses that holds a schema: id, name, version, the schemas it holds, position).',
+  description: 'Read the whole board as it is now, unsaved edits included: every step (id, name, version, description, processor with health, entry condition, next step ids = wires, position), every cache (id, name, version, description, root, item_count (stored items; read them with read_cache_items), unsaved_items {set, removed} (the unsaved item edits of this session), position), and every workflow triangle (fields, Running or Stopped, unsaved and saved flags, problems of the last refused Start, entry steps (id and its own cron, or null), the steps it reaches, linked caches, and its payloads: assignment id, name, version, description, step id, payload, and the other workflows sharing that payload). Every workflow, step, cache and schema carries `shown` (workflow, schema: its Show row is ticked; step, cache: the board draws it), and read_board sees hidden items too. Also the Schemas mode (on or off) and, drawn as cards only while it is on, every schema (id, name, version, description, state: wired = a processor some step runs fills one of its slots, held = only a processor no step uses does, orphan = none; the steps using it and the processor holding it, with the slot; position) and the processor cards (a processor no step uses that holds a schema: id, name, version, the schemas it holds, position).',
   parameters: NO_ARGS,
   async run(ctx) {
     const b = ctx.store.state();
     const base = ctx.store.base();
     const live = ctx.live.getState();
     const touched = new Set(affectedWorkflows(base, b));
+    const hidden = new Set(ctx.commands.shown().hiddenWorkflows);
+    const drawn = drawnNow(ctx);
     const steps = Object.values(b.steps).map((st) => {
       const p = st.processorId ? b.processors[st.processorId] : undefined;
       return {
-        id: st.id, name: st.name, version: st.version,
+        id: st.id, name: st.name, version: st.version, shown: drawn.steps.has(st.id),
         processor: st.processorId ? { id: st.processorId, name: p?.name ?? null, version: p?.version ?? null, health: healthOf(live, st.processorId) } : null,
         description: st.description, entryCondition: conditionInfo(st.entryCondition).name, next: st.nextStepIds, at: st.at,
         // the bent wires (by the step each leads into): how far each one's middle is pulled; layout only
         bends: Object.fromEntries(st.nextStepIds.filter((to) => st.bends?.[to]).map((to) => [to, st.bends![to]!])),
       };
     });
-    const caches = Object.values(b.caches).map((c) => ({ id: c.id, name: c.name, version: c.version, description: c.description, root: c.root, item_count: c.itemCount, unsaved_items: { set: c.itemEdits.set, removed: c.itemEdits.removed }, at: c.at }));
+    const caches = Object.values(b.caches).map((c) => ({ id: c.id, name: c.name, version: c.version, shown: drawn.caches.has(c.id), description: c.description, root: c.root, item_count: c.itemCount, unsaved_items: { set: c.itemEdits.set, removed: c.itemEdits.removed }, at: c.at }));
     const workflows = Object.values(b.workflows).map((w) => ({
-      id: w.id, name: w.name, version: w.version, description: w.description,
+      id: w.id, name: w.name, version: w.version, shown: !hidden.has(w.id), description: w.description,
       status: runWord(ctx, w.id), unsaved: touched.has(w.id), saved: !!base.workflows[w.id], problems: ctx.store.problems(w.id),
       entrySteps: w.entryStepIds.map((id) => ({ id, cron: w.entryCrons[id] ?? null })), steps: [...reachOf(b, w.id)], caches: w.cacheIds, at: w.at,
       cacheBends: Object.fromEntries(w.cacheIds.filter((c) => w.cacheBends?.[c]).map((c) => [c, w.cacheBends![c]!])),
@@ -117,6 +122,18 @@ const readBoard: ToolDef = {
       })),
     }));
     return json({ steps, caches, workflows, ...cardsOf(ctx) }, `read board (${workflows.length} workflows)`);
+  },
+};
+
+const readShown: ToolDef = {
+  name: 'read_shown',
+  description: "Read the Show menu's state: every workflow row (id, name, group running, stopped or none (steps in no workflow), steps, shown) and every schema row (id, name, version, group orphan, held or wired, where, shown), and whether the Schemas mode is on (any schema shown). set_shown changes it.",
+  parameters: NO_ARGS,
+  async run(ctx) {
+    const rows = shownRows(ctx);
+    const wf = rows.workflows.filter((w) => w.group !== 'none');
+    const n = wf.filter((w) => w.shown).length;
+    return json({ ...rows, schemasMode: schemasOn(ctx) ? 'on' : 'off' }, `read shown (${n} of ${wf.length} workflows)`);
   },
 };
 
@@ -203,4 +220,4 @@ const readSelection: ToolDef = {
   },
 };
 
-export const READ_TOOLS: ToolDef[] = [listWorkflows, listProcessors, listCaches, listSchemas, readBoard, readEntity, readOutput, listGhosts, readSelection];
+export const READ_TOOLS: ToolDef[] = [listWorkflows, listProcessors, listCaches, listSchemas, readBoard, readEntity, readOutput, listGhosts, readSelection, readShown];

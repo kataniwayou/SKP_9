@@ -19,8 +19,14 @@ export async function runTool(ctx: ToolContext, call: ToolCall, answer?: string,
     return failed(`the arguments of ${call.name} are not valid JSON (cut off?): ${call.arguments.slice(0, 200)}`, `${call.name}: bad arguments`);
   }
   if (typeof args !== 'object' || args === null || Array.isArray(args)) return failed(`the arguments of ${call.name} must be a JSON object`, `${call.name}: bad arguments`);
+  ctx.commands.takeRevealed();   // rows the user's own jumps showed are not the chat's to report [spec rule 14]
   try {
-    return await def.run(ctx, args as Record<string, unknown>, answer, pin);
+    const out = await def.run(ctx, args as Record<string, unknown>, answer, pin);
+    if (out.kind !== 'done') return out;
+    const shown = ctx.commands.takeRevealed();
+    if (shown.length === 0) return out;
+    const tail = ` · showed ${shown.join(', ')} to act on them`;
+    return { ...out, result: out.result + tail, action: out.action + tail };
   } catch (e) {
     return failed(`${call.name} failed: ${e instanceof Error ? e.message : String(e)}`, `${call.name} failed`);
   }

@@ -14,8 +14,8 @@ describe('reading tools', () => {
     store.edit((b) => moveItems(b, [{ ref: { kind: 'step', id: 'expand' }, at: { x: 5, y: 5 } }]));
     const rows = JSON.parse(done(await call(ctx, 'list_workflows')).result);
     expect(rows).toEqual([
-      { id: 'daily', name: 'daily', version: '1.0.0', status: 'Running', unsaved: true, saved: true, steps: 2 },
-      { id: 'hourly', name: 'hourly', version: '1.0.0', status: 'Stopped', unsaved: true, saved: true, steps: 2 },
+      { id: 'daily', name: 'daily', version: '1.0.0', status: 'Running', shown: true, unsaved: true, saved: true, steps: 2 },
+      { id: 'hourly', name: 'hourly', version: '1.0.0', status: 'Stopped', shown: true, unsaved: true, saved: true, steps: 2 },
     ]);
   });
 
@@ -24,7 +24,7 @@ describe('reading tools', () => {
     const d = JSON.parse(done(await call(ctx, 'read_board')).result);
     expect(d.steps.map((s: { id: string; next: string[] }) => [s.id, s.next])).toEqual([['fetch', ['expand']], ['expand', []], ['lonely', []]]);
     expect(d.steps[0].processor).toMatchObject({ id: 'p1', name: 'proc' });
-    expect(d.caches).toEqual([{ id: 'c1', name: 'c1', version: '1.0.0', description: null, root: 'r', item_count: 0, unsaved_items: { set: {}, removed: [] }, at: { x: 0, y: -100 } }]);
+    expect(d.caches).toEqual([{ id: 'c1', name: 'c1', version: '1.0.0', description: null, root: 'r', shown: true, item_count: 0, unsaved_items: { set: {}, removed: [] }, at: { x: 0, y: -100 } }]);
     expect(d.steps[0]).toHaveProperty('description');
     const daily = d.workflows.find((w: { id: string }) => w.id === 'daily');
     expect(daily).toMatchObject({ entrySteps: [{ id: 'fetch', cron: null }], caches: ['c1'], unsaved: false, saved: true, steps: ['fetch', 'expand'] });

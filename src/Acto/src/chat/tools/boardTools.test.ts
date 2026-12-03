@@ -384,26 +384,75 @@ describe('set_field on a cache\'s items', () => {
 
 describe('the Schemas mode cards (2026-11-26): the chat does what the user\'s own clicks can do', () => {
   // schemaBoard: sx (input) and sc (config) are wired through p1, which steps run; sh is held by p2, which no step uses; so is an orphan
+  const showSchemas = (c: ReturnType<typeof setup>['ctx']) => c.commands.setShown({ ...c.commands.shown(), shownSchemas: Object.keys(c.store.state().schemas) });
   const onSchemas = () => { const s = setup(); s.store.load(schemaBoard()); return s; };
 
-  it('set_schemas_mode turns the mode on and off; off lets go of picked cards; the same mode twice is said', async () => {
+  it('set_shown hides by group and shows by name', async () => {
     const { ctx } = onSchemas();
-    expect(done(await call(ctx, 'set_schemas_mode', { on: true })).result).toMatch(/turned the Schemas mode on/);
-    expect(ctx.commands.schemasMode()).toBe(true);
-    expect(done(await call(ctx, 'set_schemas_mode', { on: true })).result).toBe('the Schemas mode is already on');
     ctx.commands.setPicks([{ kind: 'schema', id: 'so' }, { kind: 'step', id: 'fetch' }]);
-    done(await call(ctx, 'set_schemas_mode', { on: false }));
-    expect(ctx.commands.schemasMode()).toBe(false);
+    const o = done(await call(ctx, 'set_shown', { workflows: { hide: ['stopped', 'no-workflow'] }, schemas: { show: ['orphan', 'ORDERS-IN'] } }));
+    expect(o.ok).toBe(true);
+    expect(o.action).toBe('show');
+    expect(o.result).toBe('0 of 2 workflows shown · schemas: 2 shown');
+    expect(ctx.commands.shown().hiddenWorkflows).toEqual(['daily', 'hourly', 'no-workflow']);
+    expect(ctx.commands.shown().shownSchemas).toEqual(['so', 'sx']);
+    expect(done(await call(ctx, 'set_shown', { workflows: { show: ['Daily'] }, schemas: { none: true } })).result).toBe('1 of 2 workflows shown · schemas: off');
     expect(ctx.commands.picks()).toEqual([{ kind: 'step', id: 'fetch' }]);
-    expect(done(await call(ctx, 'set_schemas_mode', { on: 'yes' })).ok).toBe(false);
+  });
+
+  it('set_shown with only unknown entries changes nothing and fails; some unknown are listed', async () => {
+    const { ctx } = onSchemas();
+    const bad = done(await call(ctx, 'set_shown', { workflows: { hide: ['nope'] }, schemas: { show: ['zzz'] } }));
+    expect(bad.ok).toBe(false);
+    expect(bad.result).toMatch(/nothing changed.*nope, zzz/);
+    expect(ctx.commands.shown()).toEqual({ hiddenWorkflows: [], shownSchemas: [], schemaGroupsAll: [] });
+    const some = done(await call(ctx, 'set_shown', { workflows: { hide: ['daily', 'nope'] } }));
+    expect(some.ok).toBe(true);
+    expect(some.result).toBe('1 of 2 workflows shown · schemas: off · unknown: nope');
+    expect(done(await call(ctx, 'set_shown', {})).ok).toBe(false);
+    expect(done(await call(ctx, 'set_shown', { workflows: { all: 'yes' } })).ok).toBe(false);
+  });
+
+  it('set_shown order: all then none then show then hide', async () => {
+    const { ctx } = onSchemas();
+    await call(ctx, 'set_shown', { workflows: { all: true, none: true, show: ['daily'] }, schemas: { all: true, hide: ['held'] } });
+    expect(ctx.commands.shown().hiddenWorkflows).toEqual(['hourly', 'no-workflow']);
+    expect(ctx.commands.shown().shownSchemas).toEqual(['so', 'sc', 'sx']);
+    await call(ctx, 'set_shown', { workflows: { show: ['hourly'], hide: ['hourly'] } });
+    expect(ctx.commands.shown().hiddenWorkflows).toEqual(['no-workflow', 'hourly']);
+  });
+
+  it('read_shown lists rows with groups and shown', async () => {
+    const { ctx, live } = onSchemas();
+    live.known(['daily']);
+    await call(ctx, 'set_shown', { workflows: { hide: ['hourly'] }, schemas: { show: ['held'] } });
+    const r = JSON.parse(done(await call(ctx, 'read_shown')).result) as { workflows: { id: string; group: string; shown: boolean }[]; schemas: { id: string; group: string; shown: boolean }[]; schemasMode: string };
+    expect(r.workflows.map((w) => [w.id, w.group, w.shown])).toEqual([['daily', 'running', true], ['hourly', 'stopped', false], ['no-workflow', 'none', true]]);
+    expect(r.schemas.map((x) => [x.id, x.group, x.shown])).toEqual([['so', 'orphan', false], ['sh', 'held', true], ['sc', 'wired', false], ['sx', 'wired', false]]);
+    expect(r.schemasMode).toBe('on');
+  });
+
+  it('list_workflows and read_board mark shown', async () => {
+    const { ctx } = onSchemas();
+    await call(ctx, 'set_shown', { workflows: { hide: ['hourly'] } });
+    const lw = JSON.parse(done(await call(ctx, 'list_workflows')).result) as { id: string; shown: boolean }[];
+    expect(lw.map((w) => [w.id, w.shown])).toEqual([['daily', true], ['hourly', false]]);
+    const rb = JSON.parse(done(await call(ctx, 'read_board')).result) as { steps: { id: string; shown: boolean }[]; caches: { id: string; shown: boolean }[]; workflows: { id: string; shown: boolean }[]; schemas: { id: string; shown: boolean }[] };
+    expect(rb.workflows.map((w) => w.shown)).toEqual([true, false]);
+    expect(rb.steps.every((st) => st.shown)).toBe(true);
+    await call(ctx, 'set_shown', { workflows: { hide: ['daily'] } });
+    const again = JSON.parse(done(await call(ctx, 'read_board')).result) as typeof rb;
+    expect(again.steps.map((st) => [st.id, st.shown])).toEqual([['fetch', false], ['expand', false], ['lonely', true]]);
+    expect(again.caches[0]!.shown).toBe(false);
+    expect(again.schemas.every((x) => x.shown === false)).toBe(true);
   });
 
   it('pick takes schema cards and processor cards only while the mode is on, and only a processor no step uses', async () => {
     const { ctx } = onSchemas();
     const off = done(await call(ctx, 'pick', { items: [{ kind: 'schema', id: 'so' }] }));
     expect(off.ok).toBe(false);
-    expect(off.result).toMatch(/Schemas mode is off.*set_schemas_mode/);
-    ctx.commands.setSchemasMode(true);
+    expect(off.result).toMatch(/Schemas mode is off.*set_shown/);
+    showSchemas(ctx);
     expect(done(await call(ctx, 'pick', { items: [{ kind: 'schema', id: 'so' }, { kind: 'processor', id: 'p2' }] })).ok).toBe(true);
     expect(ctx.commands.picks()).toEqual([{ kind: 'schema', id: 'so' }, { kind: 'processor', id: 'p2' }]);
     const used = done(await call(ctx, 'pick', { items: [{ kind: 'processor', id: 'p1' }] }));
@@ -415,7 +464,7 @@ describe('the Schemas mode cards (2026-11-26): the chat does what the user\'s ow
   it('move_blocks moves schema and processor cards, their place only, in one history step', async () => {
     const { ctx, store } = onSchemas();
     expect(done(await call(ctx, 'move_blocks', { blocks: [{ kind: 'schema', id: 'so', x: 1, y: 2 }] })).result).toMatch(/Schemas mode is off/);
-    ctx.commands.setSchemasMode(true);
+    showSchemas(ctx);
     const before = store.state();
     expect(done(await call(ctx, 'move_blocks', { blocks: [{ kind: 'schema', id: 'so', x: 1300, y: 420 }, { kind: 'processor', id: 'p2', x: 950, y: 520 }] })).ok).toBe(true);
     expect(store.state().schemas.so!.at).toEqual({ x: 1300, y: 420 });
@@ -428,7 +477,7 @@ describe('the Schemas mode cards (2026-11-26): the chat does what the user\'s ow
 
   it('delete_picked deletes orphan schemas picked alone, naming them, and refuses every other card with its reason', async () => {
     const { ctx, store } = onSchemas();
-    ctx.commands.setSchemasMode(true);
+    showSchemas(ctx);
     ctx.commands.setPicks([{ kind: 'schema', id: 'so' }]);
     const asked = await call(ctx, 'delete_picked');
     expect(asked.kind).toBe('ask');
@@ -440,7 +489,7 @@ describe('the Schemas mode cards (2026-11-26): the chat does what the user\'s ow
     expect(store.state().schemas.so).toBeUndefined();
 
     const refused = async (picks: Parameters<typeof ctx.commands.setPicks>[0]) => {
-      const s = onSchemas(); s.ctx.commands.setSchemasMode(true); s.ctx.commands.setPicks(picks);
+      const s = onSchemas(); showSchemas(s.ctx); s.ctx.commands.setPicks(picks);
       const o = done(await call(s.ctx, 'delete_picked'));
       expect(o.ok).toBe(false);
       expect(s.store.state().schemas).toEqual(schemaBoard().schemas);
@@ -454,7 +503,7 @@ describe('the Schemas mode cards (2026-11-26): the chat does what the user\'s ow
 
   it('copy refuses a pick with a schema or processor card (no Copy on schemas; a processor is never copied)', async () => {
     const { ctx } = onSchemas();
-    ctx.commands.setSchemasMode(true);
+    showSchemas(ctx);
     ctx.commands.setPicks([{ kind: 'schema', id: 'so' }, { kind: 'step', id: 'fetch' }]);
     const o = done(await call(ctx, 'copy'));
     expect(o.ok).toBe(false);
@@ -465,7 +514,7 @@ describe('the Schemas mode cards (2026-11-26): the chat does what the user\'s ow
     const { ctx } = onSchemas();
     const read = () => call(ctx, 'read_board').then((o) => JSON.parse(done(o).result) as { schemasMode: string; schemas: { id: string; state: string; usedBy: { stepId: string; slot: string }[]; heldBy: { processorId: string }[]; at: unknown }[]; processorCards: { id: string; holds: { schemaId: string; slot: string }[] }[] });
     expect((await read()).schemasMode).toBe('off');
-    ctx.commands.setSchemasMode(true);
+    showSchemas(ctx);
     const r = await read();
     expect(r.schemasMode).toBe('on');
     const by = Object.fromEntries(r.schemas.map((s) => [s.id, s]));

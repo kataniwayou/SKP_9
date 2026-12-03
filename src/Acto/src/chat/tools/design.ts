@@ -12,7 +12,8 @@ import { copyClip, copyMessage, countWords, pasteClip, pasteMessage, readClip, w
 import { freeOffset } from '../../operate/freeOffset';
 import type { ToolContext, ToolDef, ToolOutcome } from '../toolTypes';
 import { applyEdit, applyState, CACHE_ID, done, fail, linesSince, NO_ARGS, onBoard, STEP_ID, text, WORKFLOW_ID } from './common';
-import { cardDeleteRefusal, onCard } from './cards';
+import { cardDeleteRefusal, onCard, shownRows } from './cards';
+import { setSchemas, setWorkflows } from '../../shell/shown';
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
@@ -477,20 +478,93 @@ const removeGhostsTool: ToolDef = {
   },
 };
 
-const setSchemasModeTool: ToolDef = {
-  name: 'set_schemas_mode',
-  description: "Turn the board's Schemas mode on or off, as the Schemas toggle above the board does (the browser remembers it). On: every schema is drawn as a card (wired, held or orphan), with the processors no step uses as read-only cards and the dotted reference wires, and the board is fitted to show them all; they can then be picked, moved, and orphans deleted. Off: they are hidden and let go of if picked. No board change: undo does not reverse it.",
-  parameters: { type: 'object', properties: { on: { type: 'boolean' } }, required: ['on'], additionalProperties: false },
+const SECTION = (what: string, groups: string) => ({
+  type: 'object',
+  description: `Which ${what} to show or hide. An entry is an id, an exact name (any case) or a group: ${groups}.`,
+  properties: {
+    show: { type: 'array', items: { type: 'string' } }, hide: { type: 'array', items: { type: 'string' } },
+    all: { type: 'boolean', description: 'Show every row first.' }, none: { type: 'boolean', description: 'Hide every row (after all).' },
+  },
+  additionalProperties: false,
+});
+
+interface Section { show: string[]; hide: string[]; all: boolean; none: boolean }
+function sectionOf(raw: unknown, name: string): Section | string {
+  if (raw === undefined) return { show: [], hide: [], all: false, none: false };
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return `${name} must be an object`;
+  const r = raw as Record<string, unknown>;
+  const list = (k: string): string[] | string => {
+    if (r[k] === undefined) return [];
+    return Array.isArray(r[k]) && (r[k] as unknown[]).every((x) => typeof x === 'string') ? (r[k] as string[]) : `${name}.${k} must be a list of text`;
+  };
+  const flag = (k: string): boolean | string => (r[k] === undefined ? false : typeof r[k] === 'boolean' ? (r[k] as boolean) : `${name}.${k} must be true or false`);
+  const show = list('show'), hide = list('hide'), all = flag('all'), none = flag('none');
+  for (const v of [show, hide, all, none]) if (typeof v === 'string') return v;
+  return { show: show as string[], hide: hide as string[], all: all as boolean, none: none as boolean };
+}
+
+/** The ids an entry names: an id, an exact name (any case) or a group; none when it is unknown. */
+function match<R extends { id: string; name: string; group: string }>(rows: R[], entry: string, groups: string[]): string[] {
+  const e = entry.trim().toLowerCase();
+  const byGroup = groups.includes(e) ? rows.filter((r) => (r.group === 'none' ? 'no-workflow' : r.group) === e) : [];
+  const direct = rows.filter((r) => r.id === entry || r.id.toLowerCase() === e || r.name.toLowerCase() === e);
+  return [...new Set([...byGroup, ...direct].map((r) => r.id))];
+}
+
+const setShownTool: ToolDef = {
+  name: 'set_shown',
+  description: "Change what the board shows, as the Show ▾ menu above the board does (the browser remembers it; no board change, so undo does not reverse it). `workflows` and `schemas` are both optional, and so is every field in them: `all` then `none` apply first, then `show`, then `hide`. A workflow shown draws its triangle, its steps and its caches; a hidden one draws none of them (a step several workflows reach is drawn while one is shown). A schema is drawn only while shown (a wired one also needs a shown step); a schema shown turns the Schemas mode on, and the processors no step uses that hold it are drawn as cards. Entries are ids, exact names (any case) or groups: running, stopped, no-workflow (steps in no workflow) for workflows; orphan, held, wired for schemas. Unknown entries are listed in the answer; when every entry is unknown nothing changes. read_shown gives the rows.",
+  parameters: {
+    type: 'object',
+    properties: {
+      workflows: SECTION('workflows', 'running, stopped, no-workflow'),
+      schemas: SECTION('schemas', 'orphan, held, wired'),
+    },
+    additionalProperties: false,
+  },
   async run(ctx, args) {
-    if (typeof args.on !== 'boolean') return fail('on must be true or false', 'set schemas mode');
-    const was = ctx.commands.schemasMode();
-    if (was === args.on) return done(true, `the Schemas mode is already ${was ? 'on' : 'off'}`, `schemas mode ${was ? 'on' : 'off'}`);
-    ctx.commands.setSchemasMode(args.on);
-    return done(true, args.on ? 'turned the Schemas mode on: schema and processor cards are on the board' : 'turned the Schemas mode off: schema and processor cards are hidden', `schemas mode ${args.on ? 'on' : 'off'}`);
+    const action = 'show';
+    const w = sectionOf(args.workflows, 'workflows');
+    const sc = sectionOf(args.schemas, 'schemas');
+    if (typeof w === 'string') return fail(w, action);
+    if (typeof sc === 'string') return fail(sc, action);
+    const given = (s: Section) => s.show.length + s.hide.length > 0 || s.all || s.none;
+    if (!given(w) && !given(sc)) return fail('nothing to change: give workflows and/or schemas with show, hide, all or none', action);
+
+    const rows = shownRows(ctx);
+    const wfRows = rows.workflows;
+    let next = ctx.commands.shown();
+    const unknown: string[] = [];
+    let entries = 0;
+    const resolve = <R extends { id: string; name: string; group: string }>(list: R[], entry: string, groups: string[]) => {
+      entries++;
+      const ids = match(list, entry, groups);
+      if (ids.length === 0) unknown.push(entry);
+      return ids;
+    };
+    const run = (s: Section, list: { id: string; name: string; group: string }[], groups: string[], set: (ids: string[], show: boolean) => void) => {
+      if (s.all) set(list.map((r) => r.id), true);
+      if (s.none) set(list.map((r) => r.id), false);
+      for (const e of s.show) set(resolve(list, e, groups), true);
+      for (const e of s.hide) set(resolve(list, e, groups), false);
+    };
+    run(w, wfRows, ['running', 'stopped', 'no-workflow'], (ids, show) => { next = setWorkflows(next, ids, show); });
+    run(sc, rows.schemas, ['orphan', 'held', 'wired'], (ids, show) => { next = setSchemas(next, ids, show); });
+    if (entries > 0 && unknown.length === entries && !w.all && !w.none && !sc.all && !sc.none) {
+      return fail(`nothing changed: no workflow or schema matches ${unknown.join(', ')} (read_shown gives the rows; an entry is an id, an exact name or a group)`, action);
+    }
+    ctx.commands.setShown(next);
+    const now = ctx.commands.shown();
+    const realIds = Object.keys(ctx.store.state().workflows);
+    const hidden = new Set(now.hiddenWorkflows);
+    const n = realIds.filter((id) => !hidden.has(id)).length;
+    const schemas = now.shownSchemas.length > 0 ? `${now.shownSchemas.length} shown` : 'off';
+    const tail = unknown.length > 0 ? ` · unknown: ${unknown.join(', ')}` : '';
+    return done(true, `${n} of ${realIds.length} workflows shown · schemas: ${schemas}${tail}`, action);
   },
 };
 
 export const DESIGN_TOOLS: ToolDef[] = [
   addStepTool, addCacheTool, connect, disconnect, bendWireTool, setEntry, removeEntry, setEntryCronTool, linkCacheTool, unlinkCacheTool, bendCacheLineTool,
-  moveBlocks, pickTool, copy, paste, deletePicked, undo, redo, restoreGhostsTool, removeGhostsTool, setSchemasModeTool,
+  moveBlocks, pickTool, copy, paste, deletePicked, undo, redo, restoreGhostsTool, removeGhostsTool, setShownTool,
 ];
