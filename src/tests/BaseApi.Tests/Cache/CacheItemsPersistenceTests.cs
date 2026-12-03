@@ -42,7 +42,7 @@ public sealed class CacheItemsPersistenceTests(PostgresFixture fixture) : IAsync
         if (_db is not null) await _db.DisposeAsync();
     }
 
-    private CacheService Service() => CacheServiceFactory.Create(_db, new NoSender());
+    private CacheService Service() => CacheServiceFactory.Create(_db, new NoSender(), _clock);
 
     // A cache is created empty (its DTO carries no items); the rows are then seeded directly, as the
     // item verbs of a later step write them.

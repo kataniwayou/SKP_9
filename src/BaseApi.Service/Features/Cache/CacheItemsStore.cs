@@ -116,7 +116,14 @@ public sealed class CacheItemsStore(BaseDbContext db, TimeProvider clock, IHttpC
 
         return await InTransactionAsync(async (conn, tx) =>
         {
-            await StampAsync(conn, tx, cacheId, ct);
+            // The lock first (the stamp below is deferred: a replace that changes nothing must not move xmin).
+            await using (var lck = Command(conn, tx, "SELECT 1 FROM caches WHERE id = @id FOR UPDATE"))
+            {
+                lck.Parameters.AddWithValue("id", cacheId);
+                if (await lck.ExecuteScalarAsync(ct) is null) throw new NotFoundException(nameof(CacheEntity), cacheId);
+            }
+
+            var changed = 0L;
 
             // Same column type and collation as cache_items.key, so the anti-join compares as the table does.
             var sent = $"replace_keys_{Guid.NewGuid():N}";
@@ -131,7 +138,7 @@ public sealed class CacheItemsStore(BaseDbContext db, TimeProvider clock, IHttpC
                 await using (var cmd = Command(conn, tx, UpsertSql, cacheId, sliceKeys))
                 {
                     cmd.Parameters.Add(new NpgsqlParameter("values", NpgsqlDbType.Array | NpgsqlDbType.Text) { Value = sliceValues });
-                    await cmd.ExecuteNonQueryAsync(ct);
+                    changed += await cmd.ExecuteNonQueryAsync(ct);   // inserted or really updated rows
                 }
 
                 await using (var cmd = Command(conn, tx, $"INSERT INTO {sent} (key) SELECT unnest(@keys::text[])", cacheId, sliceKeys))
@@ -147,12 +154,22 @@ public sealed class CacheItemsStore(BaseDbContext db, TimeProvider clock, IHttpC
                 $"DELETE FROM cache_items ci WHERE ci.cache_id = @id AND NOT EXISTS (SELECT 1 FROM {sent} s WHERE s.key = ci.key)"))
             {
                 cmd.Parameters.AddWithValue("id", cacheId);
-                await cmd.ExecuteNonQueryAsync(ct);
+                changed += await cmd.ExecuteNonQueryAsync(ct);
             }
 
-            await using (var cmd = Command(conn, tx, "UPDATE caches SET item_count = @n WHERE id = @id"))
+            // Stamp (and set the count) only when a row changed; otherwise the count is touched only if it had
+            // drifted, so a no-op replace leaves updated_at and xmin where they were.
+            await using (var cmd = Command(conn, tx, """
+                UPDATE caches SET item_count = @n,
+                  updated_at = CASE WHEN @changed THEN @now ELSE updated_at END,
+                  updated_by = CASE WHEN @changed THEN @user ELSE updated_by END
+                WHERE id = @id AND (@changed OR item_count IS DISTINCT FROM @n)
+                """))
             {
                 cmd.Parameters.AddWithValue("n", (long)unique.Count);
+                cmd.Parameters.AddWithValue("changed", changed > 0);
+                cmd.Parameters.AddWithValue("now", NpgsqlDbType.TimestampTz, clock.GetUtcNow().UtcDateTime);
+                cmd.Parameters.AddWithValue("user", NpgsqlDbType.Text, (object?)http.HttpContext?.User?.Identity?.Name ?? DBNull.Value);
                 cmd.Parameters.AddWithValue("id", cacheId);
                 await cmd.ExecuteNonQueryAsync(ct);
             }

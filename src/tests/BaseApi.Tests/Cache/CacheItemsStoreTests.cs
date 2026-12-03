@@ -156,6 +156,23 @@ public sealed class CacheItemsStoreTests(PostgresFixture fixture)
         await Assert.ThrowsAsync<NotFoundException>(() => Store(db).ReplaceAsync(Guid.NewGuid(), Items(("a", "1")), Ct));
     }
 
+    [Fact]
+    public async Task AReplaceThatChangesNothingDoesNotMoveTheVersion()
+    {
+        var id = await NewCacheAsync();
+        await using var db = fixture.NewContext();
+        await Store(db).ReplaceAsync(id, Items(("a", "1"), ("b", "2")), Ct);
+        var xmin = await CacheXminAsync(id);
+        var stamp = (await CacheAsync(id)).UpdatedAt;
+
+        var count = await Store(db).ReplaceAsync(id, Items(("b", "2"), ("a", "1")), Ct);
+
+        Assert.Equal(2, count);
+        Assert.Equal(xmin, await CacheXminAsync(id));
+        Assert.Equal(stamp, (await CacheAsync(id)).UpdatedAt);
+        Assert.Equal(2, (await CacheAsync(id)).ItemCount);
+    }
+
     private async Task<string> CacheXminAsync(Guid id)
     {
         await using var db = fixture.NewContext();
