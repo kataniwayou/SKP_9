@@ -215,9 +215,11 @@ internal class L2ProjectionWriter
     /// <see cref="L2CacheRoot.Chunk"/> of stale names) at a time. Returns the distinct non-empty names written.
     /// <para>
     /// <b>The order is what makes a torn run safe to rerun</b> (spec §2): a legacy JSON list is copied into
-    /// the key set; the <c>[]</c> marker is written; each batch's entries are SET and their names SADDed to
-    /// both the live key set and this run's run set (TTL refreshed), and the batch is awaited before the next
-    /// is read; only then are the names the key set holds but the run did not write (<c>SDIFFSTORE</c>)
+    /// the key set; the <c>[]</c> marker is written; each batch SADDs its names to both the live key set and
+    /// this run's run set (TTL refreshed) and only then SETs its entries, in that order inside the batch
+    /// because a pipelined batch torn part-way leaves a prefix applied (a name without its entry is harmless,
+    /// an entry without its name is never found again), and the batch is awaited before the next is read;
+    /// only then are the names the key set holds but the run did not write (<c>SDIFFSTORE</c>)
     /// deleted, chunk by chunk, entry first and name second; last the run and stale sets go. Kept keys are
     /// overwritten in place and removed ones go only after every new one is in, so a running workflow never
     /// misses a key the cache still holds; every entry is in the key set from the moment it is written, so
@@ -252,14 +254,12 @@ internal class L2ProjectionWriter
             if (page is null || page.Count == 0) continue;
 
             var batch = db.CreateBatch();
-            var writes = new List<Task>();
-            foreach (var (key, value) in page)
-            {
-                writes.Add(batch.StringSetAsync(L2ProjectionKeys.CacheEntry(workflowId, root, key), value));
-            }
-
             var names = page.Select(p => p.Key).ToList();
-            writes.AddRange(QueueKeySet(batch, setKey, names));
+
+            // Names BEFORE entries: a batch is pipelined, not MULTI, and a torn one leaves a prefix applied.
+            // With the SADDs first that prefix can hold a recorded name without its entry (harmless: the next
+            // run or a delete handles it), never an entry no key set records.
+            var writes = new List<Task>(QueueKeySet(batch, setKey, names));
 
             // The run set is fresh per run, so the sum of its SADD replies is the distinct count across batches.
             var runAdds = QueueKeySet(batch, runKey, names).ToList();
@@ -267,6 +267,11 @@ internal class L2ProjectionWriter
             if (runAdds.Count > 0)
             {
                 writes.Add(batch.KeyExpireAsync(runKey, L2CacheRoot.RunSetTtl, ExpireWhen.Always, CommandFlags.None));
+            }
+
+            foreach (var (key, value) in page)
+            {
+                writes.Add(batch.StringSetAsync(L2ProjectionKeys.CacheEntry(workflowId, root, key), value));
             }
 
             batch.Execute();

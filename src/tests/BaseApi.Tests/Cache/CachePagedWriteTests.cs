@@ -100,6 +100,30 @@ public sealed class CachePagedWriteTests
     }
 
     [Fact]
+    public async Task ATornBatchNeverLeavesAnUnrecordedEntry()
+    {
+        // A pipelined batch torn part-way: the fake applies each command as it is queued, so a fault that
+        // starts at the 2nd page's ":c" SET and then matches every later write models "prefix applied, the
+        // rest dropped". Were the entry SETs queued before the SADDs, the applied prefix would hold the new
+        // entry "b" with its name in no set.
+        var l2 = await SeededAsync(new() { ["a"] = "1" });
+        var torn = false;
+        l2.FailWrites(k => torn |= k == Entry("c"), new RedisConnectionException(ConnectionFailureType.SocketClosed, "torn"));
+
+        await Assert.ThrowsAsync<RedisConnectionException>(() => Writer(l2).WriteCachePagedAsync(W, Root,
+            Pages(new Dictionary<string, string> { ["a"] = "11" }, new() { ["b"] = "2", ["c"] = "3" }), Ct));
+
+        var members = l2.Members(KeySet).ToHashSet(StringComparer.Ordinal);
+        var prefix = L2ProjectionKeys.Cache(W, Root) + ":";
+        var entries = l2.Keys().Where(k => k.StartsWith(prefix, StringComparison.Ordinal)).ToList();
+        Assert.NotEmpty(entries);
+        foreach (var key in entries)
+        {
+            Assert.Contains(key[prefix.Length..], members);
+        }
+    }
+
+    [Fact]
     public async Task AKeptKeyIsNeverMissingBetweenBatches()
     {
         var l2 = await SeededAsync(new() { ["a"] = "1", ["b"] = "2" });
