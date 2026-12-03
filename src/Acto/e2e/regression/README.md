@@ -168,3 +168,33 @@ Run 2026-12-03, headed: 5 passed; all 5 fail on the code before the change. Full
 skipped, 2 failed that fail identically before the change (`create.spec.ts:15`, `regression/2-shared.spec.ts:81`). Both were the
 tests' own: the stack's workflow names have a gap (`untitled`, `untitled-3`), so the second new triangle is `untitled-4`, not the first
 plus one; and since `80a4eb56` both shared-step payloads have two top-level keys. Fixed the same day; both specs pass headed (9/9).
+
+## What the board shows: the Show ▾ menu, 2026-12-03
+
+`26-show-menu.spec.ts` (spec `docs/superpowers/specs/2026-12-03-acto-board-visibility-design.md`). Seeds `e2e-sv26-w1 → a → shared`
+and `e2e-sv26-w2 → b → shared` (b's payload linked by w2), every step on a throwaway processor whose Input is a wired `e2e-` schema,
+plus an `e2e-` orphan schema; ticks and unticks in the real menu and checks the board. Where the hub must say a workflow runs it is
+the fake hub (`fakeHub.ts`, `staleHub`, moved out of 25, which imports it too): nothing starts or stops. The chat's `set_shown` is
+not asked here (the real model costs tokens); its unit tests cover it.
+
+| # | Rule | Pinned by |
+|---|---|---|
+| SV1 | Unticking a workflow hides its triangle, arrows and only-its steps and wires; a shared step stays while any shown workflow uses it; the chip reads `board · S of N workflows shown`; the button fills and counts; Esc closes and refocuses; a group tick acts only on the rows the search matches | 26 · 1 |
+| SV2 | `acto.shown` keeps the ticks across a reload; the search is not kept | 26 · 2 |
+| SV3 | Pull: a workflow made elsewhere arrives shown; one deleted elsewhere loses its row and its saved tick | 26 · 3 |
+| SV4 | Running / Stopped follow the live state (fake hub, then Pull's actual read); a tick does not change with the group | 26 · 4 |
+| SV5 | Ghosts have no row; a step's ghost follows its workflow; a ghost workflow, and what follows it, stays shown even with None | 26 · 5 |
+| SV6 | Push covers a change in a hidden workflow (read back through the API) | 26 · 6 |
+| SV7 | The Orphan group tick shows the orphan card only; Schemas None hides every card; the red count stays | 26 · 7 |
+| SV8 | A schema arriving by Pull is ticked when its whole group was ticked in the menu | 26 · 7b |
+| SV9 | An Inspector chip on a hidden step (a schema card's Used by) re-ticks its workflow and picks the step | 26 · 8 |
+
+The Schemas toggle is gone: 13, 14 and `e2e/chat-schemas.spec.ts` turn the mode on and off through `showSchemas(page, on)` in
+`e2e/showMenu.ts` (opens Show ▾, Schemas · All or None, Esc), and read it from the button's shown-schema count (`expectSchemasOn`).
+13 · 1 checks Show ▾ is first in the top bar, right before Board only (`/\bshow-menu\b/`), and the ticks kept under `acto.shown`;
+13 · 6 still opens with the old `acto.schemas = '1'`, so it also exercises the migration.
+
+Run 2026-12-03, headed: 26 + 13 → 18 passed, 1 failed (26 · 7b); full `npx playwright test --headed` → 199 passed, 56 skipped,
+1 failed (26 · 7b), teardown `e2e- rows left: 0; real rows changed beyond location: 0`. 7b fails on the code: a menu tick
+(`setSchemas`) leaves `schemaGroupsAll` as it was, and only `reconcile` (a board change) recomputes it, so a Pull that brings a new
+orphan reads the stale empty list and leaves the newcomer unticked (spec rule 7).

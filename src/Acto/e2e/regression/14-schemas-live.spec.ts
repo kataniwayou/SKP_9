@@ -7,6 +7,7 @@ import {
   selectWorkflowAlone, toolbar, typePayload, waitLoaded, wfNode,
 } from '../helpers';
 import { regionCorner } from '../seed';
+import { showSchemas } from '../showMenu';
 import {
   ENTRY_COMPLETED, ENTRY_DISPATCHED, HANDED_OFF, countLogs, getJson, isE2e, orchestrate, readAll, realDifferences, settledLogs,
   type LogRecord, type Row, type Snapshot,
@@ -37,7 +38,6 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const iso = (ms: number) => new Date(ms).toISOString();
 const hhmmss = (ms: number) => iso(ms).slice(11, 23);
 
-const toggle = (page: Page) => page.locator('button.schemas-toggle');
 const scNode = (page: Page, id: string) => page.locator(`.react-flow__node-schema[data-id="sc:${id}"]`);
 const prNode = (page: Page, id: string) => page.locator(`.react-flow__node-processor[data-id="pr:${id}"]`);
 const cronIn = (page: Page, step: string) => inspector(page).getByTestId(`schedule:${step}`).getByRole('textbox', { name: 'Cron' });
@@ -146,8 +146,7 @@ test('real workflows keep running after their schema and processor cards are mov
     // ---- 2 · move the real cards in the UI, Save -----------------------------------------------------------------------------
     await page.goto('/');
     await waitLoaded(page);
-    if ((await toggle(page).getAttribute('aria-pressed')) !== 'true') await toggle(page).click();
-    await expect(toggle(page)).toHaveAttribute('aria-pressed', 'true');
+    await showSchemas(page, true);
     // turning the mode on places every card that has no stored place: saved first (location only), so the move Save holds the moves alone
     if (await saveButton(page).isEnabled()) expect((await save(page)).applied, 'the turn-on placements saved').toBe(true);
     await expect(saveButton(page)).toHaveText('Push');
@@ -185,8 +184,7 @@ test('real workflows keep running after their schema and processor cards are mov
 
     // ---- 5 · an e2e- workflow on the moved schemas, built in the UI, started and stopped ------------------------------------
     // (before 4's waits, which it overlaps: the real workflows' window runs from t1 past this one's stop)
-    await toggle(page).click();
-    await expect(toggle(page)).toHaveAttribute('aria-pressed', 'false');
+    await showSchemas(page, false);
     const c = regionCorner();
     await page.evaluate((v) => localStorage.setItem('acto.view', JSON.stringify(v)), { x: 70 - (c.x - 40), y: 70 - (c.y - 40), zoom: 1, selection: null });
     await page.reload();

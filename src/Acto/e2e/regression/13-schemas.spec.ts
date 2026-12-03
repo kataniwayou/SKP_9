@@ -4,10 +4,11 @@ import {
   clickEmptyBoard, dragBy, field, flowPos, zoomOf, holdOver, inspector, openAt, pickStep, save, saveButton, selbar, stNode, tab, waitLoaded,
 } from '../helpers';
 import { seed, type Seeded } from '../seed';
+import { expectSchemasOn, orphanBadge, showButton, showSchemas, storedShown } from '../showMenu';
 import { getJson, type Row } from '../stack';
 
-// Regression 13 (user, 2026-11-26): the Schemas mode. One toggle shows schema cards, the processors no step uses and the
-// reference wires between them; orphans alone can be deleted (a ghost until Save); schema and processor cards drag, nudge and
+// Regression 13 (user, 2026-11-26): the Schemas mode. One toggle (since 2026-12-03 the Schemas rows of Show ▾) shows schema
+// cards, the processors no step uses and the reference wires between them; orphans alone can be deleted (a ghost until Save); schema and processor cards drag, nudge and
 // settle like steps; the Inspector shows them read-only; and a move of a real card saves its location and nothing else.
 // Plan: docs/superpowers/plans/2026-11-26-acto-schemas-mode-regression.md (Task B).
 
@@ -39,8 +40,6 @@ const SEED = {
 } as const;
 const GAP = 16;
 
-const toggle = (page: Page) => page.locator('button.schemas-toggle');
-const orphanBadge = (page: Page) => toggle(page).locator('.schemas-n');
 const scNode = (page: Page, id: string) => page.locator(`.react-flow__node-schema[data-id="sc:${id}"]`);
 const prNode = (page: Page, id: string) => page.locator(`.react-flow__node-processor[data-id="pr:${id}"]`);
 const scGhost = (page: Page, id: string) => page.locator(`.react-flow__node.ghost[data-id="ghost:schema:${id}"]`);
@@ -62,14 +61,9 @@ const redoBtn = (page: Page) => inspector(page).getByRole('button', { name: 'Red
 const pickSchema = (page: Page, id: string, add = false) => scNode(page, id).locator('.card-nm').click(add ? { modifiers: ['Control'] } : {});
 const pickProcessor = (page: Page, id: string, add = false) => prNode(page, id).locator('.card-nm').click(add ? { modifiers: ['Control'] } : {});
 
-async function modeOn(page: Page) {
-  if ((await toggle(page).getAttribute('aria-pressed')) !== 'true') await toggle(page).click();
-  await expect(toggle(page)).toHaveAttribute('aria-pressed', 'true');
-}
-async function modeOff(page: Page) {
-  if ((await toggle(page).getAttribute('aria-pressed')) === 'true') await toggle(page).click();
-  await expect(toggle(page)).toHaveAttribute('aria-pressed', 'false');
-}
+/** The Schemas mode on or off through Show ▾ (Schemas · All / None), which replaced the toggle [2026-12-03]. */
+const modeOn = (page: Page) => showSchemas(page, true);
+const modeOff = (page: Page) => showSchemas(page, false);
 /** Ctrl+Z / Ctrl+Y with the focus on the board, not in an Inspector field. */
 async function key(page: Page, k: 'Control+z' | 'Control+y') {
   await pane(page).click({ position: { x: 20, y: 20 } });
@@ -117,40 +111,38 @@ function beyondLocation(stored: Row, row: Record<string, unknown>): string[] {
     .concat(row.definition !== undefined && JSON.stringify(JSON.parse(String(row.definition))) !== JSON.stringify(JSON.parse(String(stored.definition))) ? ['definition'] : []);
 }
 
-test('1 · the toggle: off by default, a red orphan count, remembered across a reload, left of Board only', async ({ page }) => {
+test('1 · Show ▾: schemas off by default, a red orphan count, remembered across a reload, first in the top bar before Board only', async ({ page }) => {
   const id = await openSeeded(page);
-  await expect(toggle(page)).toHaveAttribute('aria-pressed', 'false');
+  await expectSchemasOn(page, false);
   await expect(allSchemaCards(page)).toHaveCount(0);
   await expect(page.locator('.react-flow__node-processor')).toHaveCount(0);
   await expect(orphanBadge(page)).toBeVisible();
   expect(Number(await orphanBadge(page).innerText()), 'the orphan count').toBeGreaterThanOrEqual(3);
   expect(await orphanBadge(page).evaluate((e) => getComputedStyle(e).backgroundColor), 'the count is red (--danger)').toMatch(/^rgb\((1\d\d|2\d\d), \d{1,2}, \d{1,2}\)$/);
 
-  await toggle(page).click();
-  await expect(toggle(page)).toHaveAttribute('aria-pressed', 'true');
-  await expect(toggle(page)).toHaveClass(/\bon\b/);
+  await showSchemas(page, true);
+  await expect(showButton(page)).toHaveClass(/\bon\b/);
   await expect(scNode(page, id.IN!)).toBeVisible();
   await expect(prNode(page, id.PB!)).toBeVisible();
   await expect(refEdges(page).first()).toBeAttached();
-  expect(await page.evaluate(() => localStorage.getItem('acto.schemas'))).toBe('1');
+  expect((await storedShown(page))?.shownSchemas, 'every schema ticked, kept under acto.shown').toEqual(expect.arrayContaining([id.IN!, id.O1!, id.HELD!]));
 
   await page.reload();
   await waitLoaded(page);
-  await expect(toggle(page)).toHaveAttribute('aria-pressed', 'true');
+  await expectSchemasOn(page, true);
   await expect(scNode(page, id.O1!)).toBeVisible();
 
-  await toggle(page).click();
-  await expect(toggle(page)).toHaveAttribute('aria-pressed', 'false');
+  await showSchemas(page, false);
   await expect(allSchemaCards(page)).toHaveCount(0);
   await expect(page.locator('.react-flow__node-processor')).toHaveCount(0);
   await expect(refEdges(page)).toHaveCount(0);
   await expect(orphanBadge(page), 'the count shows with the mode off too').toBeVisible();
 
-  // Schemas sits right before Board only, the two buttons at the board's top right
-  const btns = page.locator('.board-btns > button');
-  await expect(btns).toHaveCount(2);
-  await expect(btns.nth(0)).toHaveClass(/\bschemas-toggle\b/);
+  // Show ▾ comes first in the top bar, right before Board only [user, 2026-12-03]
+  const btns = page.locator('.topbar-actions > .show-wrap > button, .topbar-actions > button');
+  await expect(btns.nth(0)).toHaveClass(/\bshow-menu\b/);
   await expect(btns.nth(1)).toHaveClass(/\bboard-only\b/);
+  await expect(page.locator('.board-btns'), 'nothing is overlaid on the board any more').toHaveCount(0);
 });
 
 test('2 · cards and wires: wired, held, orphan; I and C pills; hover thickens; a wire is never picked', async ({ page }) => {
@@ -377,7 +369,7 @@ test('5 · delete an orphan: a ghost that drags and restores; undone it leaves n
   // Save and a reload, as for steps: ghosts.spec "a ghost outlives a Save"; Restore would make the schema anew)
   await page.reload();
   await waitLoaded(page);
-  await expect(toggle(page)).toHaveAttribute('aria-pressed', 'true');
+  await expectSchemasOn(page, true);
   await expect(scNode(page, id.O2!)).toBeVisible();
   await expect(scNode(page, id.O1!)).toHaveCount(0);
   await expect(saveButton(page)).toHaveText('Push');
@@ -386,10 +378,11 @@ test('5 · delete an orphan: a ghost that drags and restores; undone it leaves n
 });
 
 test('6 · drag, nudge and settle: a drop slides clear, a nudge stops, turning on pushes a covered card aside', async ({ page }) => {
-  // opened with the mode already on: the seeded view stays (turning it on would frame the whole board, cards a few pixels big)
+  // opened with the mode already on: the seeded view stays (turning it on would frame the whole board, cards a few pixels big);
+  // the old toggle's key, which the Show state migrates to every schema ticked [spec rule 8]
   await page.addInitScript(() => { try { localStorage.setItem('acto.schemas', '1'); } catch { /* no storage */ } });
   const id = await openSeeded(page);
-  await expect(toggle(page)).toHaveAttribute('aria-pressed', 'true');
+  await expectSchemasOn(page, true);
   await flushPlacements(page);
   const [S1, S2, O2, O3] = [stNode(page, id.S1!), stNode(page, id.S2!), scNode(page, id.O2!), scNode(page, id.O3!)];
 

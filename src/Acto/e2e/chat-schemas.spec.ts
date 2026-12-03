@@ -3,10 +3,11 @@ import { test, expect } from './fixtures';
 import { flowPos, openAt, saveButton } from './helpers';
 import { needsChat, say } from './chatTurn';
 import { seed } from './seed';
+import { expectSchemasOn } from './showMenu';
 
 // The chat and the Schemas mode (user, 2026-11-26: "verify that the chat aligns with the new schemas, processors display
 // rules"), against the deployed model (real, costs tokens). Plain-language turns about throwaway e2e-chat-... rows; each is
-// checked by its EFFECT on the board (the toggle, the cards, a ghost, a place), and by the reply only where the point is what
+// checked by its EFFECT on the board (Show ▾'s schema count, the cards, a ghost, a place), and by the reply only where the point is what
 // it says (a schema's state, a refusal's reason). Nothing is saved: the guard (fixtures.ts) refuses every schema or processor
 // write anyway, and the board's unsaved changes go with the page.
 
@@ -30,7 +31,6 @@ const SEED = {
   workflows: [{ key: 'W', name: 'e2e-chat-wf', at: { x: 0, y: 60 }, entry: ['S1'] }],
 } as const;
 
-const toggle = (page: Page) => page.locator('button.schemas-toggle');
 const scNode = (page: Page, id: string) => page.locator(`.react-flow__node-schema:not(.ghost)[data-id="sc:${id}"]`);
 const prNode = (page: Page, id: string) => page.locator(`.react-flow__node-processor[data-id="pr:${id}"]`);
 const scGhost = (page: Page, id: string) => page.locator(`.react-flow__node.ghost[data-id="ghost:schema:${id}"]`);
@@ -38,12 +38,12 @@ const scGhost = (page: Page, id: string) => page.locator(`.react-flow__node.ghos
 test('the chat follows the Schemas mode: turns it on, reads the states, refuses held and processor deletes with the reason, deletes an orphan to a ghost, moves a card, turns it off', async ({ page }) => {
   const id = await seed(SEED);
   await openAt(page);
-  await expect(toggle(page)).toHaveAttribute('aria-pressed', 'false');
+  await expectSchemasOn(page, false);
 
   // 1 · on, and the states read from the board
   const t1 = await say(page, 'Turn on the Schemas mode, then tell me for each of the schemas e2e-chat-in, e2e-chat-held and e2e-chat-orph whether it is wired, held or an orphan. Change nothing else.');
-  await expect(toggle(page), 'the chat turned the Schemas mode on').toHaveAttribute('aria-pressed', 'true');
-  expect(t1.actions.join(' | ')).toMatch(/schemas mode on/);
+  await expectSchemasOn(page, true);
+  expect(t1.actions, 'set_shown: the same change as the menu (set_schemas_mode is gone)').toContain('show');
   for (const [name, state] of [['e2e-chat-in', /wired/i], ['e2e-chat-held', /held/i], ['e2e-chat-orph', /orphan/i]] as const) {
     const line = t1.reply.split(/\n|(?<=\.)\s/).find((l) => l.includes(name)) ?? t1.reply;
     expect(line, `the reply gives ${name}'s state`).toMatch(state);
@@ -79,6 +79,6 @@ test('the chat follows the Schemas mode: turns it on, reads the states, refuses 
 
   // 6 · off: the cards are hidden
   await say(page, 'Turn the Schemas mode off.');
-  await expect(toggle(page), 'the chat turned the Schemas mode off').toHaveAttribute('aria-pressed', 'false');
+  await expectSchemasOn(page, false);
   await expect(page.locator('.react-flow__node-schema, .react-flow__node-processor')).toHaveCount(0);
 });
