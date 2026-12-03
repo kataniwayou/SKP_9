@@ -255,6 +255,21 @@ public sealed class CacheKeySetWriteTests
     }
 
     [Fact]
+    public async Task ARefusedDeltaNameMeansNoEntryOfItIsWritten()
+    {
+        // Under noeviction Redis judges each command on its own: in one pipeline a refused SADD can be followed by an
+        // accepted SET, leaving an entry no key set records. The names go in their own round trip first.
+        var l2 = await StartedAsync(new CacheL1("artists", new() { ["a"] = "1" }));
+        l2.FailWrites(k => k == KeySet, new StackExchange.Redis.RedisServerException("OOM command not allowed when used memory > 'maxmemory'."));
+
+        await Assert.ThrowsAsync<StackExchange.Redis.RedisServerException>(() => Writer(l2).ApplyCacheKeysAsync(
+            W, "artists", Delta(("b", "2")), TestContext.Current.CancellationToken));
+
+        Assert.False(l2.Has(L2ProjectionKeys.CacheEntry(W, "artists", "b")));
+        Assert.Equal("1", l2.Value(L2ProjectionKeys.CacheEntry(W, "artists", "a")));
+    }
+
+    [Fact]
     public async Task ApplyingTheSameDeltaTwiceLeavesTheSameStore()
     {
         var l2 = await StartedAsync(new CacheL1("artists", new() { ["a"] = "1", ["b"] = "2" }));

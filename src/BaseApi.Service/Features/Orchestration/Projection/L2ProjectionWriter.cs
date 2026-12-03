@@ -389,11 +389,13 @@ internal class L2ProjectionWriter
     /// started, or bound after the start - see <see cref="RewriteRecordedCacheAsync"/>).
     /// </para>
     /// <para>
-    /// <b>One batch, idempotent, never an unrecorded entry.</b> Entry deletes come before their SREM and each
-    /// name's SADD before its entry's SET, so a torn batch can leave a name without its entry but never an
-    /// entry without its name. The seed's SADD precedes the root rewrite, so a torn
-    /// batch leaves either the legacy root (the rerun seeds again) or both. Applying the same delta twice
-    /// leaves the same L2, which is what a redelivered refresh needs.
+    /// <b>Two round trips, idempotent, never an unrecorded entry.</b> The first carries the entry deletes, the
+    /// legacy seed's SADD, the written names' SADD and the dropped names' SREM, in that order; the second, sent only
+    /// once every command of the first succeeded, the entry SETs and the root rewrite. So neither a torn batch nor a
+    /// name Redis refused (an OOM under <c>noeviction</c> judges each command on its own) can leave an entry
+    /// without its name; at worst a name without its entry, which is harmless. The seed's SADD precedes the root
+    /// rewrite, so a torn run leaves either the legacy root (the rerun seeds again) or both. Applying the same delta
+    /// twice leaves the same L2, which is what a redelivered refresh needs.
     /// </para>
     /// </summary>
     public async Task<bool> ApplyCacheKeysAsync(
@@ -428,43 +430,52 @@ internal class L2ProjectionWriter
         var dropped = current.Where(p => p.Value is null && !string.IsNullOrEmpty(p.Key)).Select(p => p.Key).ToList();
         var written = current.Where(p => p.Value is not null && !string.IsNullOrEmpty(p.Key)).ToList();
 
-        var batch = db.CreateBatch();
-        var writes = new List<Task>();
+        // Round trip 1, the names: entries deleted before their names are removed, every written name recorded.
+        var names = db.CreateBatch();
+        var nameWrites = new List<Task>();
 
         if (dropped.Count > 0)
         {
-            writes.Add(batch.KeyDeleteAsync(
+            nameWrites.Add(names.KeyDeleteAsync(
                 dropped.Select(k => (RedisKey)L2ProjectionKeys.CacheEntry(workflowId, root, k)).ToArray()));
         }
 
         if (legacy.Count > 0)
         {
-            writes.AddRange(QueueKeySet(batch, setKey, legacy));
+            nameWrites.AddRange(QueueKeySet(names, setKey, legacy));
         }
 
-        // Names BEFORE entries (and, above, entries deleted before their names are removed below): a batch is
-        // pipelined, not MULTI, and a torn one leaves a prefix applied, which may then hold a recorded name
-        // without its entry (harmless) but never an entry no key set records.
-        writes.AddRange(QueueKeySet(batch, setKey, written.Select(p => p.Key)));
-
-        foreach (var (key, value) in written)
-        {
-            writes.Add(batch.StringSetAsync(L2ProjectionKeys.CacheEntry(workflowId, root, key), value!));
-        }
+        nameWrites.AddRange(QueueKeySet(names, setKey, written.Select(p => p.Key)));
 
         if (dropped.Count > 0)
         {
-            writes.Add(batch.SetRemoveAsync(setKey, dropped.Select(k => (RedisValue)k).ToArray()));
+            nameWrites.Add(names.SetRemoveAsync(setKey, dropped.Select(k => (RedisValue)k).ToArray()));
+        }
+
+        names.Execute();
+        await SettleAsync(nameWrites, ct).ConfigureAwait(false); // any fault here: no entry of this delta is written
+
+        // Round trip 2, the entries, now that every one of their names is recorded.
+        var entries = db.CreateBatch();
+        var entryWrites = new List<Task>();
+
+        foreach (var (key, value) in written)
+        {
+            entryWrites.Add(entries.StringSetAsync(L2ProjectionKeys.CacheEntry(workflowId, root, key), value!));
         }
 
         if (legacy.Count > 0)
         {
             // Last: only once the names are in the set is the root reduced to the marker.
-            writes.Add(batch.StringSetAsync(rootKey, EmptyMarker));
+            entryWrites.Add(entries.StringSetAsync(rootKey, EmptyMarker));
         }
 
-        batch.Execute();
-        await Task.WhenAll(writes).ConfigureAwait(false);
+        if (entryWrites.Count > 0)
+        {
+            entries.Execute();
+            await SettleAsync(entryWrites, ct).ConfigureAwait(false);
+        }
+
         return true;
     }
 
