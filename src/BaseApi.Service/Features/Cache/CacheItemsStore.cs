@@ -138,6 +138,11 @@ public sealed class CacheItemsStore(BaseDbContext db, TimeProvider clock, IHttpC
                     await cmd.ExecuteNonQueryAsync(ct);
             }
 
+            // Autovacuum never analyzes a temp table, so without this the planner guesses its size for the
+            // anti-join below (and may pick a nested loop over hundreds of thousands of keys).
+            await using (var analyze = Command(conn, tx, $"ANALYZE {sent}"))
+                await analyze.ExecuteNonQueryAsync(ct);
+
             await using (var cmd = Command(conn, tx,
                 $"DELETE FROM cache_items ci WHERE ci.cache_id = @id AND NOT EXISTS (SELECT 1 FROM {sent} s WHERE s.key = ci.key)"))
             {
