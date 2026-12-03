@@ -491,6 +491,23 @@ describe('App', () => {
       expect(some.hiddenWorkflows).toEqual([]);
     });
 
+    it('a pick that a board change alone hides is dropped', async () => {
+      const storage = memoryStorage({ 'acto.view': JSON.stringify({ x: 0, y: 0, zoom: 1, selection: null }),
+        'acto.shown': JSON.stringify({ hiddenWorkflows: ['no-workflow'], shownSchemas: [], schemaGroupsAll: [] }) });
+      const api = boardApi();
+      renderApp(api, { storage });
+      await loaded();
+      fireEvent.click(card('expand'));
+      await waitFor(() => expect(JSON.parse(storage.getItem('acto.view')!).selection.picks).toEqual([{ kind: 'step', id: 'expand' }]));
+      // Pull: fetch-orders no longer wires to expand, so no workflow reaches it and No workflow is unticked
+      (api.listSteps as unknown as ReturnType<typeof vi.fn>).mockResolvedValue({ ok: true,
+        value: boardLists().steps.map((s) => (s.id === 'fetch' ? { ...s, nextStepIds: [] } : s)) });
+      fireEvent.click(screen.getByRole('button', { name: 'Pull' }));
+      await waitFor(() => expect(screen.queryByTestId('rf__node-st:expand')).toBeNull());
+      await waitFor(() => expect(JSON.parse(storage.getItem('acto.view')!).selection.picks).toEqual([]));
+      expect(JSON.parse(storage.getItem('acto.shown')!).hiddenWorkflows).toEqual(['no-workflow']);
+    });
+
     it('hiding drops picks on hidden items', async () => {
       const storage = view();
       renderApp(showApi(), { storage });

@@ -155,7 +155,10 @@ export function revealFor(b: BoardState, ghosts: readonly GhostItem[], s: Shown,
   let cur = s;
   const names: string[] = [];
   const reach = workflowsOfStep(b);
-  const vis = () => visibleOf(b, ghosts, cur);
+  // what is drawn, recomputed only after a tick changes `cur`
+  let seen = cur;
+  let drawn = visibleOf(b, ghosts, cur);
+  const vis = () => { if (seen !== cur) { seen = cur; drawn = visibleOf(b, ghosts, cur); } return drawn; };
   const firstByName = (ids: readonly Id[]) => [...ids].sort((x, y) => cmp(b.workflows[x]!.name, b.workflows[y]!.name) || cmp(x, y))[0];
   const workflow = (id: string) => {
     if (id !== NO_WORKFLOW && !b.workflows[id]) return;

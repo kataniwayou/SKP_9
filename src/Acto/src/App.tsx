@@ -228,10 +228,15 @@ export function App(props: AppProps) {
     else if (first) writeShown(storage, next); // the migrated state is kept under its new key at once
   }, [loaded, state, applyShown, storage]);
 
-  // a picked thing that leaves the board (deleted, undone away) leaves the selection; so does a ghost restored or removed
+  // a picked thing that leaves the board (deleted, undone away) leaves the selection; so does a ghost restored or removed,
+  // and a thing a board change alone hides (a Pull or an edit; nothing is shown again for it) [spec rule 9]
   useEffect(() => {
     if (!loaded) return;
-    const s = trimmed(selRef.current, state, ghosts);
+    const s0 = trimmed(selRef.current, state, ghosts);
+    const vis = visibleOf(state, ghosts, shownRef.current);
+    const picks = s0.picks.filter((p) => pickVisible(p, vis, ghosts));
+    const workflows = s0.workflows.filter((id) => vis.workflows.has(id));
+    const s = picks.length === s0.picks.length && workflows.length === s0.workflows.length ? s0 : { workflows, picks };
     if (s !== selRef.current) { selRef.current = s; setSel(s); persist(s); }
   }, [loaded, state, ghosts, persist]);
 

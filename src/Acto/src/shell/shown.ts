@@ -24,8 +24,11 @@ export function readShown(storage: Storage | null): Shown {
     const raw = storage?.getItem(KEY);
     if (raw === null || raw === undefined) {
       if (storage?.getItem(OLD_KEY) === '1') {
+        // kept under the new key before the old one goes, so a first load that fails cannot lose it
+        const migrated: Shown = { hiddenWorkflows: [], shownSchemas: [], schemaGroupsAll: [...GROUPS] };
+        writeShown(storage, migrated);
         storage.removeItem(OLD_KEY);
-        return { hiddenWorkflows: [], shownSchemas: [], schemaGroupsAll: [...GROUPS] };
+        return migrated;
       }
       return DEFAULT_SHOWN;
     }

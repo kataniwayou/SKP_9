@@ -22,6 +22,9 @@ describe('shown', () => {
     const s = readShown(st);
     expect(s).toEqual({ hiddenWorkflows: [], shownSchemas: [], schemaGroupsAll: ['orphan', 'held', 'wired'] });
     expect(st.getItem('acto.schemas')).toBeNull();
+    // kept under the new key at once: a first load that fails cannot lose it
+    expect(JSON.parse(st.getItem('acto.shown')!)).toEqual(s);
+    expect(readShown(st)).toEqual(s);
     const r = reconcile(s, schemaBoard(), null);
     expect([...r.shownSchemas].sort()).toEqual(['sc', 'sh', 'so', 'sx']);
   });
