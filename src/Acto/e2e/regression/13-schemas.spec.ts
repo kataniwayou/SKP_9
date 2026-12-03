@@ -616,10 +616,15 @@ test('9 · a dragged card stays lifted: hovering on and off schema cards mid-dra
   await page.mouse.move(nm.x, nm.y);
   await expect.poll(() => refsInto(page, id.IN!).locator('path.schema-ref-line').evaluateAll((ps) => ps.map((p) => p.getAttribute('stroke-width'))), 'hovered before the press: its wires thick').toEqual(['2.6', '2.6']);
   let stop = await watchLift(page, `sc:${id.IN}`, id.IN);
-  await wobbleAndCancel(page, nm, 200, 60);
+  // leftwards, into the board: the card sits near its right edge, and a drag past an edge pans the view (React Flow's auto-pan)
+  // for as long as the pointer stays there — a slowed run stayed long enough to pan the step below off screen [2026-12-03]
+  const view = () => page.evaluate(() => (document.querySelector('.react-flow__viewport') as HTMLElement).style.transform);
+  const viewBefore = await view();
+  await wobbleAndCancel(page, nm, -200, 60);
   await page.keyboard.press('Escape');
   await page.mouse.up();
   let frames = await stop();
+  expect(await view(), 'the drag stayed inside the board: the view did not pan').toBe(viewBefore);
   expect(frames.length, 'the card lifted').toBeGreaterThan(20);
   // the frames after the release may drop the lift: only those up to the last lifted one count
   const last = frames.map((f) => f.lifted).lastIndexOf(true);
