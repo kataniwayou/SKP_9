@@ -413,6 +413,61 @@ public sealed class StartCacheUploaderTests(PostgresFixture fixture) : IAsyncLif
         Assert.Equal("A2", _l2.Value(L2ProjectionKeys.CacheEntry(_workflow, a.Root, "a2")));
     }
 
+    [Fact]
+    public async Task AServerFaultInBeginFailsEveryCacheWithThatReason()
+    {
+        var a = await CacheAsync("a1", "a2");
+        var b = await CacheAsync("b1");
+        var writer = new FaultsShared(_l2.Multiplexer, begin: new RedisServerException("OOM command not allowed when used memory > 'maxmemory'."));
+
+        var ex = await Assert.ThrowsAsync<OrchestrationValidationException>(
+            () => Uploader(writer).UploadAsync(_workflow, [a, b], Ct));
+
+        var offending = Offending(ex);
+        Assert.Equal(
+            [new CacheUploadFailure(a.CacheId, a.Root, 2, 0, CacheUploadReasons.OutOfMemory),
+             new CacheUploadFailure(b.CacheId, b.Root, 1, 0, CacheUploadReasons.OutOfMemory)],
+            offending.caches);
+        Assert.StartsWith("2 of 2 caches", ex.Message);
+        // After a failed Begin nothing is written: a root written now might not be recorded in roots.
+        Assert.False(_l2.Has(L2ProjectionKeys.Cache(_workflow, a.Root)));
+        Assert.False(_l2.Has(L2ProjectionKeys.Cache(_workflow, b.Root)));
+        Assert.Equal(2, _log.Records.Count);
+        Assert.All(_log.Records, r => Assert.IsType<RedisServerException>(r.Exception));
+    }
+
+    [Fact]
+    public async Task AServerFaultInFinishFailsEveryCacheWithThatReason()
+    {
+        var a = await CacheAsync("a1", "a2");
+        var b = await CacheAsync("b1");
+        var writer = new FaultsShared(_l2.Multiplexer, finish: new RedisServerException("ERR something"));
+
+        var ex = await Assert.ThrowsAsync<OrchestrationValidationException>(
+            () => Uploader(writer).UploadAsync(_workflow, [a, b], Ct));
+
+        var offending = Offending(ex);
+        // The roots were written before Finish faulted, so the read-back counts them.
+        Assert.Equal(
+            [new CacheUploadFailure(a.CacheId, a.Root, 2, 2, CacheUploadReasons.Refused),
+             new CacheUploadFailure(b.CacheId, b.Root, 1, 1, CacheUploadReasons.Refused)],
+            offending.caches);
+        Assert.StartsWith("2 of 2 caches", ex.Message);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ABeginOrFinishFaultWithNoRefsIsThrown(bool inBegin)
+    {
+        var fault = new RedisServerException("OOM command not allowed when used memory > 'maxmemory'.");
+        var writer = inBegin ? new FaultsShared(_l2.Multiplexer, begin: fault) : new FaultsShared(_l2.Multiplexer, finish: fault);
+
+        var thrown = await Assert.ThrowsAsync<RedisServerException>(() => Uploader(writer).UploadAsync(_workflow, [], Ct));
+
+        Assert.Same(fault, thrown);
+    }
+
     private List<string> Roots()
         => System.Text.Json.JsonSerializer.Deserialize<List<string>>(
             _l2.HashValue(L2ProjectionKeys.Workflow(_workflow), L2ProjectionKeys.RootsField)!)!;
@@ -495,6 +550,19 @@ public sealed class StartCacheUploaderTests(PostgresFixture fixture) : IAsyncLif
                 }
             }
         }
+    }
+
+    /// <summary>A writer whose Begin and/or Finish replies with a server error.</summary>
+    private sealed class FaultsShared(IConnectionMultiplexer multiplexer, Exception? begin = null, Exception? finish = null)
+        : L2ProjectionWriter(multiplexer, FakeStepRows.Everything())
+    {
+        public override Task<IReadOnlyList<string>> BeginCachesAsync(
+            Guid workflowId, IReadOnlyList<string> nextRoots, CancellationToken ct)
+            => begin is not null ? Task.FromException<IReadOnlyList<string>>(begin) : base.BeginCachesAsync(workflowId, nextRoots, ct);
+
+        public override Task FinishCachesAsync(
+            Guid workflowId, IReadOnlyList<string> nextRoots, IReadOnlyList<string> dropped, CancellationToken ct)
+            => finish is not null ? Task.FromException(finish) : base.FinishCachesAsync(workflowId, nextRoots, dropped, ct);
     }
 
     /// <summary>A writer whose read-back is bent by <c>shape</c> — a short or marker-less L2 after a clean write.</summary>
