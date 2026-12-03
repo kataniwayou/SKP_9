@@ -135,4 +135,39 @@ public sealed class InMemoryL2Tests
         Assert.True((await l2.Db.StringGetAsync("skp:data:a")).IsNullOrEmpty);
         Assert.False((await l2.Db.StringGetAsync("skp:data:a")).IsNull);
     }
+
+    [Fact]
+    public async Task SetScanYieldsEveryMember()
+    {
+        var l2 = new InMemoryL2();
+        await l2.Db.SetAddAsync("s", ["a", "b", "c"]);
+        var seen = new List<string>();
+        await foreach (var m in l2.Db.SetScanAsync("s", default, 1000, 0, 0, CommandFlags.None))
+        {
+            seen.Add(m!);
+        }
+
+        Assert.Equal(["a", "b", "c"], seen.Order());
+    }
+
+    [Fact]
+    public async Task SetDifferenceIsStoredAndCounted()
+    {
+        var l2 = new InMemoryL2();
+        await l2.Db.SetAddAsync("live", ["a", "b", "c"]);
+        await l2.Db.SetAddAsync("run", ["a"]);
+        var n = await l2.Db.SetCombineAndStoreAsync(SetOperation.Difference, "stale", "live", "run", CommandFlags.None);
+        Assert.Equal(2, n);
+        Assert.Equal(["b", "c"], l2.Members("stale").Order());
+    }
+
+    [Fact]
+    public async Task AnEmptyDifferenceLeavesNoKey()
+    {
+        var l2 = new InMemoryL2();
+        await l2.Db.SetAddAsync("live", ["a"]);
+        await l2.Db.SetAddAsync("run", ["a"]);
+        await l2.Db.SetCombineAndStoreAsync(SetOperation.Difference, "stale", "live", "run", CommandFlags.None);
+        Assert.Empty(l2.Members("stale"));
+    }
 }

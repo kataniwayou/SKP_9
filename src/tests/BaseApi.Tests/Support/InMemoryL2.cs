@@ -175,10 +175,20 @@ internal sealed class InMemoryL2
         return h;
     }
 
+    private static async IAsyncEnumerable<RedisValue> Yield(RedisValue[] members)
+    {
+        foreach (var member in members)
+        {
+            yield return member;
+        }
+
+        await Task.CompletedTask;
+    }
+
     /// <summary>
     /// Backs the string, set, hash, key-existence, delete and expire operations these paths use onto
     /// the dictionaries (both string-set overloads, including SET NX/XX, GET and MGET, COPY without
-    /// REPLACE, SADD/SREM/SMEMBERS/SISMEMBER/SCARD, both HSET overloads and HGET, EXISTS, single- and
+    /// REPLACE, SADD/SREM/SMEMBERS/SISMEMBER/SCARD/SSCAN, SDIFFSTORE and its union and intersect siblings, both HSET overloads and HGET, EXISTS, single- and
     /// multi-key DEL, EXPIRE). <see cref="IBatch"/> derives
     /// from <see cref="IDatabaseAsync"/>, so the database and its batches are wired by one method and
     /// cannot drift apart.
@@ -340,6 +350,51 @@ internal sealed class InMemoryL2
             .Returns(ci => _sets.TryGetValue(ci.ArgAt<RedisKey>(0).ToString(), out var set)
                 ? set.Select(m => (RedisValue)m).ToArray()
                 : []);
+
+        // SSCAN, over a snapshot taken when the call is made, so a set written to while the caller
+        // pages through it does not disturb the enumeration. Pattern and cursor are not modelled.
+        target.SetScanAsync(Arg.Any<RedisKey>(), Arg.Any<RedisValue>(), Arg.Any<int>(), Arg.Any<long>(),
+                            Arg.Any<int>(), Arg.Any<CommandFlags>())
+            .Returns(ci => Yield(_sets.TryGetValue(ci.ArgAt<RedisKey>(0).ToString(), out var set)
+                ? set.Select(m => (RedisValue)m).ToArray()
+                : []));
+
+        // SDIFFSTORE / SUNIONSTORE / SINTERSTORE over two keys. Answers the destination's count; an
+        // empty result deletes the destination, as a real server does. Faults on the destination key.
+        target.SetCombineAndStoreAsync(Arg.Any<SetOperation>(), Arg.Any<RedisKey>(), Arg.Any<RedisKey>(),
+                                       Arg.Any<RedisKey>(), Arg.Any<CommandFlags>())
+            .Returns(ci =>
+            {
+                if (FailureFor(ci.ArgAt<RedisKey>(1)) is { } failure)
+                {
+                    return Task.FromException<long>(failure);
+                }
+
+                _sets.TryGetValue(ci.ArgAt<RedisKey>(2).ToString(), out var first);
+                _sets.TryGetValue(ci.ArgAt<RedisKey>(3).ToString(), out var second);
+                IEnumerable<string> left = first ?? [];
+                IEnumerable<string> right = second ?? [];
+
+                var result = ci.ArgAt<SetOperation>(0) switch
+                {
+                    SetOperation.Difference => left.Except(right),
+                    SetOperation.Union => left.Union(right),
+                    _ => left.Intersect(right),
+                };
+
+                var destination = ci.ArgAt<RedisKey>(1).ToString();
+                var members = new SortedSet<string>(result, StringComparer.Ordinal);
+                if (members.Count == 0)
+                {
+                    Delete(destination);
+                }
+                else
+                {
+                    _sets[destination] = members;
+                }
+
+                return Task.FromResult((long)members.Count);
+            });
 
         target.HashSetAsync(Arg.Any<RedisKey>(), Arg.Any<RedisValue>(), Arg.Any<RedisValue>(),
                             Arg.Any<When>(), Arg.Any<CommandFlags>())
