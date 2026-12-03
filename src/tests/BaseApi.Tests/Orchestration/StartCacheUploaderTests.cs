@@ -417,9 +417,21 @@ public sealed class StartCacheUploaderTests(PostgresFixture fixture) : IAsyncLif
         => System.Text.Json.JsonSerializer.Deserialize<List<string>>(
             _l2.HashValue(L2ProjectionKeys.Workflow(_workflow), L2ProjectionKeys.RootsField)!)!;
 
+    /// <summary>
+    /// A writer whose Begin ignores the token, so a short timeout cannot land in it on a loaded runner: with
+    /// the in-memory L2 it completes synchronously, and the timeout can only fire where the test means it to.
+    /// </summary>
+    private abstract class BeginIgnoresTheTimeout(IConnectionMultiplexer multiplexer)
+        : L2ProjectionWriter(multiplexer, FakeStepRows.Everything())
+    {
+        public override Task<IReadOnlyList<string>> BeginCachesAsync(
+            Guid workflowId, IReadOnlyList<string> nextRoots, CancellationToken ct)
+            => base.BeginCachesAsync(workflowId, nextRoots, CancellationToken.None);
+    }
+
     /// <summary>A writer that never finishes writing <c>stalled</c>, until the token cancels.</summary>
     private sealed class Stalls(IConnectionMultiplexer multiplexer, string stalled)
-        : L2ProjectionWriter(multiplexer, FakeStepRows.Everything())
+        : BeginIgnoresTheTimeout(multiplexer)
     {
         public override async Task<long> WriteCachePagedAsync(Guid workflowId, string root,
             IAsyncEnumerable<IReadOnlyList<KeyValuePair<string, string>>> batches, CancellationToken ct)
@@ -432,17 +444,20 @@ public sealed class StartCacheUploaderTests(PostgresFixture fixture) : IAsyncLif
 
     /// <summary>
     /// A writer that, for <c>stalled</c>, waits until the token cancels before writing anything, then takes
-    /// <c>cleanup</c> to stop (as a cancelled page read does) and records <see cref="Stopped"/>.
+    /// <c>cleanup</c> to stop (as a cancelled page read does) and records <see cref="Stopped"/>. Begin and
+    /// every other root's write ignore the token, so the timeout, however early it fires, is only ever
+    /// observed inside the stalled write: the outcome does not depend on how fast the runner is. (Another
+    /// root's write here must fault before it reads a page, since its page reads still take the token.)
     /// </summary>
     private sealed class StallsBefore(IConnectionMultiplexer multiplexer, string stalled, TimeSpan cleanup = default)
-        : L2ProjectionWriter(multiplexer, FakeStepRows.Everything())
+        : BeginIgnoresTheTimeout(multiplexer)
     {
         public volatile bool Stopped;
 
         public override async Task<long> WriteCachePagedAsync(Guid workflowId, string root,
             IAsyncEnumerable<IReadOnlyList<KeyValuePair<string, string>>> batches, CancellationToken ct)
         {
-            if (root != stalled) return await base.WriteCachePagedAsync(workflowId, root, batches, ct);
+            if (root != stalled) return await base.WriteCachePagedAsync(workflowId, root, batches, CancellationToken.None);
 
             try
             {
