@@ -11,6 +11,7 @@ using Messaging.Contracts.Projections;
 using Messaging.Transport;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 using StackExchange.Redis;
@@ -87,10 +88,12 @@ public sealed class StartHandlerVersionTests(PostgresFixture fixture) : IAsyncLi
         Caches: [],
         CacheRefs: refs.ToList());
 
-    private Task HandleAsync(WorkflowL1 definition) =>
+    private Task HandleAsync(
+        WorkflowL1 definition, L2ProjectionWriter? writer = null, RecordingLogger<StartOrchestrationHandler>? logger = null) =>
         new StartOrchestrationHandler(
-                Writer(), new L2LiveSet(_l2.Multiplexer), Substitute.For<IQueueFanoutPublisher>(),
-                NullLogger<StartOrchestrationHandler>.Instance, Guard(), db: _db, items: Store())
+                writer ?? Writer(), new L2LiveSet(_l2.Multiplexer), Substitute.For<IQueueFanoutPublisher>(),
+                (ILogger<StartOrchestrationHandler>?)logger ?? NullLogger<StartOrchestrationHandler>.Instance,
+                Guard(), db: _db, items: Store())
             .HandleAsync(JsonSerializer.SerializeToUtf8Bytes(new StartOrchestration(definition), MessagingJson.Options), Ct);
 
     private bool IsLive => _l2.Members(L2ProjectionKeys.Live()).Contains(_workflow.ToString("D"));
@@ -163,17 +166,48 @@ public sealed class StartHandlerVersionTests(PostgresFixture fixture) : IAsyncLi
     }
 
     [Fact]
-    public async Task AnOldMessageTakesTheOldPath()
+    public async Task AnEditedCacheIsCaughtUpPageByPage()
     {
         var a = await CacheAsync("k1", "k2");
+        var refs = await UploadAsync(a);
+        await Store().AppendAsync(a.CacheId, [new CacheItemDto("late", "Late")], Ct);
+        await Store().RemoveAsync(a.CacheId, ["k2"], Ct);
+        var writer = new PagedWriteRecorder(_l2.Multiplexer);
+
+        await HandleAsync(Definition(refs), writer);
+
+        Assert.Equal((_workflow, a.Root, 1), Assert.Single(writer.Writes));
+        Assert.Equal(new[] { "k1", "late" }, _l2.Members(L2ProjectionKeys.CacheKeySet(_workflow, a.Root)));
+        Assert.Equal("K1", _l2.Value(L2ProjectionKeys.CacheEntry(_workflow, a.Root, "k1")));
+        Assert.Equal("Late", _l2.Value(L2ProjectionKeys.CacheEntry(_workflow, a.Root, "late")));
+        Assert.False(_l2.Has(L2ProjectionKeys.CacheEntry(_workflow, a.Root, "k2")));
+        Assert.True(IsLive);
+    }
+
+    /// <summary>
+    /// A start message from before 2026-12-02 (inline caches, or refs without versions) is logged as an error and
+    /// acknowledged: not projected, not live, the marker released.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AStartMessageWithoutVersionsIsNotProjected(bool inline)
+    {
+        var a = await CacheAsync("k1", "k2");
+        Assert.True(await Guard().TryBeginStartAsync(_workflow, Ct));
+        var logger = new RecordingLogger<StartOrchestrationHandler>();
 
         // No upload, no versions: a message from a pod that predates the upload.
-        await HandleAsync(Definition([a]));
+        var definition = inline
+            ? Definition([]) with { Caches = [new CacheL1(a.Root, new() { ["k1"] = "K1" })] }
+            : Definition([a]);
+        await HandleAsync(definition, logger: logger);
 
-        Assert.Equal("K1", _l2.Value(L2ProjectionKeys.CacheEntry(_workflow, a.Root, "k1")));
-        Assert.Equal("K2", _l2.Value(L2ProjectionKeys.CacheEntry(_workflow, a.Root, "k2")));
-        Assert.Equal($"[\"{a.Root}\"]", _l2.HashValue(L2ProjectionKeys.Workflow(_workflow), L2ProjectionKeys.RootsField));
-        Assert.True(IsLive);
+        Assert.False(IsLive);
+        Assert.False(MarkerHeld);
+        Assert.False(_l2.HasHash(L2ProjectionKeys.Workflow(_workflow)));
+        Assert.DoesNotContain(_l2.Keys(), k => k.Contains(_workflow.ToString("D"), StringComparison.Ordinal));
+        Assert.Contains(logger.Records, r => r.Level == LogLevel.Error && r.Message.Contains("press Start again", StringComparison.Ordinal));
     }
 
     [Fact]

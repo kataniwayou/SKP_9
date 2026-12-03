@@ -182,16 +182,4 @@ public sealed class L2WriterSplitTests
         await Assert.ThrowsAsync<RedisConnectionException>(
             () => UploadAsync(l2, new CacheL1("a", new() { ["k1"] = "v1" })));
     }
-
-    [Fact]
-    public async Task WriteAsyncStillWritesBoth()
-    {
-        var l2 = new InMemoryL2();
-
-        await Writer(l2).WriteAsync(Definition(new CacheL1("a", new() { ["k1"] = "v1" })),
-            TestContext.Current.CancellationToken);
-
-        Assert.Equal("v1", l2.Value(L2ProjectionKeys.CacheEntry(W, "a", "k1")));
-        Assert.NotNull(l2.HashValue(L2ProjectionKeys.Workflow(W), L2ProjectionKeys.StoreField));
-    }
 }

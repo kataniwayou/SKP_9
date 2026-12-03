@@ -12,7 +12,7 @@ namespace BaseApi.Service.Features.Orchestration.Projection;
 /// <para>
 /// <b>Added and kept participants are overwritten; removed ones follow the database.</b> The previous
 /// start's participants are read back from what it recorded (the <c>store</c>'s step ids, the
-/// <c>roots</c> field and each root's key list) and compared with this start's:
+/// <c>roots</c> field and each root's key set) and compared with this start's:
 /// </para>
 /// <list type="bullet">
 ///   <item><description>cache roots no longer bound and cache items no longer held are deleted — those
@@ -30,23 +30,23 @@ namespace BaseApi.Service.Features.Orchestration.Projection;
 /// <b>Two halves, two callers.</b> <see cref="BeginCachesAsync"/>, <see cref="WriteCachePagedAsync"/> per
 /// root and <see cref="FinishCachesAsync"/> write the caches (the <c>roots</c> field, each root's marker,
 /// key set and entries) page by page, and are what the start's HTTP request calls, so it can verify the
-/// upload before it sends the start message. <see cref="WriteDefinitionAsync"/> writes
+/// upload before it sends the start message; the start handler's catch-up and the full refresh rewrite one
+/// recorded root the same way (<see cref="RewriteRecordedCacheAsync"/>). <see cref="WriteDefinitionAsync"/> writes
 /// the definition (the <c>store</c> field, the names, the removed steps' deletes) and never touches a
-/// cache key; the start message's queue handler calls it. <see cref="WriteAsync"/> writes both halves
-/// in one batch, for a start message sent before the split, which still carries its caches.
+/// cache key; the start message's queue handler calls it. Neither half reads what the other writes.
 /// </para>
 /// <para>
-/// <b>One batch per call, and the delete goes first in it.</b> A batch is pipelined, not MULTI: a
-/// connection that dies part-way through leaves a prefix of it applied. The leftovers are computed from
-/// records the same batch overwrites — the cache leftovers from the <c>roots</c> field and each root's
-/// key list, the removed steps from the <c>store</c> — so
-/// were the delete queued last, a batch torn after the writes would leave the NEW records in place, the
-/// rerun would find no leftovers, and a removed item would stay readable for good. Queued first, and
-/// commands on one connection apply in order, any torn prefix either has not deleted yet or has deleted
-/// with the old records still intact; the rerun reads the same previous state and computes the same
-/// leftovers. The deletes and the writes are disjoint by construction, so putting the delete first
-/// costs nothing. Neither half reads what the other writes, so the halves can run as separate batches.
-/// A failure is retried by running the same call again.
+/// <b>The cache half: the roots union first, every entry recorded in the key set when written.</b> Begin records
+/// <c>roots</c> = previous ∪ next before any entry of a next root exists, and each page's entries are SADDed to
+/// their root's key set in the same batch that SETs them, so a run torn at any point leaves nothing a delete or the
+/// next start cannot find; removed names go only after every page is in, and a rerun repairs to the clean end state.
+/// </para>
+/// <para>
+/// <b>The definition half: one batch, the delete first.</b> A batch is pipelined, not MULTI: a connection that
+/// dies part-way through leaves a prefix of it applied. The removed steps are computed from the <c>store</c> the
+/// same batch overwrites, so the delete is queued before it: a torn prefix either has not deleted yet or has
+/// deleted with the old store intact, and the rerun computes the same removal. A failure is retried by running the
+/// same call again.
 /// </para>
 /// </summary>
 internal class L2ProjectionWriter
@@ -58,48 +58,6 @@ internal class L2ProjectionWriter
     {
         _multiplexer = multiplexer ?? throw new ArgumentNullException(nameof(multiplexer));
         _stepRows    = stepRows ?? throw new ArgumentNullException(nameof(stepRows));
-    }
-
-    /// <summary>
-    /// Both halves — the caches and what <see cref="WriteDefinitionAsync"/> writes —
-    /// in one batch: the path of a start message sent before the split, which still carries its caches.
-    /// Both halves' leftovers go in one leading <c>DEL</c>, and the first fault of any command is thrown,
-    /// so the requeued message runs the whole method again.
-    /// </summary>
-    public async Task WriteAsync(WorkflowL1 workflow, CancellationToken ct)
-    {
-        ArgumentNullException.ThrowIfNull(workflow);
-
-        var db = _multiplexer.GetDatabase();
-        var workflowId = workflow.WorkflowId;
-        var workflowKey = L2ProjectionKeys.Workflow(workflowId);
-        var steps = workflow.Steps ?? new List<StepL1>();
-        var caches = UniqueCaches(workflow.Caches ?? []);
-
-        var stale = await FindOwnLeftoversAsync(db, workflowId, workflowKey, caches).ConfigureAwait(false);
-        stale.AddRange(await FindRemovedStepsAsync(db, workflowKey, steps, ct).ConfigureAwait(false));
-
-        var batch = db.CreateBatch();
-        var writes = new List<Task>();
-
-        // FIRST, before anything that overwrites the records the leftovers were computed from — see the
-        // class summary: a batch torn after this point still leaves the rerun the same previous state.
-        if (stale.Count > 0)
-        {
-            writes.Add(batch.KeyDeleteAsync(stale.ToArray()));
-        }
-
-        writes.Add(batch.HashSetAsync(workflowKey, [StoreEntry(workflow, steps), RootsEntry(caches)]));
-
-        foreach (var cache in caches)
-        {
-            writes.AddRange(QueueCache(batch, workflowId, cache));
-        }
-
-        writes.AddRange(QueueNames(batch, workflow, steps));
-
-        batch.Execute();
-        await Task.WhenAll(writes).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -120,7 +78,7 @@ internal class L2ProjectionWriter
         var db = _multiplexer.GetDatabase();
         var workflowKey = L2ProjectionKeys.Workflow(workflowId);
         var next = UniqueRoots(nextRoots);
-        var previous = UniqueRoots(ReadList(
+        var previous = UniqueRoots(L2CacheRoot.ReadList(
             await db.HashGetAsync(workflowKey, L2ProjectionKeys.RootsField).ConfigureAwait(false)));
 
         var union = UniqueRoots(next.Concat(previous));
@@ -204,22 +162,9 @@ internal class L2ProjectionWriter
         return (await exists.ConfigureAwait(false), await keys.ConfigureAwait(false));
     }
 
-    /// <summary>
-    /// Deduplicated by root, blank roots dropped — unchanged from the previous writer, for the same
-    /// reason: a root written twice or blank is a key set nothing would find again.
-    /// </summary>
-    private static List<CacheL1> UniqueCaches(IEnumerable<CacheL1> caches)
-        => caches
-            .Where(c => c is not null && !string.IsNullOrWhiteSpace(c.Root))
-            .GroupBy(c => c.Root, StringComparer.Ordinal)
-            .Select(g => g.First())
-            .ToList();
-
     /// <summary>Distinct non-blank roots, first occurrence first.</summary>
     private static List<string> UniqueRoots(IEnumerable<string> roots)
         => roots.Where(r => !string.IsNullOrWhiteSpace(r)).Distinct(StringComparer.Ordinal).ToList();
-
-    private static HashEntry RootsEntry(List<CacheL1> caches) => RootsEntry(caches.Select(c => c.Root).ToList());
 
     private static HashEntry RootsEntry(List<string> roots)
         => new(L2ProjectionKeys.RootsField, JsonSerializer.Serialize(roots, MessagingJson.Options));
@@ -228,25 +173,6 @@ internal class L2ProjectionWriter
         => new(L2ProjectionKeys.StoreField, JsonSerializer.Serialize(
             new WorkflowStoreProjection(workflow.EntryStepIds ?? new List<Guid>(), steps, workflow.EntryCrons),
             MessagingJson.Options));
-
-    /// <summary>One root's marker, key set and entries, queued on <paramref name="batch"/>.</summary>
-    private static List<Task> QueueCache(IBatch batch, Guid workflowId, CacheL1 cache)
-    {
-        var items = cache.Items ?? new Dictionary<string, string>();
-
-        // The root is only the "was projected" marker (a processor tells an absent root from an
-        // empty whitelist by it); the key names go in the set, so the next start, a delete and an
-        // incremental apply can find them without parsing a list.
-        var writes = new List<Task> { batch.StringSetAsync(L2ProjectionKeys.Cache(workflowId, cache.Root), EmptyMarker) };
-        writes.AddRange(QueueKeySet(batch, L2ProjectionKeys.CacheKeySet(workflowId, cache.Root), items.Keys));
-
-        foreach (var (key, value) in items)
-        {
-            writes.Add(batch.StringSetAsync(L2ProjectionKeys.CacheEntry(workflowId, cache.Root, key), value));
-        }
-
-        return writes;
-    }
 
     /// <summary>
     /// THE NAMES, each on its own entity hash. Only the workflow and its own steps: an id that is
@@ -283,65 +209,6 @@ internal class L2ProjectionWriter
     /// <summary>The server's reply error of a faulted task, or null (succeeded, or another failure).</summary>
     private static RedisServerException? ServerFault(Task task)
         => task.IsFaulted ? task.Exception!.InnerException as RedisServerException : null;
-
-    /// <summary>
-    /// Aligns one cache's dictionary of an already projected workflow with the row, and nothing else:
-    /// the store, the roots field, the names and every other cache stay as the start wrote them.
-    /// <para>
-    /// <b>Only a root the workflow's last start recorded is written</b>, and false is returned otherwise.
-    /// A cache bound after the start is a binding change, which waits for the next start like every
-    /// other; writing it here would hand the running workflow a dictionary its start never had.
-    /// </para>
-    /// <para>
-    /// <b>The same discipline as <see cref="WriteAsync"/>: one batch, the delete first.</b> The leftovers
-    /// are computed from the root's key list, which this batch overwrites, so a batch torn after the
-    /// delete leaves the rerun the same previous state.
-    /// </para>
-    /// </summary>
-    public async Task<bool> WriteCacheAsync(Guid workflowId, CacheL1 cache, CancellationToken ct)
-    {
-        ArgumentNullException.ThrowIfNull(cache);
-        ct.ThrowIfCancellationRequested();
-
-        var db = _multiplexer.GetDatabase();
-
-        var roots = ReadList(await db.HashGetAsync(L2ProjectionKeys.Workflow(workflowId), L2ProjectionKeys.RootsField)
-            .ConfigureAwait(false));
-        if (!roots.Contains(cache.Root, StringComparer.Ordinal))
-        {
-            return false;
-        }
-
-        var rootKey = L2ProjectionKeys.Cache(workflowId, cache.Root);
-        var setKey = L2ProjectionKeys.CacheKeySet(workflowId, cache.Root);
-        var items = cache.Items ?? new Dictionary<string, string>();
-
-        var stale = (await ReadKeyNamesAsync(db, workflowId, cache.Root).ConfigureAwait(false))
-            .Where(k => !string.IsNullOrEmpty(k) && !items.ContainsKey(k))
-            .Distinct(StringComparer.Ordinal)
-            .Select(k => (RedisKey)L2ProjectionKeys.CacheEntry(workflowId, cache.Root, k))
-            .Append(setKey)
-            .ToArray();
-
-        var batch = db.CreateBatch();
-        var writes = new List<Task>
-        {
-            // The stale entries and the old set go in one DEL, first; the set is rebuilt below.
-            batch.KeyDeleteAsync(stale),
-            batch.StringSetAsync(rootKey, EmptyMarker),
-        };
-
-        writes.AddRange(QueueKeySet(batch, setKey, items.Keys));
-
-        foreach (var (key, value) in items)
-        {
-            writes.Add(batch.StringSetAsync(L2ProjectionKeys.CacheEntry(workflowId, cache.Root, key), value));
-        }
-
-        batch.Execute();
-        await Task.WhenAll(writes).ConfigureAwait(false);
-        return true;
-    }
 
     /// <summary>
     /// Writes one cache root from a stream of batches, holding no more than one batch (and one
@@ -433,7 +300,12 @@ internal class L2ProjectionWriter
 
     /// <summary>
     /// <see cref="WriteCachePagedAsync"/> for a root the workflow's last start recorded in its <c>roots</c>
-    /// field; false, with nothing written, for any other (see <see cref="WriteCacheAsync"/> for why).
+    /// field; false, with nothing written, for any other. The start handler's catch-up and the full refresh call it.
+    /// <para>
+    /// <b>Only a recorded root is written.</b> A cache bound after the start is a binding change, which waits for
+    /// the next start like every other; writing it here would hand the running workflow a dictionary its start
+    /// never had.
+    /// </para>
     /// </summary>
     public async Task<bool> RewriteRecordedCacheAsync(Guid workflowId, string root,
         IAsyncEnumerable<IReadOnlyList<KeyValuePair<string, string>>> batches, CancellationToken ct)
@@ -442,7 +314,7 @@ internal class L2ProjectionWriter
         ct.ThrowIfCancellationRequested();
 
         var db = _multiplexer.GetDatabase();
-        var roots = ReadList(await db.HashGetAsync(L2ProjectionKeys.Workflow(workflowId), L2ProjectionKeys.RootsField)
+        var roots = L2CacheRoot.ReadList(await db.HashGetAsync(L2ProjectionKeys.Workflow(workflowId), L2ProjectionKeys.RootsField)
             .ConfigureAwait(false));
         if (!roots.Contains(root, StringComparer.Ordinal))
         {
@@ -491,7 +363,7 @@ internal class L2ProjectionWriter
     /// has no set, so the set is seeded from that list and the root rewritten to the <c>[]</c> marker.
     /// <para>
     /// False, with nothing written, when the root is not among the workflow's <c>roots</c> (never
-    /// started, or bound after the start - see <see cref="WriteCacheAsync"/>).
+    /// started, or bound after the start - see <see cref="RewriteRecordedCacheAsync"/>).
     /// </para>
     /// <para>
     /// <b>One batch, deletes first, idempotent.</b> The seed's SADD precedes the root rewrite, so a torn
@@ -508,7 +380,7 @@ internal class L2ProjectionWriter
 
         var db = _multiplexer.GetDatabase();
 
-        var roots = ReadList(await db.HashGetAsync(L2ProjectionKeys.Workflow(workflowId), L2ProjectionKeys.RootsField)
+        var roots = L2CacheRoot.ReadList(await db.HashGetAsync(L2ProjectionKeys.Workflow(workflowId), L2ProjectionKeys.RootsField)
             .ConfigureAwait(false));
         if (!roots.Contains(root, StringComparer.Ordinal))
         {
@@ -522,7 +394,7 @@ internal class L2ProjectionWriter
         List<string> legacy = [];
         if (!await db.KeyExistsAsync(setKey).ConfigureAwait(false))
         {
-            legacy = ReadList(await db.StringGetAsync(rootKey).ConfigureAwait(false))
+            legacy = L2CacheRoot.ReadList(await db.StringGetAsync(rootKey).ConfigureAwait(false))
                 .Where(k => !string.IsNullOrEmpty(k))
                 .Distinct(StringComparer.Ordinal)
                 .ToList();
@@ -581,20 +453,6 @@ internal class L2ProjectionWriter
     }
 
     /// <summary>
-    /// The key names of one projected dictionary: the union of the set's members and the root's JSON list
-    /// (how a start before the key set existed recorded them). Both are read, not "set, else list": during a
-    /// rolling overlap an old pod can rewrite the root as a list while the set exists, and a name only in
-    /// the list would otherwise leak its entry. A new root holds the <c>[]</c> marker, so the list adds
-    /// nothing then. <c>WorkflowRunGuard</c> reads the same union.
-    /// </summary>
-    private static async Task<List<string>> ReadKeyNamesAsync(IDatabase db, Guid workflowId, string root)
-    {
-        var members = await db.SetMembersAsync(L2ProjectionKeys.CacheKeySet(workflowId, root)).ConfigureAwait(false);
-        var legacy = ReadList(await db.StringGetAsync(L2ProjectionKeys.Cache(workflowId, root)).ConfigureAwait(false));
-        return members.Select(m => m.ToString()).Concat(legacy).Distinct(StringComparer.Ordinal).ToList();
-    }
-
-    /// <summary>
     /// The step name keys of steps this workflow dropped since its previous start and the database no
     /// longer holds. Only the dropped steps are looked up — kept and added steps are participants, so
     /// they exist by definition — and a start that dropped nothing makes no database read. A previous
@@ -635,62 +493,6 @@ internal class L2ProjectionWriter
         catch (JsonException)
         {
             return null;
-        }
-    }
-
-    /// <summary>
-    /// The cache keys the previous start of this workflow wrote that this start does not: every key of
-    /// a root no longer bound, and every item no longer in a root that still is. Read before anything is
-    /// written, from what the previous start recorded (each root's key set, or the JSON list of a start
-    /// before the set existed). A root or list that is missing or unreadable
-    /// contributes nothing — its keys are already unreachable, and aborting would strand the rest.
-    /// </summary>
-    private static async Task<List<RedisKey>> FindOwnLeftoversAsync(
-        IDatabase db, Guid workflowId, string workflowKey, List<CacheL1> next)
-    {
-        var stale = new List<RedisKey>();
-        var nextByRoot = next.ToDictionary(c => c.Root, c => c.Items ?? new Dictionary<string, string>(), StringComparer.Ordinal);
-
-        var previousRoots = ReadList(await db.HashGetAsync(workflowKey, L2ProjectionKeys.RootsField).ConfigureAwait(false));
-
-        foreach (var root in previousRoots.Where(r => !string.IsNullOrWhiteSpace(r)).Distinct(StringComparer.Ordinal))
-        {
-            var rootKey = L2ProjectionKeys.Cache(workflowId, root);
-            var previousKeys = (await ReadKeyNamesAsync(db, workflowId, root).ConfigureAwait(false))
-                .Where(k => !string.IsNullOrEmpty(k))
-                .Distinct(StringComparer.Ordinal);
-
-            if (!nextByRoot.TryGetValue(root, out var items))
-            {
-                stale.Add(rootKey);
-                stale.Add(L2ProjectionKeys.CacheKeySet(workflowId, root));
-                stale.AddRange(previousKeys.Select(k => (RedisKey)L2ProjectionKeys.CacheEntry(workflowId, root, k)));
-                continue;
-            }
-
-            stale.Add(L2ProjectionKeys.CacheKeySet(workflowId, root));
-            stale.AddRange(previousKeys
-                .Where(k => !items.ContainsKey(k))
-                .Select(k => (RedisKey)L2ProjectionKeys.CacheEntry(workflowId, root, k)));
-        }
-
-        return stale;
-    }
-
-    private static List<string> ReadList(RedisValue json)
-    {
-        if (json.IsNullOrEmpty)
-        {
-            return new List<string>();
-        }
-
-        try
-        {
-            return JsonSerializer.Deserialize<List<string>>(json.ToString(), MessagingJson.Options) ?? new List<string>();
-        }
-        catch (JsonException)
-        {
-            return new List<string>();
         }
     }
 }

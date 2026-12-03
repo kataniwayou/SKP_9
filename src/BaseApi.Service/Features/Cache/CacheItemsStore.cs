@@ -314,18 +314,6 @@ public sealed class CacheItemsStore(BaseDbContext db, TimeProvider clock, IHttpC
         }
     }
 
-    /// <summary>Every item of the cache. Memory grows with the cache: for callers that already need all of it.</summary>
-    public Task<Dictionary<string, string>> ReadAllAsync(Guid cacheId, CancellationToken ct) =>
-        ReadingAsync(async (conn, tx) =>
-        {
-            var all = new Dictionary<string, string>(StringComparer.Ordinal);
-            await using var cmd = Command(conn, tx, "SELECT key, value FROM cache_items WHERE cache_id = @id");
-            cmd.Parameters.AddWithValue("id", cacheId);
-            await using var reader = await cmd.ExecuteReaderAsync(ct);
-            while (await reader.ReadAsync(ct)) all[reader.GetString(0)] = reader.GetString(1);
-            return all;
-        }, ct);
-
     /// <summary>The current value of each named key; null for a key not stored.</summary>
     public Task<Dictionary<string, string?>> ReadKeysAsync(Guid cacheId, IReadOnlyCollection<string> keys, CancellationToken ct) =>
         ReadingAsync(async (conn, tx) =>

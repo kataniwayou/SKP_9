@@ -25,6 +25,12 @@ namespace BaseApi.Service.Features.Orchestration.Messaging;
 /// binding change and waits for the next one. Nothing is announced: processors read L2 on every lookup,
 /// and no orchestrator reads caches.
 /// </para>
+/// <para>
+/// <b>Page by page, each target on its own.</b> The targets are found first; each is then rewritten with
+/// <see cref="L2ProjectionWriter.RewriteRecordedCacheAsync"/>, reading the cache's pages again for itself, so no more
+/// than one page is held at a time. A cache is rarely bound to more than one running workflow, and fanning one read
+/// out to several would need their runs to advance in lockstep (spec 2026-12-03 §5).
+/// </para>
 /// </summary>
 internal sealed class RefreshCacheHandler : IQueueMessageHandler
 {
@@ -76,21 +82,25 @@ internal sealed class RefreshCacheHandler : IQueueMessageHandler
 
         var live = (await _live.ListAsync(ct).ConfigureAwait(false)).ToHashSet();
 
-        // The whole cache, read once for every workflow (the full refresh needs all of it).
-        var items = new CacheL1(cache.Root, await _items.ReadAllAsync(message.CacheId, ct).ConfigureAwait(false));
-
+        // The targets first: bound, live, and not being deleted.
+        var targets = new List<Guid>();
         foreach (var workflowId in bound.Where(live.Contains))
         {
-            if (await _runGuard.IsDeletingAsync(workflowId, ct).ConfigureAwait(false))
+            if (!await _runGuard.IsDeletingAsync(workflowId, ct).ConfigureAwait(false))
             {
-                continue;
+                targets.Add(workflowId);
             }
+        }
 
-            if (await _writer.WriteCacheAsync(workflowId, items, ct).ConfigureAwait(false))
+        // Each target reads the pages for itself; a root its start did not record is skipped by the writer.
+        foreach (var workflowId in targets)
+        {
+            if (await _writer.RewriteRecordedCacheAsync(
+                    workflowId, cache.Root, _items.ReadBatchesAsync(message.CacheId, ct), ct).ConfigureAwait(false))
             {
                 _logger.LogInformation(
-                    "refreshed cache {CacheRoot} of running workflow {WorkflowId} with {ItemCount} item(s)",
-                    cache.Root, workflowId, items.Items.Count);
+                    "refreshed cache {CacheRoot} of running workflow {WorkflowId} ({ItemCount} item(s) when the refresh began)",
+                    cache.Root, workflowId, cache.ItemCount);
             }
         }
     }

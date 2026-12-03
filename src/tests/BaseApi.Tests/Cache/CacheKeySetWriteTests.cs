@@ -30,7 +30,7 @@ public sealed class CacheKeySetWriteTests
     private static async Task<InMemoryL2> StartedAsync(params CacheL1[] caches)
     {
         var l2 = new InMemoryL2();
-        await Writer(l2).WriteAsync(Definition(caches), TestContext.Current.CancellationToken);
+        await L2Start.StartedAsync(l2, Definition(caches), TestContext.Current.CancellationToken);
         return l2;
     }
 
@@ -116,7 +116,7 @@ public sealed class CacheKeySetWriteTests
     {
         var l2 = await StartedAsync(new CacheL1("artists", new() { ["a"] = "1", ["b"] = "2" }));
 
-        await Writer(l2).WriteAsync(Definition(new CacheL1("artists", new() { ["a"] = "1" })),
+        await L2Start.StartedAsync(l2, Definition(new CacheL1("artists", new() { ["a"] = "1" })),
             TestContext.Current.CancellationToken);
 
         Assert.False(l2.Has(L2ProjectionKeys.CacheEntry(W, "artists", "b")));
@@ -129,7 +129,7 @@ public sealed class CacheKeySetWriteTests
         var l2 = await StartedAsync(new CacheL1("artists", new() { ["a"] = "1", ["b"] = "2" }));
         await MakeLegacyAsync(l2, "[\"a\",\"b\"]");
 
-        await Writer(l2).WriteAsync(Definition(new CacheL1("artists", new() { ["a"] = "1" })),
+        await L2Start.StartedAsync(l2, Definition(new CacheL1("artists", new() { ["a"] = "1" })),
             TestContext.Current.CancellationToken);
 
         Assert.False(l2.Has(L2ProjectionKeys.CacheEntry(W, "artists", "b")));
@@ -147,7 +147,7 @@ public sealed class CacheKeySetWriteTests
         await l2.Db.StringSetAsync(Root, "[\"b\"]");
         Assert.Equal(new[] { "a" }, l2.Members(KeySet));
 
-        await Writer(l2).WriteAsync(Definition(new CacheL1("artists", new() { ["c"] = "3" })),
+        await L2Start.StartedAsync(l2, Definition(new CacheL1("artists", new() { ["c"] = "3" })),
             TestContext.Current.CancellationToken);
 
         Assert.False(l2.Has(L2ProjectionKeys.CacheEntry(W, "artists", "a")));
@@ -163,7 +163,7 @@ public sealed class CacheKeySetWriteTests
         await l2.Db.SetRemoveAsync(KeySet, "b");
         await l2.Db.StringSetAsync(Root, "[\"b\"]");
 
-        await Writer(l2).WriteCacheAsync(W, new CacheL1("artists", new() { ["c"] = "3" }),
+        await Writer(l2).RewriteRecordedCacheAsync(W, "artists", L2Start.Page(new Dictionary<string, string> { ["c"] = "3" }),
             TestContext.Current.CancellationToken);
 
         Assert.False(l2.Has(L2ProjectionKeys.CacheEntry(W, "artists", "a")));
@@ -176,7 +176,7 @@ public sealed class CacheKeySetWriteTests
     {
         var l2 = await StartedAsync(new CacheL1("artists", new() { ["a"] = "1" }));
 
-        await Writer(l2).WriteAsync(Definition(), TestContext.Current.CancellationToken);
+        await L2Start.StartedAsync(l2, Definition(), TestContext.Current.CancellationToken);
 
         Assert.DoesNotContain(l2.Keys(), k => k.Contains(":cache:"));
         Assert.Empty(l2.Members(KeySet));
@@ -187,7 +187,7 @@ public sealed class CacheKeySetWriteTests
     {
         var l2 = await StartedAsync(new CacheL1("artists", new() { ["a"] = "1", ["b"] = "2" }));
 
-        var ok = await Writer(l2).WriteCacheAsync(W, new CacheL1("artists", new() { ["a"] = "9", ["c"] = "3" }),
+        var ok = await Writer(l2).RewriteRecordedCacheAsync(W, "artists", L2Start.Page(new Dictionary<string, string> { ["a"] = "9", ["c"] = "3" }),
             TestContext.Current.CancellationToken);
 
         Assert.True(ok);
@@ -202,7 +202,7 @@ public sealed class CacheKeySetWriteTests
     {
         var l2 = await StartedAsync(new CacheL1("artists", new() { ["a"] = "1" }));
 
-        await Writer(l2).WriteCacheAsync(W, new CacheL1("artists", new()), TestContext.Current.CancellationToken);
+        await Writer(l2).RewriteRecordedCacheAsync(W, "artists", L2Start.Page(new Dictionary<string, string>()), TestContext.Current.CancellationToken);
 
         Assert.Equal("[]", l2.Value(Root));
         Assert.Empty(l2.Members(KeySet));

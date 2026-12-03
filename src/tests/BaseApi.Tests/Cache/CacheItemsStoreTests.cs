@@ -16,6 +16,18 @@ public sealed class CacheItemsStoreTests(PostgresFixture fixture)
 
     private static CacheItemsStore Store(AppDbContext db) => new(db, TimeProvider.System, new HttpContextAccessor());
 
+    /// <summary>Every item, through the store's own paged read (it joins an open transaction).</summary>
+    private static async Task<Dictionary<string, string>> ItemsAsync(AppDbContext db, Guid id)
+    {
+        var all = new Dictionary<string, string>(StringComparer.Ordinal);
+        await foreach (var batch in Store(db).ReadBatchesAsync(id, Ct))
+        {
+            foreach (var (key, value) in batch) all[key] = value;
+        }
+
+        return all;
+    }
+
     private async Task<Guid> NewCacheAsync()
     {
         PostgresFixture.SkipUnlessEnabled();
@@ -406,7 +418,7 @@ public sealed class CacheItemsStoreTests(PostgresFixture fixture)
 
         Assert.Equal("1", r["a"]);
         Assert.Null(r["nope"]);
-        Assert.Equal(new Dictionary<string, string> { ["a"] = "1" }, await Store(db).ReadAllAsync(id, Ct));
+        Assert.Equal(new Dictionary<string, string> { ["a"] = "1" }, await ItemsAsync(db, id));
     }
 
     [Fact]
@@ -417,7 +429,7 @@ public sealed class CacheItemsStoreTests(PostgresFixture fixture)
         await using (var tx = await db.Database.BeginTransactionAsync(Ct))
         {
             await Store(db).AppendAsync(id, Items(("a", "1")), Ct);
-            Assert.Single(await Store(db).ReadAllAsync(id, Ct)); // visible inside
+            Assert.Single(await ItemsAsync(db, id)); // visible inside
             await tx.RollbackAsync(Ct);
         }
 

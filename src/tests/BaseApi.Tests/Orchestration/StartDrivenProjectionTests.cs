@@ -37,7 +37,18 @@ public sealed class StartDrivenProjectionTests
         /// says otherwise.</summary>
         public FakeStepRows Rows { get; set; } = FakeStepRows.Everything();
 
-        public Task StartAsync(WorkflowL1 d) =>
+        /// <summary>
+        /// A whole start: the caches go up first, as the start's HTTP request uploads them (<see cref="L2Start"/>),
+        /// then the message, which carries no inline caches, reaches the handler.
+        /// </summary>
+        public async Task StartAsync(WorkflowL1 d)
+        {
+            await L2Start.CachesAsync(new L2ProjectionWriter(L2.Multiplexer, Rows), d, CancellationToken.None);
+            await HandleAsync(d with { Caches = [] });
+        }
+
+        /// <summary>Only the message, as sent.</summary>
+        public Task HandleAsync(WorkflowL1 d) =>
             new StartOrchestrationHandler(
                     new L2ProjectionWriter(L2.Multiplexer, Rows), new L2LiveSet(L2.Multiplexer), Publisher,
                     NullLogger<StartOrchestrationHandler>.Instance, new RedisWorkflowRunGuard(L2.Multiplexer))
@@ -153,31 +164,18 @@ public sealed class StartDrivenProjectionTests
     }
 
     [Fact]
-    public async Task ARestartQueuesItsLeftoverDeleteBeforeItOverwritesTheRecords()
+    public async Task AMessageCarryingInlineCachesIsNotProjected()
     {
-        // The batch is pipelined, not MULTI, so a connection lost part-way leaves a prefix applied. The
-        // delete must be in that prefix before the roots field and key lists it was computed from are
-        // overwritten, or a torn batch leaves a rerun with nothing to find. InMemoryL2 applies each
-        // batch call eagerly, so the order is observed on the batch substitute's calls.
+        // The pre-2026-12-02 shape: acknowledged, logged, and neither written nor made live nor announced.
         var h = new Harness();
-        await h.StartAsync(Def(W, [S1], [Whitelist("acme", "globex")]));
-        var order = new List<string>();
-        var batch = h.L2.Db.CreateBatch();
-        batch.When(b => b.KeyDeleteAsync(Arg.Any<RedisKey[]>(), Arg.Any<CommandFlags>()))
-             .Do(_ => order.Add("delete"));
-        batch.When(b => b.HashSetAsync(Arg.Any<RedisKey>(), Arg.Any<HashEntry[]>(), Arg.Any<CommandFlags>()))
-             .Do(_ => order.Add("store"));
-        // The same call form the writer uses, so the hook binds to the overload it resolves to.
-        batch.When(b => b.StringSetAsync(Arg.Any<RedisKey>(), Arg.Any<RedisValue>()))
-             .Do(_ => order.Add("cache"));
 
-        await h.StartAsync(Def(W, [S1], [Whitelist("acme")]));
+        await h.HandleAsync(Def(W, [S1], [Whitelist("acme")]));
 
-        Assert.Equal("delete", order.First());
-        Assert.Single(order, "delete");
-        Assert.Contains("store", order);
-        Assert.Contains("cache", order);
-        Assert.False(h.L2.Has(L2ProjectionKeys.CacheEntry(W, "sk-whitelist", "globex")));
+        Assert.False(h.L2.HasHash(L2ProjectionKeys.Workflow(W)));
+        Assert.False(h.L2.Has(L2ProjectionKeys.CacheEntry(W, "sk-whitelist", "acme")));
+        Assert.Empty(h.L2.Members(L2ProjectionKeys.Live()));
+        await h.Publisher.DidNotReceive().PublishAsync(
+            Arg.Any<string>(), Arg.Any<string>(), Arg.Any<OrchestrationStarted>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]

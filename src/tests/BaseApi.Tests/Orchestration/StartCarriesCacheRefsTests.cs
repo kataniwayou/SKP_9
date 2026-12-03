@@ -19,8 +19,9 @@ using Xunit;
 namespace BaseApi.Tests.Orchestration;
 
 /// <summary>
-/// The start message names its caches and the handler reads their rows, so a cache larger than one
-/// broker message still starts its workflow, and the Redis write sees the rows as they are at write time.
+/// The start message names its caches rather than carrying their items, so a cache larger than one broker
+/// message still starts its workflow. The start request uploads the rows before it sends; the handler only checks
+/// each ref's version (<c>StartHandlerVersionTests</c> covers the catch-up of a cache edited in between).
 /// </summary>
 [Collection("Postgres")]
 public sealed class StartCarriesCacheRefsTests(PostgresFixture fixture) : IAsyncLifetime
@@ -91,28 +92,21 @@ public sealed class StartCarriesCacheRefsTests(PostgresFixture fixture) : IAsync
     }
 
     [Fact]
-    public async Task StartHandlerReadsRowsAtWriteTime()
-    {
-        var workflow = Guid.NewGuid();
-        await Store().AppendAsync(_cache, [new CacheItemDto("acme", "Acme")], TestContext.Current.CancellationToken);
-        var definition = Definition(workflow, new CacheRefL1(_cache, _root));
-
-        await Store().AppendAsync(_cache, [new CacheItemDto("late", "Late")], TestContext.Current.CancellationToken);
-        await StartAsync(definition);
-
-        Assert.Equal("Acme", _l2.Value(L2ProjectionKeys.CacheEntry(workflow, _root, "acme")));
-        Assert.Equal("Late", _l2.Value(L2ProjectionKeys.CacheEntry(workflow, _root, "late")));
-    }
-
-    [Fact]
     public async Task StartHandlerSkipsVanishedCache()
     {
+        // A versioned ref whose row is gone by the time the handler runs: skipped with a warning, and the
+        // workflow still starts on what the upload wrote.
         var workflow = Guid.NewGuid();
-        var gone = new CacheRefL1(Guid.NewGuid(), $"gone{Guid.NewGuid():N}");
+        var refs = await new StartCacheUploader(
+                _db, Store(), new L2ProjectionWriter(_l2.Multiplexer, FakeStepRows.Everything()),
+                StartCacheUploadOptions.Default, NullLogger<StartCacheUploader>.Instance)
+            .UploadAsync(workflow, [new CacheRefL1(_cache, _root)], TestContext.Current.CancellationToken);
+        var gone = new CacheRefL1(Guid.NewGuid(), $"gone{Guid.NewGuid():N}", Version: 1);
 
-        await StartAsync(Definition(workflow, new CacheRefL1(_cache, _root), gone));
+        await StartAsync(Definition(workflow, [.. refs, gone]));
 
         Assert.Equal($"[\"{_root}\"]", _l2.HashValue(L2ProjectionKeys.Workflow(workflow), L2ProjectionKeys.RootsField));
         Assert.False(_l2.Has(L2ProjectionKeys.Cache(workflow, gone.Root)));
+        Assert.Contains(workflow.ToString("D"), _l2.Members(L2ProjectionKeys.Live()));
     }
 }

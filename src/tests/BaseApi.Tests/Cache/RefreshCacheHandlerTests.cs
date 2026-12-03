@@ -48,7 +48,7 @@ public sealed class RefreshCacheHandlerTests(PostgresFixture fixture) : IAsyncLi
 
     public async ValueTask InitializeAsync()
     {
-        // ReadAllAsync is raw SQL, so the rows live in a real Postgres.
+        // ReadBatchesAsync is raw SQL, so the rows live in a real Postgres.
         PostgresFixture.SkipUnlessEnabled();
         _db = fixture.NewContext();
 
@@ -65,8 +65,11 @@ public sealed class RefreshCacheHandlerTests(PostgresFixture fixture) : IAsyncLi
         if (_db is not null) await _db.DisposeAsync();
     }
 
-    /// <summary>A workflow bound to the cache and started while the row held only <c>acme</c>.</summary>
-    private async Task<Guid> StartedAsync(bool live = true)
+    /// <summary>
+    /// A workflow bound to the cache and started while the row held <c>acme</c> and a key since removed,
+    /// <c>stale</c>; or, with <paramref name="startedRoot"/>, one whose start recorded a different root.
+    /// </summary>
+    private async Task<Guid> StartedAsync(bool live = true, string? startedRoot = null)
     {
         var workflow = Guid.NewGuid();
         var wf = new WorkflowEntity { Id = workflow, Name = "w", Version = "1.0.0" };
@@ -75,11 +78,12 @@ public sealed class RefreshCacheHandlerTests(PostgresFixture fixture) : IAsyncLi
         _db.Set<WorkflowCaches>().Add(new WorkflowCaches { WorkflowId = workflow, CacheId = _cache });
         await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
-        await new L2ProjectionWriter(_l2.Multiplexer, FakeStepRows.Everything()).WriteAsync(new WorkflowL1(
+        await L2Start.StartedAsync(_l2, new WorkflowL1(
             WorkflowId: workflow,
             EntryStepIds: [S],
             Steps: [new StepL1(S, EntryCondition: 0, ProcessorId: P, Payload: "{}", NextStepIds: [])],
-            Caches: [new CacheL1(_root, new() { ["acme"] = "Acme" })]), TestContext.Current.CancellationToken);
+            Caches: [new CacheL1(startedRoot ?? _root, new() { ["acme"] = "Acme", ["stale"] = "Stale" })]),
+            TestContext.Current.CancellationToken);
 
         if (live)
         {
@@ -89,9 +93,10 @@ public sealed class RefreshCacheHandlerTests(PostgresFixture fixture) : IAsyncLi
         return workflow;
     }
 
-    private Task HandleAsync(Guid cacheId) =>
+    private Task HandleAsync(Guid cacheId, L2ProjectionWriter? writer = null) =>
         new RefreshCacheHandler(
-                _db, new CacheItemsStore(_db, TimeProvider.System, new HttpContextAccessor()), new L2LiveSet(_l2.Multiplexer), new L2ProjectionWriter(_l2.Multiplexer, FakeStepRows.Everything()),
+                _db, new CacheItemsStore(_db, TimeProvider.System, new HttpContextAccessor()), new L2LiveSet(_l2.Multiplexer),
+                writer ?? new L2ProjectionWriter(_l2.Multiplexer, FakeStepRows.Everything()),
                 _guard, NullLogger<RefreshCacheHandler>.Instance)
             .HandleAsync(JsonSerializer.SerializeToUtf8Bytes(new RefreshCache(cacheId), MessagingJson.Options),
                 TestContext.Current.CancellationToken);
@@ -129,6 +134,41 @@ public sealed class RefreshCacheHandlerTests(PostgresFixture fixture) : IAsyncLi
 
         Assert.Equal("Beta", Entry(first, "beta"));
         Assert.Equal("Beta", Entry(second, "beta"));
+    }
+
+    [Fact]
+    public async Task AFullRefreshRewritesEveryLiveBoundWorkflowFromPages()
+    {
+        var first = await StartedAsync();
+        var second = await StartedAsync();
+        var writer = new PagedWriteRecorder(_l2.Multiplexer);
+
+        await HandleAsync(_cache, writer);
+
+        foreach (var workflow in new[] { first, second })
+        {
+            Assert.Equal("Acme (Approved)", Entry(workflow, "acme"));
+            Assert.Equal("Beta", Entry(workflow, "beta"));
+            Assert.Null(Entry(workflow, "stale"));
+            Assert.Equal(new[] { "acme", "beta" }, _l2.Members(L2ProjectionKeys.CacheKeySet(workflow, _root)));
+        }
+
+        // Each target reads the pages for itself.
+        Assert.Equal(
+            new[] { (first, _root, 1), (second, _root, 1) }.OrderBy(w => w.Item1),
+            writer.Writes.OrderBy(w => w.WorkflowId));
+    }
+
+    [Fact]
+    public async Task AFullRefreshSkipsAWorkflowWhoseStartDidNotRecordTheRoot()
+    {
+        var workflow = await StartedAsync(startedRoot: $"labels{Guid.NewGuid():N}");
+        var writer = new PagedWriteRecorder(_l2.Multiplexer);
+
+        await HandleAsync(_cache, writer);
+
+        Assert.Empty(writer.Writes);
+        Assert.DoesNotContain(_l2.Keys(), k => k.Contains(_root, StringComparison.Ordinal));
     }
 
     [Fact]

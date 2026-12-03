@@ -94,8 +94,18 @@ public sealed class StartStopIdempotencyTests
 
         public RecordingWorkflowScheduler Scheduler { get; } = new();
 
-        /// <summary>The API's start: write, join the live set, announce.</summary>
-        public Task ApiStartAsync(WorkflowL1 definition) =>
+        /// <summary>
+        /// The API's start: the request uploads the caches (<see cref="L2Start"/>), then the message, which carries
+        /// none inline, is handled: write, join the live set, announce.
+        /// </summary>
+        public async Task ApiStartAsync(WorkflowL1 definition)
+        {
+            await L2Start.CachesAsync(
+                new L2ProjectionWriter(L2.Multiplexer, FakeStepRows.Everything()), definition, CancellationToken.None);
+            await HandleStartAsync(definition with { Caches = [] });
+        }
+
+        private Task HandleStartAsync(WorkflowL1 definition) =>
             new StartOrchestrationHandler(
                     new L2ProjectionWriter(L2.Multiplexer, FakeStepRows.Everything()),
                     new L2LiveSet(L2.Multiplexer),

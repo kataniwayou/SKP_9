@@ -75,7 +75,7 @@ public sealed class RefreshCacheItemsHandlerTests(PostgresFixture fixture)
             workflowId = workflow.Id;
         }
 
-        await new L2ProjectionWriter(_l2.Multiplexer, FakeStepRows.Everything()).WriteAsync(new WorkflowL1(
+        await L2Start.StartedAsync(_l2, new WorkflowL1(
             WorkflowId: workflowId,
             EntryStepIds: [S],
             Steps: [new StepL1(S, EntryCondition: 0, ProcessorId: P, Payload: "{}", NextStepIds: [])],
