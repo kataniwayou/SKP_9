@@ -56,8 +56,10 @@ export const CACHE_ID = { type: 'string', description: 'The id of the cache (rea
 export const text = (args: Record<string, unknown>, key: string): string => (typeof args[key] === 'string' ? (args[key] as string) : '');
 
 /** The id a tool argument names as a thing of the board, or the failed outcome (`no <what> <id> on the board`). */
-export function onBoard(ctx: ToolContext, what: 'step' | 'cache' | 'workflow', id: string, action: string): { id: Id } | { out: ToolOutcome } {
+export function onBoard(ctx: ToolContext, what: 'step' | 'cache' | 'workflow', id: string, action: string, reveal = true): { id: Id } | { out: ToolOutcome } {
   const table = what === 'step' ? ctx.store.state().steps : what === 'cache' ? ctx.store.state().caches : ctx.store.state().workflows;
+  // a tool that acts on the item shows it first when it is hidden [spec rule 14]; a tool that only reads passes reveal = false
+  if (id !== '' && table[id] && reveal) ctx.commands.reveal([{ kind: what, id }]);
   return id !== '' && table[id] ? { id } : { out: fail(`no ${what} ${id === '' ? '(none given)' : id} on the board`, action) };
 }
 

@@ -132,6 +132,7 @@ const deleteWorkflow: ToolDef = {
     }
     if (answer === undefined) return { kind: 'ask', question: { text: `Delete ${t.name}? It is a ghost until Save; its steps and caches stay.`, choices: ['Delete', 'Cancel'], pin: t.id } };
     if (answer !== 'Delete') return fail('the user declined', `user declined: delete ${t.name}`);
+    ctx.commands.reveal([{ kind: 'workflow', id: t.id }]);
     return applyState(ctx, (b) => deletePicks(b, [{ kind: 'workflow', id: t.id }]), `delete ${t.name}`, `deleted ${t.name}: a ghost until Save (Undo brings it back)`);
   },
 };

@@ -4,7 +4,7 @@ import type { BoardStore } from '../design/boardStore';
 import type { GhostStore } from '../design/ghosts';
 import type { LiveStore } from '../live/liveClient';
 import type { Point } from '../model/geometry';
-import type { CacheRow } from '../design/board';
+import type { CacheRow, ItemRef } from '../design/board';
 import type { Id, Processor } from '../model/graph';
 import type { OutputStore } from '../output/outputStore';
 import type { ChatEntry, Question } from './chatStore';
@@ -24,6 +24,11 @@ export interface ActoCommands {
    * Schemas mode turns on (no board change: Undo does not reverse it).
    */
   setShown(next: Shown): void;
+  /**
+   * Shows what a tool is about to act on, when hidden, as a jump to it does [spec rules 10, 14]; the rows it showed come
+   * back from takeRevealed. A tool that only reads must not call it.
+   */
+  reveal(refs: ItemRef[]): void;
   /** The rows a jump to hidden items showed since the last call (names), then cleared [spec rules 10, 14]. */
   takeRevealed(): string[];
 }

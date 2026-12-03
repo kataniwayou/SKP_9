@@ -382,6 +382,22 @@ describe('set_field on a cache\'s items', () => {
   });
 });
 
+describe('acting on hidden items shows them [spec rule 14]', () => {
+  it('connect between hidden steps reveals both and says so; read_board reveals nothing', async () => {
+    const { ctx, reveals } = setup();
+    await call(ctx, 'set_shown', { workflows: { none: true } });
+    reveals.mockClear();
+    const o = done(await call(ctx, 'connect', { from: 'expand', to: 'lonely' }));
+    expect(reveals).toHaveBeenCalledWith([{ kind: 'step', id: 'expand' }]);
+    expect(reveals).toHaveBeenCalledWith([{ kind: 'step', id: 'lonely' }]);
+    expect(o.result).toMatch(/ · showed .+ to act on them$/);
+    reveals.mockClear();
+    const r = done(await call(ctx, 'read_board'));
+    expect(reveals).not.toHaveBeenCalled();
+    expect(r.result).not.toMatch(/showed/);
+  });
+});
+
 describe('the Schemas mode cards (2026-11-26): the chat does what the user\'s own clicks can do', () => {
   // schemaBoard: sx (input) and sc (config) are wired through p1, which steps run; sh is held by p2, which no step uses; so is an orphan
   const showSchemas = (c: ReturnType<typeof setup>['ctx']) => c.commands.setShown({ ...c.commands.shown(), shownSchemas: Object.keys(c.store.state().schemas) });

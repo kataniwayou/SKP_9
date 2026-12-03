@@ -105,7 +105,7 @@ const readCacheItems: ToolDef = {
     required: ['cache_id'], additionalProperties: false,
   },
   async run(ctx, args) {
-    const c = onBoard(ctx, 'cache', text(args, 'cache_id'), 'read cache items');
+    const c = onBoard(ctx, 'cache', text(args, 'cache_id'), 'read cache items', false);
     if ('out' in c) return c.out;
     const given = ANCHOR_NAMES.filter((k) => args[k] !== undefined && args[k] !== null);
     if (given.length > 1) return fail('give at most one of from, before, after', 'read cache items refused');

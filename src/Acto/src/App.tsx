@@ -456,6 +456,7 @@ export function App(props: AppProps) {
       newWorkflowAt: () => freeTriangleSpot(store.state()),
       shown: () => shownRef.current,
       setShown: applyShown,
+      reveal: (refs) => showPicks(refs),
       takeRevealed: () => revealed.current.splice(0),
     },
   }), [store, api, output, live, session, ghostStore, setSelection, applyShown, focus]);

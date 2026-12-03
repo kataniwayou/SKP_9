@@ -8,6 +8,7 @@ import { createOutputStore } from '../../output/outputStore';
 import { liveStub } from '../../test/liveStub';
 import { memoryStorage } from '../../test/memoryStorage';
 import { DEFAULT_SHOWN, type Shown } from '../../shell/shown';
+import { revealFor } from '../../board/visible';
 import { runTool } from '../runTool';
 import type { ToolContext, ToolOutcome } from '../toolTypes';
 import '../tools';
@@ -27,6 +28,7 @@ export function setup(live: ReturnType<typeof liveStub> = liveStub()) {
   let shown: Shown = DEFAULT_SHOWN;
   let revealed: string[] = [];
   const focus = vi.fn();
+  const reveals = vi.fn();
   const ctx: ToolContext = {
     store, api: api as StudioApi, output, live,
     commands: {
@@ -34,11 +36,13 @@ export function setup(live: ReturnType<typeof liveStub> = liveStub()) {
       shown: () => shown,
       // as the page does: the Schemas mode turned off lets go of the picked schema and processor cards
       setShown: (next) => { shown = next; if (next.shownSchemas.length === 0) picked = picked.filter((p) => p.kind !== 'schema' && p.kind !== 'processor'); },
+      // as the page does: the hidden rows an item needs are ticked, their names kept for takeRevealed
+      reveal: (refs) => { reveals(refs); const r = revealFor(store.state(), [], shown, refs); shown = r.shown; revealed.push(...r.names); },
       takeRevealed: () => { const r = revealed; revealed = []; return r; },
     },
     processors: () => Object.values(store.state().processors), caches: () => [], session: memoryStorage(), newId: () => `n${++n}`,
   };
-  return { ctx, live, api: api as unknown as Record<string, ReturnType<typeof vi.fn>>, store, output, focus };
+  return { ctx, live, api: api as unknown as Record<string, ReturnType<typeof vi.fn>>, store, output, focus, reveals };
 }
 
 export const call = (ctx: ToolContext, name: string, args: object = {}, answer?: string, pin?: string) =>
