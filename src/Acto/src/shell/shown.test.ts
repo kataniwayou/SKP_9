@@ -57,12 +57,11 @@ describe('shown', () => {
 
   it('a schema that moves into a fully ticked group keeps its tick state', () => {
     const b = schemaBoard();
-    const s = base({ shownSchemas: ['sx', 'sc'], schemaGroupsAll: ['wired'] });
+    // wired: sx (ticked) and sc (known, unticked, e.g. it just moved here from held): the group is "all" from before.
+    const s = base({ shownSchemas: ['sx'], schemaGroupsAll: ['wired'] });
     const r = reconcile(s, b, new Set(Object.keys(b.schemas)));
-    expect(r.shownSchemas).toEqual(['sx', 'sc']);
-    const t = base({ shownSchemas: ['sx', 'sc'], schemaGroupsAll: ['wired'] });
-    // 'so' is known (in prev) and unticked: stays unticked although its group state is irrelevant
-    expect(reconcile(t, b, new Set(Object.keys(b.schemas))).shownSchemas).not.toContain('so');
+    expect(r.shownSchemas).toEqual(['sx']);
+    expect(r.schemaGroupsAll).toEqual([]);
   });
 
   it('reconcile returns the same object when nothing changes', () => {

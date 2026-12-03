@@ -70,8 +70,8 @@ const same = (a: readonly string[], b: readonly string[]) => a.length === b.leng
  */
 export function reconcile(s: Shown, b: BoardState, prevSchemaIds: ReadonlySet<Id> | null): Shown {
   const states = schemaStates(b);
-  const hiddenWorkflows = s.hiddenWorkflows.filter((id) => id === NO_WORKFLOW || id in b.workflows);
-  const ticked = new Set(s.shownSchemas.filter((id) => id in b.schemas));
+  const hiddenWorkflows = s.hiddenWorkflows.filter((id) => id === NO_WORKFLOW || Object.hasOwn(b.workflows, id));
+  const ticked = new Set(s.shownSchemas.filter((id) => Object.hasOwn(b.schemas, id)));
   const shownSchemas = [...ticked];
   for (const id of Object.keys(b.schemas)) {
     if (ticked.has(id) || (prevSchemaIds !== null && prevSchemaIds.has(id))) continue;
