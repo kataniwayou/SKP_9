@@ -27,9 +27,10 @@ namespace BaseApi.Service.Features.Orchestration.Projection;
 /// schemas have none.
 /// </para>
 /// <para>
-/// <b>Two halves, two callers.</b> <see cref="WriteCachesAsync"/> writes the caches (the <c>roots</c>
-/// field, each root's marker, key set and entries) and is what the start's HTTP request calls, so it
-/// can verify the upload before it sends the start message. <see cref="WriteDefinitionAsync"/> writes
+/// <b>Two halves, two callers.</b> <see cref="BeginCachesAsync"/>, <see cref="WriteCachePagedAsync"/> per
+/// root and <see cref="FinishCachesAsync"/> write the caches (the <c>roots</c> field, each root's marker,
+/// key set and entries) page by page, and are what the start's HTTP request calls, so it can verify the
+/// upload before it sends the start message. <see cref="WriteDefinitionAsync"/> writes
 /// the definition (the <c>store</c> field, the names, the removed steps' deletes) and never touches a
 /// cache key; the start message's queue handler calls it. <see cref="WriteAsync"/> writes both halves
 /// in one batch, for a start message sent before the split, which still carries its caches.
@@ -60,7 +61,7 @@ internal class L2ProjectionWriter
     }
 
     /// <summary>
-    /// Both halves — what <see cref="WriteCachesAsync"/> and <see cref="WriteDefinitionAsync"/> write —
+    /// Both halves — the caches and what <see cref="WriteDefinitionAsync"/> writes —
     /// in one batch: the path of a start message sent before the split, which still carries its caches.
     /// Both halves' leftovers go in one leading <c>DEL</c>, and the first fault of any command is thrown,
     /// so the requeued message runs the whole method again.
@@ -102,75 +103,64 @@ internal class L2ProjectionWriter
     }
 
     /// <summary>
-    /// The cache half, called by the start's HTTP request before it sends the start message: the
-    /// <c>roots</c> field, and for each root its <c>[]</c> marker, key set and entries, in one batch with
-    /// the leftovers of the previous start (roots no longer bound, items no longer held) deleted first.
-    /// An empty <paramref name="caches"/> still deletes every previously bound root and records
-    /// <c>roots</c> as <c>[]</c>. The <c>store</c> field and the names are not touched.
-    /// <para>
-    /// <b>Faults are reported per root, not thrown.</b> Each root maps to null when every command of
-    /// that root succeeded, or to the first <see cref="RedisServerException"/> among them (an OOM, say).
-    /// A fault of a shared command — the leftovers <c>DEL</c> or the <c>roots</c> <c>HSET</c> — is
-    /// assigned to every root, and thrown when there is no root to carry it. Anything that is not a
-    /// server reply (<see cref="RedisConnectionException"/>, <see cref="RedisTimeoutException"/>,
-    /// cancellation) propagates: the outcome of the whole batch is then unknown.
-    /// </para>
+    /// The start's cache upload, step one of three (Begin → <see cref="WriteCachePagedAsync"/> per root →
+    /// <see cref="FinishCachesAsync"/>): reads the previous start's <c>roots</c> and records
+    /// <c>roots</c> = previous ∪ <paramref name="nextRoots"/> (blank and duplicate roots dropped, the next
+    /// roots first), so every root about to be written is recorded before its first entry exists and a torn
+    /// start leaves nothing a delete or the next start cannot find. Returns the dropped roots: previous minus
+    /// next, for <see cref="FinishCachesAsync"/> to delete. A server reply error throws
+    /// <see cref="RedisServerException"/>.
     /// </summary>
-    public async Task<IReadOnlyDictionary<string, Exception?>> WriteCachesAsync(
-        Guid workflowId, IReadOnlyList<CacheL1> caches, CancellationToken ct)
+    public virtual async Task<IReadOnlyList<string>> BeginCachesAsync(
+        Guid workflowId, IReadOnlyList<string> nextRoots, CancellationToken ct)
     {
-        ArgumentNullException.ThrowIfNull(caches);
+        ArgumentNullException.ThrowIfNull(nextRoots);
         ct.ThrowIfCancellationRequested();
 
         var db = _multiplexer.GetDatabase();
         var workflowKey = L2ProjectionKeys.Workflow(workflowId);
-        var unique = UniqueCaches(caches);
+        var next = UniqueRoots(nextRoots);
+        var previous = UniqueRoots(ReadList(
+            await db.HashGetAsync(workflowKey, L2ProjectionKeys.RootsField).ConfigureAwait(false)));
 
-        var stale = await FindOwnLeftoversAsync(db, workflowId, workflowKey, unique).ConfigureAwait(false);
+        var union = UniqueRoots(next.Concat(previous));
+        await db.HashSetAsync(workflowKey, [RootsEntry(union)]).ConfigureAwait(false);
 
-        var batch = db.CreateBatch();
-        var shared = new List<Task>();
+        var kept = next.ToHashSet(StringComparer.Ordinal);
+        return previous.Where(r => !kept.Contains(r)).ToList();
+    }
 
-        // FIRST — the class summary's discipline.
-        if (stale.Count > 0)
+    /// <summary>
+    /// The start's cache upload, last step: deletes each <paramref name="dropped"/> root in chunks
+    /// (<see cref="L2CacheRoot.DeleteRootAsync"/>, legacy list names included), then records
+    /// <c>roots</c> = <paramref name="nextRoots"/>. Runs even with no next roots, so a start that binds no
+    /// cache still aligns away the previous start's. A server reply error throws
+    /// <see cref="RedisServerException"/>; a rerun of the whole upload repairs it, since Begin still
+    /// recorded every dropped root.
+    /// </summary>
+    public virtual async Task FinishCachesAsync(
+        Guid workflowId, IReadOnlyList<string> nextRoots, IReadOnlyList<string> dropped, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(nextRoots);
+        ArgumentNullException.ThrowIfNull(dropped);
+        ct.ThrowIfCancellationRequested();
+
+        var db = _multiplexer.GetDatabase();
+        foreach (var root in UniqueRoots(dropped))
         {
-            shared.Add(batch.KeyDeleteAsync(stale.ToArray()));
+            await L2CacheRoot.DeleteRootAsync(db, workflowId, root, ct).ConfigureAwait(false);
         }
 
-        shared.Add(batch.HashSetAsync(workflowKey, [RootsEntry(unique)]));
-
-        var perRoot = unique.ToDictionary(
-            c => c.Root, c => QueueCache(batch, workflowId, c).ToList(), StringComparer.Ordinal);
-
-        batch.Execute();
-
-        // Every task settles before any is inspected, so a connection fault queued behind a server
-        // fault is not hidden by it.
-        var all = shared.Concat(perRoot.Values.SelectMany(t => t)).ToList();
-        await Task.WhenAll(all).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
-
-        foreach (var task in all.Where(t => t.IsCanceled || (t.IsFaulted && ServerFault(t) is null)))
-        {
-            await task.ConfigureAwait(false); // rethrows the connection fault, timeout or cancellation
-        }
-
-        var sharedFault = shared.Select(ServerFault).FirstOrDefault(e => e is not null);
-        if (sharedFault is not null && perRoot.Count == 0)
-        {
-            ExceptionDispatchInfo.Throw(sharedFault);
-        }
-
-        return perRoot.ToDictionary(
-            p => p.Key,
-            p => (Exception?)(sharedFault ?? p.Value.Select(ServerFault).FirstOrDefault(e => e is not null)),
-            StringComparer.Ordinal);
+        ct.ThrowIfCancellationRequested();
+        await db.HashSetAsync(L2ProjectionKeys.Workflow(workflowId), [RootsEntry(UniqueRoots(nextRoots))])
+            .ConfigureAwait(false);
     }
 
     /// <summary>
     /// The definition half, called by the start message's queue handler once the caches are in L2:
     /// the <c>store</c> field, the workflow's and its steps' names, and the deletes of the steps this
     /// workflow dropped whose rows are gone, in one batch with the delete first. Never touches the
-    /// <c>roots</c> field or any cache key — those are <see cref="WriteCachesAsync"/>'s.
+    /// <c>roots</c> field or any cache key — those are the cache half's.
     /// </summary>
     public async Task WriteDefinitionAsync(WorkflowL1 workflow, CancellationToken ct)
     {
@@ -201,7 +191,7 @@ internal class L2ProjectionWriter
     /// <summary>
     /// What L2 holds for one cache root right now: whether the root marker exists (<c>EXISTS</c>) and
     /// how many key names its key set records (<c>SCARD</c>). The start's HTTP request reads it after
-    /// <see cref="WriteCachesAsync"/> to verify the upload. Virtual so a test can stage a short read.
+    /// <see cref="FinishCachesAsync"/> to verify the upload. Virtual so a test can stage a short read.
     /// </summary>
     public virtual async Task<(bool RootPresent, long Keys)> ReadCacheStateAsync(Guid workflowId, string root)
     {
@@ -225,9 +215,14 @@ internal class L2ProjectionWriter
             .Select(g => g.First())
             .ToList();
 
-    private static HashEntry RootsEntry(List<CacheL1> caches)
-        => new(L2ProjectionKeys.RootsField,
-            JsonSerializer.Serialize(caches.Select(c => c.Root).ToList(), MessagingJson.Options));
+    /// <summary>Distinct non-blank roots, first occurrence first.</summary>
+    private static List<string> UniqueRoots(IEnumerable<string> roots)
+        => roots.Where(r => !string.IsNullOrWhiteSpace(r)).Distinct(StringComparer.Ordinal).ToList();
+
+    private static HashEntry RootsEntry(List<CacheL1> caches) => RootsEntry(caches.Select(c => c.Root).ToList());
+
+    private static HashEntry RootsEntry(List<string> roots)
+        => new(L2ProjectionKeys.RootsField, JsonSerializer.Serialize(roots, MessagingJson.Options));
 
     private static HashEntry StoreEntry(WorkflowL1 workflow, List<StepL1> steps)
         => new(L2ProjectionKeys.StoreField, JsonSerializer.Serialize(
@@ -298,7 +293,7 @@ internal class L2ProjectionWriter
     /// other; writing it here would hand the running workflow a dictionary its start never had.
     /// </para>
     /// <para>
-    /// <b>The same discipline as <see cref="WriteCachesAsync"/>: one batch, the delete first.</b> The leftovers
+    /// <b>The same discipline as <see cref="WriteAsync"/>: one batch, the delete first.</b> The leftovers
     /// are computed from the root's key list, which this batch overwrites, so a batch torn after the
     /// delete leaves the rerun the same previous state.
     /// </para>

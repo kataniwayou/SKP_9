@@ -275,6 +275,128 @@ public sealed class StartCacheUploaderTests(PostgresFixture fixture) : IAsyncLif
         Assert.StartsWith("1 of 2 caches", ex.Message);
     }
 
+    [Fact]
+    public async Task ADroppedRootIsDeletedAndRootsHoldsOnlyTheNewOnes()
+    {
+        var old = await CacheAsync("o1", "o2");
+        var keep = await CacheAsync("k1");
+        await Uploader().UploadAsync(_workflow, [old, keep], Ct);
+        var added = await CacheAsync("n1");
+
+        await Uploader().UploadAsync(_workflow, [keep, added], Ct);
+
+        Assert.False(_l2.Has(L2ProjectionKeys.Cache(_workflow, old.Root)));
+        Assert.False(_l2.Has(L2ProjectionKeys.CacheEntry(_workflow, old.Root, "o1")));
+        Assert.False(_l2.Has(L2ProjectionKeys.CacheEntry(_workflow, old.Root, "o2")));
+        Assert.Empty(_l2.Members(L2ProjectionKeys.CacheKeySet(_workflow, old.Root)));
+        Assert.Equal([keep.Root, added.Root], Roots());
+        Assert.Equal("K1", _l2.Value(L2ProjectionKeys.CacheEntry(_workflow, keep.Root, "k1")));
+        Assert.Equal("N1", _l2.Value(L2ProjectionKeys.CacheEntry(_workflow, added.Root, "n1")));
+    }
+
+    [Fact]
+    public async Task ATimedOutStartLeavesEveryWrittenRootRecorded()
+    {
+        var a = await CacheAsync("a1");
+        var b = await CacheAsync("b1");
+        var writer = new Stalls(_l2.Multiplexer, b.Root);
+
+        var ex = await Assert.ThrowsAsync<OrchestrationValidationException>(
+            () => Uploader(writer, new StartCacheUploadOptions(TimeSpan.FromMilliseconds(200))).UploadAsync(_workflow, [a, b], Ct));
+
+        var failed = Offending(ex).caches.Single(f => f.cacheId == b.CacheId);
+        Assert.Equal(CacheUploadReasons.TimedOut, failed.reason);
+        Assert.Contains(a.Root, Roots());
+        Assert.Contains(b.Root, Roots());
+    }
+
+    [Fact]
+    public async Task ATimedOutRootReportsItsStoredCount()
+    {
+        var a = await CacheAsync("a1", "a2", "a3");
+
+        var ex = await Assert.ThrowsAsync<OrchestrationValidationException>(
+            () => Uploader(options: new StartCacheUploadOptions(TimeSpan.FromMilliseconds(1))).UploadAsync(_workflow, [a], Ct));
+
+        var f = Assert.Single(Offending(ex).caches);
+        Assert.Equal(CacheUploadReasons.TimedOut, f.reason);
+        Assert.Equal(3, f.expected);
+        Assert.Equal(0, f.written);
+    }
+
+    [Fact]
+    public async Task AnItemRemovedMidUploadDoesNotFailTheVerify()
+    {
+        var c = await CacheAsync("a", "b", "c");
+        await using var other = fixture.NewContext();
+        var remover = new CacheItemsStore(other, TimeProvider.System, new HttpContextAccessor());
+        var writer = new RemovesAfterFirst(_l2.Multiplexer, () => remover.RemoveAsync(c.CacheId, ["c"], Ct));
+
+        var result = await Uploader(writer, StartCacheUploadOptions.Default with { BatchRows = 1 }).UploadAsync(_workflow, [c], Ct);
+
+        Assert.Single(result);
+        Assert.Equal(["a", "b"], _l2.Members(L2ProjectionKeys.CacheKeySet(_workflow, c.Root)));
+    }
+
+    [Fact]
+    public async Task AnOomOnOneRootFailsOnlyThatRoot()
+    {
+        var a = await CacheAsync("a1", "a2");
+        var b = await CacheAsync("b1");
+        _l2.FailWrites(KeysOf(b), new RedisServerException("OOM command not allowed when used memory > 'maxmemory'."));
+
+        var ex = await Assert.ThrowsAsync<OrchestrationValidationException>(
+            () => Uploader().UploadAsync(_workflow, [a, b], Ct));
+
+        var f = Assert.Single(Offending(ex).caches);
+        Assert.Equal(b.CacheId, f.cacheId);
+        Assert.Equal(CacheUploadReasons.OutOfMemory, f.reason);
+        Assert.Equal(["a1", "a2"], _l2.Members(L2ProjectionKeys.CacheKeySet(_workflow, a.Root)));
+        Assert.Equal("A2", _l2.Value(L2ProjectionKeys.CacheEntry(_workflow, a.Root, "a2")));
+    }
+
+    private List<string> Roots()
+        => System.Text.Json.JsonSerializer.Deserialize<List<string>>(
+            _l2.HashValue(L2ProjectionKeys.Workflow(_workflow), L2ProjectionKeys.RootsField)!)!;
+
+    /// <summary>A writer that never finishes writing <c>stalled</c>, until the token cancels.</summary>
+    private sealed class Stalls(IConnectionMultiplexer multiplexer, string stalled)
+        : L2ProjectionWriter(multiplexer, FakeStepRows.Everything())
+    {
+        public override async Task<long> WriteCachePagedAsync(Guid workflowId, string root,
+            IAsyncEnumerable<IReadOnlyList<KeyValuePair<string, string>>> batches, CancellationToken ct)
+        {
+            var written = await base.WriteCachePagedAsync(workflowId, root, batches, ct);
+            if (root == stalled) await Task.Delay(Timeout.Infinite, ct);
+            return written;
+        }
+    }
+
+    /// <summary>A writer that runs <c>afterFirst</c> once the first batch has been handed over.</summary>
+    private sealed class RemovesAfterFirst(IConnectionMultiplexer multiplexer, Func<Task> afterFirst)
+        : L2ProjectionWriter(multiplexer, FakeStepRows.Everything())
+    {
+        public override Task<long> WriteCachePagedAsync(Guid workflowId, string root,
+            IAsyncEnumerable<IReadOnlyList<KeyValuePair<string, string>>> batches, CancellationToken ct)
+            => base.WriteCachePagedAsync(workflowId, root, Wrap(batches, ct), ct);
+
+        private async IAsyncEnumerable<IReadOnlyList<KeyValuePair<string, string>>> Wrap(
+            IAsyncEnumerable<IReadOnlyList<KeyValuePair<string, string>>> batches,
+            [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
+        {
+            var first = true;
+            await foreach (var batch in batches.WithCancellation(ct))
+            {
+                yield return batch;
+                if (first)
+                {
+                    first = false;
+                    await afterFirst();
+                }
+            }
+        }
+    }
+
     /// <summary>A writer whose read-back is bent by <c>shape</c> — a short or marker-less L2 after a clean write.</summary>
     private sealed class ShortRead(IConnectionMultiplexer multiplexer, Func<bool, long, (bool, long)> shape)
         : L2ProjectionWriter(multiplexer, FakeStepRows.Everything())
