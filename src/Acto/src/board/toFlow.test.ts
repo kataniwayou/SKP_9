@@ -3,6 +3,8 @@ import { board, scheduledBoard, schemaBoard } from '../design/boardFixtures';
 import type { Pick } from './selection';
 import type { GhostItem } from '../design/ghosts';
 import { flowIdOf, toFlow, type BoardView } from './toFlow';
+import { visibleOf } from './visible';
+import { DEFAULT_SHOWN } from '../shell/shown';
 
 const view = (over: Partial<BoardView> = {}): BoardView => ({ workflows: [], picks: [], live: () => 'stopped', ...over });
 const twoKeys = () => {
@@ -189,14 +191,15 @@ describe('toFlow', () => {
 
 describe('toFlow: schemas mode', () => {
   const sb = schemaBoard();
+  const allSchemas = (x: typeof sb, ghosts: GhostItem[] = []) => visibleOf(x, ghosts, { ...DEFAULT_SHOWN, shownSchemas: Object.keys(x.schemas) });
   const schemaGhost: GhostItem = { key: 'schema:gone', kind: 'schema', row: { ...sb.schemas.so!, id: 'gone', name: 'gone', at: { x: 1500, y: 400 } } };
   it("without schemas the nodes and edges equal today's", () => {
     const today = toFlow({ ...sb, schemas: {} }, view());
     expect(toFlow(sb, view({ ghosts: [schemaGhost] }))).toEqual(today);
-    expect(toFlow(sb, view({ schemas: false, hotSchema: 'sx', ghosts: [schemaGhost] }))).toEqual(today);
+    expect(toFlow(sb, view({ hotSchema: 'sx', ghosts: [schemaGhost] }))).toEqual(today);
   });
   it('with schemas: one schema node per schema, one processor node per stepless processor, one schemaRef edge per ref with handles ref-<slot> → ref', () => {
-    const { nodes, edges } = toFlow(sb, view({ schemas: true }));
+    const { nodes, edges } = toFlow(sb, view({ visible: allSchemas(sb) }));
     const schemas = nodes.filter((n) => n.type === 'schema');
     expect(schemas.map((n) => n.id).sort()).toEqual(['sc:sc', 'sc:sh', 'sc:so', 'sc:sx']);
     const sx = schemas.find((n) => n.id === 'sc:sx')!;
@@ -227,17 +230,49 @@ describe('toFlow: schemas mode', () => {
     expect(edges.filter((e) => e.type !== 'schemaRef')).toEqual(today.edges);
   });
   it('hotSchema lights only its edges', () => {
-    const { edges } = toFlow(sb, view({ schemas: true, hotSchema: 'sc' }));
+    const { edges } = toFlow(sb, view({ visible: allSchemas(sb), hotSchema: 'sc' }));
     const lit = edges.filter((e) => e.type === 'schemaRef' && (e.data as { lit: boolean }).lit).map((e) => e.id);
     expect(lit).toEqual(['sr:step:expand:config:sc', 'sr:step:fetch:config:sc', 'sr:step:lonely:config:sc']);
   });
   it('picked cards are selected and numbered; a schema ghost is a ghost schema node only in the mode', () => {
     expect(flowIdOf({ kind: 'schema', id: 'sx' })).toBe('sc:sx');
     expect(flowIdOf({ kind: 'processor', id: 'p2' })).toBe('pr:p2');
-    const { nodes } = toFlow(sb, view({ schemas: true, picks: [{ kind: 'schema', id: 'so' }, { kind: 'processor', id: 'p2' }], ghosts: [schemaGhost] }));
+    const { nodes } = toFlow(sb, view({ visible: allSchemas(sb, [schemaGhost]), picks: [{ kind: 'schema', id: 'so' }, { kind: 'processor', id: 'p2' }], ghosts: [schemaGhost] }));
     expect(nodes.find((n) => n.id === 'sc:so')!).toMatchObject({ selected: true, data: { pick: { no: 1, solo: false } } });
     expect(nodes.find((n) => n.id === 'pr:p2')!).toMatchObject({ selected: true, data: { pick: { no: 2, solo: false } } });
     const g = nodes.find((n) => n.id === 'ghost:schema:gone')!;
     expect(g).toMatchObject({ type: 'schema', className: 'ghost', position: { x: 1500, y: 400 }, data: { ghost: true, ghostKey: 'schema:gone' } });
+  });
+});
+
+describe('toFlow: what is visible', () => {
+  const b = board();
+  const vis = (hidden: string[], ghosts: GhostItem[] = []) => visibleOf(b, ghosts, { ...DEFAULT_SHOWN, hiddenWorkflows: hidden });
+  it('hidden workflow: no triangle, entry or cache-line edges', () => {
+    const { nodes, edges } = toFlow(b, view({ visible: vis(['daily']) }));
+    expect(nodes.some((n) => n.id === 'wf:daily')).toBe(false);
+    expect(nodes.some((n) => n.id === 'wf:hourly')).toBe(true);
+    expect(edges.some((e) => e.source === 'wf:daily' || e.target === 'wf:daily')).toBe(false);
+  });
+  it('hidden step: no node; wires touching it dropped', () => {
+    const all = toFlow(b, view());
+    const { nodes, edges } = toFlow(b, view({ visible: vis(['daily', 'hourly']) }));
+    expect(nodes.filter((n) => n.type === 'step').map((n) => n.id)).toEqual(['st:lonely']);
+    expect(all.edges.length).toBeGreaterThan(0);
+    expect(edges).toEqual([]);
+  });
+  it('schemas drawn only when visible.schemasOn, and only the visible ones', () => {
+    const sb = schemaBoard();
+    const some = visibleOf(sb, [], { ...DEFAULT_SHOWN, shownSchemas: ['so'] });
+    const { nodes, edges } = toFlow(sb, view({ visible: some }));
+    expect(nodes.filter((n) => n.type === 'schema').map((n) => n.id)).toEqual(['sc:so']);
+    expect(edges.filter((e) => e.type === 'schemaRef')).toEqual([]);
+    expect(toFlow(sb, view({ visible: visibleOf(sb, [], DEFAULT_SHOWN) })).nodes.some((n) => n.type === 'schema')).toBe(false);
+  });
+  it('ghosts filtered by visible.ghost', () => {
+    const g: GhostItem = { key: 'cache:gone', kind: 'cache', row: { ...b.caches.c1!, id: 'gone' } };
+    const v = { ...vis([]), ghost: () => false };
+    expect(toFlow(b, view({ ghosts: [g], visible: v })).nodes.some((n) => n.id === 'ghost:cache:gone')).toBe(false);
+    expect(toFlow(b, view({ ghosts: [g] })).nodes.some((n) => n.id === 'ghost:cache:gone')).toBe(true);
   });
 });

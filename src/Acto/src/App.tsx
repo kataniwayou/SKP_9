@@ -16,6 +16,8 @@ import { orphanCount, schemaStates, steplessProcessors } from './design/schemaSt
 import { SelectionBar } from './board/SelectionBarView';
 import { toolbarFor } from './board/Toolbar';
 import type { BoardView } from './board/toFlow';
+import { visibleOf } from './board/visible';
+import { DEFAULT_SHOWN } from './shell/shown';
 import { ChatHost } from './chat/ChatHost';
 import { sendToChat } from './chat/useChat';
 import { createChatStore, type ChatStore } from './chat/chatStore';
@@ -379,9 +381,9 @@ export function App(props: AppProps) {
     failed: (key) => store.failures().has(key),
     unsaved: (key) => marks.has(key),
     ghosts,
-    schemas: schemasOn,
+    visible: visibleOf(state, ghosts, { ...DEFAULT_SHOWN, shownSchemas: schemasOn ? Object.keys(state.schemas) : [] }),
   // tick: the problems and failures are read through the store, so a change of theirs is a new view
-  }), [sel, liveState, store, tick, marks, ghosts, schemasOn]);
+  }), [sel, liveState, store, tick, marks, ghosts, schemasOn, state]);
 
   const processors = useMemo(() => Object.values(state.processors).sort((a, b) => a.name.localeCompare(b.name)), [state.processors]);
   const stateNow = useCallback(() => store.state(), [store]);

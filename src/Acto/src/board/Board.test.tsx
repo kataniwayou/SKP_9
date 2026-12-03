@@ -5,6 +5,8 @@ import { board, scheduledBoard, schemaBoard } from '../design/boardFixtures';
 import { Board, type BoardProps } from './Board';
 import type { Pick } from './selection';
 import type { BoardView } from './toFlow';
+import { visibleOf } from './visible';
+import { DEFAULT_SHOWN } from '../shell/shown';
 
 type Props = Record<string, (...a: unknown[]) => void>;
 const seen: { props: Props | null } = { props: null };
@@ -74,7 +76,7 @@ describe('Board', () => {
 
   describe('schemas mode', () => {
     it('draws schema and processor cards with their tags, and the dotted reference wires with their slot letters', async () => {
-      show({ state: schemaBoard(), view: view({ schemas: true }) });
+      show({ state: schemaBoard(), view: view({ visible: visibleOf(schemaBoard(), [], { ...DEFAULT_SHOWN, shownSchemas: Object.keys(schemaBoard().schemas) }) }) });
       const sx = (await screen.findByText('orders-in')).closest('.react-flow__node') as HTMLElement;
       expect(sx).toHaveClass('react-flow__node-schema');
       expect(sx.querySelector('.schema-card')).toHaveTextContent(/SCHEMA/);
@@ -90,7 +92,7 @@ describe('Board', () => {
       expect([...document.querySelectorAll('.schema-ref .schema-ref-slot')].map((t) => t.textContent).sort().join('')).toBe('CCCIIIO');
     });
     it('hovering a schema card thickens its wires', async () => {
-      show({ state: schemaBoard(), view: view({ schemas: true }) });
+      show({ state: schemaBoard(), view: view({ visible: visibleOf(schemaBoard(), [], { ...DEFAULT_SHOWN, shownSchemas: Object.keys(schemaBoard().schemas) }) }) });
       const sc = (await screen.findByText('orders-cfg')).closest('.react-flow__node') as HTMLElement;
       expect(document.querySelectorAll('.schema-ref.lit')).toHaveLength(0);
       fireEvent.mouseEnter(sc);
@@ -325,7 +327,7 @@ describe('Board', () => {
     });
     it('dropping a schema card on a step pushes it aside, and commits it as a schema move', async () => {
       const onMove = vi.fn();
-      show({ onMove, state: schemaBoard(), view: view({ schemas: true }) });
+      show({ onMove, state: schemaBoard(), view: view({ visible: visibleOf(schemaBoard(), [], { ...DEFAULT_SHOWN, shownSchemas: Object.keys(schemaBoard().schemas) }) }) });
       await screen.findByText('orders-in');
       const expand = document.querySelector('.react-flow__node-step[data-id="st:expand"]') as HTMLElement;
       const at = /translate\(([-\d.]+)px, *([-\d.]+)px\)/.exec(expand.style.transform)!;

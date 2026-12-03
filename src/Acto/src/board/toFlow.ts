@@ -12,6 +12,7 @@ import { CACHE_H, CACHE_W, STEP_H, STEP_W, TRIANGLE_H, TRIANGLE_W, TRI_SHAPE_H, 
 import { nodeId } from './connect';
 import { hueOf } from './hues';
 import type { Pick } from './selection';
+import type { Visible } from './visible';
 
 /** What the board shows besides the rows: the selected triangles, the picks, the live reading of each workflow and the ghosts. */
 export interface BoardView {
@@ -28,8 +29,8 @@ export interface BoardView {
   unsaved?: (key: string) => boolean;
   /** Deleted items seen earlier this session: drawn faded at their last place, draggable, not connectable. */
   ghosts?: GhostItem[];
-  /** The Schemas mode: schema cards, processor cards no step uses and the reference wires join the board. Off (or absent) is today's board. */
-  schemas?: boolean;
+  /** What the board draws, from the Show state [spec rules 1-3]. Absent: everything, and the Schemas mode off (today's board). */
+  visible?: Visible;
   /** The schema card under the pointer: its reference wires are drawn thicker. */
   hotSchema?: Id | null;
 }
@@ -108,7 +109,8 @@ export function toFlow(b: BoardState, view: BoardView): { nodes: Node[]; edges: 
   const unsaved = (key: string) => view.unsaved?.(key) ?? false;
   const pickOf = (id: string): PickInfo | undefined => { const no = order.get(id); return no === undefined ? undefined : { no, solo: view.picks.length === 1 }; };
   const running = (wf: Id) => view.live(wf) === 'running';
-  const schemasOn = view.schemas === true;
+  const vis = view.visible;
+  const schemasOn = vis?.schemasOn ?? false;
 
   // a step runs, and its wires flow, while a running workflow reaches it through what actually fires [user, 2026-11-25]: an entry
   // arrow fires only with a cron (none: the orchestrator schedules nothing for it) into a step that is not Never (the fire skips a
@@ -124,6 +126,7 @@ export function toFlow(b: BoardState, view: BoardView): { nodes: Node[]; edges: 
 
   const nodes: Node[] = [];
   for (const w of Object.values(b.workflows)) {
+    if (vis && !vis.workflows.has(w.id)) continue;
     const id = nodeId('workflow', w.id);
     const pick = pickOf(id);
     nodes.push({
@@ -136,6 +139,7 @@ export function toFlow(b: BoardState, view: BoardView): { nodes: Node[]; edges: 
     });
   }
   for (const s of Object.values(b.steps)) {
+    if (vis && !vis.steps.has(s.id)) continue;
     const id = nodeId('step', s.id);
     const pick = pickOf(id);
     const chips: StepChip[] = [];
@@ -157,6 +161,7 @@ export function toFlow(b: BoardState, view: BoardView): { nodes: Node[]; edges: 
     });
   }
   for (const c of Object.values(b.caches)) {
+    if (vis && !vis.caches.has(c.id)) continue;
     const id = nodeId('cache', c.id);
     const pick = pickOf(id);
     nodes.push({
@@ -168,6 +173,7 @@ export function toFlow(b: BoardState, view: BoardView): { nodes: Node[]; edges: 
   if (schemasOn) {
     const states = schemaStates(b);
     for (const row of Object.values(b.schemas)) {
+      if (vis && !vis.schemas.has(row.id)) continue;
       const id = nodeId('schema', row.id);
       const pick = pickOf(id);
       nodes.push({
@@ -177,6 +183,7 @@ export function toFlow(b: BoardState, view: BoardView): { nodes: Node[]; edges: 
       });
     }
     for (const pid of steplessProcessors(b)) {
+      if (vis && !vis.processors.has(pid)) continue;
       const row = b.processors[pid]!;
       const id = nodeId('processor', pid);
       const pick = pickOf(id);
@@ -190,9 +197,10 @@ export function toFlow(b: BoardState, view: BoardView): { nodes: Node[]; edges: 
 
   const edges: Edge[] = [];
   for (const s of Object.values(b.steps)) {
+    if (vis && !vis.steps.has(s.id)) continue;
     for (const to of new Set(s.nextStepIds)) {
       const t = b.steps[to];
-      if (!t) continue;
+      if (!t || (vis && !(vis.steps.has(s.id) && vis.steps.has(to)))) continue;
       const id = edgeIdOf.wire(s.id, to);
       const pick = pickOf(id);
       edges.push({
@@ -205,7 +213,7 @@ export function toFlow(b: BoardState, view: BoardView): { nodes: Node[]; edges: 
   }
   for (const w of Object.values(b.workflows)) {
     for (const sid of new Set(w.entryStepIds)) {
-      if (!b.steps[sid]) continue;
+      if (!b.steps[sid] || (vis && !(vis.workflows.has(w.id) && vis.steps.has(sid)))) continue;
       const id = edgeIdOf.entry(w.id, sid);
       const pick = pickOf(id);
       const idle = idleOf(b, w.id, sid);
@@ -221,7 +229,7 @@ export function toFlow(b: BoardState, view: BoardView): { nodes: Node[]; edges: 
   }
   for (const w of Object.values(b.workflows)) {
     for (const cid of new Set(w.cacheIds)) {
-      if (!b.caches[cid]) continue;
+      if (!b.caches[cid] || (vis && !(vis.workflows.has(w.id) && vis.caches.has(cid)))) continue;
       const id = edgeIdOf.cacheLink(w.id, cid);
       const pick = pickOf(id);
       edges.push({
@@ -234,7 +242,9 @@ export function toFlow(b: BoardState, view: BoardView): { nodes: Node[]; edges: 
 
   if (schemasOn) {
     // drawn from the data, never by hand: not pickable, not deletable [spec rule 4]
+    const drawn = (kind: 'step' | 'processor', id: Id) => (kind === 'step' ? b.steps[id] && vis?.steps.has(id) !== false : vis?.processors.has(id) !== false);
     for (const r of schemaRefs(b)) {
+      if (!drawn(r.owner.kind, r.owner.id) || (vis && !vis.schemas.has(r.schemaId))) continue;
       edges.push({
         id: edgeIdOf.schemaRef(r.owner.kind, r.owner.id, r.slot, r.schemaId), type: 'schemaRef',
         source: nodeId(r.owner.kind, r.owner.id), sourceHandle: `ref-${SLOT_LETTER[r.slot]}`, target: nodeId('schema', r.schemaId), targetHandle: 'ref',
@@ -245,6 +255,7 @@ export function toFlow(b: BoardState, view: BoardView): { nodes: Node[]; edges: 
 
   // ghosts: deleted items at their last place; a ghost edge is drawn only when both ends are on the board (real or ghost)
   const ghosts = (view.ghosts ?? []).filter((g) => {
+    if (vis && !vis.ghost(g)) return false;
     if (g.kind === 'step') return !b.steps[g.row.id];
     if (g.kind === 'cache') return !b.caches[g.row.id];
     if (g.kind === 'workflow') return !b.workflows[g.row.id];
