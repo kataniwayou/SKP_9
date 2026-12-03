@@ -5,7 +5,7 @@ import {
 } from '../helpers';
 import { seed, type Seeded } from '../seed';
 import { expectSchemasOn, orphanBadge, showButton, showSchemas, storedShown } from '../showMenu';
-import { getJson, type Row } from '../stack';
+import { apply, bodyOf, getJson, type Row } from '../stack';
 
 // Regression 13 (user, 2026-11-26): the Schemas mode. One toggle (since 2026-12-03 the Schemas rows of Show ▾) shows schema
 // cards, the processors no step uses and the reference wires between them; orphans alone can be deleted (a ghost until Save); schema and processor cards drag, nudge and
@@ -510,11 +510,40 @@ test('8 · moves save: a real wired schema and a real stepless processor, locati
   const stepless = procs.find((p) => !used.has(p.id) && slots(p).length > 0);
   if (!stepless) test.info().annotations.push({ type: 'skipped half', description: 'no real processor without a step holds a schema: the processor half is skipped' });
 
+  // the real cards go back where they were at the end, pass or fail: every run moved one ~800 units down and kept it there,
+  // and the board's growing extent moved the seed in every framed view (13 · 9 auto-panned, 2026-12-03)
+  const real = [{ table: 'schemas' as const, id: wired!.id }, ...(stepless ? [{ table: 'processors' as const, id: stepless.id }] : [])];
+  const found = await Promise.all(real.map(async (r) => ({ ...r, row: await getJson<Row>(`/${r.table}/${r.id}`) })));
+  try {
+    await moveRealCards(page, wired!, stepless);
+  } finally {
+    await putBack(found);
+  }
+});
+
+/** Puts each real card back at the place it was found, through /model/apply (location only, as an Acto Save sends it). */
+async function putBack(found: { table: 'schemas' | 'processors'; id: string; row: Row }[]) {
+  const changes = [];
+  for (const f of found) {
+    const now = await getJson<Row>(`/${f.table}/${f.id}`);
+    console.log(`[13 · 8] ${f.table} ${f.row.name}: found at ${f.row.boardX}, ${f.row.boardY}; before the put-back ${now.boardX}, ${now.boardY}`);
+    if (now.boardX === f.row.boardX && now.boardY === f.row.boardY) continue;
+    changes.push({ op: 'update' as const, table: f.table, id: f.id, row: { ...bodyOf(now), boardX: f.row.boardX ?? null, boardY: f.row.boardY ?? null }, updatedAt: now.updatedAt as string });
+  }
+  if (changes.length) await apply(changes);
+  for (const f of found) {
+    const back = await getJson<Row>(`/${f.table}/${f.id}`);
+    console.log(`[13 · 8] ${f.table} ${f.row.name}: stored after the put-back ${back.boardX}, ${back.boardY}`);
+    expect([back.boardX, back.boardY], `${f.row.name} is back where it was found`).toEqual([f.row.boardX ?? null, f.row.boardY ?? null]);
+  }
+}
+
+async function moveRealCards(page: Page, wired: Row, stepless: Row | undefined) {
   // the view on the real cards: open, turn the mode on (placing what has no place yet), save those placements, then look there
   await openAt(page);
   await modeOn(page);
   await flushPlacements(page);
-  const cards = [scNode(page, wired!.id), ...(stepless ? [prNode(page, stepless.id)] : [])];
+  const cards = [scNode(page, wired.id), ...(stepless ? [prNode(page, stepless.id)] : [])];
   for (const c of cards) await expect(c).toBeAttached();
 
   for (const card of cards) {
@@ -545,12 +574,12 @@ test('8 · moves save: a real wired schema and a real stepless processor, locati
   expect(requests.filter((r) => /^POST \/api\/v1\/workflows\/[^/]+\/validate$/.test(r)), 'no dry run for a move').toEqual([]);
   expect(requests.filter((r) => /\/diagram$/.test(r)), 'no workflow was touched, so no diagram published').toEqual([]);
   expect(changes.map((c) => `${c.op} ${c.table}`).sort()).toEqual([...(stepless ? ['update processors'] : []), 'update schemas'].sort());
-  test.info().annotations.push({ type: 'moved', description: `schema ${wired!.name} ${wired!.version}${stepless ? `, processor ${stepless.name} ${stepless.version}` : ''}` });
+  test.info().annotations.push({ type: 'moved', description: `schema ${wired.name} ${wired.version}${stepless ? `, processor ${stepless.name} ${stepless.version}` : ''}` });
 
-  const sRow = await getJson<Row>(`/schemas/${wired!.id}`);
+  const sRow = await getJson<Row>(`/schemas/${wired.id}`);
   expect(Math.abs((sRow.boardX as number) - placed[0]!.x)).toBeLessThanOrEqual(1);
   expect(Math.abs((sRow.boardY as number) - placed[0]!.y)).toBeLessThanOrEqual(1);
-  expect(sRow.definition === wired!.definition || JSON.stringify(JSON.parse(String(sRow.definition))) === JSON.stringify(JSON.parse(String(wired!.definition))), 'the definition is unchanged').toBe(true);
+  expect(sRow.definition === wired.definition || JSON.stringify(JSON.parse(String(sRow.definition))) === JSON.stringify(JSON.parse(String(wired.definition))), 'the definition is unchanged').toBe(true);
   if (stepless) {
     const pRow = await getJson<Row>(`/processors/${stepless.id}`);
     expect(Math.abs((pRow.boardX as number) - placed[1]!.x)).toBeLessThanOrEqual(1);
@@ -559,7 +588,7 @@ test('8 · moves save: a real wired schema and a real stepless processor, locati
       expect(pRow[k], `processor ${k} unchanged`).toEqual(stepless[k]);
     }
   }
-});
+}
 
 /**
  * Records, every animation frame from now on, whether the node stays lifted and how thick the given wires are drawn, until
