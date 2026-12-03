@@ -103,6 +103,62 @@ public sealed class CacheItemsStore(BaseDbContext db, TimeProvider clock, IHttpC
             KeysTruncated: truncated);
     }
 
+    /// <summary>
+    /// Makes the cache hold exactly <paramref name="items"/>, in SQL: stamps (and so locks) the cache row, upserts
+    /// the pairs in <see cref="SliceSize"/> slices, then deletes every row whose key was not sent, by anti-join
+    /// against a temp table of the sent keys (dropped at commit). Nothing stored is loaded, so memory follows the
+    /// request, not the cache. A key repeated in <paramref name="items"/> keeps its last value.
+    /// </summary>
+    /// <returns>The cache's new <c>item_count</c>.</returns>
+    public async Task<long> ReplaceAsync(Guid cacheId, IReadOnlyList<CacheItemDto> items, CancellationToken ct)
+    {
+        var (unique, _) = LastWins(items);
+
+        return await InTransactionAsync(async (conn, tx) =>
+        {
+            await StampAsync(conn, tx, cacheId, ct);
+
+            // Same column type and collation as cache_items.key, so the anti-join compares as the table does.
+            var sent = $"replace_keys_{Guid.NewGuid():N}";
+            await using (var create = Command(conn, tx, $"CREATE TEMP TABLE {sent} ON COMMIT DROP AS SELECT key FROM cache_items WHERE false"))
+                await create.ExecuteNonQueryAsync(ct);
+
+            foreach (var slice in Slices(unique, SliceSize))
+            {
+                var sliceKeys = slice.Select(i => i.Key).ToArray();
+                var sliceValues = slice.Select(i => i.Value).ToArray();
+
+                await using (var cmd = Command(conn, tx, UpsertSql, cacheId, sliceKeys))
+                {
+                    cmd.Parameters.Add(new NpgsqlParameter("values", NpgsqlDbType.Array | NpgsqlDbType.Text) { Value = sliceValues });
+                    await cmd.ExecuteNonQueryAsync(ct);
+                }
+
+                await using (var cmd = Command(conn, tx, $"INSERT INTO {sent} (key) SELECT unnest(@keys::text[])", cacheId, sliceKeys))
+                    await cmd.ExecuteNonQueryAsync(ct);
+            }
+
+            await using (var cmd = Command(conn, tx,
+                $"DELETE FROM cache_items ci WHERE ci.cache_id = @id AND NOT EXISTS (SELECT 1 FROM {sent} s WHERE s.key = ci.key)"))
+            {
+                cmd.Parameters.AddWithValue("id", cacheId);
+                await cmd.ExecuteNonQueryAsync(ct);
+            }
+
+            await using (var cmd = Command(conn, tx, "UPDATE caches SET item_count = @n WHERE id = @id"))
+            {
+                cmd.Parameters.AddWithValue("n", (long)unique.Count);
+                cmd.Parameters.AddWithValue("id", cacheId);
+                await cmd.ExecuteNonQueryAsync(ct);
+            }
+
+            await using (var drop = Command(conn, tx, $"DROP TABLE {sent}"))
+                await drop.ExecuteNonQueryAsync(ct);
+
+            return (long)unique.Count;
+        }, ct);
+    }
+
     /// <summary>Drops the keys; a key not stored is reported, not an error. A key repeated in the batch counts once.</summary>
     public async Task<CacheRemoveReport> RemoveAsync(Guid cacheId, IReadOnlyList<string> keys, CancellationToken ct)
     {

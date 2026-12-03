@@ -49,9 +49,9 @@ public sealed class CacheService :
     /// Replaces the row's items, keeps every other field, and sends a refresh so the running workflows
     /// that projected this cache read the new items without a start.
     /// <para>
-    /// <b>The replace takes the cache row's lock first</b> (<c>SELECT … FOR UPDATE</c>, the first statement
-    /// of its transaction), the same lock append and remove take, so a replace and an append serialize on the
-    /// row and <c>item_count</c> always equals the rows the cache holds.
+    /// <b>The replace is SQL in the store</b> (<see cref="CacheItemsStore.ReplaceAsync"/>): it stamps the cache
+    /// row first, which takes the lock append and remove take, so a replace and an append serialize on the
+    /// row and <c>item_count</c> always equals the rows the cache holds. No stored row is loaded.
     /// </para>
     /// <para>
     /// <b>The send follows the commit.</b> The refresh handler reads the rows, so a message that could
@@ -67,20 +67,9 @@ public sealed class CacheService :
     {
         await _itemsValidator.ValidateAndThrowAsync(dto, ct);
 
-        var joined = DbContext.Database.CurrentTransaction is not null;
-        await using var own = joined ? null : await DbContext.Database.BeginTransactionAsync(ct);
-
-        // The lock first, then the load: what is diffed is what no other writer can change until the commit.
-        await DbContext.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM caches WHERE id = {id} FOR UPDATE", ct);
-        var row = await DbContext.Set<CacheEntity>().Include(c => c.Items)
-            .FirstOrDefaultAsync(c => c.Id == id, ct)
+        await _store.ReplaceAsync(id, dto.Items, ct);
+        var row = await DbContext.Set<CacheEntity>().AsNoTracking().FirstOrDefaultAsync(c => c.Id == id, ct)
             ?? throw new NotFoundException(nameof(CacheEntity), id);
-
-        CacheItems.Apply(DbContext, row, dto.Items);
-        row.ItemCount = row.Items.Count;
-        await DbContext.SaveChangesAsync(ct);
-        if (own is not null) await own.CommitAsync(ct);
-
         var updated = _cacheMapper.ToRead(row);
 
         await _refresh.SendFullAsync(id, ct);

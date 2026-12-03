@@ -108,6 +108,63 @@ public sealed class CacheItemsStoreTests(PostgresFixture fixture)
         Assert.NotEqual(before["b"], after["b"]);
     }
 
+    [Fact]
+    public async Task ReplaceAddsOverwritesAndRemoves()
+    {
+        var id = await NewCacheAsync();
+        await using var db = fixture.NewContext();
+        await Store(db).AppendAsync(id, Items(("a", "1"), ("b", "2"), ("c", "3")), Ct);
+
+        var count = await Store(db).ReplaceAsync(id, Items(("a", "1"), ("b", "22"), ("d", "4")), Ct);
+
+        Assert.Equal(3, count);
+        Assert.Equal(new Dictionary<string, string> { ["a"] = "1", ["b"] = "22", ["d"] = "4" }, await StoredAsync(id));
+        Assert.Equal(3, (await CacheAsync(id)).ItemCount);
+    }
+
+    [Fact]
+    public async Task ReplaceWithNothingEmptiesTheCache()
+    {
+        var id = await NewCacheAsync();
+        await using var db = fixture.NewContext();
+        await Store(db).AppendAsync(id, Items(("a", "1"), ("b", "2")), Ct);
+
+        var count = await Store(db).ReplaceAsync(id, [], Ct);
+
+        Assert.Equal(0, count);
+        Assert.Empty(await StoredAsync(id));
+        Assert.Equal(0, (await CacheAsync(id)).ItemCount);
+    }
+
+    [Fact]
+    public async Task ReplaceMovesTheRowVersion()
+    {
+        var id = await NewCacheAsync();
+        await using var db = fixture.NewContext();
+        var before = await CacheXminAsync(id);
+
+        await Store(db).ReplaceAsync(id, Items(("a", "1")), Ct);
+
+        Assert.NotEqual(before, await CacheXminAsync(id));
+    }
+
+    [Fact]
+    public async Task ReplaceOfAMissingCacheIsNotFound()
+    {
+        PostgresFixture.SkipUnlessEnabled();
+        await using var db = fixture.NewContext();
+        await Assert.ThrowsAsync<NotFoundException>(() => Store(db).ReplaceAsync(Guid.NewGuid(), Items(("a", "1")), Ct));
+    }
+
+    private async Task<string> CacheXminAsync(Guid id)
+    {
+        await using var db = fixture.NewContext();
+        // ToListAsync, not SingleAsync: Single composes a LIMIT subquery that renames the columns.
+        return (await db.Database.SqlQueryRaw<XminRow>(
+            "SELECT id::text AS \"Key\", xmin::text AS \"Xmin\" FROM caches WHERE id = {0}", id)
+            .ToListAsync(Ct)).Single().Xmin;
+    }
+
     private async Task<Dictionary<string, string>> XminsAsync(Guid id)
     {
         await using var db = fixture.NewContext();

@@ -5,7 +5,7 @@ namespace BaseApi.Service.Features.Cache;
 /// database itself refuses a key twice.
 /// <para>
 /// Like the junctions it deliberately does not derive from <c>BaseEntity</c>: it has no audit fields and
-/// no <c>xmin</c> of its own. A change to it marks its cache Modified instead (<see cref="CacheItems.Apply"/>),
+/// no <c>xmin</c> of its own. A change to it stamps its cache instead (<see cref="CacheItemsStore"/>),
 /// so the cache's <c>UpdatedAt</c> and <c>xmin</c> answer for its items.
 /// </para>
 /// </summary>
