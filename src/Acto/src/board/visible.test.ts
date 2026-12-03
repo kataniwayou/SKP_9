@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { BoardState } from '../design/board';
 import type { GhostItem } from '../design/ghosts';
 import { DEFAULT_SHOWN, NO_WORKFLOW, type Shown } from '../shell/shown';
-import { menuRows, visibleOf, workflowsOfStep } from './visible';
+import { menuRows, pickVisible, revealFor, visibleOf, workflowsOfStep } from './visible';
 
 interface Fx {
   wfs?: Record<string, { entry: string[]; caches?: string[] }>;
@@ -146,5 +146,45 @@ describe('menuRows', () => {
       ['S2', 'wired', 'O · normalizer, O · x', false],
       ['S1', 'wired', 'I · normalizer, I · x', true],
     ]);
+  });
+});
+
+describe('pickVisible and revealFor [spec rules 9, 10]', () => {
+  // w-b (named "alpha") and w-a (named "zulu") both reach s; only zulu reaches t; c is listed by both
+  const two = mk({
+    wfs: { 'w-a': { entry: ['s', 't'], caches: ['c'] }, 'w-b': { entry: ['s'], caches: ['c'] } },
+    steps: { s: { proc: 'p' }, t: {}, parked: {} },
+    caches: ['c', 'free'],
+    procs: { p: { i: 'wired' }, q: { i: 'held' } },
+    schemas: { wired: {}, held: {}, orphan: {} },
+  });
+  two.workflows['w-a']!.name = 'zulu';
+  two.workflows['w-b']!.name = 'alpha';
+  const none = show({ hiddenWorkflows: ['w-a', 'w-b', NO_WORKFLOW] });
+
+  it('pickVisible follows what is drawn; wires need both ends', () => {
+    const v = visibleOf(two, [], show({ hiddenWorkflows: ['w-a'] }));
+    expect(pickVisible({ kind: 'step', id: 's' }, v, [])).toBe(true);
+    expect(pickVisible({ kind: 'step', id: 't' }, v, [])).toBe(false);
+    expect(pickVisible({ kind: 'wire', from: 's', to: 't' }, v, [])).toBe(false);
+    expect(pickVisible({ kind: 'entry', workflowId: 'w-b', stepId: 's' }, v, [])).toBe(true);
+    expect(pickVisible({ kind: 'schema', id: 'orphan' }, v, [])).toBe(false);
+  });
+
+  it('a step: its first workflow by name; a cache: the first listing one; a step in none: No workflow', () => {
+    expect(revealFor(two, [], none, [{ kind: 'step', id: 's' }])).toEqual({ shown: show({ hiddenWorkflows: ['w-a', NO_WORKFLOW] }), names: ['alpha'] });
+    expect(revealFor(two, [], none, [{ kind: 'cache', id: 'c' }]).names).toEqual(['alpha']);
+    expect(revealFor(two, [], none, [{ kind: 'step', id: 'parked' }]).shown.hiddenWorkflows).toEqual(['w-a', 'w-b']);
+    expect(revealFor(two, [], none, [{ kind: 'workflow', id: 'w-a' }, { kind: 'step', id: 't' }]).names).toEqual(['zulu']);
+  });
+
+  it('a schema ticks its own row; a wired one also shows a step that uses it; shown items change nothing', () => {
+    const r = revealFor(two, [], none, [{ kind: 'schema', id: 'wired' }]);
+    expect(r.shown.shownSchemas).toEqual(['wired']);
+    expect(r.shown.hiddenWorkflows).toEqual(['w-a', NO_WORKFLOW]);
+    expect(r.names).toEqual(['wired 1', 'alpha']);
+    expect(revealFor(two, [], none, [{ kind: 'processor', id: 'q' }]).shown.shownSchemas).toEqual(['held']);
+    const all = show({});
+    expect(revealFor(two, [], all, [{ kind: 'step', id: 's' }, { kind: 'ghost', key: 'step:x' }])).toEqual({ shown: all, names: [] });
   });
 });

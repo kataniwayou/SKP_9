@@ -2,7 +2,8 @@ import type { Id } from '../model/graph';
 import { reachOf, type BoardState, type Slot } from '../design/board';
 import type { GhostItem } from '../design/ghosts';
 import { heldBy, schemaRefs, schemaStates, steplessProcessors, type SchemaState } from '../design/schemaStates';
-import { NO_WORKFLOW, type Shown } from '../shell/shown';
+import { NO_WORKFLOW, setSchemas, setWorkflows, type Shown } from '../shell/shown';
+import type { Pick } from './selection';
 import { SLOT_LETTER } from './toFlow';
 
 /** What the board draws, from the Show state [spec rules 1-3]. `ghost` answers for a ghost item. */
@@ -128,4 +129,76 @@ export function menuRows(b: BoardState, s: Shown, running: (wf: Id) => boolean):
   }));
   sc.sort((x, y) => GROUP_ORDER.indexOf(x.group) - GROUP_ORDER.indexOf(y.group) || cmp(x.name, y.name) || cmp(x.version, y.version) || cmp(x.id, y.id));
   return { workflows: wf, schemas: sc };
+}
+
+/** Whether a pick is drawn [spec rule 9]: a wire, entry arrow or cache line by both its ends; a ghost no longer there counts as drawn. */
+export function pickVisible(p: Pick, vis: Visible, ghosts: readonly GhostItem[]): boolean {
+  switch (p.kind) {
+    case 'workflow': return vis.workflows.has(p.id);
+    case 'step': return vis.steps.has(p.id);
+    case 'cache': return vis.caches.has(p.id);
+    case 'schema': return vis.schemas.has(p.id);
+    case 'processor': return vis.processors.has(p.id);
+    case 'wire': return vis.steps.has(p.from) && vis.steps.has(p.to);
+    case 'entry': return vis.workflows.has(p.workflowId) && vis.steps.has(p.stepId);
+    case 'cacheLink': return vis.workflows.has(p.workflowId) && vis.caches.has(p.cacheId);
+    case 'ghost': { const g = ghosts.find((x) => x.key === p.key); return !g || vis.ghost(g); }
+  }
+}
+
+/**
+ * Jumping to hidden items brings them back [spec rule 10]: a step's first workflow A-Z by name (No workflow for a step in
+ * none), a cache's first listing workflow A-Z, a workflow itself, a schema its own row (a wired one also a step that
+ * uses it), a processor card the first schema it holds. A ghost is left as it is. `names` are the rows shown, in order.
+ */
+export function revealFor(b: BoardState, ghosts: readonly GhostItem[], s: Shown, picks: readonly Pick[]): { shown: Shown; names: string[] } {
+  let cur = s;
+  const names: string[] = [];
+  const reach = workflowsOfStep(b);
+  const vis = () => visibleOf(b, ghosts, cur);
+  const firstByName = (ids: readonly Id[]) => [...ids].sort((x, y) => cmp(b.workflows[x]!.name, b.workflows[y]!.name) || cmp(x, y))[0];
+  const workflow = (id: string) => {
+    if (id !== NO_WORKFLOW && !b.workflows[id]) return;
+    if (!cur.hiddenWorkflows.includes(id)) return;
+    cur = setWorkflows(cur, [id], true);
+    names.push(id === NO_WORKFLOW ? 'steps in no workflow' : b.workflows[id]!.name);
+  };
+  const step = (id: Id) => {
+    if (!b.steps[id] || vis().steps.has(id)) return;
+    workflow(firstByName(reach.get(id) ?? []) ?? NO_WORKFLOW);
+  };
+  const cache = (id: Id) => {
+    if (!b.caches[id] || vis().caches.has(id)) return;
+    workflow(firstByName(Object.values(b.workflows).filter((w) => w.cacheIds.includes(id)).map((w) => w.id)) ?? NO_WORKFLOW);
+  };
+  const schema = (id: Id) => {
+    if (!b.schemas[id] || vis().schemas.has(id)) return;
+    if (!cur.shownSchemas.includes(id)) {
+      cur = setSchemas(cur, [id], true);
+      names.push(`${b.schemas[id]!.name} ${b.schemas[id]!.version}`);
+    }
+    if (vis().schemas.has(id)) return;
+    const users = schemaRefs(b).filter((r) => r.owner.kind === 'step' && r.schemaId === id).map((r) => r.owner.id)
+      .sort((x, y) => cmp(b.steps[x]!.name, b.steps[y]!.name) || cmp(x, y));
+    if (users[0]) step(users[0]);
+  };
+  for (const p of picks) {
+    switch (p.kind) {
+      case 'workflow': workflow(p.id); break;
+      case 'step': step(p.id); break;
+      case 'cache': cache(p.id); break;
+      case 'schema': schema(p.id); break;
+      case 'processor': {
+        if (vis().processors.has(p.id)) break;
+        const held = schemaRefs(b).filter((r) => r.owner.kind === 'processor' && r.owner.id === p.id).map((r) => r.schemaId).sort();
+        if (held[0]) schema(held[0]);
+        break;
+      }
+      case 'wire': step(p.from); step(p.to); break;
+      case 'entry': workflow(p.workflowId); step(p.stepId); break;
+      case 'cacheLink': workflow(p.workflowId); cache(p.cacheId); break;
+      case 'ghost': break;
+    }
+  }
+  return { shown: cur, names };
 }
