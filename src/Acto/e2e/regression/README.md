@@ -53,7 +53,7 @@ a workflow the run made, and the teardown fails the run if a real row changed be
 | U | Inspector read-only forms, chips, Undo/Redo locked (`2ed57a3e`) | 13 · Inspector |
 | W | A dragged card stays lifted and a dragged schema's wires stay thick: hover is not followed mid-drag, and a board derived anew mid-drag keeps the drag (2026-11-26) | 13 · a dragged card stays lifted |
 | X | Turning the Schemas mode on fits the board to every schema and processor card; off keeps the view (2026-11-26) | 13 · turning the mode on frames the board |
-| Y | The chat follows the Schemas rules: set_schemas_mode; pick, move, delete (orphans alone) and copy of cards as the board allows; read_board gives the cards (2026-11-26) | `e2e/chat-schemas.spec.ts` (real model); chat tool unit tests |
+| Y | The chat follows the Schemas rules: set_shown ticks schema rows (set_schemas_mode went with the Show ▾ menu, 2026-12-03); pick, move, delete (orphans alone) and copy of cards as the board allows; read_board gives the cards, each with shown (drawn) and ticked (2026-11-26) | `e2e/chat-schemas.spec.ts` (real model); chat tool unit tests |
 | V | Real workflows keep running after real schema and processor locations are saved | 14 (ES, live) |
 
 ## Last full run — 2026-11-26
