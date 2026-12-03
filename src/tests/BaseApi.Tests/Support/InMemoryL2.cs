@@ -116,7 +116,7 @@ internal sealed class InMemoryL2
     }
 
     /// <summary>
-    /// From now on, every <c>StringSetAsync</c>, <c>SetAddAsync</c> and <c>HashSetAsync</c> — on the
+    /// From now on, every <c>StringSetAsync</c>, <c>SetAddAsync</c>, <c>HashSetAsync</c> and <c>SetCombineAndStoreAsync</c> (on its destination key) — on the
     /// database and on its batches — whose key matches <paramref name="keyMatches"/> returns a task
     /// faulted with <paramref name="ex"/> and stores nothing. Models a server refusing writes (OOM) or a
     /// connection dropping, for one cache root or for all keys.

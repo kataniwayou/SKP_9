@@ -167,7 +167,23 @@ public sealed class InMemoryL2Tests
         var l2 = new InMemoryL2();
         await l2.Db.SetAddAsync("live", ["a"]);
         await l2.Db.SetAddAsync("run", ["a"]);
+        await l2.Db.SetAddAsync("stale", ["x"]);
         await l2.Db.SetCombineAndStoreAsync(SetOperation.Difference, "stale", "live", "run", CommandFlags.None);
         Assert.Empty(l2.Members("stale"));
+    }
+
+    [Fact]
+    public async Task FailWritesFaultsSetCombineOnTheDestinationOnly()
+    {
+        var l2 = new InMemoryL2();
+        await l2.Db.SetAddAsync("live", ["a", "b"]);
+        await l2.Db.SetAddAsync("run", ["a"]);
+        l2.FailWrites(k => k == "stale", new RedisServerException("OOM command not allowed"));
+
+        await Assert.ThrowsAsync<RedisServerException>(
+            () => l2.Db.SetCombineAndStoreAsync(SetOperation.Difference, "stale", "live", "run", CommandFlags.None));
+
+        var n = await l2.Db.SetCombineAndStoreAsync(SetOperation.Difference, "other", "live", "run", CommandFlags.None);
+        Assert.Equal(1, n);
     }
 }
