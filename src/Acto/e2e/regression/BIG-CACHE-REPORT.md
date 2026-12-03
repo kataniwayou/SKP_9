@@ -97,22 +97,26 @@ Run notes:
 ## Paged upload, 2026-12-03
 
 Spec `docs/superpowers/specs/2026-12-03-paged-cache-upload-design.md` (acceptance 1 and 4), BaseApi at `ab49a3d4` deployed to dev
-(scale to 0, image import, scale to 1; no overlap). BaseApi limit **512Mi**, unchanged. Working set = cgroup `memory.current` −
-`inactive_file`, read inside the BaseApi container every 0.5 s (no metrics-server on dev; the 02c92334 series are the same cgroup files).
+(scale to 0, image import, scale to 1; no overlap). BaseApi limit **512Mi**, Redis untouched (`maxmemory` 144mb, container 192Mi).
+Working set = cgroup `memory.current` − `inactive_file`, read inside the BaseApi container every 0.5 s (no metrics-server on dev; the
+02c92334 series read the same files). Data: 350,000 items shaped like `SKP Big Artist` (`SKP Big Artist 0000001`..`0350000`, values
+`<key> (Approved v1)`), bound to a one-step outcome-recorder test workflow with no cron, deleted afterwards.
+
+Incident: a first attempt with the 1M cache and `CONFIG SET maxmemory 700mb` got Redis OOM-killed by its 192Mi container limit
+(07:52:08Z), wiping L2; the chain and napole were restarted by the user, and this run used a cache that fits 144mb instead.
 
 | # | Scenario | Threshold | Measured | Result |
 |---|---|---|---|---|
-| P0 | Live spec 22 (`ACTO_E2E_LIVE=1 SKP_OOM=1`), on the new BaseApi | all pass, test 5 included | 5 passed (34.7 s); `maxmemory` 144mb afterwards | PASS |
-| P1 | Start of a workflow bound to the 1M short-artist cache (`SKP Big Artist 0000001`..`1000000`, values `<key> (Approved v1)`), through Acto/nginx, Redis `maxmemory` raised to 700mb | 202 within 30 s; peak − idle < 50 MB; no BaseApi OOM | **Redis was OOM-killed** (exit 137, 07:52:08Z) about 11 s into the upload: `CONFIG SET maxmemory 700mb` lifts Redis's own cap but its container limit is still **192Mi**. The start answered **500** (`redisOp: ListLiveWorkflows`, connection reset) after 17.1 s. BaseApi up to then: idle 385.7 MB (just after building the 1M cache over HTTP), peak 403.1 MB at +3.2 s, rise **17.4 MB**; no BaseApi restart | NOT MEASURED (blocked) |
-| P2 | Full refresh (`PUT …/items`, ~400k short items) while live | peak − idle < 50 MB; entries = rows; stale keys gone | not run: P1 never went live | NOT RUN |
-| P3/P4 | Start and full refresh of a 200k × 500-character cache | as P1/P2 | not run | NOT RUN |
+| P0 | Live spec 22 (`ACTO_E2E_LIVE=1 SKP_OOM=1`) on the new BaseApi | all pass, test 5 included | 5 passed (34.7 s) | PASS |
+| P1 | Start of the 350k workflow through Acto/nginx (Redis used 1.9 MB before) | 202 within 30 s; rise < 50 MB | 202 in **3.13 s**, live at 3.16 s; idle **369.9 MB**, peak **414.1 MB** at +3.7 s, rise **44.2 MB**; L2 compare: 350,000 rows = SCARD, 0 wrong entries, marker `[]`, no run/stale set left | PASS |
+| P2 | Full refresh: `PUT …/items` of 320,000 items (26.9 MB body: 300,000 kept with new values, 20,000 new, 50,000 removed) while live (Redis used 78.4 MB before) | rise < 50 MB; entries = rows; stale keys gone | PUT 200 in **7.05 s**, L2 converged **9.91 s** after the PUT began (2.86 s after it returned); idle **412.9 MB**, peak **495.4 MB** at +9.3 s (`memory.current` 504.4 MB of 536.9 MB), rise **82.5 MB**; compare: 320,000 rows = SCARD, 0 wrong, 50,000 removed keys all gone, no run/stale set left | FAIL (memory); correctness PASS |
 
 Run notes:
 
-- **The 11-27 test raised Redis's container limit (192Mi → 1700Mi) as well as `maxmemory`**; this run was allowed only `CONFIG SET`. With
-  the container at 192Mi, a Redis holding the 1M cache (hundreds of MB) cannot exist, so acceptance 1 cannot be measured on dev without
-  raising the Redis statefulset's memory limit (a restart, which wipes L2 for every running workflow).
-- The kill restarted Redis: L2 was wiped for every workflow (the live set was empty afterwards) and `maxmemory` came back at 144mb from
-  the statefulset args. The test workflow, step and cache were deleted; nothing of them is left in L2.
-- What the partial run shows: during the 11 s of paged writes before the kill BaseApi rose 17.4 MB over idle, against 6Gi needed by the
-  one-batch writer on 11-27 for the 1M × 500-character cache. Not a measurement of acceptance 1.
+- P2's memory has two humps: +49 MB at +0.7 s while the PUT's 26.9 MB body is received and bound (447 MB held until the PUT returns),
+  then 447 → 495 MB (+48 MB) during the refresh's L2 write, back to 423 MB at +9.8 s. Measured from the plateau after the PUT, the
+  refresh itself adds about 48 MB; measured from idle, as the threshold says, it is 82.5 MB.
+- BaseApi's idle working set crept up across the run without coming back: 337 MB before the build, 369 MB after it, 413 MB after
+  the start, 458 MB (anon 367 MB) after cleanup. No restart. Likely retained server-GC memory, not proven; the next large operation
+  starts with about 55 MB to spare under 512Mi.
+- 200k × 500 characters was skipped: it does not fit Redis's 144mb.
