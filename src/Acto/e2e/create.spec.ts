@@ -3,6 +3,7 @@ import {
   caNode, cacheEdge, cacheTool, drawCacheLink, drawEntry, drawWire, dropTool, entryEdge, field, inspector, openAt, outLine, regionPoint, renameTo,
   saveButton, stNode, toolbar, toolboxStep, PROC_A, PROC_B, wfNode, wireEdge, workflowTool, pickStep, selectWorkflowAlone,
 } from './helpers';
+import { baseline } from './stack';
 
 // Spec §7: the toolbox drops (a triangle, a cache, a step), a wire, an entry arrow from the tip, a cache link from the back, and the
 // refusals of duplicates. Nothing here is saved: no request reaches BaseAPI (the guard would fail the test).
@@ -47,11 +48,13 @@ test('the toolbox drops a triangle, a cache and a step where they are dropped, e
   await expect(toolbar(page, 'step').getByRole('button')).toHaveText(['Copy', 'Delete']);
   expect(await unsavedCount(page)).toBe(n0 + 3);
 
-  // a second triangle and cache count up from the first
+  // a second triangle takes the next free name: the lowest untitled-N that neither the stack's workflows nor the first triangle hold
+  // (the stack may have gaps, e.g. real untitled and untitled-3: then the first is untitled-2 and the second untitled-4)
   const wf2 = await dropTool(page, workflowTool(page), 'workflow', await regionPoint(page, { x: 100, y: 260 }));
-  const a = await wfNode(page, wf).locator('.tri-nm').innerText();
-  const c = await wfNode(page, wf2).locator('.tri-nm').innerText();
-  expect(Number(c.replace(/\D/g, ''))).toBe(Number(a.replace(/\D/g, '')) + 1);
+  const taken = new Set([...baseline().snapshot.workflows.map((w) => w.name), await wfNode(page, wf).locator('.tri-nm').innerText()]);
+  let next = 'untitled';
+  for (let n = 2; taken.has(next); n++) next = `untitled-${n}`;
+  await expect(wfNode(page, wf2).locator('.tri-nm')).toHaveText(next);
   expect(await unsavedCount(page)).toBe(n0 + 4);
 });
 

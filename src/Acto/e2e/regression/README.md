@@ -165,4 +165,6 @@ that answers its Snapshot with a stale picture; the GET endpoints are always the
 hub (every triangle and heart compared to the GETs), one half unanswered (kept, red line), the hub down (poll), and the top bar: one
 size, one line, 6 px gaps in every state, and Discard · Pull · Push · Take stored · Keep mine end to end (theme toggle excluded).
 Run 2026-12-03, headed: 5 passed; all 5 fail on the code before the change. Full `npx playwright test e2e --headed`: 189 passed, 56
-skipped, 2 failed that fail identically before the change (`create.spec.ts:15`, `regression/2-shared.spec.ts:81`).
+skipped, 2 failed that fail identically before the change (`create.spec.ts:15`, `regression/2-shared.spec.ts:81`). Both were the
+tests' own: the stack's workflow names have a gap (`untitled`, `untitled-3`), so the second new triangle is `untitled-4`, not the first
+plus one; and since `80a4eb56` both shared-step payloads have two top-level keys. Fixed the same day; both specs pass headed (9/9).

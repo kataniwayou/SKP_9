@@ -94,7 +94,8 @@ test('every shared-entity combination: shared entry, wires-only sharing, entry-o
     await pickStep(page, id.s);
     await expect(childLabels(page, 'Step')).toHaveText([N.w1]);
     await expect(await payloadOf(page, N.w1)).toHaveValue(pretty(PAY.w1));
-    await expect(stNode(page, id.s).locator('.key-chip')).toHaveText('◆ 1 key');
+    // both payloads have two top-level keys (handler, whitelists) since the whitelist roles (80a4eb56); the editor above tells them apart
+    await expect(stNode(page, id.s).locator('.key-chip')).toHaveText('◆ 2 keys');
     await selectWorkflowAlone(page, id.w2);
     await pickStep(page, id.s);
     await expect(childLabels(page, 'Step')).toHaveText([N.w2]);
@@ -103,7 +104,7 @@ test('every shared-entity combination: shared entry, wires-only sharing, entry-o
     // both triangles: one chip per workflow, each with that workflow's keys; T and U hold no payload of either
     await selectWorkflowAlone(page, id.w1);
     await wfNode(page, id.w2).locator('.tri-nm').click({ modifiers: ['Control'] });
-    await expect(stNode(page, id.s).locator('.key-chip')).toHaveText([`◆ 1 key · ${N.w1}`, `◆ 2 keys · ${N.w2}`]);
+    await expect(stNode(page, id.s).locator('.key-chip')).toHaveText([`◆ 2 keys · ${N.w1}`, `◆ 2 keys · ${N.w2}`]);
     await expect(stNode(page, id.t).locator('.key-chip')).toHaveCount(0);
     await expect(stNode(page, id.u).locator('.key-chip')).toHaveCount(0);
     // W3 reaches T only through U's wire: no assignment there, only ＋ Create (no Payload editor, as Studio)
