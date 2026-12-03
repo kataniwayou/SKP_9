@@ -20,6 +20,7 @@
   - Migration: no `acto.shown` and `acto.schemas === '1'` → every schema ticked; then `acto.schemas` is removed.
   - A storage that throws or holds junk gives the default state. Search text and open/closed are not stored.
 - **Default state.** Every workflow row ticked, no schema row ticked. The button is filled (`.on`) whenever the state differs from it.
+- **Placement (user, 2026-12-03).** Show ▾ and Board only sit in the top bar `.topbar-actions`, before Discard, with top-bar sizing (26px, 12.5px, padding 0 12px, 6px gaps); nothing overlays the board.
 - **Button.**
   - Text `Show`, placed before Board only, with the red orphan count always shown.
   - `shown/total` workflows when any workflow row is unticked; the shown-schema count when any schema is ticked.
