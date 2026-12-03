@@ -216,9 +216,11 @@ internal class L2ProjectionWriter
     /// <para>
     /// <b>The order is what makes a torn run safe to rerun</b> (spec §2): a legacy JSON list is copied into
     /// the key set; the <c>[]</c> marker is written; each batch SADDs its names to both the live key set and
-    /// this run's run set (TTL refreshed) and only then SETs its entries, in that order inside the batch
-    /// because a pipelined batch torn part-way leaves a prefix applied (a name without its entry is harmless,
-    /// an entry without its name is never found again), and the batch is awaited before the next is read;
+    /// this run's run set (TTL refreshed) in one awaited round trip, and only once every one of those
+    /// succeeded SETs its entries in a second (a name without its entry is harmless, an entry without its
+    /// name is never found again; one pipeline would not do, since a torn batch leaves a prefix applied and
+    /// under <c>noeviction</c> a refused SADD can be followed by an accepted SET), and the page is settled
+    /// before the next is read;
     /// only then are the names the key set holds but the run did not write (<c>SDIFFSTORE</c>)
     /// deleted, chunk by chunk, entry first and name second; last the run and stale sets go. Kept keys are
     /// overwritten in place and removed ones go only after every new one is in, so a running workflow never
@@ -253,30 +255,38 @@ internal class L2ProjectionWriter
             ct.ThrowIfCancellationRequested();
             if (page is null || page.Count == 0) continue;
 
-            var batch = db.CreateBatch();
             var names = page.Select(p => p.Key).ToList();
 
-            // Names BEFORE entries: a batch is pipelined, not MULTI, and a torn one leaves a prefix applied.
-            // With the SADDs first that prefix can hold a recorded name without its entry (harmless: the next
-            // run or a delete handles it), never an entry no key set records.
-            var writes = new List<Task>(QueueKeySet(batch, setKey, names));
+            // Round trip 1, the names, settled before any entry is sent. Not one pipeline with the entries: a
+            // torn batch leaves a prefix applied, and under noeviction Redis judges each command on its own, so a
+            // refused SADD could be followed by an accepted SET, an entry no key set records. A refused name
+            // throws here, before its page's entries exist.
+            var nameBatch = db.CreateBatch();
+            var nameWrites = new List<Task>(QueueKeySet(nameBatch, setKey, names));
 
             // The run set is fresh per run, so the sum of its SADD replies is the distinct count across batches.
-            var runAdds = QueueKeySet(batch, runKey, names).ToList();
-            writes.AddRange(runAdds);
+            var runAdds = QueueKeySet(nameBatch, runKey, names).ToList();
+            nameWrites.AddRange(runAdds);
             if (runAdds.Count > 0)
             {
-                writes.Add(batch.KeyExpireAsync(runKey, L2CacheRoot.RunSetTtl, ExpireWhen.Always, CommandFlags.None));
+                nameWrites.Add(nameBatch.KeyExpireAsync(runKey, L2CacheRoot.RunSetTtl, ExpireWhen.Always, CommandFlags.None));
             }
 
+            nameBatch.Execute();
+            await SettleAsync(nameWrites, ct).ConfigureAwait(false);
+            written += runAdds.Sum(t => t.Result);
+
+            // Round trip 2, the entries, every name of the page now recorded. An empty key is written but
+            // recorded in neither set nor counted, as the old writer did.
+            var entryBatch = db.CreateBatch();
+            var entryWrites = new List<Task>(page.Count);
             foreach (var (key, value) in page)
             {
-                writes.Add(batch.StringSetAsync(L2ProjectionKeys.CacheEntry(workflowId, root, key), value));
+                entryWrites.Add(entryBatch.StringSetAsync(L2ProjectionKeys.CacheEntry(workflowId, root, key), value));
             }
 
-            batch.Execute();
-            await SettleAsync(writes, ct).ConfigureAwait(false);
-            written += runAdds.Sum(t => t.Result);
+            entryBatch.Execute();
+            await SettleAsync(entryWrites, ct).ConfigureAwait(false);
         }
 
         await db.SetCombineAndStoreAsync(SetOperation.Difference, staleKey, setKey, runKey).ConfigureAwait(false);

@@ -124,6 +124,35 @@ public sealed class CachePagedWriteTests
     }
 
     [Fact]
+    public async Task ARefusedNameMeansNoEntryOfThatPageIsWritten()
+    {
+        // With noeviction Redis judges each command on its own: a refused SADD can be followed by an
+        // accepted SET. Only the live key set's SADD of page 2 is refused here; the run-set SADD and the
+        // entry SETs would be accepted. Were they all in one pipeline, "c" would be written and recorded nowhere.
+        var l2 = new InMemoryL2();
+        var keySetAdds = 0;
+        l2.FailWrites(k => k == KeySet && ++keySetAdds == 2, new RedisServerException("OOM command not allowed"));
+
+        await Assert.ThrowsAsync<RedisServerException>(() => Writer(l2).WriteCachePagedAsync(W, Root,
+            Pages(new Dictionary<string, string> { ["a"] = "1" }, new() { ["b"] = "2", ["c"] = "3" }), Ct));
+
+        Assert.Equal("1", l2.Value(Entry("a")));
+        Assert.False(l2.Has(Entry("b")));
+        Assert.False(l2.Has(Entry("c")));
+        AssertEveryEntryRecorded(l2);
+    }
+
+    private static void AssertEveryEntryRecorded(InMemoryL2 l2)
+    {
+        var members = l2.Members(KeySet).ToHashSet(StringComparer.Ordinal);
+        var prefix = L2ProjectionKeys.Cache(W, Root) + ":";
+        foreach (var key in l2.Keys().Where(k => k.StartsWith(prefix, StringComparison.Ordinal)))
+        {
+            Assert.Contains(key[prefix.Length..], members);
+        }
+    }
+
+    [Fact]
     public async Task AKeptKeyIsNeverMissingBetweenBatches()
     {
         var l2 = await SeededAsync(new() { ["a"] = "1", ["b"] = "2" });
