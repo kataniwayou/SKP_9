@@ -154,13 +154,17 @@ test('with the hub down (Acto polls), Pull still reads the live state and says s
   await expect(status(page, id.wf!)).toHaveAttribute('data-status', 'stopped');
 });
 
-/** Every top-bar button shown: one height, one font size, one vertical centre, 6 px apart, none wrapped onto another line. */
+/**
+ * Every top-bar button shown: one height, one font size, one vertical centre, 6 px apart, none wrapped onto another line.
+ * Show ▾ and Board only come first [user, 2026-12-03]; Show's counts change with the cluster, so it is named `Show`.
+ */
 async function expectOneSize(page: Page, expected: string[]) {
-  const boxes = await page.locator('.topbar-actions > button').evaluateAll((els) => els.map((e) => {
+  const boxes = await page.locator('.topbar-actions > button, .topbar-actions > .show-wrap > button').evaluateAll((els) => els.map((e) => {
     const r = e.getBoundingClientRect(); const cs = getComputedStyle(e);
-    return { text: (e.textContent ?? '').trim(), top: r.top, height: r.height, left: r.left, right: r.right, font: cs.fontSize, padding: cs.paddingLeft };
+    const text = e.classList.contains('show-menu') ? 'Show' : (e.textContent ?? '').trim();
+    return { text, top: r.top, height: r.height, left: r.left, right: r.right, font: cs.fontSize, padding: cs.paddingLeft };
   }));
-  expect(boxes.map((b) => b.text)).toEqual(expected);
+  expect(boxes.map((b) => b.text)).toEqual(['Show', 'Board only', ...expected]);
   for (const b of boxes) {
     expect(b, `${b.text}: height`).toMatchObject({ height: 26, font: '12.5px', padding: '12px' });
     expect(Math.abs(b.top - boxes[0]!.top), `${b.text}: same line`).toBeLessThan(0.5);

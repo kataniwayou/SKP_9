@@ -8,6 +8,7 @@ import type { CacheRow } from '../design/board';
 import type { Id, Processor } from '../model/graph';
 import type { OutputStore } from '../output/outputStore';
 import type { ChatEntry, Question } from './chatStore';
+import type { Shown } from '../shell/shown';
 
 /** What the chat can ask of the page beyond the stores: the board's view and the picks. */
 export interface ActoCommands {
@@ -16,9 +17,18 @@ export interface ActoCommands {
   setPicks(picks: Pick[]): void;
   picks(): Pick[];
   newWorkflowAt(): Point;            // a free spot on the board, for new_workflow
-  /** Whether the board's Schemas mode is on: schema and processor cards are drawn and can be picked, moved and deleted. */
+  /** What the board shows [spec rules 1-3]: the Show menu's state. */
+  shown(): Shown;
+  /**
+   * Changes what the board shows, as the menu does: saved, picks on what it hides dropped, and the cards placed when the
+   * Schemas mode turns on (no board change: Undo does not reverse it).
+   */
+  setShown(next: Shown): void;
+  /** The rows a jump to hidden items showed since the last call (names), then cleared [spec rules 10, 14]. */
+  takeRevealed(): string[];
+  /** Whether the board's Schemas mode is on (any schema ticked). Until set_shown: Task 6 removes it. */
   schemasMode(): boolean;
-  /** Turns the Schemas mode on or off, as the toggle above the board does (no board change: Undo does not reverse it). */
+  /** Ticks every schema (on) or none (off). Until set_shown: Task 6 removes it. */
   setSchemasMode(on: boolean): void;
 }
 

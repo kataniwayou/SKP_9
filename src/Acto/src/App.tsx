@@ -16,8 +16,9 @@ import { orphanCount, schemaStates, steplessProcessors } from './design/schemaSt
 import { SelectionBar } from './board/SelectionBarView';
 import { toolbarFor } from './board/Toolbar';
 import type { BoardView } from './board/toFlow';
-import { visibleOf } from './board/visible';
-import { DEFAULT_SHOWN } from './shell/shown';
+import { menuRows, pickVisible, revealFor, visibleOf } from './board/visible';
+import { hueOf } from './board/hues';
+import { isDefault, readShown, reconcile, setSchemas, setWorkflows, writeShown, type Shown } from './shell/shown';
 import { ChatHost } from './chat/ChatHost';
 import { sendToChat } from './chat/useChat';
 import { createChatStore, type ChatStore } from './chat/chatStore';
@@ -48,7 +49,6 @@ import { readView, writeView, type SavedView } from './session/view';
 import { DiscardButton, KeepMineButton, PullButton, SaveButton, TakeStoredButton } from './shell/SaveButton';
 import { Shell } from './shell/Shell';
 import type { PanelId } from './shell/panelLayout';
-import { readSchemasMode, writeSchemasMode } from './shell/schemasMode';
 import { applyTheme, saveTheme, savedTheme, type Theme } from './shell/theme';
 import { dropOnBoard, parseToolboxDrag } from './toolbox/drag';
 import { ToolboxPanel } from './toolbox/ToolboxPanel';
@@ -85,9 +85,6 @@ function trimmed(s: SelectionState, b: BoardState, ghosts: readonly GhostItem[])
   const workflows = s.workflows.filter((id) => b.workflows[id]);
   return picks.length === s.picks.length && workflows.length === s.workflows.length ? s : { workflows, picks };
 }
-
-/** Whether a pick belongs to the Schemas mode: a schema or processor card, or a schema's ghost. */
-const schemaPick = (p: Pick) => p.kind === 'schema' || p.kind === 'processor' || (p.kind === 'ghost' && p.key.startsWith('schema:'));
 
 /** Whether a schema card or a card of a processor no step uses has no place yet (Discard, say, brought back BaseAPI's nulls). */
 function unplacedCards(b: BoardState): boolean {
@@ -130,10 +127,15 @@ export function App(props: AppProps) {
   const askChat = useCallback((text: string) => { reveal.current?.('chat'); sendToChat(chat, text); }, [chat]);
 
   const [loaded, setLoaded] = useState(false);
-  // the Schemas mode [spec rule 1]: remembered per browser; a ref for the key handlers
-  const [schemasOn, setSchemasOn] = useState(() => readSchemasMode(storage));
+  // the board was read at startup: what is shown is reconciled only with a board BaseAPI gave (a failed load is empty)
+  const boardRead = useRef(false);
+  // what the board shows [spec rules 1-3, 8]: remembered per browser; refs for the key handlers and the chat
+  const [shown, setShownState] = useState<Shown>(() => readShown(storage));
+  const shownRef = useRef(shown);
+  const schemasOn = shown.shownSchemas.length > 0;
   const schemasRef = useRef(schemasOn);
-  schemasRef.current = schemasOn;
+  // the names rule 10 showed since the chat last asked [spec rule 14]
+  const revealed = useRef<string[]>([]);
   const [sel, setSel] = useState<SelectionState>(() => saved?.selection ?? NONE);
   const selRef = useRef(sel);
   selRef.current = sel;
@@ -164,6 +166,7 @@ export function App(props: AppProps) {
       if (r.ok) {
         // base stays BaseAPI's rows (nulls kept): the placed locations are unsaved, go out with the next Save, and are no undo step
         store.load(r.value, placeMissing(r.value));
+        boardRead.current = true;
         output.log(`Board loaded: ${plural(Object.keys(r.value.workflows).length, 'workflow')}`, 'ok');
       } else output.log(failLine({ what: 'Could not load the board', reason: describeError(r.error), fix: 'reload the page once BaseAPI answers', by: 'user' }), 'error');
       setLoaded(true);
@@ -175,10 +178,55 @@ export function App(props: AppProps) {
     const v = viewport.current;
     if (v) writeView(storage, { ...v, selection: s });
   }, [storage]);
+
+  /**
+   * What is shown changes [spec rule 8]: saved, and the Schemas mode turned on places the cards with no place, or lying
+   * over a block, first, as a layout change (saved with the next Save, no undo step) [2026-11-26 rules 9, 10].
+   */
+  const commitShown = useCallback((next: Shown) => {
+    const was = shownRef.current;
+    if (next === was) return;
+    shownRef.current = next;
+    schemasRef.current = next.shownSchemas.length > 0;
+    setShownState(next);
+    writeShown(storage, next);
+    if (was.shownSchemas.length === 0 && next.shownSchemas.length > 0) store.place(settledPlaces(store.state(), ghostStore.ghosts()));
+  }, [storage, store, ghostStore]);
+
+  /** Shows what the picks need first [spec rule 10]: ticks only add, so nothing picked goes out of view. */
+  const showPicks = useCallback((picks: readonly Pick[]) => {
+    const r = revealFor(store.state(), ghostStore.ghosts(), shownRef.current, picks);
+    if (r.names.length === 0) return;
+    revealed.current.push(...r.names);
+    commitShown(r.shown);
+  }, [store, ghostStore, commitShown]);
+
   const setSelection = useCallback((next: SelectionState) => {
+    showPicks([...next.picks, ...next.workflows.map((id): Pick => ({ kind: 'workflow', id }))]);
     selRef.current = next; setSel(next); persist(next);
     nudgeSeq.current++;
-  }, [persist]);
+  }, [persist, showPicks]);
+
+  /** A change of what is shown, from the menu, the chat or a Pull: picks on what it hides are dropped [spec rule 9]. */
+  const applyShown = useCallback((next: Shown) => {
+    if (next === shownRef.current) return;
+    commitShown(next);
+    const ghostsNow = ghostStore.ghosts();
+    const vis = visibleOf(store.state(), ghostsNow, next);
+    const picks = selRef.current.picks.filter((p) => pickVisible(p, vis, ghostsNow));
+    if (picks.length !== selRef.current.picks.length) setSelection(withPicks(selRef.current, picks));
+  }, [commitShown, ghostStore, store, setSelection]);
+
+  // the board changed (load, Pull, Discard, an edit): rows that went lose their ticks, new ones start as rule 7 says
+  const prevSchemaIds = useRef<ReadonlySet<Id> | null>(null);
+  useEffect(() => {
+    if (!loaded || !boardRead.current) return;
+    const first = prevSchemaIds.current === null;
+    const next = reconcile(shownRef.current, state, prevSchemaIds.current);
+    prevSchemaIds.current = new Set(Object.keys(state.schemas));
+    if (next !== shownRef.current) applyShown(next);
+    else if (first) writeShown(storage, next); // the migrated state is kept under its new key at once
+  }, [loaded, state, applyShown, storage]);
 
   // a picked thing that leaves the board (deleted, undone away) leaves the selection; so does a ghost restored or removed
   useEffect(() => {
@@ -187,22 +235,6 @@ export function App(props: AppProps) {
     if (s !== selRef.current) { selRef.current = s; setSel(s); persist(s); }
   }, [loaded, state, ghosts, persist]);
 
-  /**
-   * The Schemas toggle [spec rules 9, 10]. On: the cards with no place, or lying over a block, are placed or pushed aside
-   * first, as a layout change (saved with the next Save, no undo step). Off: the cards and wires go, and so do their picks;
-   * the draft, the ghosts and unsaved moves stay.
-   */
-  const toggleSchemas = useCallback(() => {
-    const on = !schemasRef.current;
-    if (on) store.place(settledPlaces(store.state(), ghostStore.ghosts()));
-    else {
-      const picks = selRef.current.picks.filter((p) => !schemaPick(p));
-      if (picks.length !== selRef.current.picks.length) setSelection(withPicks(selRef.current, picks));
-    }
-    schemasRef.current = on;
-    setSchemasOn(on);
-    writeSchemasMode(storage, on);
-  }, [store, ghostStore, storage, setSelection]);
   // the mode left on: the board as loaded is settled once; later, a card that lost its place (Discard) is given one
   const settledAtLoad = useRef(false);
   useEffect(() => {
@@ -381,9 +413,28 @@ export function App(props: AppProps) {
     failed: (key) => store.failures().has(key),
     unsaved: (key) => marks.has(key),
     ghosts,
-    visible: visibleOf(state, ghosts, { ...DEFAULT_SHOWN, shownSchemas: schemasOn ? Object.keys(state.schemas) : [] }),
+    visible: visibleOf(state, ghosts, shown),
   // tick: the problems and failures are read through the store, so a change of theirs is a new view
-  }), [sel, liveState, store, tick, marks, ghosts, schemasOn, state]);
+  }), [sel, liveState, store, tick, marks, ghosts, shown, state]);
+
+  // the Show menu's rows and the board chip [spec rules 4, 6]
+  const rows = useMemo(() => menuRows(state, shown, (wf) => statusOf(liveState, wf) === 'running'), [state, shown, liveState]);
+  const real = rows.workflows.filter((w) => w.group !== 'none');
+  const chip = rows.workflows.some((w) => !w.shown)
+    ? `board · ${real.filter((w) => w.shown).length} of ${real.length} workflows shown`
+    : `board · ${real.length} workflows`;
+  const showMenu = {
+    rows, orphans: orphanCount(state), isDefault: isDefault(shown),
+    onWorkflows: (ids: string[], on: boolean) => applyShown(setWorkflows(shownRef.current, ids, on)),
+    onSchemas: (ids: Id[], on: boolean) => applyShown(setSchemas(shownRef.current, ids, on)),
+    hue: (wf: string) => hueOf(sel, wf) ?? undefined,
+  };
+  /** A jump to an item on the board (an Inspector chip, the chat's focus) shows it first [spec rule 10]. */
+  const center = useCallback((r: ItemRef) => { showPicks([r]); boardCenter.current?.(r); }, [showPicks]);
+  const focus = useCallback((workflowId: Id, stepIds?: Id[]) => {
+    showPicks([{ kind: 'workflow', id: workflowId }, ...(stepIds ?? []).map((id): Pick => ({ kind: 'step', id }))]);
+    boardFocus.current?.(workflowId, stepIds);
+  }, [showPicks]);
 
   const processors = useMemo(() => Object.values(state.processors).sort((a, b) => a.name.localeCompare(b.name)), [state.processors]);
   const stateNow = useCallback(() => store.state(), [store]);
@@ -394,33 +445,37 @@ export function App(props: AppProps) {
     processors: () => Object.values(store.state().processors),
     caches: () => Object.values(store.state().caches),
     commands: {
-      focus: (workflowId, stepIds) => boardFocus.current?.(workflowId, stepIds),
+      focus,
       setPicks: (picks) => setSelection(withPicks(selRef.current, picks)),
       picks: () => selRef.current.picks,
       newWorkflowAt: () => freeTriangleSpot(store.state()),
-      schemasMode: () => schemasRef.current,
-      setSchemasMode: (on) => { if (on !== schemasRef.current) toggleSchemas(); },
+      shown: () => shownRef.current,
+      setShown: applyShown,
+      takeRevealed: () => revealed.current.splice(0),
+      // until the chat's set_shown replaces set_schemas_mode: the mode is any schema ticked; on ticks every one, off none
+      schemasMode: () => shownRef.current.shownSchemas.length > 0,
+      setSchemasMode: (on) => applyShown({ ...shownRef.current, shownSchemas: on ? Object.keys(store.state().schemas) : [] }),
     },
-  }), [store, api, output, live, session, ghostStore, setSelection, toggleSchemas]);
+  }), [store, api, output, live, session, ghostStore, setSelection, applyShown, focus]);
 
   return (
     <LiveStoreProvider value={live}>
       <OutputProvider store={output}>
         <div className="acto">
-          <header className="topbar"><span className="brand">Act<span>o</span></span>
-            <div className="topbar-actions">
+          <Shell
+            brand={<span className="brand">Act<span>o</span></span>}
+            actions={<>
               <DiscardButton unsaved={store.unsaved().size} saving={store.saving()} onDiscard={discard} />
               <PullButton saving={store.saving()} onPull={() => { void pullAll(api, store, output, live).then((r) => { if (r === 'clean') output.log('Pulled: a push would go through', 'ok'); else if (r === 'nothing') output.log('Pulled: nothing to push', 'ok'); }); }} />
               <SaveButton unsaved={store.unsaved().size} saving={store.saving()} blocked={store.saveBlocked()} onSave={() => { void saveBoard(api, store, output, ghostStore); }} />
               <TakeStoredButton count={store.stale().length} saving={store.saving()} onTake={() => { void takeStored(api, store, output); }} />
               <KeepMineButton count={store.stale().length} saving={store.saving()} onKeep={() => { void keepMine(api, store, output); }} />
               <button type="button" className="pbtn theme-toggle" onClick={toggleTheme}>{theme === 'dark' ? 'Light' : 'Dark'}</button>
-            </div>
-          </header>
-          <Shell
+            </>}
             storage={storage}
             marks={{ output: outputLines, chat: chatEntries }}
-            schemas={{ on: schemasOn, orphans: orphanCount(state), toggle: toggleSchemas }}
+            show={showMenu}
+            chip={chip}
             inspectorNote={sel.picks.length > 1 ? `${sel.picks.length} selected`
               : sel.picks[0] ? (pickName(sel.picks[0], state, ghostStore) ?? '') : ''}
             toolbox={<ToolboxPanel processors={processors} />}
@@ -429,7 +484,7 @@ export function App(props: AppProps) {
               : <Board state={state} view={view} onPick={onPick} onBoxPick={onBoxPick} onMove={onMove} onBend={onBend} onCacheBend={onCacheBend} onMoveGhosts={onMoveGhosts} onConnect={onConnect} onDropData={onDropData}
                   toolbar={toolbar} bar={barView} settled={loaded} focusRef={boardFocus} centerRef={boardCenter} stateNow={stateNow} onViewChange={onViewChange}
                   {...(saved ? { initialView: { x: saved.x, y: saved.y, zoom: saved.zoom } } : {})} />}
-            inspector={<InspectorPanel store={store} selection={sel} ghosts={ghostStore} onPicks={onInspectorPicks} onCenter={(r) => boardCenter.current?.(r)} api={api} />}
+            inspector={<InspectorPanel store={store} selection={sel} ghosts={ghostStore} onPicks={onInspectorPicks} onCenter={center} api={api} />}
             output={<OutputPanel onAsk={askChat} askBlocked={!loaded ? 'The board is still loading' : chatBusy ? 'The chat is busy: answer or stop it first' : null} />}
             revealRef={reveal}
             chat={<ChatHost chat={chat} ctx={chatCtx} ready={loaded} storage={storage} {...(props.aiFetch ? { fetchFn: props.aiFetch } : {})} />}

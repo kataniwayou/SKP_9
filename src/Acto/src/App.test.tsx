@@ -2,8 +2,8 @@ import { act, createEvent, fireEvent, render, screen, waitFor, within } from '@t
 import { describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 import type { StudioApi } from './api/client';
-import { boardApi, fakeApi } from './board/testApi';
-import { processorDto, schemaDto } from './api/fixtures';
+import { boardApi, boardLists, fakeApi } from './board/testApi';
+import { processorDto, schemaDto, stepDto, workflowDto } from './api/fixtures';
 import { liveStub } from './test/liveStub';
 import { memoryStorage } from './test/memoryStorage';
 
@@ -18,6 +18,8 @@ const saveButton = () => screen.getByRole('button', { name: /^Push/ });
 const inToolbar = () => within(document.querySelector('.toolbar') as HTMLElement);
 const toolbarLabels = () => [...document.querySelectorAll('.toolbar button')].map((b) => b.textContent);
 const loaded = () => screen.findByText('Board loaded: 2 workflows');
+const showButton = () => screen.getByRole('button', { name: /^Show/ });
+
 // real steps: ghost step cards are not counted
 const steps = () => document.querySelectorAll('.react-flow__node-step:not(.ghost)').length;
 const ghost = (key: string) => screen.queryByTestId(`rf__node-ghost:${key}`);
@@ -417,25 +419,148 @@ describe('App', () => {
     });
   });
 
+  describe('the Show menu [spec rules 4-10]', () => {
+    // weekly's only step is solo; lonely (no workflow) wires to solo, so lonely's Inspector has a chip that opens solo
+    const showApi = (over: Parameters<typeof boardApi>[0] = {}) => {
+      const base = boardLists();
+      return boardApi({
+        workflows: [...base.workflows, workflowDto({ id: 'weekly', name: 'weekly', entryStepIds: ['solo'], boardX: 0, boardY: 600 } as object)],
+        steps: [...base.steps.map((s) => (s.id === 'lonely' ? { ...s, nextStepIds: ['solo'] } : s)), stepDto('solo', { name: 'solo', boardX: 300, boardY: 600 } as object)],
+        ...over,
+      });
+    };
+    const shownOf = (st: Storage) => JSON.parse(st.getItem('acto.shown')!) as { hiddenWorkflows: string[]; shownSchemas: string[]; schemaGroupsAll: string[] };
+    const loaded3 = () => screen.findByText('Board loaded: 3 workflows');
+    const openShow = () => fireEvent.click(showButton());
+    const pull = () => fireEvent.click(screen.getByRole('button', { name: 'Pull' }));
+
+    it('menu hides a workflow; reload keeps it', async () => {
+      const storage = view();
+      const first = renderApp(showApi(), { storage });
+      await loaded3();
+      openShow();
+      fireEvent.click(screen.getByRole('checkbox', { name: 'weekly' }));
+      await waitFor(() => expect(screen.queryByTestId('rf__node-wf:weekly')).toBeNull());
+      expect(screen.queryByTestId('rf__node-st:solo')).toBeNull();
+      expect(screen.getByTestId('rf__node-wf:daily')).toBeInTheDocument();
+      expect(shownOf(storage).hiddenWorkflows).toEqual(['weekly']);
+      expect(showButton()).toHaveClass('on');
+      first.unmount();
+      renderApp(showApi(), { storage });
+      await loaded3();
+      expect(screen.queryByTestId('rf__node-wf:weekly')).toBeNull();
+      expect(screen.getByTestId('rf__node-wf:hourly')).toBeInTheDocument();
+      expect(showButton()).toHaveTextContent('2/3');
+    });
+
+    it('a pull that removes a hidden workflow drops its id', async () => {
+      const storage = memoryStorage({ 'acto.view': JSON.stringify({ x: 0, y: 0, zoom: 1, selection: null }),
+        'acto.shown': JSON.stringify({ hiddenWorkflows: ['weekly'], shownSchemas: [], schemaGroupsAll: [] }) });
+      const api = showApi();
+      renderApp(api, { storage });
+      await loaded3();
+      // the load keeps the hidden id: weekly is on the board
+      expect(shownOf(storage).hiddenWorkflows).toEqual(['weekly']);
+      const base = boardLists();
+      (api.listWorkflows as unknown as ReturnType<typeof vi.fn>).mockResolvedValue({ ok: true, value: base.workflows });
+      (api.listSteps as unknown as ReturnType<typeof vi.fn>).mockResolvedValue({ ok: true, value: base.steps });
+      pull();
+      await waitFor(() => expect(shownOf(storage).hiddenWorkflows).toEqual([]));
+      expect(showButton()).not.toHaveClass('on');
+    });
+
+    it('a new workflow from Pull is shown; a new orphan from Pull is ticked only if Orphan was all ticked', async () => {
+      const pulled = async (shown: object, schemas: string[]) => {
+        const storage = memoryStorage({ 'acto.view': JSON.stringify({ x: 0, y: 0, zoom: 1, selection: null }), 'acto.shown': JSON.stringify(shown) });
+        const api = boardApi({ schemas: schemas.map((id, i) => schemaDto(id, { boardX: 1200 + 220 * i, boardY: 300 } as object)) });
+        const r = renderApp(api, { storage });
+        await loaded();
+        (api.listWorkflows as unknown as ReturnType<typeof vi.fn>).mockResolvedValue({ ok: true, value: [...boardLists().workflows, workflowDto({ id: 'fresh', name: 'fresh', entryStepIds: ['lonely'], boardX: 0, boardY: 800 } as object)] });
+        (api.listSchemas as unknown as ReturnType<typeof vi.fn>).mockResolvedValue({ ok: true, value: [...schemas, 'sn2'].map((id, i) => schemaDto(id, { boardX: 1200 + 220 * i, boardY: 300 } as object)) });
+        pull();
+        expect(await screen.findByTestId('rf__node-wf:fresh')).toBeInTheDocument();
+        const out = shownOf(storage);
+        r.unmount();
+        return out;
+      };
+      // every orphan ticked: the new orphan arrives ticked
+      expect((await pulled({ hiddenWorkflows: ['hourly'], shownSchemas: ['sn'], schemaGroupsAll: ['orphan'] }, ['sn'])).shownSchemas).toEqual(['sn', 'sn2']);
+      // one orphan of two ticked: the new one arrives off
+      const some = await pulled({ hiddenWorkflows: [], shownSchemas: ['sn'], schemaGroupsAll: [] }, ['sn', 'sm']);
+      expect(some.shownSchemas).toEqual(['sn']);
+      expect(some.hiddenWorkflows).toEqual([]);
+    });
+
+    it('hiding drops picks on hidden items', async () => {
+      const storage = view();
+      renderApp(showApi(), { storage });
+      await loaded3();
+      fireEvent.click(card('solo'));
+      fireEvent.click(card('lonely'), { ctrlKey: true });
+      await waitFor(() => expect(JSON.parse(storage.getItem('acto.view')!).selection.picks).toEqual([{ kind: 'step', id: 'solo' }, { kind: 'step', id: 'lonely' }]));
+      openShow();
+      fireEvent.click(screen.getByRole('checkbox', { name: 'weekly' }));
+      await waitFor(() => expect(JSON.parse(storage.getItem('acto.view')!).selection.picks).toEqual([{ kind: 'step', id: 'lonely' }]));
+    });
+
+    it('an Inspector chip on a hidden step shows its workflow', async () => {
+      const storage = view();
+      renderApp(showApi(), { storage });
+      await loaded3();
+      openShow();
+      fireEvent.click(screen.getByRole('checkbox', { name: 'weekly' }));
+      await waitFor(() => expect(screen.queryByTestId('rf__node-st:solo')).toBeNull());
+      fireEvent.click(card('lonely'));
+      fireEvent.click(await inspector().findByRole('button', { name: 'Open step solo' }));
+      expect(await screen.findByTestId('rf__node-st:solo')).toBeInTheDocument();
+      expect(screen.getByTestId('rf__node-wf:weekly')).toBeInTheDocument();
+      expect(shownOf(storage).hiddenWorkflows).toEqual([]);
+    });
+
+    it('board chip says 4 of 6 workflows shown', async () => {
+      const storage = view();
+      const six = ['a1', 'a2', 'a3', 'a4', 'a5', 'a6'].map((id, i) => workflowDto({ id, name: id, entryStepIds: [], boardX: 0, boardY: 200 * i } as object));
+      renderApp(boardApi({ workflows: six }), { storage });
+      expect(await screen.findByText('Board loaded: 6 workflows')).toBeInTheDocument();
+      expect(document.querySelector('.board-chip')).toHaveTextContent(/^board · 6 workflows$/);
+      openShow();
+      fireEvent.click(screen.getByRole('checkbox', { name: 'a2' }));
+      fireEvent.click(screen.getByRole('checkbox', { name: 'a5' }));
+      await waitFor(() => expect(document.querySelector('.board-chip')).toHaveTextContent(/^board · 4 of 6 workflows shown$/));
+      // No workflow unticked alone is a workflow row unticked too, but no real workflow is hidden
+      fireEvent.click(screen.getByRole('button', { name: 'All workflows' }));
+      fireEvent.click(screen.getByRole('checkbox', { name: 'steps in no workflow' }));
+      await waitFor(() => expect(document.querySelector('.board-chip')).toHaveTextContent(/^board · 6 of 6 workflows shown$/));
+    });
+
+    it('Show and Board only sit in the top bar before Discard; nothing is over the board', async () => {
+      renderApp();
+      await loaded();
+      const bar = [...document.querySelectorAll('.topbar-actions > *')].map((e) => (e.classList.contains('show-wrap') ? 'Show' : e.textContent));
+      expect(bar.slice(0, 4)).toEqual(['Show', 'Board only', 'Discard', 'Pull']);
+      expect(document.querySelector('.board-btns')).toBeNull();
+    });
+  });
+
   describe('schemas mode', () => {
     // p1 (used by every step) takes sx as its input; sx's stored place lies right under fetch-orders (300, 0); sn is an orphan beside lonely (900..1110, 0)
     const schemaApi = () => boardApi({
       processors: [processorDto('p1', { name: 'proc', inputSchemaId: 'sx' })],
       schemas: [schemaDto('sx', { boardX: 300, boardY: 0 } as object), schemaDto('sn', { boardX: 1120, boardY: 0 } as object)],
     });
-    const schemasButton = () => screen.getByRole('button', { name: /^Schemas/ });
     const xy = (id: string) => {
       const m = /translate\(([-\d.]+)px,\s*([-\d.]+)px\)/.exec((screen.getByTestId(`rf__node-${id}`) as HTMLElement).style.transform)!;
       return { x: Number(m[1]), y: Number(m[2]) };
     };
-    it('turning the mode on settles a schema hidden under a step and adds no undo step', async () => {
+    it('turning schemas on places unplaced cards: a schema hidden under a step is settled, with no undo step', async () => {
       const storage = view();
       renderApp(schemaApi(), { storage });
       await loaded();
       expect(screen.queryByTestId('rf__node-sc:sx')).toBeNull();
-      expect(schemasButton().querySelector('.schemas-n')).toHaveTextContent('1');
-      fireEvent.click(schemasButton());
-      expect(storage.getItem('acto.schemas')).toBe('1');
+      expect(showButton().querySelector('.schemas-n')).toHaveTextContent('1');
+      fireEvent.click(showButton());
+      fireEvent.click(screen.getByRole('button', { name: 'All schemas' }));
+      expect(JSON.parse(storage.getItem('acto.shown')!).shownSchemas.sort()).toEqual(['sn', 'sx']);
       await screen.findByTestId('rf__node-sc:sx');
       const at = xy('sc:sx');
       // clear of fetch-orders (300, 0, 210 × 92)
@@ -450,8 +575,10 @@ describe('App', () => {
       fireEvent.click(await screen.findByText('schema-sn'));
       fireEvent.click(card('expand'), { ctrlKey: true });
       expect(JSON.parse(storage.getItem('acto.view')!).selection.picks).toEqual([{ kind: 'schema', id: 'sn' }, { kind: 'step', id: 'expand' }]);
-      fireEvent.click(schemasButton());
-      expect(storage.getItem('acto.schemas')).toBe('0');
+      fireEvent.click(showButton());
+      fireEvent.click(screen.getByRole('button', { name: 'No schemas' }));
+      expect(JSON.parse(storage.getItem('acto.shown')!).shownSchemas).toEqual([]);
+      expect(storage.getItem('acto.schemas')).toBeNull();
       expect(screen.queryByTestId('rf__node-sc:sn')).toBeNull();
       expect(JSON.parse(storage.getItem('acto.view')!).selection.picks).toEqual([{ kind: 'step', id: 'expand' }]);
     });

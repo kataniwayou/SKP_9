@@ -41,6 +41,14 @@ describe('ShowMenu', () => {
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     fireEvent.mouseDown(document.body);
     expect(screen.queryByRole('dialog')).toBeNull();
+    // Esc closes it with the focus anywhere, and goes no further
+    fireEvent.click(screen.getByRole('button', { name: /^Show/ }));
+    const after = vi.fn();
+    document.addEventListener('keydown', after);
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    document.removeEventListener('keydown', after);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(after).not.toHaveBeenCalled();
   });
 
   it('rows grouped Running / Stopped / No workflow and Orphan / Held / Wired with the exact copy', () => {

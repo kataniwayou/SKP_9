@@ -49,8 +49,8 @@ const at = (x: number, y: number) => ({ boardX: x, boardY: y }) as object;
  * The board of design/boardFixtures as BaseAPI lists it: workflows daily (entry fetch, cache c1) and hourly (entry
  * fetch); steps fetch-orders → expand and the orphan lonely; processor p1 ("proc").
  */
-export function boardApi(over: FakeLists = {}): StudioApi {
-  return fakeApi({
+export function boardLists(): Required<Pick<FakeLists, 'workflows' | 'steps' | 'caches' | 'assignments' | 'processors'>> {
+  return {
     workflows: [
       workflowDto({ id: 'daily', name: 'daily', entryStepIds: ['fetch'], cacheIds: ['c1'], assignmentIds: ['a-daily-fetch'], ...at(0, 0) }),
       workflowDto({ id: 'hourly', name: 'hourly', entryStepIds: ['fetch'], assignmentIds: ['a-hourly-fetch'], ...at(0, 200) }),
@@ -63,6 +63,10 @@ export function boardApi(over: FakeLists = {}): StudioApi {
     caches: [cacheDto('c1', { name: 'c1', ...at(0, 400) })],
     assignments: [assignmentDto('a-daily-fetch', { stepId: 'fetch' }), assignmentDto('a-hourly-fetch', { stepId: 'fetch' })],
     processors: [processorDto('p1', { name: 'proc' })],
-    ...over,
-  });
+  };
+}
+
+/** A BaseAPI listing `boardLists()`, with any list replaced by `over`. */
+export function boardApi(over: FakeLists = {}): StudioApi {
+  return fakeApi({ ...boardLists(), ...over });
 }

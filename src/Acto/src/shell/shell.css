@@ -38,11 +38,13 @@
 .hide-panel svg { width: 14px; height: 14px; }
 .ph:has(.hide-panel) { padding-right: 8px; }
 .app > .board { position: relative; }
-/* top right of the board: Schemas, then Board only */
-.board-btns { position: absolute; top: 14px; right: 14px; z-index: 5; display: flex; gap: 6px; }
-.board-only, .schemas-toggle { display: inline-flex; align-items: center; gap: 6px; background: var(--card); }
-.board-only svg, .schemas-toggle svg { width: 14px; height: 14px; }
-.pbtn.board-only.on, .pbtn.schemas-toggle.on { background: var(--accent); border-color: var(--accent); color: var(--on-colour); }
+/* the board chip, top left of the board [spec rule 4] */
+.board-chip { position: absolute; top: 14px; left: 14px; z-index: 5; pointer-events: none; font: 500 11px var(--mono); color: var(--muted);
+  background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; white-space: nowrap; }
+/* Board only, in the top bar after Show [user, 2026-12-03] */
+.board-only { display: inline-flex; align-items: center; gap: 6px; background: var(--card); }
+.board-only svg { width: 14px; height: 14px; }
+.pbtn.board-only.on { background: var(--accent); border-color: var(--accent); color: var(--on-colour); }
 /* the orphan count: red on the button, white on the filled one */
 .schemas-n { font: 500 10.5px var(--mono); background: var(--danger); color: var(--on-colour); border-radius: 999px; padding: 0 6px; }
 .pbtn.show-menu { display: inline-flex; align-items: center; gap: 6px; background: var(--card); }
@@ -51,7 +53,7 @@
 .show-n { font: 500 10.5px var(--mono); border: 1px solid currentColor; border-radius: 999px; padding: 0 6px; }
 .show-car { font-size: 10px; }
 .show-menu.on .schemas-n { background: var(--on-colour); color: var(--accent); }
-.show-wrap { position: relative; }
+.show-wrap { position: relative; display: flex; }
 .show-pop { position: absolute; top: calc(100% + 6px); right: 0; z-index: 50; width: 340px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 14px 34px -14px var(--ink); padding: 8px; }
 .show-q { width: 100%; box-sizing: border-box; font: 13px var(--sans); color: var(--ink); background: var(--card-2); border: 1px solid var(--line); border-radius: 7px; padding: 5px 8px; }
 .show-list { max-height: 440px; overflow: auto; margin: 6px -4px 0; padding: 0 4px; }
@@ -73,7 +75,6 @@
 .show-pop .sq { width: 10px; height: 10px; border-radius: 2px; flex: none; background: var(--schema-bg); border: 1px solid var(--schema-line); }
 .show-empty { color: var(--muted); padding: 10px 6px; font-size: 12px; }
 .show-foot { border-top: 1px solid var(--line); margin-top: 6px; padding: 6px 4px 0; color: var(--muted); font-size: 11.5px; }
-.schemas-toggle.on .schemas-n { background: var(--on-colour); color: var(--accent); }
 
 /* a panel: the same rounded card as the toolbox */
 .pane { background: var(--card); border: 1px solid var(--line); border-radius: 12px; display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; }

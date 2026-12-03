@@ -84,32 +84,24 @@ describe('Shell', () => {
     expect(screen.getByRole('button', { name: 'Board only' })).toBeInTheDocument();
   });
 
-  it('the Schemas button shows the orphan count when off, is pressed when on, sits before Board only', () => {
-    const toggle = vi.fn();
-    const { rerender } = render(<Shell toolbox="T" board="B" inspector="I" output="O" chat="C" storage={null} schemas={{ on: false, orphans: 2, toggle }} />);
-    const btn = screen.getByRole('button', { name: /^Schemas/ });
-    expect(btn).toHaveClass('pbtn', 'schemas-toggle');
-    expect(btn).not.toHaveClass('on');
-    expect(btn).toHaveAttribute('aria-pressed', 'false');
-    expect(btn).toHaveAttribute('title', 'Show schemas');
-    expect(btn.querySelector('.schemas-n')).toHaveTextContent('2');
-    expect(btn.nextElementSibling).toBe(screen.getByRole('button', { name: 'Board only' }));
-    fireEvent.click(btn);
-    expect(toggle).toHaveBeenCalledTimes(1);
-    rerender(<Shell toolbox="T" board="B" inspector="I" output="O" chat="C" storage={null} schemas={{ on: true, orphans: 0, toggle }} />);
-    const on = screen.getByRole('button', { name: /^Schemas/ });
-    expect(on).toHaveClass('on');
-    expect(on).toHaveAttribute('aria-pressed', 'true');
-    expect(on).toHaveAttribute('title', 'Hide schemas');
-    expect(on.querySelector('.schemas-n')).toBeNull();
+  it('the top bar: Show and Board only come first, then the actions given; nothing lies over the board', () => {
+    const show = { rows: { workflows: [], schemas: [] }, orphans: 0, isDefault: true, onWorkflows: vi.fn(), onSchemas: vi.fn() };
+    render(<Shell toolbox="T" board="B" inspector="I" output="O" chat="C" storage={null} show={show}
+      brand={<span className="brand">Acto</span>} actions={<button type="button" className="pbtn">Discard</button>} />);
+    const bar = document.querySelector('header.topbar .topbar-actions') as HTMLElement;
+    expect(document.querySelector('header.topbar .brand')).toHaveTextContent('Acto');
+    const btn = screen.getByRole('button', { name: /^Show/ });
+    expect(bar.firstElementChild).toBe(btn.closest('.show-wrap'));
+    expect(btn.closest('.show-wrap')!.nextElementSibling).toBe(screen.getByRole('button', { name: 'Board only' }));
+    expect(screen.getByRole('button', { name: 'Board only' }).nextElementSibling).toBe(screen.getByRole('button', { name: 'Discard' }));
+    expect(document.querySelector('.board-btns')).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Schemas/ })).toBeNull();
   });
 
-  it('the Show button sits before Board only', () => {
-    const show = { rows: { workflows: [], schemas: [] }, orphans: 0, isDefault: true, onWorkflows: vi.fn(), onSchemas: vi.fn() };
-    render(<Shell toolbox="T" board="B" inspector="I" output="O" chat="C" storage={null} show={show} />);
-    const btn = screen.getByRole('button', { name: /^Show/ });
-    expect(btn.closest('.show-wrap')!.nextElementSibling).toBe(screen.getByRole('button', { name: 'Board only' }));
-    expect(screen.queryByRole('button', { name: /^Schemas/ })).toBeNull();
+  it('the board chip, top left of the board, reads what it is given', () => {
+    render(<Shell toolbox="T" board="B" inspector="I" output="O" chat="C" storage={null} chip="board · 4 of 6 workflows shown" />);
+    const chip = document.querySelector('[data-panel="board"] .board-chip');
+    expect(chip).toHaveTextContent('board · 4 of 6 workflows shown');
   });
 
   it('in Board only, showing a panel from its tab ends Board only: the button reads Board only again', () => {

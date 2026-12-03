@@ -35,7 +35,7 @@ function GroupTick({ label, ids, on, count, act, extra }: { label: string; ids: 
   );
 }
 
-/** The Show menu at the board's top right: what the board draws, as ticks on workflows and schemas [spec rule 1-3]. */
+/** The Show menu, in the top bar before Board only: what the board draws, as ticks on workflows and schemas [spec rules 1-3]. */
 export function ShowMenu({ rows, orphans, isDefault, onWorkflows, onSchemas, hue }: ShowMenuProps) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState('');
@@ -45,8 +45,11 @@ export function ShowMenu({ rows, orphans, isDefault, onWorkflows, onSchemas, hue
   useEffect(() => {
     if (!open) return;
     const down = (e: MouseEvent) => { if (root.current && !root.current.contains(e.target as Node)) setOpen(false); };
+    // Esc closes the open menu wherever the focus is, and goes no further (the board's Esc would clear the picks)
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); setOpen(false); btn.current?.focus(); } };
     document.addEventListener('mousedown', down);
-    return () => document.removeEventListener('mousedown', down);
+    document.addEventListener('keydown', key, true);
+    return () => { document.removeEventListener('mousedown', down); document.removeEventListener('keydown', key, true); };
   }, [open]);
 
   const real = rows.workflows.filter((w) => w.group !== 'none');
@@ -57,10 +60,9 @@ export function ShowMenu({ rows, orphans, isDefault, onWorkflows, onSchemas, hue
   const m = q.trim().toLowerCase();
   const wfFound = rows.workflows.filter((w) => !m || w.name.toLowerCase().includes(m));
   const scFound = rows.schemas.filter((s) => !m || s.name.toLowerCase().includes(m));
-  const close = () => { setOpen(false); btn.current?.focus(); };
 
   return (
-    <div className="show-wrap" ref={root} onKeyDown={(e) => { if (e.key === 'Escape' && open) { e.stopPropagation(); close(); } }}>
+    <div className="show-wrap" ref={root}>
       <button ref={btn} type="button" className={`pbtn show-menu${isDefault ? '' : ' on'}`} aria-haspopup="dialog" aria-expanded={open}
         title="Choose what the board shows" onClick={() => setOpen((o) => !o)}>
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d={ICON_SHOW} /><circle cx="8" cy="8" r="1.8" /></svg>

@@ -16,7 +16,7 @@ function context(): ToolContext {
   store.load(oneWorkflow());
   return {
     store, api: fakeApi(), output, live: liveStub(),
-    commands: { focus: vi.fn(), setPicks: vi.fn(), picks: () => [], newWorkflowAt: () => ({ x: 0, y: 0 }), schemasMode: () => false, setSchemasMode: vi.fn() },
+    commands: { focus: vi.fn(), setPicks: vi.fn(), picks: () => [], newWorkflowAt: () => ({ x: 0, y: 0 }), shown: () => ({ hiddenWorkflows: [], shownSchemas: [], schemaGroupsAll: [] }), setShown: vi.fn(), takeRevealed: () => [], schemasMode: () => false, setSchemasMode: vi.fn() },
     processors: () => [], caches: () => [], session: null, newId: () => 'n1',
   };
 }
