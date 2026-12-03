@@ -220,7 +220,8 @@ internal class L2ProjectionWriter
     /// succeeded SETs its entries in a second (a name without its entry is harmless, an entry without its
     /// name is never found again; one pipeline would not do, since a torn batch leaves a prefix applied and
     /// under <c>noeviction</c> a refused SADD can be followed by an accepted SET), and the page is settled
-    /// before the next is read;
+    /// before the next is read; the run set is checked to still hold every name the run wrote (else
+    /// <see cref="InvalidOperationException"/> "run set expired", with nothing deleted);
     /// only then are the names the key set holds but the run did not write (<c>SDIFFSTORE</c>)
     /// deleted, chunk by chunk, entry first and name second; last the run and stale sets go. Kept keys are
     /// overwritten in place and removed ones go only after every new one is in, so a running workflow never
@@ -287,6 +288,13 @@ internal class L2ProjectionWriter
 
             entryBatch.Execute();
             await SettleAsync(entryWrites, ct).ConfigureAwait(false);
+        }
+
+        // The run set must still hold every name the run wrote. Had it expired mid-run (or been recreated by a
+        // later page's SADD), the diff below would count the run's own live names as stale and delete them.
+        if (written > 0 && await db.SetLengthAsync(runKey).ConfigureAwait(false) != written)
+        {
+            throw new InvalidOperationException("run set expired");
         }
 
         await db.SetCombineAndStoreAsync(SetOperation.Difference, staleKey, setKey, runKey).ConfigureAwait(false);

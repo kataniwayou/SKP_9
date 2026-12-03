@@ -142,6 +142,61 @@ public sealed class CachePagedWriteTests
         AssertEveryEntryRecorded(l2);
     }
 
+    [Fact]
+    public async Task ARunSetGoneBeforeTheDiffStopsTheRunBeforeItDeletesAnything()
+    {
+        // Deleted once every page is in, before the stale diff: without the guard every live name would
+        // count as stale and every entry would be deleted.
+        var l2 = await SeededAsync(new() { ["a"] = "1", ["b"] = "2" });
+
+        async IAsyncEnumerable<IReadOnlyList<KeyValuePair<string, string>>> DropsRunSetAfterLast()
+        {
+            await Task.Yield();
+            yield return new Dictionary<string, string> { ["a"] = "11" }.ToList();
+            await Task.Yield();
+            yield return new Dictionary<string, string> { ["b"] = "22" }.ToList();
+            await l2.Db.KeyDeleteAsync(RunKey(l2));
+        }
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => Writer(l2).WriteCachePagedAsync(W, Root, DropsRunSetAfterLast(), Ct));
+
+        Assert.Equal("run set expired", ex.Message);
+        Assert.Equal("11", l2.Value(Entry("a")));
+        Assert.Equal("22", l2.Value(Entry("b")));
+        Assert.Equal(new[] { "a", "b" }, l2.Members(KeySet));
+    }
+
+    [Fact]
+    public async Task ARunSetGoneBeforeTheLastPageStopsTheRunBeforeItDeletesAnything()
+    {
+        // Deleted before the last page: that page's SADD recreates the run set holding only its own names,
+        // so a bare EXISTS would pass and the diff would delete page 1's live entry.
+        var l2 = await SeededAsync(new() { ["a"] = "1", ["b"] = "2" });
+
+        async IAsyncEnumerable<IReadOnlyList<KeyValuePair<string, string>>> DropsRunSetBeforeLast()
+        {
+            await Task.Yield();
+            yield return new Dictionary<string, string> { ["a"] = "11" }.ToList();
+            await l2.Db.KeyDeleteAsync(RunKey(l2));
+            yield return new Dictionary<string, string> { ["b"] = "22" }.ToList();
+        }
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => Writer(l2).WriteCachePagedAsync(W, Root, DropsRunSetBeforeLast(), Ct));
+
+        Assert.Equal("run set expired", ex.Message);
+        Assert.Equal("11", l2.Value(Entry("a")));
+        Assert.Equal(new[] { "a", "b" }, l2.Members(KeySet));
+    }
+
+    /// <summary>The one run set in the store (its run id is fresh per run).</summary>
+    private static string RunKey(InMemoryL2 l2)
+    {
+        var line = l2.Snapshot().Split('\n').Single(l => l.Contains(":run:"));
+        return line["set ".Length..line.IndexOf(" = ", StringComparison.Ordinal)];
+    }
+
     private static void AssertEveryEntryRecorded(InMemoryL2 l2)
     {
         var members = l2.Members(KeySet).ToHashSet(StringComparer.Ordinal);
