@@ -228,6 +228,33 @@ public sealed class CacheKeySetWriteTests
     }
 
     [Fact]
+    public async Task ATornDeltaBatchNeverLeavesAnUnrecordedEntry()
+    {
+        // A pipelined batch torn part-way: the fake applies each command as it is queued, so a fault that
+        // starts at entry "c"'s SET and then matches every later write models "prefix applied, the rest
+        // dropped". Were the entry SETs queued before the SADD, the applied prefix would hold the new entry
+        // "b" with its name in no set.
+        var l2 = await StartedAsync(new CacheL1("artists", new() { ["a"] = "1" }));
+        var torn = false;
+        var entryC = L2ProjectionKeys.CacheEntry(W, "artists", "c");
+        l2.FailWrites(k => torn |= k == entryC,
+            new StackExchange.Redis.RedisConnectionException(StackExchange.Redis.ConnectionFailureType.SocketClosed, "torn"));
+
+        await Assert.ThrowsAsync<StackExchange.Redis.RedisConnectionException>(() => Writer(l2).ApplyCacheKeysAsync(
+            W, "artists", Delta(("b", "2"), ("c", "3")), TestContext.Current.CancellationToken));
+
+        var members = l2.Members(KeySet).ToHashSet(StringComparer.Ordinal);
+        var prefix = Root + ":";
+        var entries = l2.Keys().Where(k => k.StartsWith(prefix, StringComparison.Ordinal)).ToList();
+        Assert.Contains(L2ProjectionKeys.CacheEntry(W, "artists", "a"), entries);
+        Assert.True(entries.Count > 1, "the torn batch applied none of its entries, so it tests nothing");
+        foreach (var key in entries)
+        {
+            Assert.Contains(key[prefix.Length..], members);
+        }
+    }
+
+    [Fact]
     public async Task ApplyingTheSameDeltaTwiceLeavesTheSameStore()
     {
         var l2 = await StartedAsync(new CacheL1("artists", new() { ["a"] = "1", ["b"] = "2" }));

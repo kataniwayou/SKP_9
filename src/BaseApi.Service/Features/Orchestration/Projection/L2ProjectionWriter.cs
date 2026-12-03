@@ -362,7 +362,7 @@ internal class L2ProjectionWriter
 
     /// <summary>
     /// Applies a delta to one cache of an already projected workflow: each key with a value is written
-    /// (<c>SET entry</c> + <c>SADD</c>), each key with a null value is dropped (<c>DEL entry</c> +
+    /// (<c>SADD</c> + <c>SET entry</c>), each key with a null value is dropped (<c>DEL entry</c> +
     /// <c>SREM</c>). Nothing else is read or written, so the cost follows the keys passed - except once
     /// per cache after the deploy that introduced the key set: a root still holding the old JSON list
     /// has no set, so the set is seeded from that list and the root rewritten to the <c>[]</c> marker.
@@ -371,7 +371,9 @@ internal class L2ProjectionWriter
     /// started, or bound after the start - see <see cref="RewriteRecordedCacheAsync"/>).
     /// </para>
     /// <para>
-    /// <b>One batch, deletes first, idempotent.</b> The seed's SADD precedes the root rewrite, so a torn
+    /// <b>One batch, idempotent, never an unrecorded entry.</b> Entry deletes come before their SREM and each
+    /// name's SADD before its entry's SET, so a torn batch can leave a name without its entry but never an
+    /// entry without its name. The seed's SADD precedes the root rewrite, so a torn
     /// batch leaves either the legacy root (the rerun seeds again) or both. Applying the same delta twice
     /// leaves the same L2, which is what a redelivered refresh needs.
     /// </para>
@@ -422,12 +424,15 @@ internal class L2ProjectionWriter
             writes.AddRange(QueueKeySet(batch, setKey, legacy));
         }
 
+        // Names BEFORE entries (and, above, entries deleted before their names are removed below): a batch is
+        // pipelined, not MULTI, and a torn one leaves a prefix applied, which may then hold a recorded name
+        // without its entry (harmless) but never an entry no key set records.
+        writes.AddRange(QueueKeySet(batch, setKey, written.Select(p => p.Key)));
+
         foreach (var (key, value) in written)
         {
             writes.Add(batch.StringSetAsync(L2ProjectionKeys.CacheEntry(workflowId, root, key), value!));
         }
-
-        writes.AddRange(QueueKeySet(batch, setKey, written.Select(p => p.Key)));
 
         if (dropped.Count > 0)
         {
