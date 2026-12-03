@@ -1,5 +1,6 @@
 using BaseApi.Core.Controllers;
 using BaseApi.Core.Services;
+using Microsoft.AspNetCore.Mvc;
 
 namespace BaseApi.Service.Features.Step;
 
@@ -14,6 +15,7 @@ namespace BaseApi.Service.Features.Step;
 /// cannot resolve this controller's dependency.
 /// </para>
 /// </summary>
+[ServiceFilter(typeof(StepDeleteFilter))]
 public sealed class StepsController :
     BaseController<StepEntity, StepCreateDto, StepUpdateDto, StepReadDto>
 {

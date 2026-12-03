@@ -57,6 +57,7 @@ public sealed class ModelChangesWorkflowDeleteTests(PostgresFixture fixture) : I
                 new Repository<WorkflowEntity>(_db), _db));
         services.AddSingleton<BaseService<StepEntity, StepCreateDto, StepUpdateDto, StepReadDto>>(
             new StepService(new StepCreateDtoValidator(), new StepUpdateDtoValidator(), new StepEntityMapper(), new Repository<StepEntity>(_db), _db));
+        services.AddSingleton(new L2StepNames(_l2.Multiplexer));
         services.AddSingleton<IExceptionHandler, OrchestrationValidationExceptionHandler>();
         var provider = services.BuildServiceProvider();
         _http = new DefaultHttpContext { RequestServices = provider };
@@ -117,16 +118,46 @@ public sealed class ModelChangesWorkflowDeleteTests(PostgresFixture fixture) : I
         Assert.False(await Guard().IsDeletionRunningAsync(_workflow, Ct));
     }
 
-    [Fact]
-    public async Task AStepDeletedInTheSameSaveLosesItsNameKey()
+    /// <summary>A step row (on a new processor) and the name key a start would have written for it.</summary>
+    private async Task<Guid> SeedStepAsync()
     {
         var processor = Guid.NewGuid();
         var step = Guid.NewGuid();
-        _db.Set<ProcessorEntity>().Add(new ProcessorEntity { Id = processor, Name = $"p{processor:N}", Version = "1.0.0" });
+        _db.Set<ProcessorEntity>().Add(new ProcessorEntity { Id = processor, Name = $"p{processor:N}", Version = "1.0.0", SourceHash = $"h{processor:N}" });
         _db.Set<StepEntity>().Add(new StepEntity { Id = step, Name = $"s{step:N}", Version = "1.0.0", ProcessorId = processor });
         await _db.SaveChangesAsync(Ct);
         _db.ChangeTracker.Clear();
         await _l2.Db.HashSetAsync(L2ProjectionKeys.StepEntity(step), [new HashEntry("name", "s")]);
+        return step;
+    }
+
+    [Fact]
+    public async Task AStepDeletedOnItsOwnLosesItsNameKey()
+    {
+        var step = await SeedStepAsync();
+
+        var result = await _runner.ApplyAsync([new ModelChangeDto("delete", "steps", step, null)], _http, Ct);
+
+        Assert.True(result.Applied, string.Join("; ", result.Results.Select(r => r.Problem?.GetRawText())));
+        Assert.False(_l2.HasHash(L2ProjectionKeys.StepEntity(step)));
+    }
+
+    [Fact]
+    public async Task AStepDeleteInASaveThatIsRolledBackKeepsItsNameKey()
+    {
+        var step = await SeedStepAsync();
+
+        var result = await _runner.ApplyAsync(
+            [new ModelChangeDto("delete", "steps", step, null), new ModelChangeDto("delete", "workflows", Guid.NewGuid(), null)], _http, Ct);
+
+        Assert.False(result.Applied);
+        Assert.True(_l2.HasHash(L2ProjectionKeys.StepEntity(step)));
+    }
+
+    [Fact]
+    public async Task AStepDeletedInTheSameSaveLosesItsNameKey()
+    {
+        var step = await SeedStepAsync();
 
         var result = await _runner.ApplyAsync(
             [new ModelChangeDto("delete", "steps", step, null), new ModelChangeDto("delete", "workflows", _workflow, null)], _http, Ct);

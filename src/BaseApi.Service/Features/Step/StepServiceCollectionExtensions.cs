@@ -18,6 +18,8 @@ internal static class StepServiceCollectionExtensions
         services.AddScoped<StepService>();
         services.AddScoped<BaseService<StepEntity, StepCreateDto, StepUpdateDto, StepReadDto>>(
             sp => sp.GetRequiredService<StepService>());
+        services.AddSingleton<L2StepNames>();
+        services.AddScoped<StepDeleteFilter>();
         return services;
     }
 }

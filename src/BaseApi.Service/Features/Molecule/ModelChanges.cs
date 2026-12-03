@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Text.Json;
 using BaseApi.Service.Features.Cache;
 using BaseApi.Service.Features.Orchestration;
+using BaseApi.Service.Features.Step;
 using BaseApi.Service.Features.Workflow.Delete;
 using FluentValidation;
 using Microsoft.AspNetCore.Diagnostics;
@@ -157,11 +158,14 @@ internal sealed class ModelChangeRunner : IModelChangesValidator
             }
             finally
             {
-                // After the transaction ended: a committed delete sets the tombstone and clears what the workflow projected
-                // (its hash, its cache dictionaries, and the name keys of the steps this Save deleted); a rolled-back one
-                // only releases the marker. Not the request's token: an aborted request must still release it.
+                // After the transaction ended: a committed workflow delete sets the tombstone and clears what the workflow
+                // projected (its hash and cache dictionaries); a rolled-back one only releases the marker. Not the request's
+                // token: an aborted request must still release it.
                 foreach (var workflowId in deletions?.Workflows ?? [])
-                    await _guard.EndDeleteAsync(workflowId, applied, applied ? deletions!.Steps : [], CancellationToken.None);
+                    await _guard.EndDeleteAsync(workflowId, applied, [], CancellationToken.None);
+                // every step this Save deleted, with or without its workflow, loses its name key once committed
+                if (applied && deletions is { Steps.Count: > 0 })
+                    await _services.GetRequiredService<L2StepNames>().ForgetAsync(deletions.Steps);
             }
             return (list, made, applied, touched);
         });
@@ -170,7 +174,7 @@ internal sealed class ModelChangeRunner : IModelChangesValidator
     /// <summary>
     /// What a real apply deletes, for the L2 cleanup after its transaction (2026-12-03): the workflows, each of which took
     /// the deletion marker before its live check, as the removed <c>WorkflowDeleter</c> did, and the steps, whose name
-    /// keys go with a deleted workflow's projection. Without it a deleted workflow's L2 keys stayed for good.
+    /// keys go once the Save commits (<see cref="L2StepNames"/>). Without it those L2 keys stayed for good.
     /// </summary>
     private sealed class Deletions
     {
