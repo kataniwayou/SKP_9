@@ -79,19 +79,20 @@ const listCaches: ToolDef = {
 
 const listSchemas: ToolDef = {
   name: 'list_schemas',
-  description: 'List every schema: id, name, version, and whether it is shown (its Show row is ticked).',
+  description: 'List every schema: id, name, version, whether the board draws it now (shown: its Show row is ticked and, for a wired schema, one of its steps is shown) and whether its Show row is ticked (ticked).',
   parameters: NO_ARGS,
   async run(ctx) {
     const list = await listOf(ctx.api.listSchemas?.bind(ctx.api), undefined, 'schemas');
     if (!list.ok) return fail(list.error, 'list schemas');
     const ticked = new Set(ctx.commands.shown().shownSchemas);
-    return json(list.value.map((s) => ({ id: s.id, name: s.name, version: s.version, shown: !!s.id && ticked.has(s.id) })), `list schemas (${list.value.length})`);
+    const drawn = drawnNow(ctx).schemas;
+    return json(list.value.map((s) => ({ id: s.id, name: s.name, version: s.version, shown: !!s.id && drawn.has(s.id), ticked: !!s.id && ticked.has(s.id) })), `list schemas (${list.value.length})`);
   },
 };
 
 const readBoard: ToolDef = {
   name: 'read_board',
-  description: 'Read the whole board as it is now, unsaved edits included: every step (id, name, version, description, processor with health, entry condition, next step ids = wires, position), every cache (id, name, version, description, root, item_count (stored items; read them with read_cache_items), unsaved_items {set, removed} (the unsaved item edits of this session), position), and every workflow triangle (fields, Running or Stopped, unsaved and saved flags, problems of the last refused Start, entry steps (id and its own cron, or null), the steps it reaches, linked caches, and its payloads: assignment id, name, version, description, step id, payload, and the other workflows sharing that payload). Every workflow, step, cache and schema carries `shown` (workflow, schema: its Show row is ticked; step, cache: the board draws it), and read_board sees hidden items too. Also the Schemas mode (on or off) and, drawn as cards only while it is on, every schema (id, name, version, description, state: wired = a processor some step runs fills one of its slots, held = only a processor no step uses does, orphan = none; the steps using it and the processor holding it, with the slot; position) and the processor cards (a processor no step uses that holds a schema: id, name, version, the schemas it holds, position).',
+  description: 'Read the whole board as it is now, unsaved edits included: every step (id, name, version, description, processor with health, entry condition, next step ids = wires, position), every cache (id, name, version, description, root, item_count (stored items; read them with read_cache_items), unsaved_items {set, removed} (the unsaved item edits of this session), position), and every workflow triangle (fields, Running or Stopped, unsaved and saved flags, problems of the last refused Start, entry steps (id and its own cron, or null), the steps it reaches, linked caches, and its payloads: assignment id, name, version, description, step id, payload, and the other workflows sharing that payload). Every workflow, step, cache and schema carries `shown` (workflow: its Show row is ticked; step, cache, schema: the board draws it; a schema also carries `ticked`, its Show row, since a ticked wired schema is drawn only while one of its steps is shown), and read_board sees hidden items too. Also the Schemas mode (on or off) and, drawn as cards only while it is on, every schema (id, name, version, description, state: wired = a processor some step runs fills one of its slots, held = only a processor no step uses does, orphan = none; the steps using it and the processor holding it, with the slot; position) and the processor cards (a processor no step uses that holds a schema: id, name, version, the schemas it holds, position).',
   parameters: NO_ARGS,
   async run(ctx) {
     const b = ctx.store.state();

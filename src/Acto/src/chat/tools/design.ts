@@ -13,7 +13,7 @@ import { freeOffset } from '../../operate/freeOffset';
 import type { ToolContext, ToolDef, ToolOutcome } from '../toolTypes';
 import { applyEdit, applyState, CACHE_ID, done, fail, linesSince, NO_ARGS, onBoard, STEP_ID, text, toReveal, WORKFLOW_ID } from './common';
 import { cardDeleteRefusal, onCard, shownRows } from './cards';
-import { setSchemas, setWorkflows } from '../../shell/shown';
+import { dropLoneGhostTicks, setSchemas, setWorkflows } from '../../shell/shown';
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
@@ -51,6 +51,8 @@ const addStepTool: ToolDef = {
       return wanted === '' ? made : { ...made, steps: { ...made.steps, [id]: { ...made.steps[id]!, name: wanted } } };
     }, 'add step', '');
     if (!out.ok) return out;
+    // a new step is in no workflow: shown even while No workflow is unticked, as a toolbox drop is [spec rule 14]
+    toReveal.push({ kind: 'step', id });
     const st = ctx.store.state().steps[id]!;
     return done(true, `added step ${st.name} ${st.version} (id ${id}) running ${p.name}; it is not saved yet`, `add step ${st.name}`);
   },
@@ -72,6 +74,7 @@ const addCacheTool: ToolDef = {
       return made;
     }, 'add cache', '');
     if (!out.ok) return out;
+    toReveal.push({ kind: 'cache', id }); // listed by no workflow: shown as a new step is
     const c = ctx.store.state().caches[id]!;
     const noRoot = (c.root ?? '') === '' ? '; it has no root yet, and BaseAPI refuses to save a cache without one (set_field root)' : '';
     return done(true, `added cache ${c.name} ${c.version} (id ${id})${c.root ? ` with root ${c.root}` : ''}; it is not saved yet${noRoot}`, `add cache ${c.name}`);
@@ -556,7 +559,10 @@ const setShownTool: ToolDef = {
       for (const e of s.hide) set(resolve(list, e, groups), false);
     };
     run(w, wfRows, ['running', 'stopped', 'no-workflow'], (ids, show) => { next = setWorkflows(next, ids, show); });
-    run(sc, rows.schemas, ['orphan', 'held', 'wired'], (ids, show) => { next = setSchemas(next, ids, show); });
+    run(sc, rows.schemas, ['orphan', 'held', 'wired'], (ids, show) => {
+      // an untick that leaves only a deleted schema's ghost ticked turns the mode off, as the menu's does
+      next = show ? setSchemas(next, ids, true) : dropLoneGhostTicks(setSchemas(next, ids, false), ctx.store.state());
+    });
     if (entries > 0 && unknown.length === entries && !w.all && !w.none && !sc.all && !sc.none) {
       return fail(`nothing changed: no workflow or schema matches ${unknown.join(', ')} (read_shown gives the rows; an entry is an id, an exact name or a group)`, action);
     }

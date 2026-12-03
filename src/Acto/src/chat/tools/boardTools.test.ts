@@ -401,6 +401,26 @@ describe('acting on hidden items shows them [spec rule 14]', () => {
     expect(reveals).not.toHaveBeenCalled();
     expect(r.result).not.toMatch(/showed/);
   });
+
+  it('add_step and add_cache show what they made while No workflow is unticked, and say so', async () => {
+    const { ctx, reveals } = setup();
+    await call(ctx, 'set_shown', { workflows: { hide: ['no-workflow'] } });
+    reveals.mockClear();
+    const st = done(await call(ctx, 'add_step', { processor_id: 'p1' }));
+    expect(reveals).toHaveBeenCalledWith([{ kind: 'step', id: 'n1' }]);
+    expect(st.result).toMatch(/ · showed steps in no workflow to act on them$/);
+    expect(ctx.commands.shown().hiddenWorkflows).toEqual([]);
+    await call(ctx, 'set_shown', { workflows: { hide: ['no-workflow'] } });
+    reveals.mockClear();
+    const c = done(await call(ctx, 'add_cache', { name: 'fx', root: 'fx' }));
+    expect(reveals).toHaveBeenCalledWith([{ kind: 'cache', id: 'n2' }]);
+    expect(c.result).toMatch(/ · showed steps in no workflow to act on them$/);
+    // a refused add shows nothing
+    await call(ctx, 'set_shown', { workflows: { hide: ['no-workflow'] } });
+    reveals.mockClear();
+    expect(done(await call(ctx, 'add_step', { processor_id: 'nope' })).ok).toBe(false);
+    expect(reveals).not.toHaveBeenCalled();
+  });
 });
 
 describe('the Schemas mode cards (2026-11-26): the chat does what the user\'s own clicks can do', () => {
@@ -494,6 +514,30 @@ describe('the Schemas mode cards (2026-11-26): the chat does what the user\'s ow
     store.undo();
     expect(store.state().schemas.so!.at).toEqual(before.schemas.so!.at);
     expect(store.state().processors.p2!.at).toEqual(before.processors.p2!.at);
+  });
+
+  it('move_blocks on a card not drawn shows it first: its own row, or the first schema a processor card holds [spec rule 14]', async () => {
+    const { ctx, reveals } = onSchemas();
+    await call(ctx, 'set_shown', { schemas: { show: ['sx'] } });
+    reveals.mockClear();
+    const o = done(await call(ctx, 'move_blocks', { blocks: [{ kind: 'schema', id: 'so', x: 1300, y: 420 }, { kind: 'processor', id: 'p2', x: 950, y: 520 }] }));
+    expect(o.ok).toBe(true);
+    expect(reveals).toHaveBeenCalledWith([{ kind: 'schema', id: 'so' }, { kind: 'processor', id: 'p2' }]);
+    expect([...ctx.commands.shown().shownSchemas].sort()).toEqual(['sh', 'so', 'sx']);
+    expect(o.result).toMatch(/ · showed old-copy 1\.0\.0, held-out 1\.0\.0 to act on them$/);
+  });
+
+  it('read_board and list_schemas: a schema is shown when drawn, ticked when its row is (a wired one needs a shown step) [spec rule 13]', async () => {
+    const { ctx, api } = onSchemas();
+    api.listSchemas!.mockResolvedValue({ ok: true, value: Object.values(schemaBoard().schemas) });
+    await call(ctx, 'set_shown', { workflows: { none: true }, schemas: { show: ['sx', 'so'] } });
+    const rb = JSON.parse(done(await call(ctx, 'read_board')).result) as { schemas: { id: string; shown: boolean; ticked: boolean }[] };
+    const row = (id: string) => rb.schemas.find((x) => x.id === id)!;
+    expect([row('sx').shown, row('sx').ticked]).toEqual([false, true]);
+    expect([row('so').shown, row('so').ticked]).toEqual([true, true]);
+    expect([row('sh').shown, row('sh').ticked]).toEqual([false, false]);
+    const ls = JSON.parse(done(await call(ctx, 'list_schemas')).result) as { id: string; shown: boolean; ticked: boolean }[];
+    expect(ls.filter((x) => x.id === 'sx' || x.id === 'so').map((x) => [x.id, x.shown, x.ticked])).toEqual([['sx', false, true], ['so', true, true]]);
   });
 
   it('delete_picked deletes orphan schemas picked alone, naming them, and refuses every other card with its reason', async () => {

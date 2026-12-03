@@ -25,7 +25,8 @@ export async function runTool(ctx: ToolContext, call: ToolCall, answer?: string,
   try {
     const out = await def.run(ctx, args as Record<string, unknown>, answer, pin);
     if (out.kind !== 'done') return out;
-    // what the call touched is shown only when it went through; a refused call changes nothing on screen
+    // what the call touched is shown only when it went through; a refused call reveals nothing of its own, though a jump it
+    // made before refusing (focus, setPicks) may already have shown rows, which are reported below like any others
     if (out.ok && toReveal.length > 0) ctx.commands.reveal(toReveal.splice(0));
     const shown = ctx.commands.takeRevealed();
     if (shown.length === 0) return out;

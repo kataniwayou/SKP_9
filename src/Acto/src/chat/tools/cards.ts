@@ -5,7 +5,7 @@ import type { Id } from '../../model/graph';
 import { menuRows, visibleOf } from '../../board/visible';
 import { statusOf } from '../../live/liveState';
 import type { ToolContext, ToolOutcome } from '../toolTypes';
-import { fail } from './common';
+import { fail, toReveal } from './common';
 
 // The Schemas mode's cards as the chat sees them, by the board's own rules [user, 2026-11-26]: every schema is a card
 // (wired: a processor some step runs fills one of its slots; held: only a processor no step uses does; orphan: none), a
@@ -24,17 +24,25 @@ export function shownRows(ctx: ToolContext) {
 /** What the board draws now (steps and caches have no row of their own, so `shown` for them is this) [spec rule 13]. */
 export const drawnNow = (ctx: ToolContext) => visibleOf(ctx.store.state(), ctx.ghosts?.ghosts() ?? [], ctx.commands.shown());
 
-/** A schema or processor card the board draws now; the failed outcome otherwise. */
+/**
+ * A schema or processor card of the board, while the Schemas mode is on; the failed outcome otherwise. A card not drawn
+ * now is shown if the call succeeds [spec rule 14]: a schema its own row, a processor card the first schema it holds.
+ */
 export function onCard(ctx: ToolContext, kind: 'schema' | 'processor', id: string, action: string): { id: Id } | { out: ToolOutcome } {
   if (!schemasOn(ctx)) return { out: fail(MODE_OFF, action) };
   const b = ctx.store.state();
   const none = `no ${kind} ${id === '' ? '(none given)' : id} on the board`;
-  if (kind === 'schema') return b.schemas[id] ? { id } : { out: fail(none, action) };
+  if (kind === 'schema') {
+    if (!b.schemas[id]) return { out: fail(none, action) };
+    toReveal.push({ kind, id });
+    return { id };
+  }
   const p = b.processors[id];
   if (!p) return { out: fail(none, action) };
   if (!steplessProcessors(b).includes(id)) {
     return { out: fail(`processor ${p.name} ${p.version} has no card: only a processor no step uses that holds a schema is drawn (a processor steps run shows on those steps)`, action) };
   }
+  toReveal.push({ kind, id });
   return { id };
 }
 
@@ -52,8 +60,10 @@ export function cardsOf(ctx: ToolContext) {
   const states = schemaStates(b);
   const refs = schemaRefs(b);
   const ticked = new Set(ctx.commands.shown().shownSchemas);
+  const drawn = drawnNow(ctx).schemas;
+  // shown: the board draws it (a ticked wired schema needs a shown step); ticked: its Show row is [spec rule 13]
   const schemas = Object.values(b.schemas).map((s) => ({
-    id: s.id, name: s.name, version: s.version, description: s.description, state: states[s.id], shown: ticked.has(s.id),
+    id: s.id, name: s.name, version: s.version, description: s.description, state: states[s.id], shown: drawn.has(s.id), ticked: ticked.has(s.id),
     usedBy: refs.filter((r) => r.schemaId === s.id && r.owner.kind === 'step').map((r) => ({ stepId: r.owner.id, slot: r.slot })),
     heldBy: refs.filter((r) => r.schemaId === s.id && r.owner.kind === 'processor').map((r) => ({ processorId: r.owner.id, slot: r.slot })),
     at: s.at,
