@@ -314,14 +314,72 @@ public sealed class StartCacheUploaderTests(PostgresFixture fixture) : IAsyncLif
     public async Task ATimedOutRootReportsItsStoredCount()
     {
         var a = await CacheAsync("a1", "a2", "a3");
+        // Stalls before its first page until the timeout fires: no race with a 1 ms timer.
+        var writer = new StallsBefore(_l2.Multiplexer, a.Root);
 
         var ex = await Assert.ThrowsAsync<OrchestrationValidationException>(
-            () => Uploader(options: new StartCacheUploadOptions(TimeSpan.FromMilliseconds(1))).UploadAsync(_workflow, [a], Ct));
+            () => Uploader(writer, new StartCacheUploadOptions(TimeSpan.FromMilliseconds(100))).UploadAsync(_workflow, [a], Ct));
 
         var f = Assert.Single(Offending(ex).caches);
         Assert.Equal(CacheUploadReasons.TimedOut, f.reason);
         Assert.Equal(3, f.expected);
         Assert.Equal(0, f.written);
+    }
+
+    [Fact]
+    public async Task ARealPageReadCancelledByTheTimeoutLeavesTheContextUsable()
+    {
+        // A real race on purpose, with either outcome accepted: the timeout lands somewhere among 50 one-row
+        // page reads. What must hold every time is that the context is free and in sync afterwards (an
+        // abandoned read showed up here as "A command is already in progress" or "ParseComplete").
+        var a = await CacheAsync(Enumerable.Range(0, 50).Select(i => $"k{i:D3}").ToArray());
+        for (var i = 0; i < 10; i++)
+        {
+            try
+            {
+                await Uploader(options: new StartCacheUploadOptions(TimeSpan.FromMilliseconds(i % 3 + 1), BatchRows: 1))
+                    .UploadAsync(_workflow, [a], Ct);
+            }
+            catch (OrchestrationValidationException)
+            {
+                // timed out: fine
+            }
+
+            Assert.Equal(50, await _db.Set<CacheEntity>().Where(c => c.Id == a.CacheId).Select(c => c.ItemCount).SingleAsync(Ct));
+        }
+    }
+
+    [Fact]
+    public async Task ATimedOutUploadReturnsOnlyOnceThePageReadHasStopped()
+    {
+        // The write still in flight when the timeout fires is reading pages on the request's DbContext.
+        // Returning before it stops would leave a command running on a context the request then disposes.
+        var a = await CacheAsync("a1");
+        var writer = new StallsBefore(_l2.Multiplexer, a.Root, cleanup: TimeSpan.FromMilliseconds(300));
+
+        await Assert.ThrowsAsync<OrchestrationValidationException>(
+            () => Uploader(writer, new StartCacheUploadOptions(TimeSpan.FromMilliseconds(50))).UploadAsync(_workflow, [a], Ct));
+
+        Assert.True(writer.Stopped);
+    }
+
+    [Fact]
+    public async Task AKnownFaultIsReportedAndLoggedWhenTheTimeoutFires()
+    {
+        var a = await CacheAsync("a1", "a2");
+        var b = await CacheAsync("b1");
+        _l2.FailWrites(KeysOf(a), new RedisServerException("OOM command not allowed when used memory > 'maxmemory'."));
+        var writer = new StallsBefore(_l2.Multiplexer, b.Root);
+
+        var ex = await Assert.ThrowsAsync<OrchestrationValidationException>(
+            () => Uploader(writer, new StartCacheUploadOptions(TimeSpan.FromMilliseconds(200))).UploadAsync(_workflow, [a, b], Ct));
+
+        var offending = Offending(ex);
+        Assert.Equal(new CacheUploadFailure(a.CacheId, a.Root, 2, 0, CacheUploadReasons.OutOfMemory), offending.caches[0]);
+        Assert.Equal(CacheUploadReasons.TimedOut, offending.caches[1].reason);
+        var logged = Assert.Single(_log.Records);
+        Assert.StartsWith($"cache {a.Root} of workflow {_workflow} was not uploaded to L2: OOM", logged.Message, StringComparison.Ordinal);
+        Assert.IsType<RedisServerException>(logged.Exception);
     }
 
     [Fact]
@@ -369,6 +427,33 @@ public sealed class StartCacheUploaderTests(PostgresFixture fixture) : IAsyncLif
             var written = await base.WriteCachePagedAsync(workflowId, root, batches, ct);
             if (root == stalled) await Task.Delay(Timeout.Infinite, ct);
             return written;
+        }
+    }
+
+    /// <summary>
+    /// A writer that, for <c>stalled</c>, waits until the token cancels before writing anything, then takes
+    /// <c>cleanup</c> to stop (as a cancelled page read does) and records <see cref="Stopped"/>.
+    /// </summary>
+    private sealed class StallsBefore(IConnectionMultiplexer multiplexer, string stalled, TimeSpan cleanup = default)
+        : L2ProjectionWriter(multiplexer, FakeStepRows.Everything())
+    {
+        public volatile bool Stopped;
+
+        public override async Task<long> WriteCachePagedAsync(Guid workflowId, string root,
+            IAsyncEnumerable<IReadOnlyList<KeyValuePair<string, string>>> batches, CancellationToken ct)
+        {
+            if (root != stalled) return await base.WriteCachePagedAsync(workflowId, root, batches, ct);
+
+            try
+            {
+                await Task.Delay(Timeout.Infinite, ct);
+                return 0;
+            }
+            finally
+            {
+                await Task.Delay(cleanup, CancellationToken.None);
+                Stopped = true;
+            }
         }
     }
 

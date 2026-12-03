@@ -36,9 +36,11 @@ internal sealed record StartCacheUploadOptions(TimeSpan Timeout, int BatchRows =
 /// </para>
 /// <para>
 /// <b>The timeout bounds steps 2 to 5</b>, the page reads included. When it fires, every cache not yet
-/// verified fails <c>timed out</c> with nothing counted as written; its <c>expected</c> is the names its run
-/// wrote when the run finished, otherwise the stored <c>item_count</c>. The caller's own cancellation is
-/// not a timeout and propagates as <see cref="OperationCanceledException"/>.
+/// verified fails with nothing counted as written: with its server fault's reason when one is already known
+/// (logged as below), otherwise <c>timed out</c>; its <c>expected</c> is the names its run wrote when the run
+/// finished, otherwise the stored <c>item_count</c>. The write in flight is cancelled and awaited, never
+/// abandoned, because its page reads run on the request's DbContext. The caller's own cancellation is not a
+/// timeout and propagates as <see cref="OperationCanceledException"/>.
 /// </para>
 /// <para>
 /// <b>Failures.</b> A server reply error while writing a root fails that root only (<c>OOM…</c> is "out of
@@ -83,17 +85,29 @@ internal sealed class StartCacheUploader(
         var written = new Dictionary<string, long>(StringComparer.Ordinal);
         var decided = new HashSet<Guid>();
         var logged = new HashSet<string>(StringComparer.Ordinal);
+        RedisServerException? shared = null;
+        var faults = new Dictionary<string, RedisServerException>(StringComparer.Ordinal);
 
         long Expected(CacheRefL1 r) => written.TryGetValue(r.Root, out var n) ? n : rows[r.CacheId].ItemCount;
+
+        // The server fault known for a root, logged once per root with its raw reply.
+        RedisServerException? KnownFault(CacheRefL1 r)
+        {
+            var fault = shared ?? faults.GetValueOrDefault(r.Root);
+            if (fault is not null && logged.Add(r.Root))
+            {
+                logger.LogWarning(fault, "cache {CacheRoot} of workflow {WorkflowId} was not uploaded to L2: {Reason}",
+                    r.Root, workflowId, fault.Message);
+            }
+
+            return fault;
+        }
 
         // (2) to (5) under the timeout.
         using var timeout = new CancellationTokenSource(options.Timeout);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, timeout.Token);
         try
         {
-            RedisServerException? shared = null;
-            var faults = new Dictionary<string, RedisServerException>(StringComparer.Ordinal);
-
             IReadOnlyList<string> dropped = [];
             try
             {
@@ -112,9 +126,13 @@ internal sealed class StartCacheUploader(
                 {
                     try
                     {
+                        // NOT .WaitAsync(linked.Token): the write is reading pages on the request's DbContext, and
+                        // abandoning it at the timeout would leave a command in flight on a context the request
+                        // goes on to dispose (Npgsql protocol errors, or a hang). The page reads and the batch
+                        // waits honour the token, so the write itself stops promptly once the timeout fires.
                         written[r.Root] = await writer.WriteCachePagedAsync(workflowId, r.Root,
                                 items.ReadBatchesAsync(r.CacheId, linked.Token, options.BatchRows), linked.Token)
-                            .WaitAsync(linked.Token).ConfigureAwait(false);
+                            .ConfigureAwait(false);
                     }
                     catch (RedisServerException e)
                     {
@@ -143,20 +161,10 @@ internal sealed class StartCacheUploader(
             {
                 var (rootPresent, keys) = await writer.ReadCacheStateAsync(workflowId, r.Root)
                     .WaitAsync(linked.Token).ConfigureAwait(false);
-                var fault = shared ?? faults.GetValueOrDefault(r.Root);
-                if (fault is not null && logged.Add(r.Root))
-                {
-                    logger.LogWarning(fault, "cache {CacheRoot} of workflow {WorkflowId} was not uploaded to L2: {Reason}",
-                        r.Root, workflowId, fault.Message);
-                }
-
-                var reason = fault switch
-                {
-                    { } f when f.Message.StartsWith("OOM", StringComparison.Ordinal) => CacheUploadReasons.OutOfMemory,
-                    { } => CacheUploadReasons.Refused,
-                    null when !rootPresent || keys != written[r.Root] => CacheUploadReasons.CountMismatch,
-                    null => null,
-                };
+                var fault = KnownFault(r);
+                var reason = fault is not null ? FaultReason(fault)
+                    : !rootPresent || keys != written[r.Root] ? CacheUploadReasons.CountMismatch
+                    : null;
 
                 if (reason is not null)
                 {
@@ -168,9 +176,11 @@ internal sealed class StartCacheUploader(
         }
         catch (OperationCanceledException) when (timeout.IsCancellationRequested && !ct.IsCancellationRequested)
         {
+            // A root whose server fault is already known keeps that reason; the rest timed out. Nothing is read back.
             foreach (var r in existing.Where(r => !decided.Contains(r.CacheId)))
             {
-                failures[r.CacheId] = new CacheUploadFailure(r.CacheId, r.Root, Expected(r), 0, CacheUploadReasons.TimedOut);
+                var reason = KnownFault(r) is { } fault ? FaultReason(fault) : CacheUploadReasons.TimedOut;
+                failures[r.CacheId] = new CacheUploadFailure(r.CacheId, r.Root, Expected(r), 0, reason);
             }
         }
 
@@ -183,4 +193,10 @@ internal sealed class StartCacheUploader(
 
         return refs.Select(r => r with { Version = rows[r.CacheId].Version }).ToList();
     }
+
+    /// <summary><c>OOM…</c> is "out of memory"; any other server reply is "refused".</summary>
+    private static string FaultReason(RedisServerException fault)
+        => fault.Message.StartsWith("OOM", StringComparison.Ordinal)
+            ? CacheUploadReasons.OutOfMemory
+            : CacheUploadReasons.Refused;
 }
