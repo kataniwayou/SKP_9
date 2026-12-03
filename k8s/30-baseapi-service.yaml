@@ -51,6 +51,11 @@ spec:
               value: baseapi
             - name: Service__Version
               value: 0.0.0
+            # Workstation GC (2026-12-03). With no CPU limit the default Server GC kept 16 heaps of headroom and never
+            # gave it back: a 150k-item Start then a 11 MB items PUT left BaseApi idle at 368 MB of its 512Mi; workstation
+            # GC peaked at 179 MB and idled at 171 MB with the same live heap and the same timings.
+            - name: DOTNET_gcServer
+              value: "0"
             - name: POSTGRES_DB
               valueFrom:
                 secretKeyRef: { name: skp-dev-secrets, key: POSTGRES_DB }
