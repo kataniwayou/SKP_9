@@ -1,4 +1,4 @@
-using System.Text.Json;
+using BaseApi.Service.Features.Orchestration.Projection;
 using Messaging.Contracts.Projections;
 using StackExchange.Redis;
 
@@ -120,36 +120,15 @@ internal sealed class RedisWorkflowRunGuard : IWorkflowRunGuard
             var workflowKey = L2ProjectionKeys.Workflow(workflowId);
             var gone = new List<RedisKey> { workflowKey };
             // its cache dictionaries: the roots its last start recorded, each root's key list, each entry
-            foreach (var root in ReadList(await db.HashGetAsync(workflowKey, L2ProjectionKeys.RootsField)).Where(r => !string.IsNullOrWhiteSpace(r)).Distinct(StringComparer.Ordinal))
+            foreach (var root in L2CacheRoot.ReadList(await db.HashGetAsync(workflowKey, L2ProjectionKeys.RootsField)).Where(r => !string.IsNullOrWhiteSpace(r)).Distinct(StringComparer.Ordinal))
             {
-                var rootKey = L2ProjectionKeys.Cache(workflowId, root);
-                var setKey = L2ProjectionKeys.CacheKeySet(workflowId, root);
-                gone.Add(rootKey);
-                gone.Add(setKey);
-                // The key names are the set's members; a start before the set existed left them as the
-                // root's JSON list, so that is read too (the root is only a marker now).
-                var names = (await db.SetMembersAsync(setKey)).Select(m => m.ToString())
-                    .Concat(ReadList(await db.StringGetAsync(rootKey)));
-                gone.AddRange(names.Where(k => !string.IsNullOrEmpty(k)).Distinct(StringComparer.Ordinal)
-                    .Select(k => (RedisKey)L2ProjectionKeys.CacheEntry(workflowId, root, k)));
+                // entries, key set and marker, deleted in chunks so the names are never all in memory
+                await L2CacheRoot.DeleteRootAsync(db, workflowId, root, ct);
             }
             // its steps' name keys: their rows are gone with it
             gone.AddRange(deletedSteps.Select(s => (RedisKey)L2ProjectionKeys.StepEntity(s)));
             await db.KeyDeleteAsync(gone.ToArray());
         }
         await db.KeyDeleteAsync(Deleting(workflowId));
-    }
-
-    private static List<string> ReadList(RedisValue json)
-    {
-        if (json.IsNullOrEmpty) return [];
-        try
-        {
-            return JsonSerializer.Deserialize<List<string>>(json.ToString()) ?? [];
-        }
-        catch (JsonException)
-        {
-            return [];
-        }
     }
 }
