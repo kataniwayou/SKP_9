@@ -81,13 +81,17 @@ refresh all use it. The order is what makes it safe to tear partway and rerun.
 Given `workflowId`, `root` and a fresh run id `r` (a GUID):
 
 1. `SET root "[]"`, the "was projected" marker, as today.
-2. For each batch:
-   - `SET` each entry;
-   - `SADD` its names to the **live key set** `…::keys` (the set grows as old ∪ new while this runs);
-   - `SADD` its names to a **run set** `…::keys:run:{r}`, with `EXPIRE` 15 min refreshed on every batch;
-   - **await the batch** before reading the next (one Redis batch per page; the `SADD`s stay chunked by 1,000 as in
-     `QueueKeySet`);
-   - count the distinct non-empty names written.
+2. For each batch, two awaited round trips, names first (amended 2026-12-03 after the final review):
+   - round trip 1: `SADD` its names to the **live key set** `…::keys` (the set grows as old ∪ new while this runs) and
+     to a **run set** `…::keys:run:{r}`, with `EXPIRE` 15 min refreshed on every batch; the `SADD`s stay chunked by
+     1,000 as in `QueueKeySet`;
+   - round trip 2, only if every name command succeeded: `SET` each entry. A name refused by Redis (OOM under
+     `noeviction`) therefore never leaves its entry written; a connection torn between the two leaves recorded names
+     without entries, which is harmless;
+   - both are awaited before the next page is read;
+   - count the distinct non-empty names written, from the run-set `SADD` replies.
+   Before step 3, `SCARD` of the run set must equal that count, or the run throws ("run set expired"): an expired run
+   set recreated by a later page would otherwise make step 3 mark earlier pages' names stale.
 3. `SDIFFSTORE …::keys:stale:{r}  …::keys  …::keys:run:{r}` (15 min TTL): the names the live set holds that this run did
    not write.
 4. `SSCAN` the stale set in chunks of 1,000: for each chunk, `DEL` those entries and `SREM` them from the live key set.
