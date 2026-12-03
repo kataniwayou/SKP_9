@@ -22,6 +22,8 @@ export function liveStub(initial: Partial<LiveState> = {}): LiveStub {
     onWorkflowChange: () => () => undefined,
     start: () => undefined,
     stop: () => undefined,
+    // a read answers with what the stub holds: known halves count as answered
+    refresh: async () => ({ workflows: state.workflows === 'known', processors: state.processorsKnown === 'known' }),
     set,
     known(running, processors = {}) {
       set({

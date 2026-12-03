@@ -51,7 +51,12 @@ export type LiveEvent =
   | { type: 'processorLiveness'; processorId: string; live: boolean; healthy: number; replicas: number; reason: string | null; removed: boolean; sequence: number }
   | { type: 'monitorStatus'; known: boolean; sequence: number }
   /** The fallback poll's two answers. */
-  | { type: 'poll'; live: ApiResult<unknown>; liveness: ApiResult<unknown> };
+  | { type: 'poll'; live: ApiResult<unknown>; liveness: ApiResult<unknown> }
+  /**
+   * Pull's direct read of the two GET endpoints [user, 2026-12-03: Pull reflects the actual states]: applied whether or not
+   * the hub is connected (the hub's snapshot is only the monitor's last reading); a half BaseAPI did not answer is left as it was.
+   */
+  | { type: 'read'; live: ApiResult<unknown>; liveness: ApiResult<unknown> };
 
 const lower = (id: string) => id.toLowerCase();
 
@@ -143,6 +148,17 @@ export function liveReduce(state: LiveState, event: LiveEvent): { state: LiveSta
         ...state,
         ...(running ? { running, workflows: 'known' as const } : { workflows: 'unknown' as const }),
         ...(processors ? { processors, processorsKnown: 'known' as const } : { processorsKnown: 'unknown' as const }),
+      };
+      return { state: next, changes: running ? changesBetween(state.running, running) : [] };
+    }
+    case 'read': {
+      const running = runningOf(event.live);
+      const processors = processorsOf(event.liveness);
+      if (running === null && processors === null) return { state, changes: [] };
+      const next: LiveState = {
+        ...state,
+        ...(running ? { running, workflows: 'known' as const } : {}),
+        ...(processors ? { processors, processorsKnown: 'known' as const } : {}),
       };
       return { state: next, changes: running ? changesBetween(state.running, running) : [] };
     }

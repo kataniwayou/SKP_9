@@ -1,5 +1,5 @@
 import type { ApiResult, StudioApi } from '../api/client';
-import { INITIAL_LIVE, liveReduce, type Connection, type HubSnapshot, type LiveEvent, type LiveState, type WorkflowChange } from './liveState';
+import { INITIAL_LIVE, liveReduce, processorsOf, runningOf, type Connection, type HubSnapshot, type LiveEvent, type LiveState, type WorkflowChange } from './liveState';
 
 /** The part of a SignalR `HubConnection` the client uses (tests pass a fake). */
 export interface HubConnectionLike {
@@ -29,7 +29,15 @@ export interface LiveStore {
   /** Opens the hub connection (or, with no hub, polls). Again after stop: a fresh connection. */
   start(): void;
   stop(): void;
+  /**
+   * Reads `GET /orchestration/live` and `GET /processors/liveness` now and applies what answered, hub connected or not
+   * (Pull [user, 2026-12-03]). Says which halves BaseAPI answered.
+   */
+  refresh(): Promise<LiveRead>;
 }
+
+/** What a refresh read: whether each half answered (an unanswered half keeps what was known). */
+export interface LiveRead { workflows: boolean; processors: boolean }
 
 /** The fallback poll's period while the hub is not connected (the old per-document period). */
 export const POLL_MS = 5000;
@@ -279,6 +287,14 @@ export function createLiveStore({ api, hub, timers = BROWSER_TIMERS, pollMs = PO
       if (hub === null) { setConnection('offline'); return; }
       setConnection(state.connection === 'connected' ? 'reconnecting' : 'connecting');
       connect();
+    },
+    async refresh() {
+      const [live, liveness] = await Promise.all([
+        Promise.resolve().then(() => api.listLive()).catch(network),
+        Promise.resolve().then(() => api.listLiveness()).catch(network),
+      ]);
+      dispatch({ type: 'read', live, liveness });
+      return { workflows: runningOf(live) !== null, processors: processorsOf(liveness) !== null };
     },
     stop() {
       if (!running) return;

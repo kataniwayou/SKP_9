@@ -12,6 +12,7 @@ import { SAVING_REFUSAL, type BoardStore, type StaleRow } from './boardStore';
 import { affectedWorkflows, boardChanges, type ModelChange, type BoardTable } from './changes';
 import { diagramSvg } from './diagramSvg';
 import type { GhostStore } from './ghosts';
+import type { LiveStore } from '../live/liveClient';
 
 type Result = NonNullable<ModelApplyResultDto['results']>[number];
 
@@ -187,7 +188,34 @@ export async function pullBoard(api: StudioApi, store: BoardStore, output: Outpu
   try { return await pullHeld(api, store, output); } finally { store.setSaving(false); }
 }
 
-type Pulled = 'clean' | 'nothing' | 'conflicts' | 'refused' | 'failed';
+export type Pulled = 'clean' | 'nothing' | 'conflicts' | 'refused' | 'failed';
+
+/** Output's line for what a Pull read of the live state: running workflows and live processors, as BaseAPI says now. */
+export function liveReadLine(state: ReturnType<LiveStore['getState']>, read: { workflows: boolean; processors: boolean }): string {
+  const parts: string[] = [];
+  if (read.workflows) { const n = state.running?.size ?? 0; parts.push(`${n} workflow${n === 1 ? '' : 's'} running`); }
+  if (read.processors) {
+    const all = [...state.processors.values()];
+    parts.push(`${all.filter((p) => p.live).length} of ${all.length} processor${all.length === 1 ? '' : 's'} live`);
+  }
+  return `Live state read: ${parts.join(' · ')}`;
+}
+
+/**
+ * Pull [user, 2026-12-03]: the design pull, and at the same time the actual live state read straight from BaseAPI (which
+ * workflows run, how every processor is), so the board's run states and health hearts are what BaseAPI says now rather
+ * than the hub's last broadcast. A half BaseAPI does not answer keeps what was known and is reported.
+ */
+export async function pullAll(api: StudioApi, store: BoardStore, output: OutputStore, live: Pick<LiveStore, 'refresh' | 'getState'>): Promise<Pulled> {
+  const [pulled, read] = await Promise.all([pullBoard(api, store, output), live.refresh()]);
+  if (read.workflows || read.processors) output.log(liveReadLine(live.getState(), read), 'ok');
+  if (!read.workflows || !read.processors) {
+    const missing = !read.workflows && !read.processors ? 'which workflows run and how the processors are'
+      : !read.workflows ? 'which workflows run' : 'how the processors are';
+    output.log(failLine({ what: 'Live state not read', reason: `BaseAPI did not say ${missing}; the board shows what was known before`, fix: 'pull again once BaseAPI answers', by: 'user' }), 'error');
+  }
+  return pulled;
+}
 
 /** The pull, with the board already held busy (Pull's own, or Push's). */
 async function pullHeld(api: StudioApi, store: BoardStore, output: OutputStore): Promise<Pulled> {

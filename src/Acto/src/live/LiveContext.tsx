@@ -11,6 +11,7 @@ const STILL: LiveStore = {
   onWorkflowChange: () => () => undefined,
   start: () => undefined,
   stop: () => undefined,
+  refresh: async () => ({ workflows: false, processors: false }),
 };
 
 const LiveContext = createContext<LiveStore>(STILL);

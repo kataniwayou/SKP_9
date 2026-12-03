@@ -166,6 +166,23 @@ describe('keep_mine and pull [user, 2026-12-01]', () => {
     expect(o.kind).toBe('done');
     expect(api.applyModel).not.toHaveBeenCalled();
   });
+  it('pull reads the actual live state too and says what it read [user, 2026-12-03]', async () => {
+    const { ctx } = setup();
+    const refresh = vi.fn(async () => ({ workflows: true, processors: true }));
+    const before = ctx.live.getState();
+    ctx.live = { ...ctx.live, refresh, getState: () => ({ ...before, workflows: 'known', running: new Set(['daily']), processorsKnown: 'known',
+      processors: new Map([['p1', { live: true, healthy: 1, replicas: 1, reason: null }], ['p2', { live: false, healthy: 0, replicas: 0, reason: 'x' }]]) }) };
+    const o = done(await call(ctx, 'pull'));
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(o.result).toContain('Live state read: 1 workflow running · 1 of 2 processors live');
+  });
+  it('pull says when BaseAPI did not answer the live state', async () => {
+    const { ctx } = setup();
+    ctx.live = { ...ctx.live, refresh: vi.fn(async () => ({ workflows: false, processors: true })) };
+    const o = done(await call(ctx, 'pull'));
+    expect(o.result).toContain('Live state not read');
+    expect(o.result).toContain('which workflows run');
+  });
 });
 
 describe('G5 take_stored', () => {

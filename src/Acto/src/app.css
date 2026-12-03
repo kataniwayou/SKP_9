@@ -1,14 +1,15 @@
 /* The page (the mock's body and .top). */
 .acto { height: 100vh; display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; overflow: hidden;
   background: var(--page); color: var(--ink); font-family: var(--sans); font-size: 14px; }
-.topbar { flex: none; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; }
+.topbar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
 .brand { font-weight: 700; font-size: 20px; letter-spacing: -.01em; color: var(--ink); }
 .brand span { color: var(--accent); }
-/* Discard, then Save, pushed to the right together; the bar's 14 px gap closed to 6 between them */
-.discard-board { margin-left: auto; align-self: center; font-size: 12.5px; padding: 4px 12px; }
-.save-board { align-self: center; font-size: 12.5px; padding: 4px 12px; margin-left: -8px; }
+/* the top bar's buttons (Discard · Pull · Push · Take stored · Keep mine · theme), pushed right together: one size and one
+   6 px gap for all [user, 2026-12-03: they were two sizes, 22 and 25 px tall, and Pull sat lower] */
+.topbar-actions { margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.topbar-actions .pbtn { box-sizing: border-box; height: 26px; display: inline-flex; align-items: center; justify-content: center;
+  font-size: 12.5px; line-height: 1; padding: 0 12px; white-space: nowrap; }
 .save-board.primary { background: var(--accent); border-color: var(--accent); color: var(--on-colour); }
-.theme-toggle { align-self: center; }
 .board-wait { display: grid; place-items: center; height: 100%; color: var(--muted); font-size: 13px; background: var(--paper); }
 
 /* toolbox (the mock's .tools) */

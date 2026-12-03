@@ -156,3 +156,13 @@ through `kubectl -n skp exec redis-0` and removes its workflows' L2 keys.
 | 14, 17, 18, 21 headed and live with the real model | 14 passed (14, 17, 18 non-real, 21 pull and conflict); 18-real and 21-start then fixed to the rule "never pick, ask for what cannot be known" and passed (7 + 3) |
 | 20 headed, live | passed: 3 fires on the */10 marks, both entries per correlation, E → R each fire, nothing after the stop |
 | Teardown, every run | `e2e- rows left: 0; real rows changed beyond location: 0` |
+
+## Pull reads the live state; one size for the top bar, 2026-12-03
+
+`25-pull-live-and-topbar.spec.ts`. Pull reads `GET /orchestration/live` and `GET /processors/liveness` itself, hub connected or not, so
+run states and health hearts show what BaseAPI says now. Where the hub has to say something untrue, it is a fake (`routeWebSocket`)
+that answers its Snapshot with a stale picture; the GET endpoints are always the real BaseAPI. Covers: over a stale hub, with the real
+hub (every triangle and heart compared to the GETs), one half unanswered (kept, red line), the hub down (poll), and the top bar: one
+size, one line, 6 px gaps in every state, and Discard · Pull · Push · Take stored · Keep mine end to end (theme toggle excluded).
+Run 2026-12-03, headed: 5 passed; all 5 fail on the code before the change. Full `npx playwright test e2e --headed`: 189 passed, 56
+skipped, 2 failed that fail identically before the change (`create.spec.ts:15`, `regression/2-shared.spec.ts:81`).

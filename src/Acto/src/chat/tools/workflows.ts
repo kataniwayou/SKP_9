@@ -2,7 +2,7 @@ import { describeError } from '../../api/describeError';
 import { deletePicks, deleteRefusal } from '../../board/picks';
 import { boardChanges } from '../../design/changes';
 import { addWorkflow, setWorkflowField } from '../../design/edits';
-import { keepMine, nameOf, pullBoard, saveBoard, takeStored } from '../../design/saveBoard';
+import { keepMine, nameOf, pullAll, saveBoard, takeStored } from '../../design/saveBoard';
 import { runPending, runWorkflow, type RunOp } from '../../operate/runWorkflow';
 import { statusOf } from '../../live/liveState';
 import { USER_ONLY } from '../../output/failure';
@@ -183,11 +183,11 @@ function resolveTool(name: 'take_stored' | 'keep_mine'): ToolDef {
 /** Pull [user, 2026-12-01]: BaseAPI's changes merged in, the unsaved changes dry-run; nothing stored, so no question. */
 const pull: ToolDef = {
   name: 'pull',
-  description: "Pull (the Pull button): read BaseAPI, merge what changed elsewhere into the board field by field (your unsaved changes kept), name every conflict, then dry-run your unsaved changes and name every row a push would refuse. Stores nothing. Read the board again afterwards.",
+  description: "Pull (the Pull button): read BaseAPI, merge what changed elsewhere into the board field by field (your unsaved changes kept), name every conflict, then dry-run your unsaved changes and name every row a push would refuse. It also reads the actual live state from BaseAPI (which workflows run, every processor's health), so run states and health are current afterwards. Stores nothing. Read the board again afterwards.",
   parameters: NO_ARGS,
   async run(ctx) {
     const before = ctx.output.lines().at(-1);
-    const r = await pullBoard(ctx.api, ctx.store, ctx.output);
+    const r = await pullAll(ctx.api, ctx.store, ctx.output, ctx.live);
     const lines = linesSince(ctx, before);
     const entries = lines.map((l) => ({ kind: 'output' as const, text: l.text, level: l.level, name: 'board' }));
     const said = textOf(lines, r === 'clean' ? 'pulled: a push would go through' : r === 'nothing' ? 'pulled: nothing to push' : `pull: ${r}`);

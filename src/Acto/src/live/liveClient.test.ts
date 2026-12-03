@@ -285,3 +285,47 @@ describe('the liveness store and its hub connection (2026-10-10)', () => {
     expect(t.changes).toEqual([{ workflowId: 'a', running: false }]);
   });
 });
+
+describe('refresh: Pull reads the actual live state [user, 2026-12-03]', () => {
+  it('applies BaseAPI\'s GET answers while the hub is connected, over the hub\'s older snapshot, and reports the changes', async () => {
+    const t = await connected(['a']);
+    t.answer.live = { ok: true, value: ['B'] };
+    t.api.listLiveness.mockResolvedValueOnce({ ok: true, value: [
+      { processorId: 'P1', live: false, replicas: 1, healthy: 0, absent: 0, unhealthy: 1, stale: 0, malformed: 0 },
+      { processorId: 'p2', live: true, replicas: 2, healthy: 2 },
+    ] });
+    const read = await t.store.refresh();
+    expect(read).toEqual({ workflows: true, processors: true });
+    const s = t.store.getState();
+    expect(statusOf(s, 'a')).toBe('stopped');
+    expect(statusOf(s, 'b')).toBe('running');
+    expect(s.processors.get('p1')).toEqual({ live: false, healthy: 0, replicas: 1, reason: 'no healthy replica (1 checked: 0 absent, 1 unhealthy, 0 stale, 0 malformed)' });
+    expect(s.processors.get('p2')?.live).toBe(true);
+    expect(s.connection).toBe('connected');
+    expect(s.seq).toBe(5);   // the hub's sequence is kept: later changes still apply in order
+    expect(t.changes).toEqual([{ workflowId: 'b', running: true }, { workflowId: 'a', running: false }]);
+    t.conn().emit('workflowLive', wf('a', true, 6));
+    expect(statusOf(t.store.getState(), 'a')).toBe('running');
+  });
+
+  it('a half BaseAPI does not answer keeps what was known (not "unknown") and is reported unread', async () => {
+    const t = await connected(['a']);
+    t.answer.live = { ok: false, error: { kind: 'network', message: 'down' } };
+    t.api.listLiveness.mockResolvedValueOnce({ ok: true, value: [{ processorId: 'p1', live: true, replicas: 1, healthy: 1 }] });
+    expect(await t.store.refresh()).toEqual({ workflows: false, processors: true });
+    const s = t.store.getState();
+    expect(s.workflows).toBe('known');
+    expect(statusOf(s, 'a')).toBe('running');
+    expect(s.processors.get('p1')?.live).toBe(true);
+  });
+
+  it('turns an unknown state known when BaseAPI answers', async () => {
+    const t = await connected(['a']);
+    t.conn().emit('monitorStatus', { known: false, sequence: 6 });
+    expect(statusOf(t.store.getState(), 'a')).toBe('unknown');
+    t.answer.live = { ok: true, value: ['a'] };
+    await t.store.refresh();
+    expect(statusOf(t.store.getState(), 'a')).toBe('running');
+    expect(t.store.getState().processorsKnown).toBe('known');
+  });
+});
