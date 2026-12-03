@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { memoryStorage } from '../test/memoryStorage';
 import { schemaBoard } from '../design/boardFixtures';
-import { DEFAULT_SHOWN, isDefault, readShown, reconcile, setSchemas, setWorkflows, writeShown, type Shown } from './shown';
+import { DEFAULT_SHOWN, isDefault, readShown, reconcile, setSchemas, setWorkflows, withGroups, writeShown, type Shown } from './shown';
 
 const base = (over: Partial<Shown> = {}): Shown => ({ ...DEFAULT_SHOWN, ...over });
 const throwing = { getItem: () => { throw new Error('blocked'); }, setItem: () => { throw new Error('blocked'); }, removeItem: () => { throw new Error('blocked'); } } as unknown as Storage;
@@ -73,6 +73,23 @@ describe('shown', () => {
     expect(s.schemaGroupsAll).toEqual(['wired']);
     expect(reconcile(s, b, new Set(Object.keys(b.schemas)))).toBe(s);
     expect(reconcile(DEFAULT_SHOWN, b, new Set(Object.keys(b.schemas)))).toBe(DEFAULT_SHOWN);
+  });
+
+  it('withGroups: a tick recomputes the fully ticked groups, so an orphan arriving by Pull after Orphan · all starts ticked', () => {
+    const b = schemaBoard();
+    // the menu ticks the Orphan group (so) and nothing else: no board change, so no reconcile runs
+    const ticked = withGroups(setSchemas(DEFAULT_SHOWN, ['so'], true), b);
+    expect(ticked.schemaGroupsAll).toEqual(['orphan']);
+    expect(withGroups(ticked, b)).toBe(ticked);
+    // a Pull brings a new orphan
+    const pulled = { ...b, schemas: { ...b.schemas, sn: { ...b.schemas.so!, id: 'sn', name: 'new-orphan' } } };
+    const r = reconcile(ticked, pulled, new Set(Object.keys(b.schemas)));
+    expect([...r.shownSchemas].sort()).toEqual(['sn', 'so']);
+    expect(r.schemaGroupsAll).toEqual(['orphan']);
+    // unticking one breaks the group again
+    expect(withGroups(setSchemas(ticked, ['so'], false), b).schemaGroupsAll).toEqual([]);
+    // without the recompute the stale [] leaves the newcomer unticked (the bug regression 26 · 7b found)
+    expect(reconcile(setSchemas(DEFAULT_SHOWN, ['so'], true), pulled, new Set(Object.keys(b.schemas))).shownSchemas).toEqual(['so']);
   });
 
   it('isDefault', () => {

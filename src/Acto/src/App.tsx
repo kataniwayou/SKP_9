@@ -18,7 +18,7 @@ import { toolbarFor } from './board/Toolbar';
 import type { BoardView } from './board/toFlow';
 import { menuRows, pickVisible, revealFor, visibleOf } from './board/visible';
 import { hueOf } from './board/hues';
-import { isDefault, readShown, reconcile, setSchemas, setWorkflows, writeShown, type Shown } from './shell/shown';
+import { isDefault, readShown, reconcile, setSchemas, setWorkflows, withGroups, writeShown, type Shown } from './shell/shown';
 import { ChatHost } from './chat/ChatHost';
 import { sendToChat } from './chat/useChat';
 import { createChatStore, type ChatStore } from './chat/chatStore';
@@ -183,8 +183,13 @@ export function App(props: AppProps) {
    * What is shown changes [spec rule 8]: saved, and the Schemas mode turned on places the cards with no place, or lying
    * over a block, first, as a layout change (saved with the next Save, no undo step) [2026-11-26 rules 9, 10].
    */
-  const commitShown = useCallback((next: Shown) => {
+  /** The schema ids the last reconcile saw; null until the first one (the stored state is not yet in line with the board). */
+  const prevSchemaIds = useRef<ReadonlySet<Id> | null>(null);
+  const commitShown = useCallback((given: Shown) => {
     const was = shownRef.current;
+    // the fully ticked groups follow every tick, so the next Pull knows them [spec rule 7]; not before the first reconcile,
+    // which would lose a migrated "every group" state
+    const next = prevSchemaIds.current === null ? given : withGroups(given, store.state());
     if (next === was) return;
     shownRef.current = next;
     schemasRef.current = next.shownSchemas.length > 0;
@@ -218,7 +223,6 @@ export function App(props: AppProps) {
   }, [commitShown, ghostStore, store, setSelection]);
 
   // the board changed (load, Pull, Discard, an edit): rows that went lose their ticks, new ones start as rule 7 says
-  const prevSchemaIds = useRef<ReadonlySet<Id> | null>(null);
   useEffect(() => {
     if (!loaded || !boardRead.current) return;
     const first = prevSchemaIds.current === null;

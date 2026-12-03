@@ -66,6 +66,24 @@ export function setSchemas(s: Shown, ids: readonly Id[], show: boolean): Shown {
 
 const same = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 
+/** The groups every schema of which is ticked (a group with no schema is never "all"). */
+function fullGroups(b: BoardState, ticked: ReadonlySet<Id>): SchemaState[] {
+  const states = schemaStates(b);
+  return GROUPS.filter((g) => {
+    const ids = Object.keys(b.schemas).filter((id) => states[id] === g);
+    return ids.length > 0 && ids.every((id) => ticked.has(id));
+  });
+}
+
+/**
+ * Recomputes which schema groups are fully ticked, after a tick from the menu, the chat or a jump: the next Pull reads them
+ * to tick a schema that arrives in such a group [spec rule 7]. Nothing else changes; the same object when the groups do not.
+ */
+export function withGroups(s: Shown, b: BoardState): Shown {
+  const schemaGroupsAll = fullGroups(b, new Set(s.shownSchemas));
+  return same(schemaGroupsAll, s.schemaGroupsAll) ? s : { ...s, schemaGroupsAll };
+}
+
 /**
  * Brings the state in line with the board: drops ids that are gone, ticks a new schema that arrives in a group
  * whose schemas were all ticked, and recomputes which groups are fully ticked. `prevSchemaIds` is the schema ids
@@ -80,11 +98,7 @@ export function reconcile(s: Shown, b: BoardState, prevSchemaIds: ReadonlySet<Id
     if (ticked.has(id) || (prevSchemaIds !== null && prevSchemaIds.has(id))) continue;
     if (s.schemaGroupsAll.includes(states[id]!)) shownSchemas.push(id);
   }
-  const all = new Set(shownSchemas);
-  const schemaGroupsAll = GROUPS.filter((g) => {
-    const ids = Object.keys(b.schemas).filter((id) => states[id] === g);
-    return ids.length > 0 && ids.every((id) => all.has(id));
-  });
+  const schemaGroupsAll = fullGroups(b, new Set(shownSchemas));
   if (same(hiddenWorkflows, s.hiddenWorkflows) && same(shownSchemas, s.shownSchemas) && same(schemaGroupsAll, s.schemaGroupsAll)) return s;
   return { hiddenWorkflows, shownSchemas, schemaGroupsAll };
 }
