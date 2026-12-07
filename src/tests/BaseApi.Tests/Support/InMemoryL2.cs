@@ -242,6 +242,28 @@ internal sealed class InMemoryL2
                 return Task.FromResult(true);
             });
 
+        // MSET, as a real server answers it: all or nothing. A failure matching any of its keys faults the
+        // command and stores none of them (Redis refuses an OOM'd MSET whole). The cache writer sends one per page.
+        target.StringSetAsync(Arg.Any<KeyValuePair<RedisKey, RedisValue>[]>(), When.Always, Arg.Any<CommandFlags>())
+            .Returns(ci =>
+            {
+                var pairs = ci.ArgAt<KeyValuePair<RedisKey, RedisValue>[]>(0);
+                foreach (var pair in pairs)
+                {
+                    if (FailureFor(pair.Key) is { } failure)
+                    {
+                        return Task.FromException<bool>(failure);
+                    }
+                }
+
+                foreach (var pair in pairs)
+                {
+                    _strings[pair.Key.ToString()] = pair.Value.ToString();
+                }
+
+                return Task.FromResult(true);
+            });
+
         target.StringGetAsync(Arg.Any<RedisKey>())
             .Returns(ci => _strings.TryGetValue(ci.ArgAt<RedisKey>(0).ToString(), out var value)
                 ? (RedisValue)value

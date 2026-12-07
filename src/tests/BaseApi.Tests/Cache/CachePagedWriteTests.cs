@@ -3,6 +3,7 @@ using System.Text.Json;
 using BaseApi.Service.Features.Orchestration.Projection;
 using BaseApi.Tests.Support;
 using Messaging.Contracts.Projections;
+using NSubstitute;
 using StackExchange.Redis;
 using Xunit;
 
@@ -136,6 +137,25 @@ public sealed class CachePagedWriteTests
         await Assert.ThrowsAsync<RedisServerException>(() => Writer(l2).WriteCachePagedAsync(W, Root,
             Pages(new Dictionary<string, string> { ["a"] = "1" }, new() { ["b"] = "2", ["c"] = "3" }), Ct));
 
+        Assert.Equal("1", l2.Value(Entry("a")));
+        Assert.False(l2.Has(Entry("b")));
+        Assert.False(l2.Has(Entry("c")));
+        AssertEveryEntryRecorded(l2);
+    }
+
+    [Fact]
+    public async Task EachPageWritesItsEntriesInOneMsetAllOrNothing()
+    {
+        // One command per page, not one per entry (a 1M-row start spent most of its 11.7 s on per-entry SETs).
+        // A refused MSET writes none of its page: "b" is refused, so "c", in the same page, is not written either.
+        var l2 = new InMemoryL2();
+        l2.FailWrites(k => k == Entry("b"), new RedisServerException("OOM command not allowed"));
+
+        await Assert.ThrowsAsync<RedisServerException>(() => Writer(l2).WriteCachePagedAsync(W, Root,
+            Pages(new Dictionary<string, string> { ["a"] = "1" }, new() { ["b"] = "2", ["c"] = "3" }), Ct));
+
+        await l2.Db.Received(2).StringSetAsync(
+            Arg.Any<KeyValuePair<RedisKey, RedisValue>[]>(), When.Always, Arg.Any<CommandFlags>());
         Assert.Equal("1", l2.Value(Entry("a")));
         Assert.False(l2.Has(Entry("b")));
         Assert.False(l2.Has(Entry("c")));

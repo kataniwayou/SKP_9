@@ -277,17 +277,19 @@ internal class L2ProjectionWriter
             await SettleAsync(nameWrites, ct).ConfigureAwait(false);
             written += runAdds.Sum(t => t.Result);
 
-            // Round trip 2, the entries, every name of the page now recorded. An empty key is written but
-            // recorded in neither set nor counted, as the old writer did.
-            var entryBatch = db.CreateBatch();
-            var entryWrites = new List<Task>(page.Count);
-            foreach (var (key, value) in page)
+            // Round trip 2, the entries, every name of the page now recorded: one MSET for the page. Redis applies
+            // or refuses an MSET whole (an OOM refuses all of it), so a page's entries are never half written, and
+            // one command per page instead of one per entry is what keeps a 1M-row start fast (2026-12-07: 11.7 s
+            // with one SET per entry). An empty key is written but recorded in neither set nor counted, as the old
+            // writer did.
+            var entries = new KeyValuePair<RedisKey, RedisValue>[page.Count];
+            for (var i = 0; i < page.Count; i++)
             {
-                entryWrites.Add(entryBatch.StringSetAsync(L2ProjectionKeys.CacheEntry(workflowId, root, key), value));
+                entries[i] = new(L2ProjectionKeys.CacheEntry(workflowId, root, page[i].Key), page[i].Value);
             }
 
-            entryBatch.Execute();
-            await SettleAsync(entryWrites, ct).ConfigureAwait(false);
+            // The three-argument overload (When.Always is MSET), named so it never binds to the Expiration one.
+            await SettleAsync([db.StringSetAsync(entries, When.Always, CommandFlags.None)], ct).ConfigureAwait(false);
         }
 
         // The run set must still hold every name the run wrote. Had it expired mid-run (or been recreated by a
