@@ -1,6 +1,7 @@
 using System.Runtime.ExceptionServices;
 using BaseApi.Core.Persistence;
 using BaseApi.Service.Features.Cache;
+using BaseApi.Service.Features.Workflow.Delete;
 using Messaging.Contracts;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -9,12 +10,42 @@ using StackExchange.Redis;
 namespace BaseApi.Service.Features.Orchestration.Projection;
 
 /// <summary>
-/// How long the start's cache upload (the page reads, the L2 writes and the read-back) may take, and how many
-/// rows each page read takes at most.
+/// The start's cache upload (the page reads, the L2 writes and the read-back) runs under ONE total ceiling,
+/// sized by the pages it will write: <c>Base + pages × PerPage</c>, never above <c>Cap</c>. There is no
+/// per-page limit: one slow page does not stop a start, only the whole upload running past its ceiling does.
+/// <para>
+/// <b>Pages</b> are counted per root as the larger of rows ÷ <c>BatchRows</c> and key + value characters ÷
+/// <c>PageChars</c> (the two bounds <see cref="CacheItemsStore.ReadBatchesAsync"/> cuts a page by), summed over
+/// the roots written. <b>Defaults</b> (2026-12-07): a page took 51 ms median, 76 ms at worst, on dev at 1.05M
+/// rows, so 250 ms per page is about 5× the median; the 10 s base covers Begin, Finish, the stale diff and the
+/// read-back; the cap stays a minute under the <c>skp:starting</c> marker's TTL
+/// (<see cref="RedisWorkflowRunGuard.StartingTtl"/>), which is set once and never renewed, so a second start cannot
+/// get in while this one is still uploading.
+/// </para>
 /// </summary>
-internal sealed record StartCacheUploadOptions(TimeSpan Timeout, int BatchRows = CacheItemsStore.SliceSize)
+internal sealed record StartCacheUploadOptions(
+    TimeSpan Base, TimeSpan PerPage, TimeSpan Cap,
+    int BatchRows = CacheItemsStore.SliceSize, long PageChars = CacheRules.PageCharBudget)
 {
-    public static StartCacheUploadOptions Default { get; } = new(TimeSpan.FromSeconds(30));
+    public static StartCacheUploadOptions Default { get; } = new(
+        TimeSpan.FromSeconds(10), TimeSpan.FromMilliseconds(250), RedisWorkflowRunGuard.StartingTtl - TimeSpan.FromMinutes(1));
+
+    /// <summary>A ceiling that does not depend on the pages (tests).</summary>
+    public static StartCacheUploadOptions Fixed(TimeSpan ceiling, int batchRows = CacheItemsStore.SliceSize)
+        => new(ceiling, TimeSpan.Zero, ceiling, batchRows);
+
+    /// <summary>The pages one root's run reads: the larger of its row and character bounds, at least one when it has items.</summary>
+    public long PagesFor(long rows, long chars)
+        => Math.Max(CeilDiv(rows, BatchRows), CeilDiv(chars, PageChars));
+
+    /// <summary>The upload's ceiling for this many pages in total.</summary>
+    public TimeSpan CeilingFor(long pages)
+    {
+        var sized = Base + TimeSpan.FromTicks(PerPage.Ticks * pages);
+        return sized < Cap ? sized : Cap;
+    }
+
+    private static long CeilDiv(long n, long d) => n <= 0 || d <= 0 ? 0 : (n + d - 1) / d;
 }
 
 /// <summary>
@@ -35,9 +66,10 @@ internal sealed record StartCacheUploadOptions(TimeSpan Timeout, int BatchRows =
 /// check; the start handler's version check catches it up).
 /// </para>
 /// <para>
-/// <b>The timeout bounds steps 2 to 5</b>, the page reads included. When it fires, every cache not yet
+/// <b>The ceiling bounds steps 2 to 5</b>, the page reads included; it is sized by the pages the runs will
+/// read (<see cref="StartCacheUploadOptions"/>), after one more read of each cache's character total. When it fires, every cache not yet
 /// verified fails with nothing counted as written: with its server fault's reason when one is already known
-/// (logged as below), otherwise <c>timed out</c>; its <c>expected</c> is the names its run wrote when the run
+/// (logged as below), otherwise <c>timed out</c>, and the 422's detail names the ceiling and the pages; its <c>expected</c> is the names its run wrote when the run
 /// finished, otherwise the stored <c>item_count</c>. The write in flight is cancelled and awaited, never
 /// abandoned, because its page reads run on the request's DbContext. The caller's own cancellation is not a
 /// timeout and propagates as <see cref="OperationCanceledException"/>.
@@ -103,8 +135,16 @@ internal sealed class StartCacheUploader(
             return fault;
         }
 
-        // (2) to (5) under the timeout.
-        using var timeout = new CancellationTokenSource(options.Timeout);
+        // The ceiling, sized by the pages the runs will read (read after the versions, like every item read). Not
+        // logged on success (the uploader is quiet then); a timed-out 422's detail names it and the pages.
+        var chars = toWrite.Count == 0 ? []
+            : await items.CharTotalsAsync(toWrite.Select(r => r.CacheId).Distinct().ToList(), ct).ConfigureAwait(false);
+        var pages = toWrite.Sum(r => options.PagesFor(rows[r.CacheId].ItemCount, chars.GetValueOrDefault(r.CacheId)));
+        var ceiling = options.CeilingFor(pages);
+
+        // (2) to (5) under the ceiling.
+        var timedOut = false;
+        using var timeout = new CancellationTokenSource(ceiling);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, timeout.Token);
         try
         {
@@ -177,6 +217,7 @@ internal sealed class StartCacheUploader(
         catch (OperationCanceledException) when (timeout.IsCancellationRequested && !ct.IsCancellationRequested)
         {
             // A root whose server fault is already known keeps that reason; the rest timed out. Nothing is read back.
+            timedOut = true;
             foreach (var r in existing.Where(r => !decided.Contains(r.CacheId)))
             {
                 var reason = KnownFault(r) is { } fault ? FaultReason(fault) : CacheUploadReasons.TimedOut;
@@ -188,7 +229,8 @@ internal sealed class StartCacheUploader(
         {
             // In the refs' order, each cache once.
             var listed = refs.Select(r => r.CacheId).Distinct().Where(failures.ContainsKey).Select(id => failures[id]).ToList();
-            throw OrchestrationValidationException.CacheUpload(workflowId, ids.Count, listed);
+            var note = timedOut ? $"The upload's ceiling was {ceiling.TotalSeconds:0.#} s for {pages} pages." : null;
+            throw OrchestrationValidationException.CacheUpload(workflowId, ids.Count, listed, note);
         }
 
         return refs.Select(r => r with { Version = rows[r.CacheId].Version }).ToList();

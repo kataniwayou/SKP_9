@@ -91,7 +91,7 @@ async function press(ctx: ToolContext, id: string, name: string, op: RunOp): Pro
 
 const start: ToolDef = {
   name: 'start',
-  description: "Start the saved workflow in BaseAPI (what its Start button does). It runs the saved version: unsaved changes do not block it and are not run. A workflow never pushed is refused (push it first). Not undoable. The user is asked first. It first uploads the workflow's caches to L2 (up to 30 s) and is refused while the workflow runs or is being started: stop it first. Answers once the board shows it Running, or that it was not confirmed. Answers BaseAPI's refusal reason otherwise.",
+  description: "Start the saved workflow in BaseAPI (what its Start button does). It runs the saved version: unsaved changes do not block it and are not run. A workflow never pushed is refused (push it first). Not undoable. The user is asked first. It first uploads the workflow's caches to L2 (about 10 s per million rows, at most 4 min) and is refused while the workflow runs or is being started: stop it first. Answers once the board shows it Running, or that it was not confirmed. Answers BaseAPI's refusal reason otherwise.",
   parameters: ARG,
   async run(ctx, args, answer, pin) {
     const t = target(ctx, args, 'start', answer === undefined ? undefined : pin);

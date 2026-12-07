@@ -230,11 +230,12 @@ public sealed class StartCacheUploaderTests(PostgresFixture fixture) : IAsyncLif
         using var caller = new CancellationTokenSource();
 
         var ex = await Assert.ThrowsAsync<OrchestrationValidationException>(
-            () => Uploader(options: new StartCacheUploadOptions(TimeSpan.Zero)).UploadAsync(_workflow, [a, b], caller.Token));
+            () => Uploader(options: StartCacheUploadOptions.Fixed(TimeSpan.Zero)).UploadAsync(_workflow, [a, b], caller.Token));
 
         var offending = Offending(ex);
         Assert.Equal([a.CacheId, b.CacheId], offending.caches.Select(f => f.cacheId));
         Assert.All(offending.caches, f => Assert.Equal(CacheUploadReasons.TimedOut, f.reason));
+        Assert.EndsWith("The upload's ceiling was 0 s for 2 pages.", ex.Message);
         Assert.All(offending.caches, f => Assert.Equal(0, f.written));
         Assert.Equal(2, offending.caches[1].expected);
         Assert.False(caller.IsCancellationRequested);
@@ -302,7 +303,7 @@ public sealed class StartCacheUploaderTests(PostgresFixture fixture) : IAsyncLif
         var writer = new Stalls(_l2.Multiplexer, b.Root);
 
         var ex = await Assert.ThrowsAsync<OrchestrationValidationException>(
-            () => Uploader(writer, new StartCacheUploadOptions(TimeSpan.FromMilliseconds(200))).UploadAsync(_workflow, [a, b], Ct));
+            () => Uploader(writer, StartCacheUploadOptions.Fixed(TimeSpan.FromMilliseconds(200))).UploadAsync(_workflow, [a, b], Ct));
 
         var failed = Offending(ex).caches.Single(f => f.cacheId == b.CacheId);
         Assert.Equal(CacheUploadReasons.TimedOut, failed.reason);
@@ -318,7 +319,7 @@ public sealed class StartCacheUploaderTests(PostgresFixture fixture) : IAsyncLif
         var writer = new StallsBefore(_l2.Multiplexer, a.Root);
 
         var ex = await Assert.ThrowsAsync<OrchestrationValidationException>(
-            () => Uploader(writer, new StartCacheUploadOptions(TimeSpan.FromMilliseconds(100))).UploadAsync(_workflow, [a], Ct));
+            () => Uploader(writer, StartCacheUploadOptions.Fixed(TimeSpan.FromMilliseconds(100))).UploadAsync(_workflow, [a], Ct));
 
         var f = Assert.Single(Offending(ex).caches);
         Assert.Equal(CacheUploadReasons.TimedOut, f.reason);
@@ -337,7 +338,7 @@ public sealed class StartCacheUploaderTests(PostgresFixture fixture) : IAsyncLif
         {
             try
             {
-                await Uploader(options: new StartCacheUploadOptions(TimeSpan.FromMilliseconds(i % 3 + 1), BatchRows: 1))
+                await Uploader(options: StartCacheUploadOptions.Fixed(TimeSpan.FromMilliseconds(i % 3 + 1), batchRows: 1))
                     .UploadAsync(_workflow, [a], Ct);
             }
             catch (OrchestrationValidationException)
@@ -358,7 +359,7 @@ public sealed class StartCacheUploaderTests(PostgresFixture fixture) : IAsyncLif
         var writer = new StallsBefore(_l2.Multiplexer, a.Root, cleanup: TimeSpan.FromMilliseconds(300));
 
         await Assert.ThrowsAsync<OrchestrationValidationException>(
-            () => Uploader(writer, new StartCacheUploadOptions(TimeSpan.FromMilliseconds(50))).UploadAsync(_workflow, [a], Ct));
+            () => Uploader(writer, StartCacheUploadOptions.Fixed(TimeSpan.FromMilliseconds(50))).UploadAsync(_workflow, [a], Ct));
 
         Assert.True(writer.Stopped);
     }
@@ -372,7 +373,7 @@ public sealed class StartCacheUploaderTests(PostgresFixture fixture) : IAsyncLif
         var writer = new StallsBefore(_l2.Multiplexer, b.Root);
 
         var ex = await Assert.ThrowsAsync<OrchestrationValidationException>(
-            () => Uploader(writer, new StartCacheUploadOptions(TimeSpan.FromMilliseconds(200))).UploadAsync(_workflow, [a, b], Ct));
+            () => Uploader(writer, StartCacheUploadOptions.Fixed(TimeSpan.FromMilliseconds(200))).UploadAsync(_workflow, [a, b], Ct));
 
         var offending = Offending(ex);
         Assert.Equal(new CacheUploadFailure(a.CacheId, a.Root, 2, 0, CacheUploadReasons.OutOfMemory), offending.caches[0]);

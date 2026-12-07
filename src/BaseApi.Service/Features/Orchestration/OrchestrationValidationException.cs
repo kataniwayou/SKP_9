@@ -149,11 +149,13 @@ public sealed class OrchestrationValidationException : Exception
             new MissingCacheOffending(workflowId, cacheIds));
 
     /// <summary>Cache-upload gate (2026-12-02) — some of the workflow's caches did not reach L2 whole.</summary>
-    public static OrchestrationValidationException CacheUpload(Guid workflowId, int total, IReadOnlyList<CacheUploadFailure> caches)
+    public static OrchestrationValidationException CacheUpload(
+        Guid workflowId, int total, IReadOnlyList<CacheUploadFailure> caches, string? note = null)
         => new(
             "cacheUpload",
             "Caches were not uploaded to L2",
-            $"{caches.Count} of {total} caches of workflow '{workflowId}' were not uploaded to L2: {string.Join(", ", caches.Select(c => $"'{c.root}'"))}.",
+            $"{caches.Count} of {total} caches of workflow '{workflowId}' were not uploaded to L2: {string.Join(", ", caches.Select(c => $"'{c.root}'"))}."
+                + (note is null ? "" : " " + note),
             new CacheUploadOffending(workflowId, caches));
 }
 
