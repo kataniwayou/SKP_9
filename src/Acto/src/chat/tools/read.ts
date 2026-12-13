@@ -128,7 +128,7 @@ const readBoard: ToolDef = {
 
 const readShown: ToolDef = {
   name: 'read_shown',
-  description: "Read the Show menu's state: every workflow row (id, name, group running, stopped or none (steps in no workflow), steps, shown) and every schema row (id, name, version, group orphan, held or wired, where, shown), and whether the Schemas mode is on (any schema shown). set_shown changes it.",
+  description: "Read the Show menu's state: every workflow row (id, name, group running, stopped or none (steps in no workflow), steps, shown), every cache row (id, name, where: the workflows listing it, shown: its tick, blocked: ticked but not drawn because those workflows are hidden) and every schema row (id, name, version, group orphan, held or wired, where, shown), and whether the Schemas mode is on (any schema shown). set_shown changes it.",
   parameters: NO_ARGS,
   async run(ctx) {
     const rows = shownRows(ctx);

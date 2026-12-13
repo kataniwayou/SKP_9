@@ -66,6 +66,15 @@ describe('visibleOf', () => {
     expect(set(visibleOf(chain, [], show({ hiddenWorkflows: [NO_WORKFLOW] })).caches)).toEqual(['c1', 'c2']);
   });
 
+  it("a cache's own tick only hides: unticked never drawn; ticked still needs its workflows [2026-12-13]", () => {
+    expect(set(visibleOf(chain, [], show({ hiddenCaches: ['c1', 'free'] })).caches)).toEqual(['c2']);
+    expect(set(visibleOf(chain, [], show({ hiddenWorkflows: ['w2'], hiddenCaches: ['c1'] })).caches)).toEqual(['free']);
+    const g = { key: 'cache:c1', kind: 'cache', row: { id: 'c1' } } as unknown as GhostItem;
+    expect(visibleOf(chain, [g], show({ hiddenCaches: ['c1'] })).ghost(g)).toBe(false);
+    const link: GhostItem = { key: 'cacheLink:w1:c1', kind: 'cacheLink', workflowId: 'w1', cacheId: 'c1' } as unknown as GhostItem;
+    expect(visibleOf(chain, [link], show({ hiddenCaches: ['c1'] })).ghost(link)).toBe(false);
+  });
+
   const sb = mk({
     wfs: { w1: { entry: ['a'] } },
     steps: { a: { proc: 'p1' }, other: { proc: 'p3' } },
@@ -151,12 +160,23 @@ describe('menuRows', () => {
     const counts = (sh: Shown) => {
       const r = menuRows(b, sh, () => false);
       const real = r.workflows.filter((w) => w.group !== 'none');
-      return { workflows: real.length, workflowsShown: real.filter((w) => w.shown).length, anyHidden: r.workflows.some((w) => !w.shown), schemasShown: r.schemas.filter((x) => x.shown).length };
+      return { workflows: real.length, workflowsShown: real.filter((w) => w.shown).length, anyHidden: r.workflows.some((w) => !w.shown), schemasShown: r.schemas.filter((x) => x.shown).length, cachesHidden: r.caches.filter((x) => !x.shown).length };
     };
     for (const sh of [DEFAULT_SHOWN, show({ hiddenWorkflows: ['w2'], shownSchemas: ['S1', 'gone'] }), show({ hiddenWorkflows: [NO_WORKFLOW], shownSchemas: ['H', 'O'] })]) {
       expect(showCounts(b, sh)).toEqual(counts(sh));
     }
   });
+  it('cache rows: A-Z, where = the listing workflows A-Z, shown = the tick, blocked = ticked but its workflows keep it off', () => {
+    const c = mk({ wfs: { w1: { entry: [], caches: ['x', 'y'] }, w2: { entry: [], caches: ['x'] } }, caches: ['y', 'x', 'free'] });
+    c.workflows.w1!.name = 'zulu'; c.workflows.w2!.name = 'alpha';
+    c.caches.x!.name = 'beta'; c.caches.y!.name = 'Alpha'; c.caches.free!.name = 'gamma';
+    const r = (sh: Shown) => menuRows(c, sh, () => false).caches.map((x) => [x.id, x.where, x.shown, x.blocked]);
+    expect(r(DEFAULT_SHOWN)).toEqual([['y', 'zulu', true, false], ['x', 'alpha, zulu', true, false], ['free', 'no workflow', true, false]]);
+    expect(r(show({ hiddenWorkflows: ['w1', NO_WORKFLOW], hiddenCaches: ['x'] }))).toEqual([
+      ['y', 'zulu', true, true], ['x', 'alpha, zulu', false, false], ['free', 'no workflow', true, true]]);
+    expect(showCounts(c, show({ hiddenCaches: ['x', 'gone'] })).cachesHidden).toBe(1);
+  });
+
   it('A-Z ignores case: zeta after alpha and Beta', () => {
     const lower = mk({ wfs: { z: { entry: [] }, a: { entry: [] }, B: { entry: [] } }, schemas: { s1: { name: 'zeta' }, s2: { name: 'Beta' }, s3: { name: 'alpha' } } });
     for (const [id, name] of [['z', 'zeta'], ['a', 'alpha'], ['B', 'Beta']] as const) lower.workflows[id]!.name = name;
@@ -193,6 +213,12 @@ describe('pickVisible and revealFor [spec rules 9, 10]', () => {
     expect(revealFor(two, [], none, [{ kind: 'cache', id: 'c' }]).names).toEqual(['alpha']);
     expect(revealFor(two, [], none, [{ kind: 'step', id: 'parked' }]).shown.hiddenWorkflows).toEqual(['w-a', 'w-b']);
     expect(revealFor(two, [], none, [{ kind: 'workflow', id: 'w-a' }, { kind: 'step', id: 't' }]).names).toEqual(['zulu']);
+  });
+
+  it('a cache: its own tick first, then its first listing workflow when that is still needed', () => {
+    expect(revealFor(two, [], show({ hiddenCaches: ['c'] }), [{ kind: 'cache', id: 'c' }])).toEqual({ shown: show({}), names: ['c'] });
+    expect(revealFor(two, [], { ...none, hiddenCaches: ['c'] }, [{ kind: 'cacheLink', workflowId: 'w-a', cacheId: 'c' }]).names).toEqual(['zulu', 'c']);
+    expect(revealFor(two, [], { ...none, hiddenCaches: ['c'] }, [{ kind: 'cache', id: 'c' }]).names).toEqual(['c', 'alpha']);
   });
 
   it('a schema ticks its own row; a wired one also shows a step that uses it; shown items change nothing', () => {

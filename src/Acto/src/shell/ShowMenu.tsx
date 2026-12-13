@@ -15,6 +15,7 @@ export interface ShowMenuProps {
   isDefault: boolean;
   onWorkflows(ids: string[], show: boolean): void;
   onSchemas(ids: Id[], show: boolean): void;
+  onCaches(ids: Id[], show: boolean): void;
   /** The hue a workflow's triangle has on the board; undefined = the plain triangle. */
   hue?: (id: string) => string | undefined;
 }
@@ -22,7 +23,7 @@ export interface ShowMenuProps {
 const ICON_SHOW = 'M2 8s2.3-4.5 6-4.5S14 8 14 8s-2.3 4.5-6 4.5S2 8 2 8z';
 const WF_GROUPS = [['running', 'Running'], ['stopped', 'Stopped'], ['none', 'No workflow']] as const;
 const SC_GROUPS = [['orphan', 'Orphan'], ['held', 'Held'], ['wired', 'Wired']] as const;
-const EMPTY: Rows = { workflows: [], schemas: [] };
+const EMPTY: Rows = { workflows: [], caches: [], schemas: [] };
 const steps = (n: number) => `${n} step${n === 1 ? '' : 's'}`;
 
 /** A group's tick: on when every row is, indeterminate when some are; a click ticks all, or unticks all when all were. */
@@ -40,7 +41,7 @@ function GroupTick({ label, ids, on, count, act, extra }: { label: string; ids: 
 }
 
 /** The Show menu, in the top bar before Board only: what the board draws, as ticks on workflows and schemas [spec rules 1-3]. */
-export function ShowMenu({ rows: given, counts, orphans, isDefault, onWorkflows, onSchemas, hue }: ShowMenuProps) {
+export function ShowMenu({ rows: given, counts, orphans, isDefault, onWorkflows, onSchemas, onCaches, hue }: ShowMenuProps) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState('');
   const root = useRef<HTMLDivElement>(null);
@@ -62,6 +63,7 @@ export function ShowMenu({ rows: given, counts, orphans, isDefault, onWorkflows,
   const c: ShowCounts = lazy && counts ? counts : {
     workflows: real.length, workflowsShown: real.filter((w) => w.shown).length,
     anyHidden: rows.workflows.some((w) => !w.shown), schemasShown: rows.schemas.filter((s) => s.shown).length,
+    cachesHidden: rows.caches.filter((x) => !x.shown).length,
   };
   const wfShown = c.workflowsShown;
   const anyHidden = c.anyHidden;
@@ -70,6 +72,8 @@ export function ShowMenu({ rows: given, counts, orphans, isDefault, onWorkflows,
   const m = q.trim().toLowerCase();
   const wfFound = rows.workflows.filter((w) => !m || w.name.toLowerCase().includes(m));
   const scFound = rows.schemas.filter((s) => !m || s.name.toLowerCase().includes(m));
+  const caFound = rows.caches.filter((x) => !m || x.name.toLowerCase().includes(m));
+  const caTicked = rows.caches.filter((x) => x.shown).length;
 
   return (
     <div className="show-wrap" ref={root}>
@@ -78,13 +82,14 @@ export function ShowMenu({ rows: given, counts, orphans, isDefault, onWorkflows,
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d={ICON_SHOW} /><circle cx="8" cy="8" r="1.8" /></svg>
         Show
         {anyHidden && <span className="show-n" title="workflows shown">{wfShown}/{c.workflows}</span>}
+        {c.cachesHidden > 0 && <span className="show-n" title="caches hidden">−{c.cachesHidden}</span>}
         {scShown > 0 && <span className="show-n" title="schemas shown">{scShown}</span>}
         {orphans > 0 && <span className="schemas-n" title={`${orphans} orphan schema${orphans === 1 ? '' : 's'}`}>{orphans}</span>}
         <span className="show-car" aria-hidden="true">▾</span>
       </button>
       {open && (
         <div className="show-pop" role="dialog" aria-label="What the board shows">
-          <input type="search" className="show-q" placeholder="Find a workflow or schema" aria-label="Find a workflow or schema" value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
+          <input type="search" className="show-q" placeholder="Find a workflow, cache or schema" aria-label="Find a workflow, cache or schema" value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
           <div className="show-list">
             <div className="show-sec">
               <span>Workflows</span><span className="sp" />
@@ -117,6 +122,29 @@ export function ShowMenu({ rows: given, counts, orphans, isDefault, onWorkflows,
               );
             })}
             <div className="show-sec">
+              <span>Caches</span><span className="sp" />
+              <span className="cnt">{caTicked} of {rows.caches.length}</span>
+              <button type="button" className="link" aria-label="All caches" onClick={() => onCaches(rows.caches.map((x) => x.id), true)}>All</button>
+              <button type="button" className="link" aria-label="No caches" onClick={() => onCaches(rows.caches.map((x) => x.id), false)}>None</button>
+            </div>
+            {caFound.length === 0 && <div className="show-empty">{rows.caches.length === 0 ? 'No cache on the board.' : 'No cache matches.'}</div>}
+            {caFound.length > 0 && (
+              <GroupTick label="Caches" ids={caFound.map((x) => x.id)} on={caFound.filter((x) => x.shown).length}
+                act={(s) => onCaches(caFound.map((x) => x.id), s)} />
+            )}
+            {caFound.map((x) => (
+              <label key={x.id} className={`show-it${x.blocked ? ' blocked' : ''}`}
+                title={x.blocked ? `ticked, but not drawn: ${x.where === 'no workflow' ? 'steps in no workflow are hidden' : 'every workflow listing it is hidden'}` : x.where}>
+                <input type="checkbox" aria-label={x.name} checked={x.shown} onChange={() => onCaches([x.id], !x.shown)} />
+                <svg className="sw" viewBox="0 0 12 12" aria-hidden="true">
+                  <ellipse cx="6" cy="3" rx="4.5" ry="1.6" fill="none" stroke="currentColor" strokeWidth="1.2" />
+                  <path d="M1.5 3v6c0 .9 2 1.6 4.5 1.6s4.5-.7 4.5-1.6V3" fill="none" stroke="currentColor" strokeWidth="1.2" />
+                </svg>
+                <span className="nm">{x.name}</span>
+                <small className="where">{x.blocked ? 'workflow hidden' : x.where}</small>
+              </label>
+            ))}
+            <div className="show-sec">
               <span>Schemas</span><span className="sp" />
               <span className="cnt">{scShown > 0 ? `${scShown} of ${rows.schemas.length}` : 'off'}</span>
               <button type="button" className="link" aria-label="All schemas" onClick={() => onSchemas(rows.schemas.map((s) => s.id), true)}>All</button>
@@ -143,7 +171,7 @@ export function ShowMenu({ rows: given, counts, orphans, isDefault, onWorkflows,
               );
             })}
           </div>
-          <div className="show-foot">A view only: the draft, Push and Pull still cover everything. Wired schemas show only while one of their steps is shown.</div>
+          <div className="show-foot">A view only: the draft, Push and Pull still cover everything. A cache shows only while its tick is on and a workflow listing it is shown. Wired schemas show only while one of their steps is shown.</div>
         </div>
       )}
     </div>

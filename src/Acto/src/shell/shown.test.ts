@@ -3,7 +3,7 @@ import { memoryStorage } from '../test/memoryStorage';
 import { schemaBoard } from '../design/boardFixtures';
 import type { GhostItem } from '../design/ghosts';
 import { visibleOf } from '../board/visible';
-import { DEFAULT_SHOWN, dropLoneGhostTicks, isDefault, readShown, reconcile, setSchemas, setWorkflows, withGroups, writeShown, type Shown } from './shown';
+import { DEFAULT_SHOWN, dropLoneGhostTicks, isDefault, readShown, reconcile, setCaches, setSchemas, setWorkflows, withGroups, writeShown, type Shown } from './shown';
 
 const base = (over: Partial<Shown> = {}): Shown => ({ ...DEFAULT_SHOWN, ...over });
 const throwing = { getItem: () => { throw new Error('blocked'); }, setItem: () => { throw new Error('blocked'); }, removeItem: () => { throw new Error('blocked'); } } as unknown as Storage;
@@ -22,7 +22,7 @@ describe('shown', () => {
   it('migrates acto.schemas=1 to every schema ticked and removes the old key', () => {
     const st = memoryStorage({ 'acto.schemas': '1' });
     const s = readShown(st);
-    expect(s).toEqual({ hiddenWorkflows: [], shownSchemas: [], schemaGroupsAll: ['orphan', 'held', 'wired'] });
+    expect(s).toEqual({ hiddenWorkflows: [], shownSchemas: [], schemaGroupsAll: ['orphan', 'held', 'wired'], hiddenCaches: [] });
     expect(st.getItem('acto.schemas')).toBeNull();
     // kept under the new key at once: a first load that fails cannot lose it
     expect(JSON.parse(st.getItem('acto.shown')!)).toEqual(s);
@@ -33,11 +33,24 @@ describe('shown', () => {
 
   it('round-trips through acto.shown', () => {
     const st = memoryStorage();
-    const s = base({ hiddenWorkflows: ['w1', 'no-workflow'], shownSchemas: ['sx'], schemaGroupsAll: ['held'] });
+    const s = base({ hiddenWorkflows: ['w1', 'no-workflow'], shownSchemas: ['sx'], schemaGroupsAll: ['held'], hiddenCaches: ['c1'] });
     writeShown(st, s);
     expect(readShown(st)).toEqual(s);
     expect(() => writeShown(throwing, s)).not.toThrow();
     expect(() => writeShown(null, s)).not.toThrow();
+  });
+
+  it('a state stored before the Caches section reads with every cache ticked; a junk hiddenCaches too', () => {
+    const old = { hiddenWorkflows: ['w1'], shownSchemas: [], schemaGroupsAll: [] };
+    expect(readShown(memoryStorage({ 'acto.shown': JSON.stringify(old) }))).toEqual({ ...old, hiddenCaches: [] });
+    expect(readShown(memoryStorage({ 'acto.shown': JSON.stringify({ ...old, hiddenCaches: 3 }) }))).toEqual({ ...old, hiddenCaches: [] });
+  });
+
+  it('reconcile drops cache ids that are gone', () => {
+    const b = schemaBoard();
+    const c = Object.keys(b.caches)[0]!;
+    const r = reconcile(base({ hiddenCaches: [c, 'gone-cache'] }), b, new Set(Object.keys(b.schemas)));
+    expect(r.hiddenCaches).toEqual([c]);
   });
 
   it('reconcile drops ids that are gone, keeps no-workflow', () => {
@@ -133,6 +146,7 @@ describe('shown', () => {
     expect(isDefault(DEFAULT_SHOWN)).toBe(true);
     expect(isDefault(setWorkflows(DEFAULT_SHOWN, ['w1'], false))).toBe(false);
     expect(isDefault(setSchemas(DEFAULT_SHOWN, ['s1'], true))).toBe(false);
+    expect(isDefault(setCaches(DEFAULT_SHOWN, ['c1'], false))).toBe(false);
   });
 
   it('setWorkflows / setSchemas keep order and dedupe', () => {
@@ -143,5 +157,8 @@ describe('shown', () => {
     const c = setSchemas(DEFAULT_SHOWN, ['s2', 's1'], true);
     expect(setSchemas(c, ['s1', 's3'], true).shownSchemas).toEqual(['s2', 's1', 's3']);
     expect(setSchemas(c, ['s2'], false).shownSchemas).toEqual(['s1']);
+    const k = setCaches(DEFAULT_SHOWN, ['c1', 'c2', 'c1'], false);
+    expect(k.hiddenCaches).toEqual(['c1', 'c2']);
+    expect(setCaches(k, ['c1'], true).hiddenCaches).toEqual(['c2']);
   });
 });

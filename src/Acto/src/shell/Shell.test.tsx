@@ -85,7 +85,7 @@ describe('Shell', () => {
   });
 
   it('the top bar: Show and Board only come first, then the actions given; nothing lies over the board', () => {
-    const show = { rows: { workflows: [], schemas: [] }, orphans: 0, isDefault: true, onWorkflows: vi.fn(), onSchemas: vi.fn() };
+    const show = { rows: { workflows: [], caches: [], schemas: [] }, orphans: 0, isDefault: true, onWorkflows: vi.fn(), onSchemas: vi.fn(), onCaches: vi.fn() };
     render(<Shell toolbox="T" board="B" inspector="I" output="O" chat="C" storage={null} show={show}
       brand={<span className="brand">Acto</span>} actions={<button type="button" className="pbtn">Discard</button>} />);
     const bar = document.querySelector('header.topbar .topbar-actions') as HTMLElement;

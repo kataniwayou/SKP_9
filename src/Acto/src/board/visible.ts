@@ -2,7 +2,7 @@ import type { Id } from '../model/graph';
 import { reachOf, type BoardState, type Slot } from '../design/board';
 import type { GhostItem } from '../design/ghosts';
 import { heldBy, schemaRefs, schemaStates, steplessProcessors, type SchemaState } from '../design/schemaStates';
-import { NO_WORKFLOW, setSchemas, setWorkflows, type Shown } from '../shell/shown';
+import { NO_WORKFLOW, setCaches, setSchemas, setWorkflows, type Shown } from '../shell/shown';
 import type { Pick } from './selection';
 import { SLOT_LETTER } from './toFlow';
 
@@ -24,6 +24,18 @@ export function workflowsOfStep(b: BoardState): Map<Id, Id[]> {
   return out;
 }
 
+/** The workflows that list each cache; a cache none lists has no key. */
+function workflowsOfCache(b: BoardState): Map<Id, Id[]> {
+  const out = new Map<Id, Id[]>();
+  for (const w of Object.values(b.workflows)) for (const c of w.cacheIds) pushTo(out, c, w.id);
+  return out;
+}
+/** Whether a cache's workflows let it be drawn [rule 2], its own tick aside. */
+const cacheAllowed = (listing: Map<Id, Id[]>, id: Id, workflows: ReadonlySet<Id>, parkedShown: boolean): boolean => {
+  const wfs = listing.get(id);
+  return wfs && wfs.length > 0 ? wfs.some((w) => workflows.has(w)) : parkedShown;
+};
+
 export function visibleOf(b: BoardState, ghosts: readonly GhostItem[], s: Shown): Visible {
   const hidden = new Set(s.hiddenWorkflows);
   const workflows = new Set(Object.keys(b.workflows).filter((id) => !hidden.has(id)));
@@ -36,13 +48,10 @@ export function visibleOf(b: BoardState, ghosts: readonly GhostItem[], s: Shown)
     return wfs ? wfs.some((w) => workflows.has(w)) : parkedShown;
   }));
 
-  // [rule 2] a cache shows when a shown workflow lists it; one no workflow lists follows No workflow.
-  const listing = new Map<Id, Id[]>();
-  for (const w of Object.values(b.workflows)) for (const c of w.cacheIds) pushTo(listing, c, w.id);
-  const caches = new Set(Object.keys(b.caches).filter((id) => {
-    const wfs = listing.get(id);
-    return wfs && wfs.length > 0 ? wfs.some((w) => workflows.has(w)) : parkedShown;
-  }));
+  // [rule 2] a cache shows when a shown workflow lists it; one no workflow lists follows No workflow; an unticked cache never.
+  const hiddenCaches = new Set(s.hiddenCaches);
+  const listing = workflowsOfCache(b);
+  const caches = new Set(Object.keys(b.caches).filter((id) => !hiddenCaches.has(id) && cacheAllowed(listing, id, workflows, parkedShown)));
 
   // [rule 3] schemas: wired needs a shown step, held and orphan only the tick; a processor card shows with a shown schema.
   const schemasOn = s.shownSchemas.length > 0;
@@ -68,6 +77,7 @@ export function visibleOf(b: BoardState, ghosts: readonly GhostItem[], s: Shown)
         return !asg || asg.length === 0 || asg.some((a) => a.workflowIds.some(workflowShown));
       }
       case 'cache': {
+        if (hiddenCaches.has(g.row.id)) return false;
         const live = listingLive(g.row.id);
         return live.length === 0 || live.some((w) => workflows.has(w.id));
       }
@@ -91,6 +101,8 @@ export function visibleOf(b: BoardState, ghosts: readonly GhostItem[], s: Shown)
 }
 
 export interface WorkflowRowView { id: string; name: string; group: 'running' | 'stopped' | 'none'; steps: number; shown: boolean }
+/** A cache row: `shown` is its tick; `blocked` when ticked but its workflows are all hidden (or No workflow is, for a cache none lists). */
+export interface CacheRowView { id: Id; name: string; where: string; shown: boolean; blocked: boolean }
 export interface SchemaRowView { id: Id; name: string; version: string; group: SchemaState; where: string; shown: boolean }
 
 /** Ids: a plain order, for ties. */
@@ -100,8 +112,8 @@ const az = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity
 const SLOT_ORDER: Slot[] = ['input', 'output', 'config'];
 const GROUP_ORDER: SchemaState[] = ['orphan', 'held', 'wired'];
 
-/** The Show menu's rows: workflows (running, stopped, then No workflow) and schemas (orphan, held, wired), A-Z in a group. */
-export function menuRows(b: BoardState, s: Shown, running: (wf: Id) => boolean): { workflows: WorkflowRowView[]; schemas: SchemaRowView[] } {
+/** The Show menu's rows: workflows (running, stopped, then No workflow), caches A-Z, and schemas (orphan, held, wired), A-Z in a group. */
+export function menuRows(b: BoardState, s: Shown, running: (wf: Id) => boolean): { workflows: WorkflowRowView[]; caches: CacheRowView[]; schemas: SchemaRowView[] } {
   const hidden = new Set(s.hiddenWorkflows);
   const reach = workflowsOfStep(b);
   const wf: WorkflowRowView[] = Object.values(b.workflows).map((w) => ({
@@ -113,6 +125,19 @@ export function menuRows(b: BoardState, s: Shown, running: (wf: Id) => boolean):
     id: NO_WORKFLOW, name: 'steps in no workflow', group: 'none',
     steps: Object.keys(b.steps).filter((id) => !reach.has(id)).length, shown: !hidden.has(NO_WORKFLOW),
   });
+
+  const shownWfs = new Set(Object.keys(b.workflows).filter((id) => !hidden.has(id)));
+  const hiddenCaches = new Set(s.hiddenCaches);
+  const listing = workflowsOfCache(b);
+  const ca: CacheRowView[] = Object.values(b.caches).map((c) => {
+    const names = [...new Set(listing.get(c.id) ?? [])].map((w) => b.workflows[w]!.name).sort(az);
+    const shown = !hiddenCaches.has(c.id);
+    return {
+      id: c.id, name: c.name, where: names.length > 0 ? names.join(', ') : 'no workflow', shown,
+      blocked: shown && !cacheAllowed(listing, c.id, shownWfs, !hidden.has(NO_WORKFLOW)),
+    };
+  });
+  ca.sort((x, y) => az(x.name, y.name) || cmp(x.id, y.id));
 
   const states = schemaStates(b);
   const uses = new Map<Id, { step: string; slot: Slot }[]>();
@@ -134,11 +159,11 @@ export function menuRows(b: BoardState, s: Shown, running: (wf: Id) => boolean):
     id: x.id, name: x.name, version: x.version, group: states[x.id]!, where: where(x.id), shown: ticked.has(x.id),
   }));
   sc.sort((x, y) => GROUP_ORDER.indexOf(x.group) - GROUP_ORDER.indexOf(y.group) || az(x.name, y.name) || az(x.version, y.version) || cmp(x.id, y.id));
-  return { workflows: wf, schemas: sc };
+  return { workflows: wf, caches: ca, schemas: sc };
 }
 
 /** What the Show button and the board chip need while the menu is closed: the counts of `menuRows`, without its rows. */
-export interface ShowCounts { workflows: number; workflowsShown: number; anyHidden: boolean; schemasShown: number }
+export interface ShowCounts { workflows: number; workflowsShown: number; anyHidden: boolean; schemasShown: number; cachesHidden: number }
 
 export function showCounts(b: BoardState, s: Shown): ShowCounts {
   const hidden = new Set(s.hiddenWorkflows);
@@ -147,6 +172,7 @@ export function showCounts(b: BoardState, s: Shown): ShowCounts {
   return {
     workflows: ids.length, workflowsShown, anyHidden: workflowsShown < ids.length || hidden.has(NO_WORKFLOW),
     schemasShown: new Set(s.shownSchemas.filter((id) => Object.hasOwn(b.schemas, id))).size,
+    cachesHidden: new Set(s.hiddenCaches.filter((id) => Object.hasOwn(b.caches, id))).size,
   };
 }
 
@@ -167,7 +193,7 @@ export function pickVisible(p: Pick, vis: Visible, ghosts: readonly GhostItem[])
 
 /**
  * Jumping to hidden items brings them back [spec rule 10]: a step's first workflow A-Z by name (No workflow for a step in
- * none), a cache's first listing workflow A-Z, a workflow itself, a schema its own row (a wired one also a step that
+ * none), a cache its own tick and its first listing workflow A-Z, a workflow itself, a schema its own row (a wired one also a step that
  * uses it), a processor card the first schema it holds. A ghost is left as it is. `names` are the rows shown, in order.
  */
 export function revealFor(b: BoardState, ghosts: readonly GhostItem[], s: Shown, picks: readonly Pick[]): { shown: Shown; names: string[] } {
@@ -191,6 +217,11 @@ export function revealFor(b: BoardState, ghosts: readonly GhostItem[], s: Shown,
   };
   const cache = (id: Id) => {
     if (!b.caches[id] || vis().caches.has(id)) return;
+    if (cur.hiddenCaches.includes(id)) {
+      cur = setCaches(cur, [id], true);
+      names.push(b.caches[id]!.name);
+      if (vis().caches.has(id)) return;
+    }
     workflow(firstByName(Object.values(b.workflows).filter((w) => w.cacheIds.includes(id)).map((w) => w.id)) ?? NO_WORKFLOW);
   };
   const schema = (id: Id) => {

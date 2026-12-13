@@ -441,12 +441,27 @@ describe('the Schemas mode cards (2026-11-26): the chat does what the user\'s ow
     expect(ctx.commands.picks()).toEqual([{ kind: 'step', id: 'fetch' }]);
   });
 
+  it('set_shown caches: unticks by name or id, says how many are ticked; read_shown gives the rows', async () => {
+    const { ctx } = onSchemas();
+    const ids = Object.keys(ctx.store.state().caches);
+    const first = ctx.store.state().caches[ids[0]!]!;
+    const o = done(await call(ctx, 'set_shown', { caches: { hide: [first.name.toUpperCase()] } }));
+    expect(o.ok).toBe(true);
+    expect(ctx.commands.shown().hiddenCaches).toEqual([first.id]);
+    expect(o.result).toContain(`· ${ids.length - 1} of ${ids.length} caches ticked ·`);
+    const rows = JSON.parse(done(await call(ctx, 'read_shown')).result.replace(/^[^{]*/, ''));
+    expect(rows.caches.find((x: { id: string }) => x.id === first.id)).toMatchObject({ shown: false, blocked: false });
+    expect(done(await call(ctx, 'set_shown', { caches: { all: true } })).result).not.toContain('caches');
+    expect(ctx.commands.shown().hiddenCaches).toEqual([]);
+    expect(done(await call(ctx, 'set_shown', { caches: { show: ['nope'] } })).ok).toBe(false);
+  });
+
   it('set_shown with only unknown entries changes nothing and fails; some unknown are listed', async () => {
     const { ctx } = onSchemas();
     const bad = done(await call(ctx, 'set_shown', { workflows: { hide: ['nope'] }, schemas: { show: ['zzz'] } }));
     expect(bad.ok).toBe(false);
     expect(bad.result).toMatch(/nothing changed.*nope, zzz/);
-    expect(ctx.commands.shown()).toEqual({ hiddenWorkflows: [], shownSchemas: [], schemaGroupsAll: [] });
+    expect(ctx.commands.shown()).toEqual({ hiddenWorkflows: [], shownSchemas: [], schemaGroupsAll: [], hiddenCaches: [] });
     const some = done(await call(ctx, 'set_shown', { workflows: { hide: ['daily', 'nope'] } }));
     expect(some.ok).toBe(true);
     expect(some.result).toBe('1 of 2 workflows shown · schemas: off · unknown: nope');

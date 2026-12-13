@@ -3,15 +3,17 @@ import { describe, expect, it, vi } from 'vitest';
 import { ShowMenu, type ShowMenuProps } from './ShowMenu';
 
 const wf = (id: string, name: string, group: 'running' | 'stopped' | 'none', steps = 2, shown = true) => ({ id, name, group, steps, shown });
+const ca = (id: string, name: string, where: string, shown = true, blocked = false) => ({ id, name, where, shown, blocked });
 const sc = (id: string, name: string, group: 'orphan' | 'held' | 'wired', shown = false) => ({ id, name, version: '1.0.0', group, where: 'x', shown });
 
 type Rows = Exclude<ShowMenuProps['rows'], () => unknown>;
 const props = (over: Partial<ShowMenuProps> & { rows?: Rows } = {}): ShowMenuProps & { rows: Rows } => ({
   rows: {
     workflows: [wf('a', 'archive', 'running'), wf('em1', 'ems-in', 'stopped', 1), wf('em2', 'ems-out', 'stopped'), wf('z', 'zeta', 'stopped'), wf('no-workflow', 'steps in no workflow', 'none', 3)],
+    caches: [ca('c1', 'artists', 'archive'), ca('c2', 'fx-rates', 'ems-in, zeta')],
     schemas: [sc('o1', 'old-feed', 'orphan'), sc('h1', 'held-one', 'held'), sc('w1', 'wired-a', 'wired'), sc('w2', 'wired-b', 'wired')],
   },
-  orphans: 1, isDefault: true, onWorkflows: vi.fn(), onSchemas: vi.fn(), ...over,
+  orphans: 1, isDefault: true, onWorkflows: vi.fn(), onSchemas: vi.fn(), onCaches: vi.fn(), ...over,
 });
 const open = (p = props()) => { render(<ShowMenu {...p} />); fireEvent.click(screen.getByRole('button', { name: /^Show/ })); return p; };
 
@@ -35,7 +37,7 @@ describe('ShowMenu', () => {
   it('rows given as a function are made only while the menu is open; the button reads the counts meanwhile', () => {
     const p = props();
     const make = vi.fn(() => p.rows);
-    render(<ShowMenu {...p} rows={make} counts={{ workflows: 4, workflowsShown: 3, anyHidden: true, schemasShown: 2 }} />);
+    render(<ShowMenu {...p} rows={make} counts={{ workflows: 4, workflowsShown: 3, anyHidden: true, schemasShown: 2, cachesHidden: 0 }} />);
     expect(make).not.toHaveBeenCalled();
     const b = screen.getByRole('button', { name: /^Show/ });
     expect([...b.querySelectorAll('.show-n')].map((n) => n.textContent)).toEqual(['3/4', '2']);
@@ -47,7 +49,7 @@ describe('ShowMenu', () => {
   it('opens on click; Esc closes and refocuses the button; click outside closes', () => {
     open();
     expect(screen.getByRole('dialog', { name: 'What the board shows' })).toBeInTheDocument();
-    fireEvent.keyDown(screen.getByPlaceholderText('Find a workflow or schema'), { key: 'Escape' });
+    fireEvent.keyDown(screen.getByPlaceholderText('Find a workflow, cache or schema'), { key: 'Escape' });
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.getByRole('button', { name: /^Show/ })).toHaveFocus();
     fireEvent.click(screen.getByRole('button', { name: /^Show/ }));
@@ -69,8 +71,8 @@ describe('ShowMenu', () => {
     const d = screen.getByRole('dialog');
     for (const t of ['Workflows', 'Schemas', 'Running', 'Stopped', 'No workflow', 'Orphan', 'Held', 'Wired', 'steps in no workflow', '1 step', '2 steps', '3 steps', 'off', '4 of 4'])
       expect(within(d).getAllByText(t).length).toBeGreaterThan(0);
-    expect(within(d).getByText('A view only: the draft, Push and Pull still cover everything. Wired schemas show only while one of their steps is shown.')).toBeInTheDocument();
-    expect(within(d).getByPlaceholderText('Find a workflow or schema')).toBeInTheDocument();
+    expect(within(d).getByText('A view only: the draft, Push and Pull still cover everything. A cache shows only while its tick is on and a workflow listing it is shown. Wired schemas show only while one of their steps is shown.')).toBeInTheDocument();
+    expect(within(d).getByPlaceholderText('Find a workflow, cache or schema')).toBeInTheDocument();
     const text = d.textContent!;
     expect(text.indexOf('Running')).toBeLessThan(text.indexOf('Stopped'));
     expect(text.indexOf('Stopped')).toBeLessThan(text.indexOf('No workflow'));
@@ -83,7 +85,7 @@ describe('ShowMenu', () => {
     const p = props();
     p.rows.workflows[2] = wf('em2', 'ems-out', 'stopped', 2, false);
     open(p);
-    fireEvent.change(screen.getByPlaceholderText('Find a workflow or schema'), { target: { value: 'ems' } });
+    fireEvent.change(screen.getByPlaceholderText('Find a workflow, cache or schema'), { target: { value: 'ems' } });
     const g = screen.getByRole('checkbox', { name: 'Stopped' }) as HTMLInputElement;
     expect(g.indeterminate).toBe(true);
     fireEvent.click(g);
@@ -92,7 +94,7 @@ describe('ShowMenu', () => {
 
   it('All / None per section call back with every id of that section, ignoring the search', () => {
     const p = open();
-    fireEvent.change(screen.getByPlaceholderText('Find a workflow or schema'), { target: { value: 'ems' } });
+    fireEvent.change(screen.getByPlaceholderText('Find a workflow, cache or schema'), { target: { value: 'ems' } });
     fireEvent.click(screen.getByRole('button', { name: 'All workflows' }));
     expect(p.onWorkflows).toHaveBeenCalledWith(['a', 'em1', 'em2', 'z', 'no-workflow'], true);
     fireEvent.click(screen.getByRole('button', { name: 'No schemas' }));
@@ -101,11 +103,11 @@ describe('ShowMenu', () => {
 
   it('search filters both sections, case-insensitive; an empty section says so', () => {
     open();
-    fireEvent.change(screen.getByPlaceholderText('Find a workflow or schema'), { target: { value: 'WIRED' } });
+    fireEvent.change(screen.getByPlaceholderText('Find a workflow, cache or schema'), { target: { value: 'WIRED' } });
     expect(screen.getByText('No workflow matches.')).toBeInTheDocument();
     expect(screen.getByRole('checkbox', { name: 'wired-a 1.0.0' })).toBeInTheDocument();
     expect(screen.queryByRole('checkbox', { name: 'held-one 1.0.0' })).toBeNull();
-    fireEvent.change(screen.getByPlaceholderText('Find a workflow or schema'), { target: { value: 'ARCH' } });
+    fireEvent.change(screen.getByPlaceholderText('Find a workflow, cache or schema'), { target: { value: 'ARCH' } });
     expect(screen.getByRole('checkbox', { name: 'archive' })).toBeInTheDocument();
     expect(screen.getByText('No schema matches.')).toBeInTheDocument();
   });
@@ -116,5 +118,63 @@ describe('ShowMenu', () => {
     expect(p.onWorkflows).toHaveBeenCalledWith(['z'], false);
     fireEvent.click(screen.getByRole('checkbox', { name: 'old-feed 1.0.0' }));
     expect(p.onSchemas).toHaveBeenCalledWith(['o1'], true);
+  });
+
+  it('Caches: between Workflows and Schemas, A-Z rows with their workflows, count of ticks, All / None, a row tick', () => {
+    const p = open();
+    const d = screen.getByRole('dialog');
+    const text = d.textContent!;
+    expect(text.indexOf('Workflows')).toBeLessThan(text.indexOf('Caches'));
+    expect(text.indexOf('Caches')).toBeLessThan(text.indexOf('Schemas'));
+    expect(within(d).getByText('2 of 2')).toBeInTheDocument();
+    expect(within(d).getByText('ems-in, zeta')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'artists' }));
+    expect(p.onCaches).toHaveBeenCalledWith(['c1'], false);
+    fireEvent.click(screen.getByRole('button', { name: 'No caches' }));
+    expect(p.onCaches).toHaveBeenCalledWith(['c1', 'c2'], false);
+    fireEvent.click(screen.getByRole('button', { name: 'All caches' }));
+    expect(p.onCaches).toHaveBeenCalledWith(['c1', 'c2'], true);
+  });
+
+  it('a ticked cache its workflows keep off is greyed, says workflow hidden; search finds caches; the button counts unticked ones', () => {
+    const p = props({ isDefault: false });
+    p.rows.caches = [ca('c1', 'artists', 'archive', true, true), ca('c2', 'fx-rates', 'zeta', false)];
+    open(p);
+    const row = screen.getByRole('checkbox', { name: 'artists' }).closest('label')!;
+    expect(row).toHaveClass('blocked');
+    expect(row).toHaveTextContent('workflow hidden');
+    expect(row).toHaveAttribute('title', 'ticked, but not drawn: every workflow listing it is hidden');
+    expect(screen.getByRole('checkbox', { name: 'fx-rates' })).not.toBeChecked();
+    expect(screen.getByText('1 of 2')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Show/ }).querySelector('[title="caches hidden"]')).toHaveTextContent('−1');
+    fireEvent.change(screen.getByPlaceholderText('Find a workflow, cache or schema'), { target: { value: 'FX' } });
+    expect(screen.queryByRole('checkbox', { name: 'artists' })).toBeNull();
+    expect(screen.getByRole('checkbox', { name: 'fx-rates' })).toBeInTheDocument();
+    fireEvent.change(screen.getByPlaceholderText('Find a workflow, cache or schema'), { target: { value: 'zzz' } });
+    expect(screen.getByText('No cache matches.')).toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: 'Caches' })).toBeNull();
+  });
+
+  it("Caches group tick: n/m, indeterminate when partly ticked; ticks all, unticks all when all were; acts on the search's rows", () => {
+    const p = props();
+    p.rows.caches = [ca('c1', 'artists', 'archive'), ca('c2', 'fx-rates', 'zeta', false), ca('c3', 'fx-spot', 'zeta', false)];
+    open(p);
+    const g = screen.getByRole('checkbox', { name: 'Caches' }) as HTMLInputElement;
+    expect(g.indeterminate).toBe(true);
+    expect(g.closest('label')).toHaveTextContent('1/3');
+    fireEvent.click(g);
+    expect(p.onCaches).toHaveBeenLastCalledWith(['c1', 'c2', 'c3'], true);
+    fireEvent.change(screen.getByPlaceholderText('Find a workflow, cache or schema'), { target: { value: 'fx' } });
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Caches' }));
+    expect(p.onCaches).toHaveBeenLastCalledWith(['c2', 'c3'], true);
+  });
+
+  it('Caches group tick, every cache ticked: checked, and a click unticks them all', () => {
+    const p = open();
+    const g = screen.getByRole('checkbox', { name: 'Caches' }) as HTMLInputElement;
+    expect(g.checked).toBe(true);
+    expect(g.indeterminate).toBe(false);
+    fireEvent.click(g);
+    expect(p.onCaches).toHaveBeenLastCalledWith(['c1', 'c2'], false);
   });
 });

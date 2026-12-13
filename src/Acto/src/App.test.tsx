@@ -626,7 +626,7 @@ describe('App', () => {
       expect(JSON.parse(storage.getItem('acto.shown')!).shownSchemas).toEqual(['sn']);
       fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true });
       await screen.findByTestId('rf__node-sc:sn');
-      expect(JSON.parse(storage.getItem('acto.shown')!)).toEqual({ hiddenWorkflows: [], shownSchemas: ['sn'], schemaGroupsAll: ['orphan'] });
+      expect(JSON.parse(storage.getItem('acto.shown')!)).toEqual({ hiddenWorkflows: [], shownSchemas: ['sn'], schemaGroupsAll: ['orphan'], hiddenCaches: [] });
     });
     it('a nudge of a schema into a step is refused', async () => {
       const storage = memoryStorage({ 'acto.view': JSON.stringify({ x: 0, y: 0, zoom: 1, selection: null }), 'acto.schemas': '1' });

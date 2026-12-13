@@ -18,7 +18,7 @@ import { toolbarFor } from './board/Toolbar';
 import type { BoardView } from './board/toFlow';
 import { menuRows, pickVisible, revealFor, showCounts, visibleOf } from './board/visible';
 import { hueOf } from './board/hues';
-import { dropLoneGhostTicks, isDefault, readShown, reconcile, setSchemas, setWorkflows, withGroups, writeShown, type Shown } from './shell/shown';
+import { dropLoneGhostTicks, isDefault, readShown, reconcile, setCaches, setSchemas, setWorkflows, withGroups, writeShown, type Shown } from './shell/shown';
 import { ChatHost } from './chat/ChatHost';
 import { sendToChat } from './chat/useChat';
 import { createChatStore, type ChatStore } from './chat/chatStore';
@@ -447,6 +447,7 @@ export function App(props: AppProps) {
   const showMenu = {
     rows, counts, orphans: orphanCount(state), isDefault: isDefault(shown),
     onWorkflows: (ids: string[], on: boolean) => applyShown(setWorkflows(shownRef.current, ids, on)),
+    onCaches: (ids: Id[], on: boolean) => applyShown(setCaches(shownRef.current, ids, on)),
     // an untick that leaves only a deleted schema's ghost ticked turns the mode off [spec rule 3]
     onSchemas: (ids: Id[], on: boolean) => applyShown(on ? setSchemas(shownRef.current, ids, true)
       : dropLoneGhostTicks(setSchemas(shownRef.current, ids, false), store.state())),

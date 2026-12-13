@@ -13,7 +13,7 @@ import { freeOffset } from '../../operate/freeOffset';
 import type { ToolContext, ToolDef, ToolOutcome } from '../toolTypes';
 import { applyEdit, applyState, CACHE_ID, done, fail, linesSince, NO_ARGS, onBoard, STEP_ID, text, toReveal, WORKFLOW_ID } from './common';
 import { cardDeleteRefusal, onCard, shownRows } from './cards';
-import { dropLoneGhostTicks, setSchemas, setWorkflows } from '../../shell/shown';
+import { dropLoneGhostTicks, setCaches, setSchemas, setWorkflows } from '../../shell/shown';
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
@@ -488,9 +488,9 @@ const removeGhostsTool: ToolDef = {
   },
 };
 
-const SECTION = (what: string, groups: string) => ({
+const SECTION = (what: string, groups: string | null) => ({
   type: 'object',
-  description: `Which ${what} to show or hide. An entry is an id, an exact name (any case) or a group: ${groups}.`,
+  description: `Which ${what} to show or hide. An entry is an id${groups ? `, an exact name (any case) or a group: ${groups}` : ' or an exact name (any case)'}.`,
   properties: {
     show: { type: 'array', items: { type: 'string' } }, hide: { type: 'array', items: { type: 'string' } },
     all: { type: 'boolean', description: 'Show every row first.' }, none: { type: 'boolean', description: 'Hide every row (after all).' },
@@ -523,11 +523,12 @@ function match<R extends { id: string; name: string; group: string }>(rows: R[],
 
 const setShownTool: ToolDef = {
   name: 'set_shown',
-  description: "Change what the board shows, as the Show ▾ menu above the board does (the browser remembers it; no board change, so undo does not reverse it). `workflows` and `schemas` are both optional, and so is every field in them: `all` then `none` apply first, then `show`, then `hide`. A workflow shown draws its triangle, its steps and its caches; a hidden one draws none of them (a step several workflows reach is drawn while one is shown). A schema is drawn only while shown (a wired one also needs a shown step); a schema shown turns the Schemas mode on, and the processors no step uses that hold it are drawn as cards. Entries are ids, exact names (any case) or groups: running, stopped, no-workflow (steps in no workflow) for workflows; orphan, held, wired for schemas. Unknown entries are listed in the answer; when every entry is unknown nothing changes. read_shown gives the rows.",
+  description: "Change what the board shows, as the Show ▾ menu above the board does (the browser remembers it; no board change, so undo does not reverse it). `workflows`, `caches` and `schemas` are all optional, and so is every field in them: `all` then `none` apply first, then `show`, then `hide`. A workflow shown draws its triangle, its steps and its caches; a hidden one draws none of them (a step several workflows reach is drawn while one is shown). A cache has its own tick that only hides: a cache is drawn while its tick is on and a workflow listing it is shown (one no workflow lists follows no-workflow). A schema is drawn only while shown (a wired one also needs a shown step); a schema shown turns the Schemas mode on, and the processors no step uses that hold it are drawn as cards. Entries are ids, exact names (any case) or groups: running, stopped, no-workflow (steps in no workflow) for workflows; orphan, held, wired for schemas; caches have no groups. Unknown entries are listed in the answer; when every entry is unknown nothing changes. read_shown gives the rows.",
   parameters: {
     type: 'object',
     properties: {
       workflows: SECTION('workflows', 'running, stopped, no-workflow'),
+      caches: SECTION('caches', null),
       schemas: SECTION('schemas', 'orphan, held, wired'),
     },
     additionalProperties: false,
@@ -536,10 +537,12 @@ const setShownTool: ToolDef = {
     const action = 'show';
     const w = sectionOf(args.workflows, 'workflows');
     const sc = sectionOf(args.schemas, 'schemas');
+    const ca = sectionOf(args.caches, 'caches');
     if (typeof w === 'string') return fail(w, action);
     if (typeof sc === 'string') return fail(sc, action);
+    if (typeof ca === 'string') return fail(ca, action);
     const given = (s: Section) => s.show.length + s.hide.length > 0 || s.all || s.none;
-    if (!given(w) && !given(sc)) return fail('nothing to change: give workflows and/or schemas with show, hide, all or none', action);
+    if (!given(w) && !given(sc) && !given(ca)) return fail('nothing to change: give workflows, caches and/or schemas with show, hide, all or none', action);
 
     const rows = shownRows(ctx);
     const wfRows = rows.workflows;
@@ -559,12 +562,13 @@ const setShownTool: ToolDef = {
       for (const e of s.hide) set(resolve(list, e, groups), false);
     };
     run(w, wfRows, ['running', 'stopped', 'no-workflow'], (ids, show) => { next = setWorkflows(next, ids, show); });
+    run(ca, rows.caches.map((x) => ({ id: x.id, name: x.name, group: 'cache' })), [], (ids, show) => { next = setCaches(next, ids, show); });
     run(sc, rows.schemas, ['orphan', 'held', 'wired'], (ids, show) => {
       // an untick that leaves only a deleted schema's ghost ticked turns the mode off, as the menu's does
       next = show ? setSchemas(next, ids, true) : dropLoneGhostTicks(setSchemas(next, ids, false), ctx.store.state());
     });
-    if (entries > 0 && unknown.length === entries && !w.all && !w.none && !sc.all && !sc.none) {
-      return fail(`nothing changed: no workflow or schema matches ${unknown.join(', ')} (read_shown gives the rows; an entry is an id, an exact name or a group)`, action);
+    if (entries > 0 && unknown.length === entries && !w.all && !w.none && !sc.all && !sc.none && !ca.all && !ca.none) {
+      return fail(`nothing changed: no workflow, cache or schema matches ${unknown.join(', ')} (read_shown gives the rows; an entry is an id, an exact name or a group)`, action);
     }
     ctx.commands.setShown(next);
     const now = ctx.commands.shown();
@@ -572,8 +576,12 @@ const setShownTool: ToolDef = {
     const hidden = new Set(now.hiddenWorkflows);
     const n = realIds.filter((id) => !hidden.has(id)).length;
     const schemas = now.shownSchemas.length > 0 ? `${now.shownSchemas.length} shown` : 'off';
+    const cacheIds = Object.keys(ctx.store.state().caches);
+    const offCaches = new Set(now.hiddenCaches);
+    const ticked = cacheIds.filter((id) => !offCaches.has(id)).length;
+    const caches = ticked < cacheIds.length ? ` · ${ticked} of ${cacheIds.length} caches ticked` : '';
     const tail = unknown.length > 0 ? ` · unknown: ${unknown.join(', ')}` : '';
-    return done(true, `${n} of ${realIds.length} workflows shown · schemas: ${schemas}${tail}`, action);
+    return done(true, `${n} of ${realIds.length} workflows shown${caches} · schemas: ${schemas}${tail}`, action);
   },
 };
 

@@ -51,6 +51,15 @@ Replaces the **Schemas** toggle (2026-11-26, `shell/schemasMode.ts`, key `acto.s
    - every wire with a hidden end (a wire shows only when both of its ends are shown).
 
    Unticking **No workflow** hides the steps that belong to no workflow (parked and orphan steps).
+
+1a. **Caches** [added 2026-12-13]. The menu has a **Caches** section between Workflows and Schemas, with one row per cache,
+   sorted A-Z. Each row shows the workflows that list the cache, or `no workflow`. The section has All / None and a
+   `n of m` count of ticks, and the search covers it. Ticks start on, and a cache's own tick **only hides**: a cache is drawn
+   while its tick is on **and** rule 1 lets it be drawn. A cache that no workflow lists follows **No workflow**. A ticked row
+   that rule 1 keeps off is greyed and reads `workflow hidden`. An unticked cache's ghost and ghost cache lines are hidden
+   too. A jump to an unticked cache (rule 10) ticks it first, then shows its first listing workflow if that is still
+   needed. While any cache is unticked, the Show button shows `−n`. `set_shown` has a `caches` section (ids or exact names,
+   no groups), and `read_shown` returns cache rows (`where`, `shown`, `blocked`).
 2. **Schemas.** Ticking any schema row turns the Schemas mode on, with today's rules unchanged: read-only cards, Delete only
    on orphans, held schemas wired to the dark card of the processor no step uses. No schema ticked is the mode off.
    - A ticked **wired** schema shows only while at least one step that uses it is shown.
@@ -82,7 +91,8 @@ Replaces the **Schemas** toggle (2026-11-26, `shell/schemasMode.ts`, key `acto.s
 ## Saved per browser
 
 8. **localStorage** keeps the menu's last state, under one key `acto.shown`:
-   `{ "hiddenWorkflows": [ids, "no-workflow"?], "shownSchemas": [ids], "schemaGroupsAll": ["orphan"?, "held"?, "wired"?] }`.
+   `{ "hiddenWorkflows": [ids, "no-workflow"?], "shownSchemas": [ids], "schemaGroupsAll": ["orphan"?, "held"?, "wired"?], "hiddenCaches": [ids] }`.
+   - Caches store the **hidden** ids, as workflows do. A stored state without `hiddenCaches` reads as every cache ticked.
    - Workflows store the **hidden** ids, so a workflow that arrives later is shown (rule 7).
    - Schemas store the **shown** ids, so a schema that arrives later is off unless its whole group was ticked (rule 7).
    - Ids that no longer exist are dropped on load and after every Pull.
