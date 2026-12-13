@@ -34,11 +34,12 @@ export function ChangesMenu({ count, lit, children, lines, workflowName, onOpen 
   useEffect(() => { if (count === 0) setOpen(false); }, [count]);
   useEffect(() => {
     if (!open) return;
-    const down = (e: MouseEvent) => { if (root.current && !root.current.contains(e.target as Node)) setOpen(false); };
+    const down = (e: PointerEvent) => { if (root.current && !root.current.contains(e.target as Node)) setOpen(false); };
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); setOpen(false); btn.current?.focus(); } };
-    document.addEventListener('mousedown', down);
+    // captured: the board's pan handler stops a press on the pane before it bubbles to the document
+    document.addEventListener('pointerdown', down, true);
     document.addEventListener('keydown', key, true);
-    return () => { document.removeEventListener('mousedown', down); document.removeEventListener('keydown', key, true); };
+    return () => { document.removeEventListener('pointerdown', down, true); document.removeEventListener('keydown', key, true); };
   }, [open]);
 
   const list = open ? lines() : [];

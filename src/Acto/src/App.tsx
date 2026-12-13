@@ -479,7 +479,12 @@ export function App(props: AppProps) {
     const now = store.state();
     if (l.kind === 'assignment') {
       const wf = l.workflowIds?.find((w) => now.workflows[w]);
-      if (l.stepId && now.steps[l.stepId] && wf) { onKeyChip(l.stepId, wf); boardCenter.current?.({ kind: 'step', id: l.stepId }); }
+      if (l.stepId && now.steps[l.stepId] && wf) {
+        // the assignment's tab exists only under a picked workflow: pick it first when it is not
+        if (!synced(selRef.current).picks.some((p) => p.kind === 'workflow' && p.id === wf)) setSelection(withPicks(selRef.current, [{ kind: 'workflow', id: wf }]));
+        onKeyChip(l.stepId, wf);
+        boardCenter.current?.({ kind: 'step', id: l.stepId });
+      }
       else if (wf) center({ kind: 'workflow', id: wf });
       return;
     }
