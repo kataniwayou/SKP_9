@@ -109,12 +109,13 @@ test('29 · L1 real workflows: a layout-only push changes nothing they run (ES)'
   const t1 = Date.now();
   expect(realDifferences(before, await readAll()), 'every real row as it was, location aside').toEqual([]);
 
-  // each running real workflow: a dispatch after t1 that finishes (waited up to its next fire + 60 s, at most BUDGET_MS)
+  // each running real workflow: a dispatch after t1 that finishes (waited up to its next fire + 120 s, the fire at most BUDGET_MS)
   const l1: Record<string, unknown> = {};
   for (const w of workflows) {
     const n1 = nextOf(w, t1);
     if (n1 === null || n1 - t1 > BUDGET_MS) { l1[w.name] = { awaited: false, nextFireAfterT1: n1 ? iso(n1) : null }; continue; }
-    const end = n1 + 60_000;
+    // 120 s: the logs reach Elasticsearch in batches, a minute late at times
+    const end = n1 + 120_000;
     let fires = await firesOf(w.id, t1, Math.min(Date.now(), end));
     while (fires.finished.length === 0 && Date.now() < end) { await sleep(5_000); fires = await firesOf(w.id, t1, Date.now()); }
     l1[w.name] = {
