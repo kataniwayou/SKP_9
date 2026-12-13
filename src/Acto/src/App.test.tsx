@@ -709,3 +709,52 @@ describe('App chat', () => {
     expect(await screen.findByText('Board loaded: 2 workflows')).toBeInTheDocument();
   });
 });
+
+describe('the list behind Push\'s count [user, 2026-12-13]', () => {
+  it('is off with nothing to push; open, it lists each unsaved row in short, and a line selects its row', async () => {
+    const api = boardApi();
+    renderApp(api);
+    await loaded();
+    const caret = () => screen.getByRole('button', { name: 'List the unsaved changes' });
+    expect(caret()).toBeDisabled();
+    // a delete: one row, shown struck through and not clickable
+    fireEvent.click(card('lonely'));
+    await waitFor(() => expect(toolbarLabels()).toEqual(['Copy', 'Delete']));
+    fireEvent.click(inToolbar().getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(saveButton()).toHaveTextContent('Push · 1'));
+    fireEvent.click(caret());
+    const pop = within(screen.getByRole('dialog', { name: 'Unsaved changes' }));
+    // one unit with Push
+    expect(caret().closest('.push-split')).toBe(saveButton().closest('.push-split'));
+    expect(pop.getByText('Changes the workflows')).toBeInTheDocument();
+    expect(pop.queryByText('Layout only')).toBeNull();
+    const gone = document.querySelector('.chg-it[data-key="step:lonely"]')!;
+    expect(gone.tagName).toBe('DIV');
+    expect(gone).toHaveTextContent('lonely');
+    expect(gone).toHaveTextContent('deleted');
+    expect(pop.getByText('1 unsaved row · 1 workflow change · 0 layout only')).toBeInTheDocument();
+    // Esc closes it
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: 'Unsaved changes' })).toBeNull();
+  });
+
+  it('a changed row\'s line names what changed and opens the row', async () => {
+    const api = boardApi();
+    const steps0 = (await api.listSteps()) as { ok: true; value: object[] };
+    (api.listSteps as unknown as ReturnType<typeof vi.fn>).mockResolvedValue({ ok: true, value: [...steps0.value, { ...steps0.value[2], id: 'nowhere', name: 'nowhere', boardX: null, boardY: null }] });
+    renderApp(api);
+    await loaded();
+    expect(saveButton()).toHaveTextContent('Push · 1');
+    fireEvent.click(screen.getByRole('button', { name: 'List the unsaved changes' }));
+    const line = document.querySelector('.chg-it[data-key="step:nowhere"]') as HTMLElement;
+    expect(line.tagName).toBe('BUTTON');
+    expect(line).toHaveTextContent('nowhere');
+    expect(line).toHaveTextContent('moved');
+    // a placed location only: layout, not a workflow change
+    expect(line.closest('[data-effect]')!.getAttribute('data-effect')).toBe('layout');
+    expect(screen.getByText('Layout only')).toBeInTheDocument();
+    fireEvent.click(line);
+    expect(screen.queryByRole('dialog', { name: 'Unsaved changes' })).toBeNull();
+    await waitFor(() => expect(document.querySelector('.inspector-note, [data-panel="inspector"]')!.textContent).toMatch(/nowhere/));
+  });
+});

@@ -30,6 +30,8 @@ import { addEntry, addWire, bendCacheLine, bendWire, linkCache, moveItems } from
 import { newId } from './design/ids';
 import { nudgeKey, pasteKey, undoRedoKey } from './design/keys';
 import { unsavedMarks } from './design/changes';
+import { changeLines, type ChangeLine } from './design/changeLines';
+import { ChangesMenu } from './shell/ChangesMenu';
 import { createGhostStore, keepGhosts, restoreGhosts, withTheirWires, type GhostItem, type GhostStore } from './design/ghosts';
 import { keepMine, pullAll, saveBoard, takeStored } from './design/saveBoard';
 import { InspectorPanel, pickName } from './inspector/InspectorPanel';
@@ -471,6 +473,21 @@ export function App(props: AppProps) {
     boardFocus.current?.(workflowId, stepIds);
   }, [showPicks]);
 
+  // the list behind Push's count [user, 2026-12-13]: made only while open; a line opens its row as a click on it would
+  const lines = useCallback(() => changeLines(store.base(), store.state(), store.unsaved()), [store]);
+  const onOpenChange = useCallback((l: ChangeLine) => {
+    const now = store.state();
+    if (l.kind === 'assignment') {
+      const wf = l.workflowIds?.find((w) => now.workflows[w]);
+      if (l.stepId && now.steps[l.stepId] && wf) { onKeyChip(l.stepId, wf); boardCenter.current?.({ kind: 'step', id: l.stepId }); }
+      else if (wf) center({ kind: 'workflow', id: wf });
+      return;
+    }
+    const ref: ItemRef = { kind: l.kind, id: l.id };
+    setSelection(withPicks(selRef.current, [ref]));
+    center(ref);
+  }, [store, onKeyChip, center, setSelection]);
+
   const processors = useMemo(() => Object.values(state.processors).sort((a, b) => a.name.localeCompare(b.name)), [state.processors]);
   const stateNow = useCallback(() => store.state(), [store]);
 
@@ -500,7 +517,10 @@ export function App(props: AppProps) {
             actions={<>
               <DiscardButton unsaved={store.unsaved().size} saving={store.saving()} onDiscard={discard} />
               <PullButton saving={store.saving()} onPull={() => { void pullAll(api, store, output, live).then((r) => { if (r === 'clean') output.log('Pulled: a push would go through', 'ok'); else if (r === 'nothing') output.log('Pulled: nothing to push', 'ok'); }); }} />
-              <SaveButton unsaved={store.unsaved().size} saving={store.saving()} blocked={store.saveBlocked()} onSave={() => { void saveBoard(api, store, output, ghostStore); }} />
+              <ChangesMenu count={store.unsaved().size} lit={store.unsaved().size > 0 && !store.saving() && !store.saveBlocked()} lines={lines}
+                workflowName={(id) => (state.workflows[id] ?? store.base().workflows[id])?.name} onOpen={onOpenChange}>
+                <SaveButton unsaved={store.unsaved().size} saving={store.saving()} blocked={store.saveBlocked()} onSave={() => { void saveBoard(api, store, output, ghostStore); }} />
+              </ChangesMenu>
               <TakeStoredButton count={store.stale().length} saving={store.saving()} onTake={() => { void takeStored(api, store, output); }} />
               <KeepMineButton count={store.stale().length} saving={store.saving()} onKeep={() => { void keepMine(api, store, output); }} />
               <button type="button" className="pbtn theme-toggle" onClick={toggleTheme}>{theme === 'dark' ? 'Light' : 'Dark'}</button>

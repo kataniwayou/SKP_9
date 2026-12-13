@@ -115,3 +115,22 @@
   .s1, .s2, .sh, .split { display: none; } .bottom, .bottom.no-output, .bottom.no-chat { grid-template-columns: minmax(0, 1fr); gap: 10px; }
   .dock-tab.left, .dock-tab.right { writing-mode: horizontal-tb; transform: none; width: auto; height: 26px; padding: 0 14px; }
 }
+/* Push and its ▾ as one unit [user, 2026-12-13]: shared border, a thin divider, the same colour; the list behind it in
+   two sections, what changes the workflows and what is layout only (muted) */
+.push-split { display: inline-flex; }
+.topbar-actions .push-split > .save-board { border-radius: 6px 0 0 6px; }
+.topbar-actions .push-split > .pbtn.changes-menu { border-radius: 0 6px 6px 0; border-left: 1px solid color-mix(in srgb, currentColor 35%, transparent); padding: 0 7px; margin-left: -1px; background: var(--card-2); }
+.topbar-actions .push-split > .pbtn.changes-menu.primary { background: var(--accent); border-color: var(--accent); border-left-color: color-mix(in srgb, var(--on-colour) 45%, transparent); color: var(--on-colour); }
+.changes-pop { width: 480px; }
+.chg-head { font: 500 11.5px var(--mono); color: var(--muted); padding: 2px 6px 4px; }
+.chg-sec .show-sec .note { font: 400 11px var(--sans); color: var(--muted); }
+.chg-sec.layout .show-sec span:first-child { color: var(--muted); }
+.chg-it { width: 100%; box-sizing: border-box; border: 0; background: none; color: inherit; font: inherit; font-size: 12.5px; text-align: left; padding-left: 10px; }
+.chg-it .chg-kind { width: 6.5em; flex: none; font: 10.5px/1 var(--mono); color: var(--muted); }
+.chg-it.gone { cursor: default; }
+.chg-it.gone .nm { text-decoration: line-through; color: var(--muted); }
+.chg-it .what { max-width: 19em; overflow: hidden; text-overflow: ellipsis; }
+.chg-it .also { opacity: .7; }
+.chg-sec.layout .chg-it .nm, .chg-sec.layout .chg-it .what { color: var(--muted); }
+.chg-op { width: 12px; flex: none; text-align: center; font: 600 12px var(--mono); }
+.chg-op.new { color: var(--ok); } .chg-op.changed { color: var(--accent); } .chg-op.deleted { color: var(--danger); } .chg-op.layout { color: var(--muted); }
