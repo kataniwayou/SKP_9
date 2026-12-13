@@ -56,7 +56,17 @@ a workflow the run made, and the teardown fails the run if a real row changed be
 | Y | The chat follows the Schemas rules: set_shown ticks schema rows (set_schemas_mode went with the Show ▾ menu, 2026-12-03); pick, move, delete (orphans alone) and copy of cards as the board allows; read_board gives the cards, each with shown (drawn) and ticked (2026-11-26) | `e2e/chat-schemas.spec.ts` (real model); chat tool unit tests |
 | V | Real workflows keep running after real schema and processor locations are saved | 14 (ES, live) |
 
-## Last full run — 2026-11-26
+## Last full run — 2026-12-13
+
+| Run | Result |
+|---|---|
+| `$env:ACTO_E2E_LIVE='1'; npm run e2e:regression` (headed, slowed, live, specs 1–29) | 102 passed, 1 failed, 19 skipped (46.4 min). The failure: `6-cron-live` "four entry crons on one branching workflow" (a cron fire a few seconds late, the known timing flake) |
+| 6-cron-live alone, headed and live | 1 passed (3.2 min) |
+| 28 headed; 29 headed and live, after `45924c27` | 7 passed; 2 passed. L1: both real workflows (the chain and napole) dispatched and finished in ES after a layout-only push, and their moved cards were put back through the UI (`l1Restore.throughUi: true`), which republished their diagrams. L2: the `e2e-` workflow kept its 10 s rhythm (gaps 9996–10003 ms) and went quiet after Stop |
+| `npm run typecheck`; `npm test` | clean; 1182 passed |
+| Teardown, every run | `e2e- rows left: 0; real rows changed beyond location: 0`. After 29, one real row "whose location Acto wrote": the chain's entry card went back to x 455.4068520781864, from …865 |
+
+### 2026-11-26
 
 | Run | Result |
 |---|---|
