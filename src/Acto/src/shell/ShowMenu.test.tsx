@@ -177,4 +177,26 @@ describe('ShowMenu', () => {
     fireEvent.click(g);
     expect(p.onCaches).toHaveBeenLastCalledWith(['c1', 'c2'], false);
   });
+
+  it.each([
+    ['a text field', () => screen.getByRole('textbox', { name: 'field' })],
+    ['another popup', () => screen.getByRole('button', { name: 'in other' })],
+    ['an open picker', () => screen.getByRole('button', { name: 'picker' })],
+  ])('Esc in %s outside the menu is left to it: the menu stays open and the key goes on', (_, target) => {
+    render(
+      <>
+        <ShowMenu {...props()} />
+        <input aria-label="field" />
+        <div role="dialog" aria-label="other"><button type="button">in other</button></div>
+        <button type="button" aria-expanded="true">picker</button>
+      </>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /^Show/ }));
+    const after = vi.fn();
+    document.addEventListener('keydown', after);
+    fireEvent.keyDown(target(), { key: 'Escape' });
+    document.removeEventListener('keydown', after);
+    expect(screen.getByRole('dialog', { name: 'What the board shows' })).toBeInTheDocument();
+    expect(after).toHaveBeenCalledTimes(1);
+  });
 });

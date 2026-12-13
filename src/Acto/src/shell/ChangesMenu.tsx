@@ -1,22 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { ChangeLine } from '../design/changeLines';
+import { escapeBelongsElsewhere } from './escape';
 
 const MARK = { new: '+', changed: '~', deleted: '−' } as const;
 const SECTIONS = [
   ['workflow', 'Changes the workflows', ''],
   ['layout', 'Layout only', "doesn't change what runs"],
 ] as const;
-
-/**
- * Whether an Esc pressed at `target` is for something other than the list: a text field, another popup, or an open
- * picker outside it. The list listens in the capture phase, so without this it would take their Esc before they see it.
- */
-function escapeBelongsElsewhere(target: EventTarget | null, list: HTMLElement | null): boolean {
-  if (!(target instanceof Element) || list?.contains(target)) return false;
-  const tag = target.tagName.toUpperCase();
-  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (target as HTMLElement).isContentEditable) return true;
-  return target.closest('[role="dialog"], [role="listbox"], [role="menu"], [aria-expanded="true"]') !== null;
-}
 
 export interface ChangesMenuProps {
   /** How many rows are unsaved (Push's count); the caret is off at 0. */

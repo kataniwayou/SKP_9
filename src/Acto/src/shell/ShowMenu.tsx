@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Id } from '../model/graph';
 import type { menuRows, ShowCounts } from '../board/visible';
+import { escapeBelongsElsewhere } from './escape';
 
 type Rows = ReturnType<typeof menuRows>;
 
@@ -50,8 +51,12 @@ export function ShowMenu({ rows: given, counts, orphans, isDefault, onWorkflows,
   useEffect(() => {
     if (!open) return;
     const down = (e: MouseEvent) => { if (root.current && !root.current.contains(e.target as Node)) setOpen(false); };
-    // Esc closes the open menu wherever the focus is, and goes no further (the board's Esc would clear the picks)
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); setOpen(false); btn.current?.focus(); } };
+    // Esc closes the open menu and goes no further (the board's Esc would clear the picks), unless it belongs to a field,
+    // another popup or an open picker outside the menu
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || escapeBelongsElsewhere(e.target, root.current)) return;
+      e.stopPropagation(); setOpen(false); btn.current?.focus();
+    };
     document.addEventListener('mousedown', down);
     document.addEventListener('keydown', key, true);
     return () => { document.removeEventListener('mousedown', down); document.removeEventListener('keydown', key, true); };
