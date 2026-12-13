@@ -2,7 +2,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { Locator, Page } from '@playwright/test';
 import { test, expect } from '../fixtures';
-import { EXPANDER, dragBy, field, flowPos, openAt, outLine, save, selectWorkflowAlone, stNode, toolbar, waitLoaded, wfNode } from '../helpers';
+import { EXPANDER, dragBy, field, flowPos, openAt, outLine, save, saveButton, selectWorkflowAlone, stNode, toolbar, waitLoaded, wfNode } from '../helpers';
 import { seed } from '../seed';
 import { closeShow, openShow, showPop, showRow } from '../showMenu';
 import { allLines, changeLine, changesHead, closeChanges, openChanges, section } from '../changesMenu';
@@ -65,6 +65,19 @@ async function lookAt(page: Page, card: Locator) {
   await waitLoaded(page);
   await expect(card).toBeVisible();
 }
+/** Same board spot: a fractional location read back from the card's transform or a push may differ in the last digits. */
+const near = (a: unknown, b: unknown) => Math.abs((a as number) - (b as number)) < 0.01;
+/** Drags a card by exactly (dx, dy) at zoom 1: React Flow starts a drag only past the 6 px click slop and counts the
+ *  move from there, so a 7 px nudge starts it first and the rest of the move is counted in full. */
+async function dragExact(page: Page, card: Locator, dx: number, dy: number) {
+  const b = (await card.boundingBox())!;
+  const x = b.x + 30, y = b.y + 15, nudge = dx >= 0 ? 7 : -7;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + nudge, y);
+  await page.mouse.move(x + nudge + dx, y + dy, { steps: 10 });
+  await page.mouse.up();
+}
 /** The workflow's dispatches in [from, to], and which of them finished (completed or handed off), by correlation id. */
 async function firesOf(workflowId: string, from: number, to: number) {
   const recs = await settledLogs({ 'attributes.WorkflowId': workflowId }, from, to, { floorMs: 15_000 });
@@ -86,7 +99,9 @@ test('29 · L1 real workflows: a layout-only push changes nothing they run (ES)'
   // in the UI: each running real workflow's first entry step card moved 80 px; a real cache hidden in Show ▾ (a view only)
   await page.goto('/');
   await waitLoaded(page);
-  const moved = workflows.map((w) => (w.entryStepIds as string[])[0]!);
+  const moved = [...new Set(workflows.map((w) => (w.entryStepIds as string[])[0]!))];
+  let cacheName: string | null = null;
+  try {
   for (const s of moved) {
     await lookAt(page, stNode(page, s));
     const was = await flowPos(stNode(page, s));
@@ -95,7 +110,7 @@ test('29 · L1 real workflows: a layout-only push changes nothing they run (ES)'
   }
   await openShow(page);
   const cacheRow = showPop(page).locator('label.show-it', { has: page.locator('svg ellipse') }).first();
-  const cacheName = (await cacheRow.locator('.nm').innerText()).trim();
+  cacheName = (await cacheRow.locator('.nm').innerText()).trim();
   await showRow(page, cacheName).uncheck();
   await closeShow(page);
 
@@ -129,19 +144,35 @@ test('29 · L1 real workflows: a layout-only push changes nothing they run (ES)'
   evidence.l1 = { t0: iso(t0), t1: iso(t1), workflows: l1 };
   writeEvidence();
 
-  // the layout put back as it was (location only), and the cache ticked again
-  const rows = await getJson<Row[]>('/steps');
-  await apply(moved.map((s) => {
-    const was = before.steps.find((r) => r.id === s)!, now = rows.find((r) => r.id === s)!;
-    return { op: 'update' as const, table: 'steps', id: s, row: { ...bodyOf(now), boardX: was.boardX, boardY: was.boardY }, updatedAt: now.updatedAt as string };
-  }));
-  for (const s of moved) {
-    const r = await getJson<Row>(`/steps/${s}`), was = before.steps.find((x) => x.id === s)!;
-    expect([r.boardX, r.boardY]).toEqual([was.boardX, was.boardY]);
+  } finally {
+    // the layout put back as it was through the UI, so the push republishes each real workflow's Kibana diagram too; a card
+    // that did not land exactly is put back by a location-only apply (its diagram then stays as moved) and the test fails
+    const trail: unknown[] = [];
+    for (const s of moved) {
+      await lookAt(page, stNode(page, s));
+      const was = before.steps.find((x) => x.id === s)!;
+      for (let tries = 0; tries < 3; tries++) {
+        const at = await flowPos(stNode(page, s));
+        const dx = (was.boardX as number) - at.x, dy = (was.boardY as number) - at.y;
+        if (Math.abs(dx) < 0.01 && Math.abs(dy) < 0.01) break;
+        await dragExact(page, stNode(page, s), dx, dy);
+      }
+      trail.push({ id: s, was: [was.boardX, was.boardY], card: await flowPos(stNode(page, s)) });
+    }
+    if (await saveButton(page).isEnabled()) await save(page);
+    const rows = await getJson<Row[]>('/steps');
+    const off = moved.filter((s) => { const r = rows.find((x) => x.id === s)!, was = before.steps.find((x) => x.id === s)!; return !near(r.boardX, was.boardX) || !near(r.boardY, was.boardY); });
+    if (off.length) {
+      await apply(off.map((s) => {
+        const was = before.steps.find((r) => r.id === s)!, now = rows.find((r) => r.id === s)!;
+        return { op: 'update' as const, table: 'steps', id: s, row: { ...bodyOf(now), boardX: was.boardX, boardY: was.boardY }, updatedAt: now.updatedAt as string };
+      }));
+    }
+    if (cacheName) { await openShow(page); await showRow(page, cacheName).check(); await closeShow(page); }
+    evidence.l1Restore = { throughUi: off.length === 0, putBackByApply: off, trail, rowsAfterPush: moved.map((s) => { const r = rows.find((x) => x.id === s)!; return [s, r.boardX, r.boardY]; }) };
+    writeEvidence();
+    expect(off, 'every moved card put back exactly through the UI (its diagram republished)').toEqual([]);
   }
-  await openShow(page);
-  await showRow(page, cacheName).check();
-  await closeShow(page);
 });
 
 test('29 · L2 an e2e- workflow: a workflow change, then a layout-only push while it runs (ES)', async ({ page }) => {
