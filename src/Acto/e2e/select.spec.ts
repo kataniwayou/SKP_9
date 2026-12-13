@@ -78,7 +78,7 @@ test('a triangle selects with its hue: its key chips show on the steps holding i
   // each chip names its workflow in full (R10), whole in its title
   await expect(chips(page, id.s1!).nth(0)).toHaveText('◆ 2 keys · e2e-sel-a');
   await expect(chips(page, id.s1!).nth(1)).toHaveText('◆ 1 key · e2e-sel-b');
-  await expect(chips(page, id.s1!).nth(1)).toHaveAttribute('title', '◆ 1 key · e2e-sel-b');
+  await expect(chips(page, id.s1!).nth(1)).toHaveAttribute('title', '◆ 1 key · e2e-sel-b · open this assignment');
   expect(await borderOf(chips(page, id.s1!).nth(1))).toBe(PURPLE);
   await nothingFaded(page);
   // Ctrl+click B again takes it out
