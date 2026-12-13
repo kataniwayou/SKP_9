@@ -88,7 +88,7 @@ test('1 · hide w2 in the menu: its triangle and only-its steps leave the board;
   await expect(showButton(page)).not.toHaveClass(/\bon\b/);
 
   await openShow(page);
-  await expect(showPop(page).getByPlaceholder('Find a workflow or schema')).toBeFocused();
+  await expect(showPop(page).getByPlaceholder('Find a workflow, cache or schema')).toBeFocused();
   await expect(showRow(page, N.w2)).toBeChecked();
   await showRow(page, N.w2).click();
   await expect(showRow(page, N.w2)).not.toBeChecked();
@@ -103,7 +103,7 @@ test('1 · hide w2 in the menu: its triangle and only-its steps leave the board;
 
   // the search scopes a group tick: typing the name and ticking Stopped shows w2 again, nothing else changes
   await openShow(page);
-  await showPop(page).getByPlaceholder('Find a workflow or schema').fill(N.w2);
+  await showPop(page).getByPlaceholder('Find a workflow, cache or schema').fill(N.w2);
   await expect(showRow(page, N.w1), 'filtered out').toHaveCount(0);
   await showGroup(page, 'Stopped').getByRole('checkbox', { name: 'Stopped', exact: true }).click();
   await expect(showRow(page, N.w2)).toBeChecked();
@@ -125,7 +125,7 @@ test('2 · reload keeps the ticks (acto.shown)', async ({ page }) => {
   await openShow(page);
   await expect(showRow(page, N.w2)).not.toBeChecked();
   await expect(showRow(page, N.w1)).toBeChecked();
-  await expect(showPop(page).getByPlaceholder('Find a workflow or schema'), 'the search is not kept').toHaveValue('');
+  await expect(showPop(page).getByPlaceholder('Find a workflow, cache or schema'), 'the search is not kept').toHaveValue('');
   await closeShow(page);
 });
 

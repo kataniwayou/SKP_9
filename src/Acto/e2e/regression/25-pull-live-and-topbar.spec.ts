@@ -143,12 +143,14 @@ async function expectOneSize(page: Page, expected: string[]) {
     const text = e.classList.contains('show-menu') ? 'Show' : (e.textContent ?? '').trim();
     return { text, top: r.top, height: r.height, left: r.left, right: r.right, font: cs.fontSize, padding: cs.paddingLeft };
   }));
-  expect(boxes.map((b) => b.text)).toEqual(['Show', 'Board only', ...expected]);
+  // Push and its ▾ are one unit [user, 2026-12-13]: the ▾ follows Push, touching it, with its own narrow padding
+  const withCaret = expected.flatMap((t) => (/^Push/.test(t) ? [t, '▾'] : [t]));
+  expect(boxes.map((b) => b.text)).toEqual(['Show', 'Board only', ...withCaret]);
   for (const b of boxes) {
-    expect(b, `${b.text}: height`).toMatchObject({ height: 26, font: '12.5px', padding: '12px' });
+    expect(b, `${b.text}: height`).toMatchObject({ height: 26, font: '12.5px', padding: b.text === '▾' ? '7px' : '12px' });
     expect(Math.abs(b.top - boxes[0]!.top), `${b.text}: same line`).toBeLessThan(0.5);
   }
-  for (let i = 1; i < boxes.length; i++) expect(Math.round(boxes[i]!.left - boxes[i - 1]!.right), `gap before ${boxes[i]!.text}`).toBe(6);
+  for (let i = 1; i < boxes.length; i++) expect(Math.round(boxes[i]!.left - boxes[i - 1]!.right), `gap before ${boxes[i]!.text}`).toBe(boxes[i]!.text === '▾' ? -1 : 6);
   const bar = await page.locator('.topbar').boundingBox();
   const last = boxes.at(-1)!;
   expect(Math.round(bar!.x + bar!.width - last.right), 'flush right').toBeLessThanOrEqual(1);
