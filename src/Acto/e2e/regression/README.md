@@ -72,6 +72,21 @@ a workflow the run made, and the teardown fails the run if a real row changed be
 Evidence from the live runs: `src/Acto/test-results/cron-live-evidence.json` (6), `src/Acto/test-results/regression-12-evidence.json` (12), and `src/Acto/test-results/regression-14-evidence.json` (14): per-tick
 dispatch stamps, step ids and correlation ids from Elasticsearch.
 
+## The changes of 2026-12-13
+
+`28-since-12-13.spec.ts` (seeded `e2e-` rows, nothing started) and `29-since-12-13-live.spec.ts` (live, Elasticsearch). Plan:
+`docs/superpowers/plans/2026-12-13-acto-regression-12-13.md`. Evidence: `src/Acto/test-results/regression-29-evidence.json`.
+
+| # | Change (commit) | Pinned by |
+|---|---|---|
+| C1 | Show ▾ Caches section: rows A–Z with their workflows, the CACHES group tick (mixed ticks all), All/None, search; a cache's own tick only hides; ticked but every workflow hidden is greyed `workflow hidden`; `hiddenCaches` survives a reload; a jump to an unticked cache ticks it (`ba01caf0`) | 28 · Show ▾ caches |
+| C2 | A key label opens Step › that workflow's assignment; picked workflows stay; the board does not pan; rule 2 relaxed: tabs only for workflows reaching the step, the pick list when none does (`6c5548a8`) | 28 · a key label opens Step › assignment |
+| C3 | A near miss below a tiny key label at zoom 0.4 still opens it (`70c01a80`) | 28 · zoomed out to 0.4; also `e2e/key-label.spec.ts` |
+| C4 | Push and ▾ are one button: touching, the same colour, ▾ disabled at nothing to push (`5eec7167`) | 28 · Push and ▾ are one button |
+| C5 | One line per unsaved row (= Push · N through undo, redo, Push and Discard); a line opens its row, an assignment line picks its workflow and opens Step › assignment; a deleted row is a struck-through `DIV`; Esc and a press on the board close it (`5eec7167`, fixed in `4aa9e5b6`) | 28 · a line opens its row; 28 · the list follows undo, redo, Push and Discard |
+| C6 | Two sections: workflow changes (new, deleted, item edits, any field but position; `· also moved`) apart from layout only (moved, wire bends, cache line bends) | 28 · the list: one line per unsaved row; 29 · L1, L2 |
+| C7 | A layout-only push changes nothing a workflow runs: the real running workflows dispatch and finish after it, every real row as it was beyond location; an `e2e-` workflow keeps its 10 s rhythm across it (gaps 10 s ± 6 ms) and goes quiet after Stop | 29 · L1 real workflows (ES); 29 · L2 an e2e- workflow (ES) |
+
 ## Failure lines for the chat, 2026-12-01
 
 `18-failure-lines-for-chat.spec.ts`. Reads Postgres directly (`e2e/db.ts` `query`: the id in a line is the row's own). The model is
