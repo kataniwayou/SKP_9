@@ -7,6 +7,17 @@ const SECTIONS = [
   ['layout', 'Layout only', "doesn't change what runs"],
 ] as const;
 
+/**
+ * Whether an Esc pressed at `target` is for something other than the list: a text field, another popup, or an open
+ * picker outside it. The list listens in the capture phase, so without this it would take their Esc before they see it.
+ */
+function escapeBelongsElsewhere(target: EventTarget | null, list: HTMLElement | null): boolean {
+  if (!(target instanceof Element) || list?.contains(target)) return false;
+  const tag = target.tagName.toUpperCase();
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (target as HTMLElement).isContentEditable) return true;
+  return target.closest('[role="dialog"], [role="listbox"], [role="menu"], [aria-expanded="true"]') !== null;
+}
+
 export interface ChangesMenuProps {
   /** How many rows are unsaved (Push's count); the caret is off at 0. */
   count: number;
@@ -35,7 +46,10 @@ export function ChangesMenu({ count, lit, children, lines, workflowName, onOpen 
   useEffect(() => {
     if (!open) return;
     const down = (e: PointerEvent) => { if (root.current && !root.current.contains(e.target as Node)) setOpen(false); };
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); setOpen(false); btn.current?.focus(); } };
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || escapeBelongsElsewhere(e.target, root.current)) return;
+      e.stopPropagation(); setOpen(false); btn.current?.focus();
+    };
     // captured: the board's pan handler stops a press on the pane before it bubbles to the document
     document.addEventListener('pointerdown', down, true);
     document.addEventListener('keydown', key, true);
