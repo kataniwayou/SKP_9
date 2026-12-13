@@ -33,6 +33,7 @@ import { unsavedMarks } from './design/changes';
 import { createGhostStore, keepGhosts, restoreGhosts, withTheirWires, type GhostItem, type GhostStore } from './design/ghosts';
 import { keepMine, pullAll, saveBoard, takeStored } from './design/saveBoard';
 import { InspectorPanel, pickName } from './inspector/InspectorPanel';
+import type { Go } from './inspector/tabs/shared';
 import { createLiveStore, type LiveStore } from './live/liveClient';
 import { LiveStoreProvider } from './live/LiveContext';
 import { statusOf } from './live/liveState';
@@ -146,6 +147,7 @@ export function App(props: AppProps) {
   const viewport = useRef<{ x: number; y: number; zoom: number } | null>(saved && { x: saved.x, y: saved.y, zoom: saved.zoom });
   const boardFocus = useRef<BoardFocus | null>(null);
   const boardCenter = useRef<BoardCenter | null>(null);
+  const inspectorOpen = useRef<Go | null>(null);
   // a nudge session: a press and the repeats of its held key; a new press or a selection change starts the next one
   const nudgeSeq = useRef(0);
 
@@ -265,6 +267,15 @@ export function App(props: AppProps) {
   }, [loaded, schemasOn, state, store, ghostStore]);
 
   const onInspectorPicks = useCallback((picks: Pick[]) => setSelection(withPicks(selRef.current, picks)), [setSelection]);
+  /**
+   * A step's key label [user, 2026-12-13]: every picked workflow stays picked, the label's step replaces any other pick (as
+   * a plain click on a step), and the Inspector opens Step › that workflow's assignment.
+   */
+  const onKeyChip = useCallback((stepId: Id, workflowId: Id) => {
+    const picks: Pick[] = [...synced(selRef.current).picks.filter((p) => p.kind === 'workflow'), { kind: 'step', id: stepId }];
+    if (inspectorOpen.current) inspectorOpen.current(picks, { tab: 'step', child: `assignment:${workflowId}` });
+    else setSelection(withPicks(selRef.current, picks));
+  }, [setSelection]);
   const onPick = useCallback((p: Pick | null, additive: boolean) => setSelection(selectPick(selRef.current, p, additive)), [setSelection]);
   /** A right-button box: its picks replace the selection, or (Ctrl) join it; an empty box clears it (with Ctrl, changes nothing). */
   const onBoxPick = useCallback((picks: Pick[], additive: boolean) =>
@@ -504,9 +515,9 @@ export function App(props: AppProps) {
             board={!loaded
               ? <div className="board-wait">Loading the board…</div>
               : <Board state={state} view={view} onPick={onPick} onBoxPick={onBoxPick} onMove={onMove} onBend={onBend} onCacheBend={onCacheBend} onMoveGhosts={onMoveGhosts} onConnect={onConnect} onDropData={onDropData}
-                  toolbar={toolbar} bar={barView} settled={loaded} focusRef={boardFocus} centerRef={boardCenter} stateNow={stateNow} onViewChange={onViewChange}
+                  onKeyChip={onKeyChip} toolbar={toolbar} bar={barView} settled={loaded} focusRef={boardFocus} centerRef={boardCenter} stateNow={stateNow} onViewChange={onViewChange}
                   {...(saved ? { initialView: { x: saved.x, y: saved.y, zoom: saved.zoom } } : {})} />}
-            inspector={<InspectorPanel store={store} selection={sel} ghosts={ghostStore} onPicks={onInspectorPicks} onCenter={center} api={api} />}
+            inspector={<InspectorPanel store={store} selection={sel} ghosts={ghostStore} onPicks={onInspectorPicks} onCenter={center} api={api} openRef={inspectorOpen} />}
             output={<OutputPanel onAsk={askChat} askBlocked={!loaded ? 'The board is still loading' : chatBusy ? 'The chat is busy: answer or stop it first' : null} />}
             revealRef={reveal}
             chat={<ChatHost chat={chat} ctx={chatCtx} ready={loaded} storage={storage} {...(props.aiFetch ? { fetchFn: props.aiFetch } : {})} />}

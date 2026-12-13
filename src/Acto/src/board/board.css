@@ -78,6 +78,9 @@
 .key-chip { font: 10px var(--mono); color: var(--b-ink); background: var(--b-node); border: 1px solid var(--card-line); border-radius: 999px; padding: 1px 8px; white-space: nowrap;
   /* a long workflow name is cut at the card's width; the title shows it whole (hover reaches the chip) */
   min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; pointer-events: auto; }
+/* a key label that opens its assignment [user, 2026-12-13] */
+.key-chip.link { cursor: pointer; text-align: left; line-height: inherit; }
+.key-chip.link:hover, .key-chip.link:focus-visible { text-decoration: underline; color: var(--accent); outline: none; }
 
 /* handles: 10 px circles on both sides that grow on hover */
 .node .react-flow__handle { width: 10px; height: 10px; min-width: 0; min-height: 0; border-radius: 50%; background: var(--handle-dark); border: 2px solid var(--b-node);

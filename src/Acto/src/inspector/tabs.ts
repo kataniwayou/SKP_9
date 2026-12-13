@@ -23,16 +23,18 @@ export const SLOT_LABEL: Readonly<Record<Slot, string>> = { input: 'Input schema
 type GhostLookup = Pick<GhostStore, 'get'>;
 
 /**
- * The triangles picked with exactly one step, in pick order, when that is the whole selection and every one of their
- * streams reaches the step (spec §5, rule 2 [user, 2026-11-19: "only workflows+one step from the same stream apply the
- * step assignments"]); null for any other selection — one workflow off the step's stream makes the whole selection a list.
+ * The triangles picked with exactly one step whose streams reach the step, in pick order, when triangles and that step are
+ * the whole selection (spec §5, rule 2). A picked workflow off the step's stream stays picked and gets no tab [user,
+ * 2026-12-13, replacing 2026-11-19's "one off-stream workflow makes the whole selection a list"]: a key label's click keeps
+ * every workflow picked. null for any other selection, and when no picked workflow reaches the step.
  */
 export function assignmentWorkflowsOf(sel: SelectionState, b: BoardState): string[] | null {
   const steps = sel.picks.filter((p) => p.kind === 'step');
   const wfs = sel.picks.flatMap((p) => (p.kind === 'workflow' ? [p.id] : []));
   if (steps.length !== 1 || wfs.length === 0 || steps.length + wfs.length !== sel.picks.length) return null;
   const stepId = steps[0]!.kind === 'step' ? steps[0]!.id : '';
-  return wfs.every((wf) => reachOf(b, wf).has(stepId)) ? wfs : null;
+  const reaching = wfs.filter((wf) => reachOf(b, wf).has(stepId));
+  return reaching.length > 0 ? reaching : null;
 }
 
 /**

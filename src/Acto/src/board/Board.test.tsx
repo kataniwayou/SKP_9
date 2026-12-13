@@ -146,6 +146,22 @@ describe('Board', () => {
       expect(chip).toHaveTextContent('◆ 0 keys');
       expect(chip.style.borderColor).not.toBe('');
     });
+    it('a key chip is plain text without onKeyChip; with it, a button that opens its workflow and step, not a pick [user, 2026-12-13]', async () => {
+      const both = view({ workflows: ['daily', 'hourly'], picks: [{ kind: 'workflow', id: 'daily' }, { kind: 'workflow', id: 'hourly' }] });
+      const { unmount } = show({ view: both });
+      await screen.findByText('fetch-orders');
+      expect(screen.queryByRole('button', { name: /^Open assignment/ })).toBeNull();
+      unmount();
+      const onKeyChip = vi.fn();
+      const onPick = vi.fn();
+      show({ view: both, onKeyChip, onPick });
+      await screen.findByText('fetch-orders');
+      const chip = screen.getByRole('button', { name: 'Open assignment ◆ 0 keys · hourly' });
+      expect(chip).toHaveClass('key-chip', 'link', 'nodrag');
+      fireEvent.click(chip);
+      expect(onKeyChip).toHaveBeenCalledWith('fetch', 'hourly');
+      expect(onPick).not.toHaveBeenCalled();
+    });
     it('draws a ghost triangle with the ghost class on its stopped shape, so the ghost rule styles its body', async () => {
       const row = { ...board().workflows.daily!, id: 'gone-wf', name: 'gone-workflow', at: { x: 5, y: 6 } };
       show({ view: view({ ghosts: [{ key: 'workflow:gone-wf', kind: 'workflow' as const, row, assignments: [] }] }) });

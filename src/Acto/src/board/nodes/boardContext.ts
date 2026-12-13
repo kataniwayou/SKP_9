@@ -32,6 +32,14 @@ export type WireBend = (from: Id, to: Id, bend: Point | null) => void;
 export const WireBendContext = createContext<WireBend | null>(null);
 export const useWireBend = () => useContext(WireBendContext);
 
+/**
+ * Opens a step's assignment for a workflow, from the key label under the step [user, 2026-12-13]: as the Workflow tab's
+ * Assignments link, but every picked workflow stays picked. Without a provider the labels are plain text.
+ */
+export type KeyChipOpen = (stepId: Id, workflowId: Id) => void;
+export const KeyChipContext = createContext<KeyChipOpen | null>(null);
+export const useKeyChipOpen = () => useContext(KeyChipContext);
+
 /** Bends the workflow's line to a cache, as {@link WireBend} does a wire [user, 2026-11-30]. Without a provider lines do not bend. */
 export type CacheBend = (workflowId: Id, cacheId: Id, bend: Point | null) => void;
 export const CacheBendContext = createContext<CacheBend | null>(null);

@@ -48,6 +48,9 @@ NodeStatusIndicator components [user].
   "the keys in workflow's steps will appear"]. Several triangles can be selected; each gets its own colour from a
   fixed palette (pink `#FF0072`, purple `#7C3AED`, then teal, amber, blue, …) for its triangle, arrows, chips and tab
   dot, and with several selected a step shows one chip per workflow ("◆ 2 keys · daily") [call].
+  **A chip is a link** [user, 2026-12-13]: a click opens Step › that chip's workflow's assignment, as the Workflow tab's
+  Assignments link does, but nothing is deselected. Every picked workflow stays picked, the chip's step replaces any
+  other pick (as a plain click on a step does), and the board does not pan.
 - **Rule 1 — what a click does** [user, 2026-11-18] (`selectPick`; `workflows` is always the picked triangles, in
   pick order, which gives their colours):
   - a plain click on an **unselected triangle** replaces every selected triangle; the selected steps stay;
@@ -113,8 +116,8 @@ The Inspector shows tabs; the first one opens on a new click, the chosen tab is 
 |---|---|
 | exactly one workflow, nothing else | its **Workflow** form |
 | exactly one step, nothing else | **Step** · **Processor**, no assignment |
-| one or more workflows and exactly one step, nothing else, **every** workflow's stream reaching the step [user, 2026-11-19] | **Step** · **Processor**, with **one assignment tab per workflow** under Step, in pick order and hue |
-| workflows and one step where **any** workflow's stream does not reach the step [user, 2026-11-19: "consistency"] | the numbered pick list |
+| one or more workflows and exactly one step, nothing else, **at least one** workflow's stream reaching the step [user, 2026-12-13, was "every" 2026-11-19] | **Step** · **Processor**, with **one assignment tab per workflow whose stream reaches the step** under Step, in pick order and hue; a workflow off the step's stream stays picked and has no tab |
+| workflows and one step that **no** picked workflow's stream reaches | the numbered pick list |
 | exactly one cache / wire / entry arrow / cache line / ghost | its own tab: **Cache**, **Link** or **Deleted** |
 | anything else (2+ workflows alone, 2+ steps, any other mix of 2+ items) | the numbered pick list of everything selected, triangles included |
 

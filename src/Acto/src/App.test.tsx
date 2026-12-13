@@ -313,6 +313,20 @@ describe('App', () => {
       fireEvent.click(triangle('hourly'), { ctrlKey: true });
       return screen.findByRole('toolbar', { name: 'selection actions' });
     };
+    it("a step's key label keeps both workflows picked, adds its step and opens that workflow's assignment [user, 2026-12-13]", async () => {
+      renderApp();
+      await loaded();
+      fireEvent.click(card('expand'));
+      await pickBoth();
+      fireEvent.click(screen.getByRole('button', { name: 'Open assignment ◆ 0 keys · hourly' }));
+      expect(await inspector().findByText('assignment · belongs to hourly')).toBeInTheDocument();
+      // both workflows still picked (both labels stay, both assignment tabs), expand replaced by fetch
+      expect(screen.getByRole('button', { name: 'Open assignment ◆ 0 keys · daily' })).toBeInTheDocument();
+      expect([...document.querySelectorAll('.ins-subtab')].map((t) => t.textContent)).toEqual(['daily', 'hourly']);
+      expect(inspector().queryByDisplayValue('expand')).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Open assignment ◆ 0 keys · daily' }));
+      expect(await inspector().findByText('assignment · belongs to daily')).toBeInTheDocument();
+    });
     it('the bar offers Start · Stop · Delete; Start and Stop act on each', async () => {
       const api = boardApi();
       const answer = { ok: true, value: null };

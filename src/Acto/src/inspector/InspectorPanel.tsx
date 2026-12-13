@@ -1,4 +1,4 @@
-import { useState, useSyncExternalStore } from 'react';
+import { useState, useSyncExternalStore, type MutableRefObject } from 'react';
 import type { StudioApi } from '../api/client';
 import { pickKey } from '../board/picks';
 import { synced, type Pick } from '../board/selection';
@@ -144,12 +144,17 @@ function TabBody({ tab, focus, state, base, edit, ghosts, sel, child, choose, go
  * history). A new pick opens its first tab with no child; the chosen tab and child are kept while the same thing stays
  * picked and they still exist. Rule 2: one thing, or one triangle with one step, shows tabs; anything else the numbered pick list.
  */
-export function InspectorPanel({ store, selection: given, ghosts, onPicks, onCenter, api }: {
+export function InspectorPanel({ store, selection: given, ghosts, onPicks, onCenter, api, openRef }: {
   store: BoardStore; selection: InspectorSelection; ghosts: Ghosts; onPicks?: (picks: Pick[]) => void;
   /** Centres an item on the board: a chip's link centres the step (or cache) it opens [user, 2026-11-19]. */
   onCenter?: (ref: ItemRef) => void;
   /** Reads a cache's stored items page by page; absent, the Cache tab shows only the unsaved ones. */
   api?: StudioApi;
+  /**
+   * Filled by the Inspector: moves the selection to `picks` and opens the tab (and Step's child) named, as a chip's link
+   * does but without centring the board (a step's key label is clicked where it is) [user, 2026-12-13].
+   */
+  openRef?: MutableRefObject<Go | null>;
 }) {
   // one shape: the selected workflows are the picked triangles (rule 1)
   const selection = synced(given);
@@ -174,14 +179,18 @@ export function InspectorPanel({ store, selection: given, ghosts, onPicks, onCen
       : focus?.kind === 'processor' && tab === 'stepless' ? processorTabsOf(state, focus.id) : [];
   const child = activeChild(children, key, tab, chosen);
   // a chip's name [user, 2026-11-19]: the selection moves to its picks, and the tab (and Step's child) it names opens
-  const go: Go | undefined = onPicks && ((picks, open) => {
+  const openAt = (picks: Pick[], open: Parameters<Go>[1], center: boolean) => {
+    if (!onPicks) return;
     const next = focusKey({ workflows: [], picks }, store.state());
     setChosen(open ? { key: next, tab: open.tab, children: open.child ? { step: open.child as ChildId } : {} } : null);
     setSeen(next);
     onPicks(picks);
+    if (!center) return;
     const target = picks.find((p) => p.kind === 'step') ?? picks.find((p) => p.kind === 'cache');
     if (target && (target.kind === 'step' || target.kind === 'cache')) onCenter?.({ kind: target.kind, id: target.id });
-  });
+  };
+  const go: Go | undefined = onPicks && ((picks, open) => openAt(picks, open, true));
+  if (openRef) openRef.current = onPicks ? (picks, open) => openAt(picks, open, false) : null;
   return (
     <>
       <Header store={store} locked={!list && (focus?.kind === 'schema' || focus?.kind === 'processor')} kind={list ? `${list.length} selected` : tab !== null && focus ? focus.kind : ''} />

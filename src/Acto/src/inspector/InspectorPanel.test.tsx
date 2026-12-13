@@ -79,7 +79,7 @@ describe('InspectorPanel', () => {
       expect(screen.getByText('assignment · belongs to daily')).toBeInTheDocument();
       openTab('hourly');
       expect(screen.getByText('assignment · belongs to hourly')).toBeInTheDocument();
-      // one of them off the step's stream: the whole selection is the list
+      // neither reaches the step: the whole selection is the list
       rerender({ workflows: ['hourly', 'daily'], picks: [wfP('hourly'), wfP('daily'), step('lonely')] });
       expect(tabNames()).toEqual([]);
       expect(screen.getByText('3 selected')).toBeInTheDocument();

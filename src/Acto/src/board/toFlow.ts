@@ -36,8 +36,8 @@ export interface BoardView {
 }
 
 export interface PickInfo { no: number; solo: boolean }
-/** One selected workflow's payload on a step, in its hue. */
-export interface StepChip { text: string; hue: string }
+/** One selected workflow's payload on a step, in its hue; a click opens that assignment [user, 2026-12-13]. */
+export interface StepChip { text: string; hue: string; workflowId: Id }
 
 export const edgeIdOf = {
   wire: (from: Id, to: Id) => `wire:${from}:${to}`,
@@ -148,7 +148,7 @@ export function toFlow(b: BoardState, view: BoardView): { nodes: Node[]; edges: 
       if (!a) continue;
       // the full workflow name (R10): the card's width truncates it with an ellipsis, the chip's title holds it whole
       const suffix = selected.length > 1 ? ` · ${b.workflows[w]!.name}` : '';
-      chips.push({ text: chipText(a.payload, suffix), hue: hue(w)! });
+      chips.push({ text: chipText(a.payload, suffix), hue: hue(w)!, workflowId: w });
     }
     nodes.push({
       id, type: 'step', position: { ...(s.at ?? { x: 0, y: 0 }) }, width: STEP_W, height: STEP_H, style: { width: STEP_W, height: STEP_H },

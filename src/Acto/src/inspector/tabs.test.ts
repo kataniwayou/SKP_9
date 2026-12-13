@@ -54,12 +54,12 @@ describe('tabsOf and listOf (rule 2)', () => {
     // expand is reached by both through fetch's wire
     expect(stepTabsOf(sel(wfPick('daily'), wfPick('hourly'), step('expand')), b, 'expand').map((t) => t.id)).toEqual(['assignment:daily', 'assignment:hourly']);
   });
-  it("one workflow off the step's stream makes the whole selection a list, also when the others reach it", () => {
+  it("a workflow off the step's stream stays picked and gets no tab; the others' tabs show [user, 2026-12-13]", () => {
     const off = { ...b, workflows: { ...b.workflows, hourly: { ...b.workflows.hourly!, entryStepIds: ['lonely'] } } };
     const s = sel(wfPick('daily'), wfPick('hourly'), step('fetch'));
-    expect(focusKey(s, off)).toBeNull();
-    expect(listOf(s, off)).toEqual(s.picks);
-    expect(stepTabsOf(s, off, 'fetch')).toEqual([]);
+    expect(focusKey(s, off)).toBe('st:fetch');
+    expect(listOf(s, off)).toBeNull();
+    expect(stepTabsOf(s, off, 'fetch').map((t) => t.id)).toEqual(['assignment:daily']);
   });
   it('anything else: no tabs, the numbered pick list of everything selected', () => {
     const cases: SelectionState[] = [
