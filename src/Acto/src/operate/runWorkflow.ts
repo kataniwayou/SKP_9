@@ -66,7 +66,8 @@ export async function runWorkflow(api: StudioApi, store: BoardStore, output: Out
     output.log(`${name}: not saved yet — BaseAPI has no such workflow`, 'warn');
     return 'refused';
   }
-  if (op === 'start' && affectedWorkflows(base, present).includes(workflowId)) output.log(`${name}: started the saved workflow; your unsaved changes are not part of this run`, 'warn');
+  // a move or a bend alone changes nothing the run does [user, 2026-12-13]
+  if (op === 'start' && affectedWorkflows(base, present, { ignoreLayout: true }).includes(workflowId)) output.log(`${name}: started the saved workflow; your unsaved changes are not part of this run`, 'warn');
   output.log(`${name}: ${verb} requested`);
   const press = (presses.get(workflowId) ?? 0) + 1;
   presses.set(workflowId, press);

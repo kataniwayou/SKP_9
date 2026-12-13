@@ -167,15 +167,26 @@ export function unsavedMarks(base: BoardState, cur: BoardState, keys: ReadonlySe
   return marks;
 }
 
-/** Workflows (still on the board) whose row changed, whose linked payload rows changed, or that reach a changed step before or after. */
-export function affectedWorkflows(base: BoardState, cur: BoardState): Id[] {
+/**
+ * Workflows (still on the board) whose row changed, whose linked payload rows changed, or that reach a changed step before or after.
+ * By default a workflow, step or cache that only moved, or a bent wire or cache line, counts: Push republishes the diagram.
+ * With `ignoreLayout` it does not, as it changes nothing the workflow runs [user, 2026-12-13].
+ */
+export function affectedWorkflows(base: BoardState, cur: BoardState, opts: { ignoreLayout?: boolean } = {}): Id[] {
   // a processor or schema moved on the board is saved, but it changes nothing a workflow runs
   const unplaced = (b: BoardState): BoardState => ({
     ...b,
     processors: Object.fromEntries(Object.entries(b.processors).map(([k, r]) => [k, { ...r, at: null }])),
     schemas: Object.fromEntries(Object.entries(b.schemas).map(([k, r]) => [k, { ...r, at: null }])),
   });
+  const laidOut = (b: BoardState): BoardState => ({
+    ...b,
+    workflows: Object.fromEntries(Object.entries(b.workflows).map(([k, { cacheBends: _, ...r }]) => [k, { ...r, at: null }])),
+    steps: Object.fromEntries(Object.entries(b.steps).map(([k, { bends: _, ...r }]) => [k, { ...r, at: null }])),
+    caches: Object.fromEntries(Object.entries(b.caches).map(([k, r]) => [k, { ...r, at: null }])),
+  });
   base = unplaced(base); cur = unplaced(cur);
+  if (opts.ignoreLayout) { base = laidOut(base); cur = laidOut(cur); }
   const dw = diffTable('workflows', base, cur);
   const touchedWf = new Set([...dw.created, ...dw.updated]);
   const da = diffTable('assignments', base, cur);

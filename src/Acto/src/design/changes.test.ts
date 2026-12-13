@@ -259,6 +259,18 @@ describe('affectedWorkflows and changedKeys', () => {
   it('every workflow reaching a changed shared step', () => {
     expect(affectedWorkflows(b, editExpand).sort()).toEqual(['daily', 'hourly']);
   });
+  it('layout (moves, wire bends, cache line bends) counts by default, and not with ignoreLayout', () => {
+    const moved: BoardState = {
+      ...b,
+      workflows: { ...b.workflows, daily: { ...b.workflows.daily, at: { x: 80, y: 0 }, cacheBends: { c1: { x: 1, y: 1 } } } },
+      steps: { ...b.steps, fetch: { ...b.steps.fetch, at: { x: 280, y: 200 }, bends: { expand: { x: 5, y: 5 } } } },
+      caches: { ...b.caches, c1: { ...b.caches.c1, at: { x: 9, y: -100 } } },
+    };
+    expect(affectedWorkflows(b, moved).sort()).toEqual(['daily', 'hourly']);
+    expect(affectedWorkflows(b, moved, { ignoreLayout: true })).toEqual([]);
+    const movedAndNamed = { ...moved, steps: { ...moved.steps, expand: { ...moved.steps.expand, name: 'e2' } } };
+    expect(affectedWorkflows(b, movedAndNamed, { ignoreLayout: true }).sort()).toEqual(['daily', 'hourly']);
+  });
   it('a change nobody reaches affects nothing', () => {
     expect(affectedWorkflows(b, { ...b, steps: { ...b.steps, lonely: { ...b.steps.lonely, name: 'z' } } })).toEqual([]);
   });
