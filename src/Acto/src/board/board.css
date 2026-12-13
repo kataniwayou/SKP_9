@@ -79,7 +79,12 @@
   /* a long workflow name is cut at the card's width; the title shows it whole (hover reaches the chip) */
   min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; pointer-events: auto; }
 /* a key label that opens its assignment [user, 2026-12-13] */
-.key-chip.link { cursor: pointer; text-align: left; line-height: inherit; }
+/* the text is cut in its own span, so the button can draw a hit area past its edges: at least 24 × 16 screen px whatever
+   the zoom (--zoom, set by the board), growing down and sideways, barely over the card [user, 2026-12-13] */
+.key-chip.link { cursor: pointer; text-align: left; line-height: inherit; position: relative; overflow: visible; display: block; }
+.key-chip.link .kt { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.key-chip.link::after { content: ''; position: absolute; left: 50%; top: calc(-2px / var(--zoom, 1)); transform: translateX(-50%);
+  width: max(100%, calc(24px / var(--zoom, 1))); height: max(calc(100% + 4px / var(--zoom, 1)), calc(16px / var(--zoom, 1))); }
 .key-chip.link:hover, .key-chip.link:focus-visible { text-decoration: underline; color: var(--accent); outline: none; }
 
 /* handles: 10 px circles on both sides that grow on hover */

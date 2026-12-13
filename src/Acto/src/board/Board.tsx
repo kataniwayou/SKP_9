@@ -126,6 +126,7 @@ export function Board({ state, view, onPick, onBoxPick, onMove, onBend, onCacheB
   } | null>(null);
   // the right-button box: where it started (screen), whether it has left the click slop, and the box as drawn (in the board's own pixels)
   const wrap = useRef<HTMLDivElement>(null);
+  const setZoomVar = (z: number) => wrap.current?.style.setProperty('--zoom', String(z));
   const boxDrag = useRef<{ pointer: number; start: Point; moved: boolean } | null>(null);
   const [box, setBox] = useState<Rect | null>(null);
   const endBox = () => { boxDrag.current = null; setBox(null); };
@@ -415,7 +416,9 @@ export function Board({ state, view, onPick, onBoxPick, onMove, onBend, onCacheB
             e.preventDefault();
             onDropData(raw, flow.current.screenToFlowPosition({ x: e.clientX, y: e.clientY }));
           }}
-          onInit={(rf) => { flow.current = rf; }}
+          onInit={(rf) => { flow.current = rf; setZoomVar(rf.getViewport().zoom); }}
+          // the zoom as a CSS variable, set on the element (no render): a key label's hit area keeps a screen size [user, 2026-12-13]
+          onMove={(_, v) => setZoomVar(v.zoom)}
           onMoveEnd={(_, v) => onViewChange?.(v)}
           multiSelectionKeyCode={null}
           selectionKeyCode={null}

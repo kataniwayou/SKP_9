@@ -57,7 +57,7 @@ export function StepCard({ data, selected }: NodeProps) {
             ? <button key={`${i}:${c.text}`} type="button" className="key-chip link nodrag nopan" style={{ borderColor: c.hue }}
                 title={`${c.text} · open this assignment`} aria-label={`Open assignment ${c.text}`}
                 onPointerDown={(e) => e.stopPropagation()} onMouseDown={(e) => e.stopPropagation()}
-                onClick={(e) => { e.stopPropagation(); openChip(stepId, c.workflowId); }}>{c.text}</button>
+                onClick={(e) => { e.stopPropagation(); openChip(stepId, c.workflowId); }}><span className="kt">{c.text}</span></button>
             : <span key={`${i}:${c.text}`} className="key-chip" style={{ borderColor: c.hue }} title={c.text}>{c.text}</span>))}
         </div>
       )}
