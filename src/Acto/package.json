@@ -12,6 +12,7 @@
     "e2e": "playwright test",
     "e2e:watch": "node scripts/e2e-watch.mjs",
     "e2e:regression": "node scripts/e2e-watch.mjs e2e/regression",
+    "e2e:metrics": "node scripts/e2e-metrics.mjs",
     "gen:api": "node scripts/gen-api.mjs"
   },
   "dependencies": {
