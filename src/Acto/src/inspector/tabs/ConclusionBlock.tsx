@@ -47,7 +47,8 @@ export function ConclusionBlock({ state, readingsKey, build, now, fetchFn }: {
   useEffect(() => {
     if (state === 'live' && !attempted.current) run();
   }, [state, run]);
-  useEffect(() => () => ctrl.current?.abort(), []);
+  // the flag resets on unmount so StrictMode's replayed mount writes again after its cleanup aborted the first call
+  useEffect(() => () => { ctrl.current?.abort(); attempted.current = false; }, []);
 
   useEffect(() => {
     if (phase.k !== 'done') return;

@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { StrictMode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { NOT_CONFIGURED, type ChatWire } from '../../chat/kimi';
 import { say, scriptedAi } from '../../test/scriptedAi';
@@ -21,6 +22,18 @@ describe('ConclusionBlock', () => {
     expect(await screen.findByText('Too slow.')).toBeTruthy();
     expect(completions(f)).toBe(1);
     expect(screen.getByText('updated 12:04:25 · just now')).toBeTruthy();
+  });
+
+  it('writes under StrictMode: the text appears and the one live call is not aborted', async () => {
+    const signals: AbortSignal[] = [];
+    const inner = scriptedAi([say('Strict.')], [say('Strict.')]);
+    const f = vi.fn((u: string, init?: RequestInit) => {
+      if (u === '/ai/chat/completions') signals.push(init?.signal as AbortSignal);
+      return inner(u, init);
+    });
+    render(<StrictMode>{view(f as never)}</StrictMode>);
+    expect(await screen.findByText('Strict.')).toBeTruthy();
+    expect(signals.filter((s) => !s.aborted).length).toBe(1);
   });
 
   it('shows placeholder bars while writing', () => {
