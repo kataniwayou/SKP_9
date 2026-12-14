@@ -2,11 +2,12 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { Page } from '@playwright/test';
 import { test, expect } from '../fixtures';
-import { openFitted, waitLoaded } from '../helpers';
+import { childLabels, openFitted, pickStep, tab, waitLoaded } from '../helpers';
+import { getJson, type Row } from '../stack';
 import { closeLayers, intervalSelect, layersButton, metricsTick, openLayers, setMetrics, storedLayers } from '../layersMenu';
-import { chipOf, chips, chipText, expectedChipSteps, nextBoardPoll, type ChipText } from '../metrics';
+import { chipOf, chips, chipText, expectedChipSteps, metricsTab, nextBoardPoll, openMetricsTab, type ChipText } from '../metrics';
 import { oracle, promAt, type Oracle } from '../prom';
-import { chipNumber, rate } from '../../src/metrics/format';
+import { chipNumber, exactNumber, rate } from '../../src/metrics/format';
 
 // Regression 30 (user, 2026-12-14): "plan ui inhead e2e regression tests with real workflows and verify by prometheus and
 // playwright". The Metrics overlay on the real running workflows, read only: what the chips and the Metrics tab show
@@ -141,4 +142,75 @@ test('30 · M2 each chip shows Prometheus\'s waiting and handled at the poll\'s 
   const byProc = new Map<string, Set<string>>();
   for (const [pid, text] of faces) byProc.set(pid, (byProc.get(pid) ?? new Set()).add(text));
   for (const [pid, faces] of byProc) expect(faces.size, `the chips of processor ${pid} say the same`).toBe(1);
+});
+
+/** The chip step whose processor handles the most now (by the oracle), with its processor. */
+async function busiestStep(page: Page): Promise<{ step: string; pid: string }> {
+  const t = Date.now() / 1000;
+  const rows = await Promise.all((await chipSteps(page)).map(async (step) => {
+    const pid = (await chipOf(page, step).getAttribute('data-processor'))!;
+    return { step, pid, handled: (await oracle(pid, t)).handled };
+  }));
+  rows.sort((a, b) => b.handled - a.handled);
+  return rows[0]!;
+}
+const ROWS = ['keepingUp', 'busy', 'parked', 'failedSends', 'memory', 'restarts', 'gate'];
+
+test('30 · M3 the Metrics tab: header, rows, raw numbers from Prometheus', async ({ page }) => {
+  // Metrics off: Processor has no Metrics child
+  await freshBoard(page);
+  await setMetrics(page, true, 5);
+  await nextBoardPoll(page);
+  const { step, pid } = await busiestStep(page);
+  await setMetrics(page, false);
+  await pickStep(page, step);
+  await tab(page, 'Processor').click();
+  expect(await childLabels(page, 'Processor').allInnerTexts()).not.toContain('Metrics');
+
+  await setMetrics(page, true, 5);
+  await nextBoardPoll(page);
+  await openMetricsTab(page, step);
+  const mt = metricsTab(page);
+  await expect(mt.locator('.mt-state')).toHaveText(/^METRICS · LIVE \d\d:\d\d:\d\d · EVERY 5S · LAST 15 MIN$/);
+  const proc = await getJson<Row & { version: string }>(`/processors/${pid}`);
+  await expect(mt.locator('.mt-name')).toHaveText(`${proc.name} ${proc.version}`);
+
+  // raw numbers and the copies at one poll's moment, up to 3 polls
+  const tries: unknown[] = [];
+  let matched: { t: number; o: Oracle; raw: string[]; head: string } | null = null;
+  for (let poll = 1; poll <= 3 && !matched; poll++) {
+    const t = await nextBoardPoll(page);
+    const [raw, head, o] = await Promise.all([
+      mt.locator('.mt-raw-lines > div').allInnerTexts(), mt.locator('.mt-head > .mt-sub').innerText(), oracle(pid, t),
+    ]);
+    const arrow = o.waiting > 0 ? (o.trend > 0 ? ' ↑' : o.trend < 0 ? ' ↓' : '') : '';
+    const want = [
+      `waiting ${exactNumber(o.waiting)}${arrow} · consumers ${exactNumber(o.consumers)}`,
+      `in ${rate(o.handled, false)} · out ${rate(o.out, false)}`,
+    ];
+    const copies = `${o.copies} ${o.copies === 1 ? 'copy' : 'copies'} running`;
+    tries.push({ t, raw, head, want, copies });
+    if (raw[0] === want[0] && raw[1] === want[1] && head.startsWith(copies)) matched = { t, o, raw, head };
+  }
+  evidence.m3 = { step, processor: pid, tries };
+  writeEvidence();
+  expect(matched, `the tab's raw numbers and copies match Prometheus on one of 3 polls: ${JSON.stringify(tries)}`).not.toBeNull();
+  expect(matched!.raw[2]).toMatch(/^queue wait p95 (\d+ms|\d+s|\d+m|\d+h \d+m|\d+d|over 5m|–) · work p95 .+$/);
+
+  // problem rows first; the seven rows once each
+  const order = await mt.locator('.mt-row').evaluateAll((rs) => rs.map((r) => ({ id: r.getAttribute('data-row'), problem: !!r.querySelector('.mt-dot[aria-label="problem"]') })));
+  expect(order.map((r) => r.id).sort()).toEqual([...ROWS].sort());
+  const firstOk = order.findIndex((r) => !r.problem);
+  expect(order.slice(firstOk === -1 ? order.length : firstOk).every((r) => !r.problem), `problem rows first: ${JSON.stringify(order)}`).toBe(true);
+  // every real running workflow here runs several chip steps, so the step has a rank
+  await expect(mt.locator('.mt-rank')).toHaveText(/^(Slowest|\d+(st|nd|rd|th) slowest) of \d+ steps in .+$/);
+  // the sparklines: the 15-minute series read for the tab
+  await expect(mt.locator('.mt-spark polyline')).toHaveCount(2, { timeout: 15_000 });
+  // the tab is inside something that scrolls (spec §6.1)
+  expect(await mt.evaluate((el) => {
+    for (let p = el.parentElement; p; p = p.parentElement) if (/(auto|scroll)/.test(getComputedStyle(p).overflowY)) return true;
+    return false;
+  }), 'the Metrics tab scrolls when taller than the Inspector').toBe(true);
+  evidence.m3 = { step, processor: pid, tries, rowOrder: order, rank: await mt.locator('.mt-rank').innerText() };
+  writeEvidence();
 });
