@@ -53,6 +53,8 @@ Acto (`acto:local`) and Napole (`processor-napole:local`) are rolled out on dev.
 
 **Packaging:** Messaging.Transport 1.0.0 was repacked in place. The nupkg and the hash line in 20 `packages.lock.json` files are committed.
 
+**Status (later 12-14):** steps 1–2 done. The branch is pushed and the orchestrator is rebuilt and rolled out (3/3, no errors, each replica reporting depth). Steps 3–5 are not done.
+
 **To roll out:**
 1. `git push`.
 2. **Orchestrator first.** It watches 32 queues, which is where the phantom "86 queued" came from, and it has no source-hash row to update.
