@@ -59,7 +59,10 @@ export function ConclusionBlock({ state, readingsKey, build, now, fetchFn }: {
   const live = state === 'live';
   if (state === 'nodata' && phase.k !== 'done') return <div className="cb-note">No conclusion: there are no readings to explain.</div>;
 
-  const refresh = <button type="button" className="cb-btn" disabled={!live || phase.k === 'writing'} onClick={run}>Refresh</button>;
+  // while writing: the toolbar's spinner and a busy label, as ▶ Start's "◌ Starting…" (board.css .spin)
+  const refresh = phase.k === 'writing'
+    ? <button type="button" className="cb-btn" disabled aria-busy="true"><span className="spin" aria-hidden="true">◌</span> Refreshing…</button>
+    : <button type="button" className="cb-btn" disabled={!live} onClick={run}>Refresh</button>;
   if (phase.k === 'writing') return (
     <div className="cb" aria-busy="true"><div className="cb-bars"><div /><div /><div className="cb-short" /></div>{refresh}</div>
   );

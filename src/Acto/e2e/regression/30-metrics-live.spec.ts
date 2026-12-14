@@ -183,7 +183,7 @@ test('30 · M3 the Metrics tab: header, rows, raw numbers from Prometheus', asyn
   evidence.m3 = { step, processor: pid, tries };
   writeEvidence();
   expect(matched, `the tab's raw numbers and copies match Prometheus on one of 3 polls: ${JSON.stringify(tries)}`).not.toBeNull();
-  expect(matched!.raw[2]).toMatch(/^queue wait p95 (\d+ms|\d+s|\d+m|\d+h \d+m|\d+d|over 5m|–) · work p95 .+$/);
+  expect(matched!.raw[2]).toMatch(/^queue wait p95 (\d+ms|\d+(\.\d)?s|\d+m|\d+h \d+m|\d+d|over 5m|–) · work p95 .+$/);
 
   // problem rows first; the seven rows once each
   const order = await mt.locator('.mt-row').evaluateAll((rs) => rs.map((r) => ({ id: r.getAttribute('data-row'), problem: !!r.querySelector('.mt-dot[aria-label="problem"]') })));
@@ -310,9 +310,15 @@ test('30 · M5 the conclusion: once on opening, again only on Refresh', async ({
   expect(calls.length, 'polls write nothing').toBe(1);
 
   // Refresh writes again, and never opens the chat pane
-  await concl.getByRole('button', { name: 'Refresh' }).click();
+  await concl.getByRole('button', { name: 'Refresh', exact: true }).click();
+  // while the model writes: the toolbar's spinner on the button, "Refreshing…", disabled; gone once the text is back
+  const busy = concl.getByRole('button', { name: /Refreshing…/ });
+  await expect(busy).toBeDisabled();
+  await expect(busy.locator('.spin')).toHaveText('◌');
   await expect.poll(() => calls.length).toBe(2);
   await expect(concl.locator('.cb-when')).not.toHaveText(when1, { timeout: 90_000 });
+  await expect(concl.locator('.cb-btn .spin')).toHaveCount(0);
+  await expect(concl.getByRole('button', { name: 'Refresh', exact: true })).toBeEnabled();
   await expect(concl.locator('.cb-text')).not.toBeEmpty();
   const second = await concl.locator('.cb-text').innerText();
   expect(await chatHidden(), 'Refresh leaves the chat pane as it was').toBe(chatBefore);

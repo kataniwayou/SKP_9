@@ -36,6 +36,15 @@ describe('ConclusionBlock', () => {
     expect(signals.filter((s) => !s.aborted).length).toBe(1);
   });
 
+  it('while writing, Refresh shows the toolbar spinner and Refreshing…, disabled and busy', () => {
+    const f = vi.fn(() => new Promise<Response>(() => {}));
+    render(view(f as never));
+    const b = screen.getByRole('button', { name: /Refreshing…/ }) as HTMLButtonElement;
+    expect(b.disabled).toBe(true);
+    expect(b.getAttribute('aria-busy')).toBe('true');
+    expect(b.querySelector('.spin')?.textContent).toBe('◌');
+  });
+
   it('shows placeholder bars while writing', () => {
     const f = vi.fn(() => new Promise<Response>(() => {}));
     const { container } = render(view(f as never));

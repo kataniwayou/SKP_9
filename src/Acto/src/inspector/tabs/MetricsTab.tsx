@@ -1,7 +1,7 @@
 // The Metrics child tab under Processor (Metrics overlay spec §6, §7): one processor's readings, problem first.
 import { useEffect, useState, type ReactNode } from 'react';
 import { derive, problemsOf, rising, type Derived, type Problem, type Readings } from '../../metrics/derive';
-import { duration, exactNumber, rate } from '../../metrics/format';
+import { duration, exactNumber, rate, workTime } from '../../metrics/format';
 import { fetchSeries, type Series } from '../../metrics/prom';
 import { usageLine, type Rank, type Usage } from '../../metrics/rank';
 import type { ProcessorMetrics } from '../../metrics/useMetrics';
@@ -26,7 +26,7 @@ function pct(x: number): string {
   return `${Math.floor(p * 10 + EPS) / 10}%`;
 }
 /** Seconds as 44ms under a second, else a duration. */
-const secs = (s: number | null) => (s === null ? NONE : s < 1 ? `${Math.round(s * 1000)}ms` : duration(s));
+const secs = (s: number | null) => (s === null ? NONE : workTime(s));
 const perMin = (perS: number) => { const m = Math.abs(perS) * 60; return m < 10 ? `${Math.floor(m * 10 + EPS) / 10}` : exactNumber(m); };
 const plural = (n: number, one: string, many = `${one}s`) => `${exactNumber(n)} ${n === 1 ? one : many}`;
 

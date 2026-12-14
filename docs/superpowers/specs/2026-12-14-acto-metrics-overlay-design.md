@@ -99,7 +99,7 @@ These are calculated in Acto, in code, from the readings.
 | memory | largest copy ÷ its limit | `58% · steady`, or `71% · full in ~40 min` from (limit − memory) ÷ trend while growing |
 | rank | wait for a new message, compared across the running steps of each workflow that uses the processor | `Slowest of 3 steps in split-chain` |
 
-Durations read as `4s`, `12m`, `2h 47m`, `3d` or `never`.
+Durations read as `4s`, `12m`, `2h 47m`, `3d` or `never`. The tab's short times (work avg, work p95, queue wait p95) read `950ms` under 1s and one decimal from 1s to under 10s, rounded down, `.0` dropped: `2.9s`, `3s` (2026-12-14).
 
 ## 5. Board: the entrance chip
 
@@ -131,8 +131,8 @@ Falling behind turns **only the waiting number** red; the rate stays green. The 
 
 The gallery in the mock shows each one:
 
-- **Keeping up:** `0` / `12.4/s`, both green.
-- **Draining:** `18 ↓` / `14.1/s`, both green.
+- **Keeping up:** `0` / `12/s`, both green.
+- **Draining:** `18 ↓` / `14/s`, both green.
 - **Falling behind:** `41 ↑` red / `9.8/s` green.
 - **Nobody consuming:** `120 ↑` / `0/s`, both red.
 - **Idle:** `0` / `0/s`, both grey.
@@ -216,7 +216,7 @@ The conclusion is written by **Acto's own chat model**: the one the chat pane us
 - **Refresh button:** sends the current readings and replaces the text. It **never opens the chat pane**. It isn't called "Ask chat", because Output's Ask chat sends a line into the chat pane.
 - **Timestamp:** `updated 12:01:10 · 3 min ago`.
 - **Hint:** an amber line, `readings have changed since this was written`, appears once the readings move after the text was written. It is only a hint and refreshes nothing.
-- **Writing…:** grey placeholder bars. The rows above are already filled.
+- **Writing…:** grey placeholder bars. The rows above are already filled. The button shows the toolbar's spinner, `◌ Refreshing…`, disabled, until the text is back (2026-12-14).
 - **Chat not available:** the chat's own error (for example "The chat is not configured: Acto has no model (env KIMI_API_KEY, KIMI_BASE_URL, KIMI_MODEL_ID)"), with **Try again**.
 
 ## 7. States across chip and tab

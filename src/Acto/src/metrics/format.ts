@@ -32,6 +32,16 @@ export function rate(n: number, short: boolean): string {
   return `${short ? chipNumber(n) : exactNumber(n)}/s`
 }
 
+/**
+ * A short time read in the Metrics tab (work avg, work p95, queue wait p95): ms under 1s, one decimal from 1s to under 10s
+ * (rounded down, ".0" dropped, as rates under 10), then as duration().
+ */
+export function workTime(seconds: number): string {
+  if (seconds < 1) return `${Math.round(seconds * 1000)}ms`
+  if (seconds < 10) return `${floorTo1(seconds)}s`
+  return duration(seconds)
+}
+
 /** Duration: Ns, Nm, Nh Mm, Nd. Infinity reads as "never". */
 export function duration(seconds: number): string {
   if (!Number.isFinite(seconds)) return 'never'
