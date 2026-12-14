@@ -37,7 +37,11 @@ How it was run:
 Results:
 - **The chain peaks at about 1,150 files/min.** The importer is the bottleneck: work 2.95 s average and 9 s p95, against its 10 s cron.
 - No restarts, no dead letters, no OOMs.
-- After the feeds stopped, the 9,245-record backlog drained at only about **400/min**. That is unexplained; a likely factor is the importer's batch cadence with long idle gaps. **Open.**
+- After the feeds stopped, the 9,245-record backlog drained at only about **400/min**. That is unexplained; a likely factor is the importer's batch cadence with long idle gaps. **Closed (later 12-14): not slow.**
+  - The importer's own batch lines in ES show it read **exactly its ceiling, 1,500/min** (6 batches × 250, every one `Completed`), from 11:42 until the topic ran dry at 12:21 UTC.
+  - Kafka's record timestamps show the feeds produced in **bursts**: about 7,000/min for a few minutes, then 0 for 6–10 minutes (they hold while there is a backlog), repeated three times.
+  - So the lag fell by 1,500/min whenever nothing was arriving. A slope measured across a window that contained a burst reads lower; that is where ~400/min came from.
+  - The drain rate is the importer's configured ceiling (maxMessageCount ÷ cron interval). To drain faster, raise maxMessageCount or shorten the cron.
 - **Feed cleaner (`wipe()` in tools/simulate-endless-feed.py)**, verified as asked:
   - Every wipe emptied the folders (2,000 → 0; out 401 → 0; 73 MB → 2 MB).
   - Its rule, wait for Kafka lag 0 then settle 10 s, held at 10×. All 10 cleaners wiped at 13:54:22–23 with **0 "does not exist"** errors in FileFetcher afterwards. FileFetcher's logs rotate fast under load (only about 1 minute kept), but the check covered the wipe window.
