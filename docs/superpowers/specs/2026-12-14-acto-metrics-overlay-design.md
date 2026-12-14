@@ -99,7 +99,7 @@ These are calculated in Acto, in code, from the readings.
 | memory | largest copy ÷ its limit | `58% · steady`, or `71% · full in ~40 min` from (limit − memory) ÷ trend while growing |
 | rank | wait for a new message, compared across the running steps of each workflow that uses the processor | `Slowest of 3 steps in split-chain` |
 
-Durations read as `4s`, `12m`, `2h 47m`, `3d` or `never`. The tab's short times (work avg, work p95, queue wait p95) read `950ms` under 1s and one decimal from 1s to under 10s, rounded down, `.0` dropped: `2.9s`, `3s` (2026-12-14).
+Durations read as `4s`, `12m`, `2h 47m`, `3d` or `never`. **Wait for a new message is rounded up** (user, 2026-12-14): a wait never reads shorter than it is, so 0.2s reads `≈ 1s`, 61s `≈ 2m`, 10,000s `≈ 2h 47m`; 0 stays `≈ 0s`. The other durations round down. The tab's short times (work avg, work p95, queue wait p95) read `950ms` under 1s and one decimal from 1s to under 10s, rounded down, `.0` dropped: `2.9s`, `3s` (2026-12-14).
 
 ## 5. Board: the entrance chip
 

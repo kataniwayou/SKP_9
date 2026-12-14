@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { chipNumber, duration, exactNumber, rate, workTime } from './format'
+import { chipNumber, duration, durationUp, exactNumber, rate, workTime } from './format'
 
 describe('chipNumber', () => {
   const rows: Array<[number, string]> = [
@@ -28,6 +28,14 @@ describe('duration', () => {
     [0, '0s'], [4.2, '4s'], [720, '12m'], [10000, '2h 46m'], [259200, '3d'], [Infinity, 'never'],
   ]
   it.each(rows)('%d -> %s', (n, s) => expect(duration(n)).toBe(s))
+})
+
+describe('durationUp (wait for a new message: rounded up) [user, 2026-12-14]', () => {
+  const rows: Array<[number, string]> = [
+    [0, '0s'], [0.2, '1s'], [1, '1s'], [1.01, '2s'], [4.2, '5s'], [59.5, '1m'], [60, '1m'], [61, '2m'], [720, '12m'],
+    [3599, '1h 0m'], [3600, '1h 0m'], [10000, '2h 47m'], [86400, '1d'], [86401, '2d'], [Infinity, 'never'],
+  ]
+  it.each(rows)('%d -> %s', (n, s) => expect(durationUp(n)).toBe(s))
 })
 
 describe('workTime (tab readings: work avg, work p95, queue wait p95)', () => {

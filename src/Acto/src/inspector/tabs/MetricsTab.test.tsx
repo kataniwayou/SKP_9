@@ -63,10 +63,10 @@ describe('MetricsTab (spec §6.2)', () => {
   it('large rows: wait for a new message and backlog empties in', () => {
     render(tab(pm(BEHIND)));
     const wait = rowOf('Wait for a new message');
-    expect(within(wait).getByText('≈ 2h 46m')).toBeTruthy();
+    expect(within(wait).getByText('≈ 2h 47m')).toBeTruthy(); // 10,000s rounded up [user, 2026-12-14]
     expect(within(wait).getByText('1,000 waiting ÷ 0.1/s')).toBeTruthy();
     expect(within(wait).queryByLabelText('problem')).toBeNull();
-    expect(within(wait).getByText('≈ 2h 46m').className).not.toMatch(/tone-(red|green)/);
+    expect(within(wait).getByText('≈ 2h 47m').className).not.toMatch(/tone-(red|green)/);
     const backlog = rowOf('Backlog empties in');
     expect(within(backlog).getByText('never').className).toContain('tone-red');
     expect(within(backlog).getByText('growing 6/min · arriving faster than handled')).toBeTruthy();

@@ -1,5 +1,5 @@
 // Pure number and duration formatters for the Metrics overlay.
-// Rounding always goes down; a trailing ".0" is dropped.
+// Rounding always goes down (except durationUp, the wait for a new message); a trailing ".0" is dropped.
 
 const EPS = 1e-6 // absorbs float error such as 9.8 * 10 = 98.00000000000001 or 0.29 * 100 = 28.999999999999996
 
@@ -40,6 +40,20 @@ export function workTime(seconds: number): string {
   if (seconds < 1) return `${Math.round(seconds * 1000)}ms`
   if (seconds < 10) return `${floorTo1(seconds)}s`
   return duration(seconds)
+}
+
+/**
+ * Duration rounded UP, for "Wait for a new message" [user, 2026-12-14]: a wait is never shown shorter than it is, so
+ * 0.2s reads 1s and 61s reads 2m. Same units as duration(); 0 stays 0s.
+ */
+export function durationUp(seconds: number): string {
+  if (!Number.isFinite(seconds)) return 'never'
+  const s = Math.max(0, Math.ceil(seconds - EPS))
+  if (s < 60) return `${s}s`
+  const m = Math.ceil(s / 60 - EPS)
+  if (m < 60) return `${m}m`
+  if (m < 1440) return `${Math.floor(m / 60)}h ${m % 60}m`
+  return `${Math.ceil(m / 1440 - EPS)}d`
 }
 
 /** Duration: Ns, Nm, Nh Mm, Nd. Infinity reads as "never". */

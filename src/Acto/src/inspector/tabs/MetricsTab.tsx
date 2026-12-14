@@ -1,7 +1,7 @@
 // The Metrics child tab under Processor (Metrics overlay spec §6, §7): one processor's readings, problem first.
 import { useEffect, useState, type ReactNode } from 'react';
 import { derive, problemsOf, rising, type Derived, type Problem, type Readings } from '../../metrics/derive';
-import { duration, exactNumber, rate, workTime } from '../../metrics/format';
+import { duration, durationUp, exactNumber, rate, workTime } from '../../metrics/format';
 import { fetchSeries, type Series } from '../../metrics/prom';
 import { usageLine, type Rank, type Usage } from '../../metrics/rank';
 import type { ProcessorMetrics } from '../../metrics/useMetrics';
@@ -114,7 +114,7 @@ export function MetricsTab({ processorId, processorName, version, metrics, usage
   const ordered = [...rows.filter((x) => has(x.id)), ...rows.filter((x) => !has(x.id))];
   const last = state === 'stale' ? ' · last values' : '';
 
-  const waitValue = !d ? NONE : d.waitForNew === Infinity ? 'never' : `≈ ${duration(d.waitForNew)}`;
+  const waitValue = !d ? NONE : d.waitForNew === Infinity ? 'never' : `≈ ${durationUp(d.waitForNew)}`;
   const waitSub = !r ? 'no reading for this processor' : r.waiting <= 0 ? `0 waiting${last}` : `${exactNumber(r.waiting)} waiting ÷ ${rate(r.handled, false)}${last}`;
   const emptiesValue = !d ? NONE : typeof d.emptiesIn === 'number' ? `≈ ${duration(d.emptiesIn)}` : d.emptiesIn;
   const emptiesSub = !r || !d ? 'no reading for this processor'
