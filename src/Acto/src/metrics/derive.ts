@@ -1,0 +1,69 @@
+// Pure calculation core of the Metrics overlay (spec §4.5, §5.3, §6.3).
+// Never returns NaN: a division by 0 gives null (or Infinity for waitForNew).
+
+export interface Readings {
+  waiting: number; consumers: number; waitingTrend: number; // per s
+  handled: number; out: number;                              // per s
+  parked15: number; requeued15: number; consumed15: number;
+  failed15: number; sends15: number; deadLetter: number;
+  workAvg: number | null; workP95: number | null; queueWaitP95: number | null; // s
+  memory: number | null; memoryLimit: number | null; memoryTrend: number;      // bytes, bytes per s
+  restarts15: number; gateOpen: boolean | null; copies: number;
+}
+
+export interface Derived {
+  arriving: number; waitForNew: number; emptiesIn: number | 'empty' | 'never';
+  keepingUp: number | null; capacity: number | null; busy: number | null;
+  parkedShare: number | null; failedShare: number | null;
+  memoryShare: number | null; memoryFullIn: number | 'steady' | null;
+}
+
+export type Problem = 'emptiesNever' | 'keepingUp' | 'busy' | 'parked' | 'failedSends' | 'memory' | 'restarts' | 'gate';
+export type ChipTone = 'green' | 'red' | 'grey';
+
+const ratio = (a: number, b: number | null): number | null =>
+  b === null || !(b > 0) ? null : a / b;
+
+export function derive(r: Readings): Derived {
+  const arriving = r.handled + r.waitingTrend;
+  const waitForNew = r.waiting <= 0 ? 0 : r.handled > 0 ? r.waiting / r.handled : Infinity;
+  const emptiesIn: Derived['emptiesIn'] =
+    r.waiting <= 0 ? 'empty' : r.waitingTrend < 0 ? r.waiting / -r.waitingTrend : 'never';
+  const keepingUp = arriving > 0 ? r.handled / arriving : null;
+  const capacity = ratio(r.consumers, r.workAvg);
+  const busy = capacity !== null && capacity > 0 ? r.handled / capacity : null;
+  const memoryShare = r.memory !== null && r.memoryLimit !== null ? ratio(r.memory, r.memoryLimit) : null;
+  const memoryFullIn: Derived['memoryFullIn'] =
+    r.memory === null || r.memoryLimit === null ? null
+      : r.memoryTrend <= 0 ? 'steady'
+        : (r.memoryLimit - r.memory) / r.memoryTrend;
+  return {
+    arriving, waitForNew, emptiesIn, keepingUp, capacity, busy,
+    parkedShare: ratio(r.parked15, r.consumed15),
+    failedShare: ratio(r.failed15, r.sends15),
+    memoryShare, memoryFullIn,
+  };
+}
+
+// In the row order of spec §6.2.
+export function problemsOf(r: Readings, d: Derived): Problem[] {
+  const p: Problem[] = [];
+  if (d.emptiesIn === 'never') p.push('emptiesNever');
+  if (d.keepingUp !== null && d.keepingUp < 1 && r.waitingTrend > 0) p.push('keepingUp');
+  if (d.busy !== null && d.busy >= 1 - 1e-9 && r.waiting > 0) p.push('busy');
+  if (r.parked15 > 0 || r.deadLetter > 0) p.push('parked');
+  if (r.failed15 > 0) p.push('failedSends');
+  if (typeof d.memoryFullIn === 'number') p.push('memory');
+  if (r.restarts15 > 0) p.push('restarts');
+  if (r.gateOpen === false) p.push('gate');
+  return p;
+}
+
+// Live readings only; callers grey stale / no-data themselves (spec §5.3).
+export function chipTones(r: Readings): { waiting: ChipTone; handled: ChipTone } {
+  if (r.waiting <= 0 && r.handled <= 0) return { waiting: 'grey', handled: 'grey' };
+  return {
+    waiting: r.waiting > 0 && r.waitingTrend > 0 ? 'red' : 'green',
+    handled: r.handled <= 0 && r.waiting > 0 ? 'red' : 'green',
+  };
+}

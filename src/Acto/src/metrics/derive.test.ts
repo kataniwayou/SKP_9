@@ -1,0 +1,103 @@
+import { describe, expect, it } from 'vitest';
+import { chipTones, derive, problemsOf, type Readings } from './derive';
+
+const base: Readings = {
+  waiting: 0, consumers: 1, waitingTrend: 0, handled: 5, out: 5,
+  parked15: 0, requeued15: 0, consumed15: 100, failed15: 0, sends15: 100, deadLetter: 0,
+  workAvg: 0.1, workP95: 0.2, queueWaitP95: 0.1,
+  memory: null, memoryLimit: null, memoryTrend: 0,
+  restarts15: 0, gateOpen: true, copies: 1,
+};
+const r = (o: Partial<Readings>): Readings => ({ ...base, ...o });
+const check = (o: Partial<Readings>) => { const x = r(o); const d = derive(x); return { x, d, p: problemsOf(x, d) }; };
+
+describe('derive', () => {
+  it('problem step', () => {
+    const { d, p } = check({ waiting: 1000, handled: 0.1, waitingTrend: 0.1, consumers: 1, workAvg: 10 });
+    expect(d.arriving).toBeCloseTo(0.2);
+    expect(d.waitForNew).toBeCloseTo(10000);
+    expect(d.emptiesIn).toBe('never');
+    expect(d.keepingUp).toBeCloseTo(0.5);
+    expect(d.capacity).toBeCloseTo(0.1);
+    expect(d.busy).toBeCloseTo(1);
+    expect(p).toEqual(['emptiesNever', 'keepingUp', 'busy']);
+  });
+  it('healthy step', () => {
+    const { d, p } = check({ waiting: 0 });
+    expect(d.waitForNew).toBe(0);
+    expect(d.emptiesIn).toBe('empty');
+    expect(p).toEqual([]);
+  });
+  it('shrinking', () => {
+    expect(check({ waiting: 18, waitingTrend: -0.5 }).d.emptiesIn).toBeCloseTo(36);
+  });
+  it('nobody handling', () => {
+    const { x, d } = check({ handled: 0, waiting: 5, waitingTrend: 0.1 });
+    expect(d.waitForNew).toBe(Infinity);
+    expect(chipTones(x)).toEqual({ waiting: 'red', handled: 'red' });
+  });
+  it('never returns NaN', () => {
+    const { d } = check({ handled: 0, waiting: 0, waitingTrend: 0, consumed15: 0, sends15: 0, consumers: 0, workAvg: 0 });
+    for (const v of Object.values(d)) expect(Number.isNaN(v)).toBe(false);
+    expect(d.waitForNew).toBe(0);
+    expect(d.keepingUp).toBeNull();
+    expect(d.capacity).toBeNull();
+    expect(d.busy).toBeNull();
+    expect(d.parkedShare).toBeNull();
+    expect(d.failedShare).toBeNull();
+  });
+  it('falling behind', () => {
+    expect(chipTones(r({ waiting: 41, waitingTrend: 0.033, handled: 9.8 }))).toEqual({ waiting: 'red', handled: 'green' });
+  });
+  it('idle', () => {
+    expect(chipTones(r({ waiting: 0, handled: 0 }))).toEqual({ waiting: 'grey', handled: 'grey' });
+  });
+  it('waiting steady or shrinking is green', () => {
+    expect(chipTones(r({ waiting: 10, waitingTrend: -1, handled: 5 }))).toEqual({ waiting: 'green', handled: 'green' });
+  });
+  it('parked share and dead-letter', () => {
+    const a = check({ parked15: 7, consumed15: 8820 });
+    expect(a.d.parkedShare).toBeCloseTo(0.000794, 6);
+    expect(a.p).toContain('parked');
+    expect(check({ deadLetter: 1 }).p).toContain('parked');
+  });
+  it('failed sends', () => {
+    const a = check({ failed15: 2, sends15: 100 });
+    expect(a.d.failedShare).toBeCloseTo(0.02);
+    expect(a.p).toContain('failedSends');
+  });
+  it('memory steady', () => {
+    const Mi = 1024 * 1024;
+    const { d, p } = check({ memory: 223 * Mi, memoryLimit: 384 * Mi, memoryTrend: 0 });
+    expect(d.memoryShare).toBeCloseTo(0.58, 2);
+    expect(d.memoryFullIn).toBe('steady');
+    expect(p).not.toContain('memory');
+  });
+  it('memory growing', () => {
+    const { d, p } = check({ memory: 200, memoryLimit: 400, memoryTrend: 2 });
+    expect(d.memoryFullIn).toBeCloseTo(100);
+    expect(p).toContain('memory');
+  });
+  it('memory unknown', () => {
+    const { d } = check({ memory: null, memoryLimit: null });
+    expect(d.memoryShare).toBeNull();
+    expect(d.memoryFullIn).toBeNull();
+  });
+  it('busy threshold', () => {
+    expect(check({ waiting: 5, handled: 0.95, consumers: 1, workAvg: 1 / 1 }).p).not.toContain('busy');
+    expect(check({ waiting: 5, handled: 1, consumers: 1, workAvg: 1 }).p).toContain('busy');
+    expect(check({ waiting: 0, handled: 1, consumers: 1, workAvg: 1 }).p).not.toContain('busy');
+  });
+  it('gate and restarts', () => {
+    expect(check({ gateOpen: false }).p).toContain('gate');
+    expect(check({ gateOpen: null }).p).not.toContain('gate');
+    expect(check({ restarts15: 2 }).p).toContain('restarts');
+  });
+  it('orders problems as the rows', () => {
+    const { p } = check({
+      waiting: 10, waitingTrend: 1, handled: 1, consumers: 1, workAvg: 1, parked15: 1,
+      failed15: 1, memory: 1, memoryLimit: 10, memoryTrend: 1, restarts15: 1, gateOpen: false,
+    });
+    expect(p).toEqual(['emptiesNever', 'keepingUp', 'busy', 'parked', 'failedSends', 'memory', 'restarts', 'gate']);
+  });
+});
