@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { chipTones, derive, problemsOf, type Readings } from './derive';
 
 const base: Readings = {
-  waiting: 0, consumers: 1, waitingTrend: 0, handled: 5, out: 5,
+  waiting: 0, consumers: 1, waitingTrend: 0, waitingRise: 1, handled: 5, out: 5,
   parked15: 0, requeued15: 0, consumed15: 100, failed15: 0, sends15: 100, deadLetter: 0,
   workAvg: 0.1, workP95: 0.2, queueWaitP95: 0.1,
   memory: null, memoryLimit: null, memoryTrend: 0,
@@ -21,6 +21,21 @@ describe('derive', () => {
     expect(d.capacity).toBeCloseTo(0.1);
     expect(d.busy).toBeCloseTo(1);
     expect(p).toEqual(['emptiesNever', 'keepingUp', 'busy']);
+  });
+  it('a standing queue whose low point does not clear its earlier peak is steady, not growing (burst-trend design)', () => {
+    const { x, d, p } = check({ waiting: 20, handled: 19, waitingTrend: 0.05, waitingRise: -3 });
+    expect(d.emptiesIn).toBe('steady');
+    expect(p).not.toContain('emptiesNever');
+    expect(p).not.toContain('keepingUp');
+    expect(chipTones(x).waiting).toBe('green');
+  });
+  it('growing needs both the low-point slope and the rise above the earlier peak', () => {
+    expect(check({ waiting: 20, waitingTrend: 0.05, waitingRise: 0 }).d.emptiesIn).toBe('steady');
+    expect(check({ waiting: 20, waitingTrend: 0, waitingRise: 5 }).d.emptiesIn).toBe('steady');
+    const { x, d, p } = check({ waiting: 486, handled: 3, waitingTrend: 0.5, waitingRise: 40 });
+    expect(d.emptiesIn).toBe('never');
+    expect(p).toContain('emptiesNever');
+    expect(chipTones(x).waiting).toBe('red');
   });
   it('healthy step', () => {
     const { d, p } = check({ waiting: 0 });

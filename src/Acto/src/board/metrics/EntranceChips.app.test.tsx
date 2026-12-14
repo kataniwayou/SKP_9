@@ -15,7 +15,7 @@ vi.mock('../../metrics/prom', async (orig) => ({
   fetchReadings: (...a: unknown[]) => fetchR(...a),
 }));
 
-const R = { waiting: 41, waitingTrend: 0.5, handled: 9.8 } as Readings;
+const R = { waiting: 41, waitingTrend: 0.5, waitingRise: 1, handled: 9.8 } as Readings;
 beforeEach(() => {
   ready.mockReset().mockResolvedValue(true);
   fetchR.mockReset().mockImplementation(async (ids: string[]) => new Map(ids.map((i) => [i, R])));

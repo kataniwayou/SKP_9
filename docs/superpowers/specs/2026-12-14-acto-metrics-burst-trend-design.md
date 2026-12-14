@@ -49,3 +49,17 @@ The slope is noise: it comes from where 10 samples land in a 10 s cycle.
   - FileFetcher under a bursty feed reads ≈ 0;
   - a stopped consumer with a filling queue reads > 0.
 - If the live check runs, use the existing e2e/verify script, updated for the new query.
+
+## Second condition (added 2026-12-14, after the live replay)
+A replay of the 10× test (11:20–12:40 UTC) showed that B alone clears the short blips but not FileFetcher: its queue held a steady 15–23 that never emptied, so its low-point slope was noise around 0. That gave 44 red readings out of 84 (57 under the old rule).
+The user chose to add a second condition on top of B:
+- **Waiting rise:** the last minute's lowest count minus the highest of 4–5 minutes ago.
+- **Growing:** messages wait, the trend is above 0, and the rise is above 0. "Never", red and the `keepingUp` problem all require growing.
+- **The arrow** still shows B's trend.
+- **Steady:** a queue with messages waiting that is neither shrinking nor growing reads `steady · not shrinking`, in green and with no problem.
+
+On the replay, the stricter rule gave 17 red readings for FileFetcher and 25 for the real 486 backlog.
+Cost: growth smaller than the queue's own swing is flagged only after it exceeds that swing (about 5 minutes). A queue with no depth from 4 minutes ago has no rise reading (counted as 0), so it is not flagged before 5 minutes of history exist.
+
+## Chip link (added 2026-12-14, user request)
+Clicking an entrance chip opens its step in the Inspector, at Processor › Metrics. As with the key label, the board is not centred, and any picked workflows stay picked. The chip now takes the pointer, but only over its own small area; the leader line still does not.

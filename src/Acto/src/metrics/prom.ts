@@ -74,6 +74,8 @@ export async function fetchReadings(
     consumers: `max by (queue)(last_over_time(pipeline_queue_consumers{${Q}}[1m]))`,
     // low points only: bursts that drain between batches are not growth (burst-trend design)
     waitingTrend: `deriv(max by (queue)(min_over_time(pipeline_queue_depth{${Q}}[1m]))[5m:30s])`,
+    // the whole queue moved up: the last minute's low point above the highest of 4-5 minutes ago (burst-trend design)
+    waitingRise: `max by (queue)(min_over_time(pipeline_queue_depth{${Q}}[1m])) - max by (queue)(max_over_time(pipeline_queue_depth{${Q}}[1m] offset 4m))`,
     handled: `sum by (${by})(rate(${consumed}}[1m]))`,
     out: `sum by (${by})(rate(${produced},outcome="accepted"}[1m]))`,
     parked15: `sum by (${by})(increase(${consumed},disposition="parked"}[15m]))`,
@@ -106,7 +108,7 @@ export async function fetchReadings(
     let r = out.get(id);
     if (!r) {
       r = {
-        waiting: 0, consumers: 0, waitingTrend: 0, handled: 0, out: 0,
+        waiting: 0, consumers: 0, waitingTrend: 0, waitingRise: 0, handled: 0, out: 0,
         parked15: 0, requeued15: 0, consumed15: 0, failed15: 0, sends15: 0, deadLetter: 0,
         workAvg: null, workP95: null, queueWaitP95: null,
         memory: null, memoryLimit: null, memoryTrend: 0,
@@ -117,7 +119,7 @@ export async function fetchReadings(
     return r;
   };
 
-  const numeric = ['waiting', 'consumers', 'waitingTrend', 'handled', 'out', 'parked15', 'requeued15',
+  const numeric = ['waiting', 'consumers', 'waitingTrend', 'waitingRise', 'handled', 'out', 'parked15', 'requeued15',
     'consumed15', 'failed15', 'sends15', 'deadLetter', 'restarts15', 'copies'] as const;
   for (const k of numeric) {
     for (const s of got[k]) {

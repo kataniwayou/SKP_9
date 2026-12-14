@@ -13,7 +13,7 @@ import type { BoardView } from '../toFlow';
 import { chipProcessorIds, chipStepsOf } from './chipSteps';
 
 const R = (over: Partial<Readings> = {}): Readings => ({
-  waiting: 0, consumers: 1, waitingTrend: 0, handled: 0, out: 0,
+  waiting: 0, consumers: 1, waitingTrend: 0, waitingRise: 1, handled: 0, out: 0,
   parked15: 0, requeued15: 0, consumed15: 0, failed15: 0, sends15: 0, deadLetter: 0,
   workAvg: null, workP95: null, queueWaitP95: null, memory: null, memoryLimit: null, memoryTrend: 0,
   restarts15: 0, gateOpen: true, copies: 1, ...over,

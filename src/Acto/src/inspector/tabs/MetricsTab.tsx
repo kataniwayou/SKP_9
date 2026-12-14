@@ -1,6 +1,6 @@
 // The Metrics child tab under Processor (Metrics overlay spec §6, §7): one processor's readings, problem first.
 import { useEffect, useState, type ReactNode } from 'react';
-import { derive, problemsOf, type Derived, type Problem, type Readings } from '../../metrics/derive';
+import { derive, problemsOf, rising, type Derived, type Problem, type Readings } from '../../metrics/derive';
 import { duration, exactNumber, rate } from '../../metrics/format';
 import { fetchSeries, type Series } from '../../metrics/prom';
 import { usageLine, type Rank, type Usage } from '../../metrics/rank';
@@ -119,7 +119,7 @@ export function MetricsTab({ processorId, processorName, version, metrics, usage
   const emptiesValue = !d ? NONE : typeof d.emptiesIn === 'number' ? `≈ ${duration(d.emptiesIn)}` : d.emptiesIn;
   const emptiesSub = !r || !d ? 'no reading for this processor'
     : d.emptiesIn === 'empty' ? `nothing waiting${last}`
-      : r.waitingTrend > 0 ? `growing ${perMin(r.waitingTrend)}/min · arriving faster than handled${last}`
+      : rising(r) ? `growing ${perMin(r.waitingTrend)}/min · arriving faster than handled${last}`
         : r.waitingTrend < 0 ? `shrinking ${perMin(r.waitingTrend)}/min${last}` : `not shrinking${last}`;
   const emptiesTone: Tone = !d ? 'grey' : tone('emptiesNever', d.emptiesIn === 'never' ? null : 'green');
 

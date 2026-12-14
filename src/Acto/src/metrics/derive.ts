@@ -3,6 +3,8 @@
 
 export interface Readings {
   waiting: number; consumers: number; waitingTrend: number; // per s
+  /** The last minute's lowest waiting count minus the highest of 4-5 minutes ago (burst-trend design): above 0 means the whole queue moved up. */
+  waitingRise: number;
   handled: number; out: number;                              // per s
   parked15: number; requeued15: number; consumed15: number;
   failed15: number; sends15: number; deadLetter: number;
@@ -12,7 +14,7 @@ export interface Readings {
 }
 
 export interface Derived {
-  arriving: number; waitForNew: number; emptiesIn: number | 'empty' | 'never';
+  arriving: number; waitForNew: number; emptiesIn: number | 'empty' | 'never' | 'steady';
   keepingUp: number | null; capacity: number | null; busy: number | null;
   parkedShare: number | null; failedShare: number | null;
   memoryShare: number | null; memoryFullIn: number | 'steady' | null;
@@ -21,6 +23,12 @@ export interface Derived {
 export type Problem = 'emptiesNever' | 'keepingUp' | 'busy' | 'parked' | 'failedSends' | 'memory' | 'restarts' | 'gate';
 export type ChipTone = 'green' | 'red' | 'grey';
 
+/**
+ * Growing (burst-trend design): messages wait, the queue's low point slopes up, and its lowest count of the last minute is
+ * above its highest of 4-5 minutes ago. A standing queue whose noise only wobbles around a flat floor is not growing.
+ */
+export const rising = (r: Readings): boolean => r.waiting > 0 && r.waitingTrend > 0 && r.waitingRise > 0;
+
 const ratio = (a: number, b: number | null): number | null =>
   b === null || !(b > 0) ? null : a / b;
 
@@ -28,7 +36,7 @@ export function derive(r: Readings): Derived {
   const arriving = r.handled + r.waitingTrend;
   const waitForNew = r.waiting <= 0 ? 0 : r.handled > 0 ? r.waiting / r.handled : Infinity;
   const emptiesIn: Derived['emptiesIn'] =
-    r.waiting <= 0 ? 'empty' : r.waitingTrend < 0 ? r.waiting / -r.waitingTrend : 'never';
+    r.waiting <= 0 ? 'empty' : r.waitingTrend < 0 ? r.waiting / -r.waitingTrend : rising(r) ? 'never' : 'steady';
   const keepingUp = arriving > 0 ? r.handled / arriving : null;
   const capacity = ratio(r.consumers, r.workAvg);
   const busy = capacity !== null && capacity > 0 ? r.handled / capacity : null;
@@ -50,7 +58,7 @@ export function problemsOf(r: Readings, d: Derived): Problem[] {
   const p: Problem[] = [];
   if (d.emptiesIn === 'never') p.push('emptiesNever');
   // rising only with messages waiting [spec §5.3]: right after a queue drains the 5-min trend can still be positive
-  if (d.keepingUp !== null && d.keepingUp < 1 && r.waitingTrend > 0 && r.waiting > 0) p.push('keepingUp');
+  if (d.keepingUp !== null && d.keepingUp < 1 && rising(r)) p.push('keepingUp');
   if (d.busy !== null && d.busy >= 1 - 1e-9 && r.waiting > 0) p.push('busy');
   if (r.parked15 > 0 || r.deadLetter > 0) p.push('parked');
   if (r.failed15 > 0) p.push('failedSends');
@@ -64,7 +72,7 @@ export function problemsOf(r: Readings, d: Derived): Problem[] {
 export function chipTones(r: Readings): { waiting: ChipTone; handled: ChipTone } {
   if (r.waiting <= 0 && r.handled <= 0) return { waiting: 'grey', handled: 'grey' };
   return {
-    waiting: r.waiting > 0 && r.waitingTrend > 0 ? 'red' : 'green',
+    waiting: rising(r) ? 'red' : 'green',
     handled: r.handled <= 0 && r.waiting > 0 ? 'red' : 'green',
   };
 }

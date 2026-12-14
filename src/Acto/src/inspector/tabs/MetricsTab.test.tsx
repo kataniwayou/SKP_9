@@ -15,7 +15,7 @@ import { childNames, childTab, topTab } from './testBoard';
 
 const Mi = 1024 * 1024;
 const R = (over: Partial<Readings> = {}): Readings => ({
-  waiting: 0, consumers: 3, waitingTrend: 0, handled: 12.4, out: 12.4,
+  waiting: 0, consumers: 3, waitingTrend: 0, waitingRise: 1, handled: 12.4, out: 12.4,
   parked15: 0, requeued15: 0, consumed15: 11160, failed15: 0, sends15: 11160, deadLetter: 0,
   workAvg: 0.044, workP95: 0.061, queueWaitP95: 0.024, memory: 223 * Mi + 4096, memoryLimit: 384 * Mi, memoryTrend: 0,
   restarts15: 0, gateOpen: true, copies: 3, ...over,
@@ -71,6 +71,13 @@ describe('MetricsTab (spec §6.2)', () => {
     expect(within(backlog).getByText('never').className).toContain('tone-red');
     expect(within(backlog).getByText('growing 6/min · arriving faster than handled')).toBeTruthy();
     expect(within(backlog).getByLabelText('problem')).toBeTruthy();
+  });
+  it('a standing queue that is not rising: steady, not shrinking, green, no problem (burst-trend design)', () => {
+    render(tab(pm(R({ waiting: 20, handled: 19, waitingTrend: 0.05, waitingRise: -3 }))));
+    const backlog = rowOf('Backlog empties in');
+    expect(within(backlog).getByText('steady').className).toContain('tone-green');
+    expect(within(backlog).getByText('not shrinking')).toBeTruthy();
+    expect(within(backlog).queryByLabelText('problem')).toBeNull();
   });
   it('nothing waiting: ≈ 0s and empty', () => {
     render(tab(pm(R())));
