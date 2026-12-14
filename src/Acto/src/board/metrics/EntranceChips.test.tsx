@@ -11,6 +11,7 @@ import { Board, LIFTED_Z } from '../Board';
 import { STEP_W } from '../geometry';
 import type { BoardView } from '../toFlow';
 import { chipProcessorIds, chipStepsOf } from './chipSteps';
+import { chipLabel } from './EntranceChips';
 
 const R = (over: Partial<Readings> = {}): Readings => ({
   waiting: 0, consumers: 1, waitingTrend: 0, waitingRise: 1, handled: 0, out: 0,
@@ -83,6 +84,20 @@ describe('EntranceChips', () => {
     expect(chipOf('fetch')).not.toHaveClass('link');
     expect(chipOf('fetch')!.getAttribute('role')).toBeNull();
     expect(chipOf('fetch')!.hasAttribute('tabindex')).toBe(false);
+  });
+  it('a link chip is named by its step name and says its numbers in words', async () => {
+    const b = chain();
+    b.steps.expand = { ...b.steps.expand!, name: 'Unpack archives' };
+    show({ base: b, onOpen: vi.fn() });
+    await screen.findByText('lonely');
+    expect(chipOf('expand')).toHaveAttribute('aria-label', 'Unpack archives: 41 waiting, rising; 9.8/s handled. Open Metrics');
+  });
+  it('the label says falling, nothing for a flat queue, stale, and no data', () => {
+    expect(chipLabel('s', live(R({ waiting: 18, waitingTrend: -0.2, handled: 14.1 })))).toBe('s: 18 waiting, falling; 14/s handled. Open Metrics');
+    expect(chipLabel('s', live(R({ waiting: 0, handled: 2 })))).toBe('s: 0 waiting; 2/s handled. Open Metrics');
+    expect(chipLabel('s', live(R({ waiting: 5, handled: 2 }), 'stale'))).toMatch(/^s: 5 waiting; 2\/s handled, not current\. Open Metrics$/);
+    expect(chipLabel('s', live(null, 'nodata'))).toBe('s: no readings. Open Metrics');
+    expect(chipLabel('s', undefined)).toBe('s: no readings. Open Metrics');
   });
   it('a link chip is reached with Tab and opens on Enter or Space, without the board seeing the key', () => {
     const onOpen = vi.fn(); const onPick = vi.fn(); const boardKey = vi.fn();

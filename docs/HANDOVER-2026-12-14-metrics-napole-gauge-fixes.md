@@ -70,7 +70,7 @@ Acto (`acto:local`) and Napole (`processor-napole:local`) are rolled out on dev.
 ## 3. Left open / deferred
 - **Acto chip, small issues:**
   - ~~no keyboard access~~ fixed later 12-14: `tabIndex=0`, Enter/Space open it, the board never sees those keys; the global `.link:focus-visible` outline shows;
-  - its `aria-label` hides the numbers and uses the step id;
+  - ~~its `aria-label` hides the numbers and uses the step id~~ fixed later 12-14: "<step name>: 41 waiting, rising; 9.8/s handled. Open Metrics" (`chipLabel`);
   - a link chip catches clicks and bend-drags on the few pixels of wire under it.
 - **A wording oddity:** "steady · not shrinking" can show next to an ↑ arrow (trend > 0, rise ≤ 0). The spec calls for exactly this.
 - **Two probes disagree on FileFetcher's queue:** FileFetcher's own probe reports 0 while the orchestrator's probes report about 20. The overlay takes the max. **Checked later 12-14: not a bug.** Over 6 h, the four reporters (3 orchestrators + FileFetcher) disagree only during the two bursts (11:42–11:44, 12:11–12:13), and the orchestrators disagree among themselves just as much. Each probe samples every 10 s at its own moment, and the queue moved by tens a second. Outside bursts all four, and the broker, read 0. Taking the max is right.

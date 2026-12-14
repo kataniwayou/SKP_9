@@ -28,7 +28,16 @@ export function chipFace(p: ProcessorMetrics | undefined): { waiting: string; ha
   };
 }
 
-const boxOf = (n: Node, w: number, h: number): Rect =>
+/** The link chip's accessible name: the step's name, then what the chip shows, in words (the arrow read as rising / falling). */
+export function chipLabel(name: string, p: ProcessorMetrics | undefined): string {
+  const r = p?.readings ?? null;
+  if (!p || p.state === 'nodata' || r === null) return `${name}: no readings. Open Metrics`;
+  const trend = r.waiting > 0 ? (r.waitingTrend > 0 ? ', rising' : r.waitingTrend < 0 ? ', falling' : '') : '';
+  const stale = p.state === 'live' ? '' : ', not current';
+  return `${name}: ${chipNumber(r.waiting)} waiting${trend}; ${rate(r.handled, true)} handled${stale}. Open Metrics`;
+}
+
+const boxOf =(n: Node, w: number, h: number): Rect =>
   ({ x: n.position.x, y: n.position.y, w: n.measured?.width ?? n.width ?? w, h: n.measured?.height ?? n.height ?? h });
 
 /**
@@ -41,13 +50,13 @@ export function EntranceChips({ metrics, steps, onOpen }: EntranceChipsProps) {
   const placed = useMemo(() => {
     const cards = nodes.filter((n) => n.type === 'step' || n.type === 'workflow').map((n) => ({ n, box: boxOf(n, STEP_W, STEP_H) }));
     const others = cards.map((c) => c.box);
-    const out: { stepId: Id; processorId: Id; place: ChipPlace }[] = [];
+    const out: { stepId: Id; name: string; processorId: Id; place: ChipPlace }[] = [];
     for (const { n, box } of cards) {
       if (n.type !== 'step') continue;
-      const stepId = (n.data as { stepId?: Id }).stepId;
+      const { stepId, name } = n.data as { stepId?: Id; name?: string };
       const processorId = stepId === undefined ? undefined : steps.get(stepId);
       if (stepId === undefined || processorId === undefined) continue;
-      out.push({ stepId, processorId, place: placeChip(box, frontOf(box, others.filter((o) => o !== box))) });
+      out.push({ stepId, name: name || stepId, processorId, place: placeChip(box, frontOf(box, others.filter((o) => o !== box))) });
     }
     return out;
   }, [nodes, steps]);
@@ -55,8 +64,9 @@ export function EntranceChips({ metrics, steps, onOpen }: EntranceChipsProps) {
   if (placed.length === 0) return null;
   return (
     <>
-      {placed.map(({ stepId, processorId, place }) => {
-        const face = chipFace(metrics.byProcessor.get(processorId));
+      {placed.map(({ stepId, name, processorId, place }) => {
+        const p = metrics.byProcessor.get(processorId);
+        const face = chipFace(p);
         return (
           <Fragment key={stepId}>
             {place.leader && (
@@ -66,7 +76,7 @@ export function EntranceChips({ metrics, steps, onOpen }: EntranceChipsProps) {
             <div className={onOpen ? 'entrance-chip link nodrag nopan' : 'entrance-chip'} data-testid="entrance-chip" data-step={stepId}
               data-processor={processorId} {...(place.raised ? { 'data-raised': 'true' } : {})} style={{ left: place.x, top: place.y }}
               {...(onOpen ? {
-                role: 'button', tabIndex: 0, title: 'Open Metrics', 'aria-label': `Open Metrics of step ${stepId}`,
+                role: 'button', tabIndex: 0, title: 'Open Metrics', 'aria-label': chipLabel(name, p),
                 onPointerDown: (e: PointerEvent) => e.stopPropagation(),
                 onClick: (e: MouseEvent) => { e.stopPropagation(); onOpen(stepId); },
                 // a native button's keys: Enter or Space opens; the board never sees them (Space would pan, Enter pick)
