@@ -53,7 +53,7 @@ Acto (`acto:local`) and Napole (`processor-napole:local`) are rolled out on dev.
 
 **Packaging:** Messaging.Transport 1.0.0 was repacked in place. The nupkg and the hash line in 20 `packages.lock.json` files are committed.
 
-**Status (later 12-14):** steps 1–2 done. The branch is pushed and the orchestrator is rebuilt and rolled out (3/3, no errors, each replica reporting depth). Steps 3–5 are not done.
+**Status (later 12-14):** steps 1–2 done. The branch is pushed and the orchestrator is rebuilt and rolled out (3/3, no errors, each replica reporting depth). Step 5 done live: orchestrator-0 probed Napole's queue (dispatch 14:05:04); Napole scaled to 0 and the queue deleted at 14:05:11; the probe got a 404, the last sample was 14:05:13, and the series left Prometheus at 14:10:13. That is the collector's default 5 min expiry (no `metric_expiration` set), not one probe pass. Napole scaled back at 14:11 (queue redeclared, 1 consumer). Steps 3–4 (processors, BaseApi) are not done.
 
 **To roll out:**
 1. `git push`.
@@ -71,7 +71,7 @@ Acto (`acto:local`) and Napole (`processor-napole:local`) are rolled out on dev.
 - **Acto chip, small issues:**
   - ~~no keyboard access~~ fixed later 12-14: `tabIndex=0`, Enter/Space open it, the board never sees those keys; the global `.link:focus-visible` outline shows;
   - ~~its `aria-label` hides the numbers and uses the step id~~ fixed later 12-14: "<step name>: 41 waiting, rising; 9.8/s handled. Open Metrics" (`chipLabel`);
-  - a link chip catches clicks and bend-drags on the few pixels of wire under it.
+  - ~~a link chip catches clicks and bend-drags on the wire under it~~ fixed later 12-14: a still press on the chip opens Metrics; a press that moves 6 px is handed to the wire's hit line under where it began, so the wire bends (e2e 31·D5). A click on the chip over the wire still opens Metrics, because the chip is drawn on top.
 - **A wording oddity:** "steady · not shrinking" can show next to an ↑ arrow (trend > 0, rise ≤ 0). The spec calls for exactly this.
 - **Two probes disagree on FileFetcher's queue:** FileFetcher's own probe reports 0 while the orchestrator's probes report about 20. The overlay takes the max. **Checked later 12-14: not a bug.** Over 6 h, the four reporters (3 orchestrators + FileFetcher) disagree only during the two bursts (11:42–11:44, 12:11–12:13), and the orchestrators disagree among themselves just as much. Each probe samples every 10 s at its own moment, and the queue moved by tens a second. Outside bursts all four, and the broker, read 0. Taking the max is right.
 - **Napole:** `ReachRules` + `ExecutionTrail` remain only as the C# reference (`SectionTally.Of`, used by the tests' fake source). The comparison script is in the session temp (`$TEMP/napole-agg/compare.py`) and is not kept; the method is recorded in the code comment in `ElasticTrailSource.cs`.

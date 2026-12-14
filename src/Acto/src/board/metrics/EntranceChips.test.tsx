@@ -99,6 +99,43 @@ describe('EntranceChips', () => {
     expect(chipLabel('s', live(null, 'nodata'))).toBe('s: no readings. Open Metrics');
     expect(chipLabel('s', undefined)).toBe('s: no readings. Open Metrics');
   });
+  it('a drag that starts on a link chip goes to the wire under it; the chip does not open', () => {
+    const onOpen = vi.fn();
+    show({ onOpen });
+    const c = chipOf('expand')!;
+    const wire = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    wire.setAttribute('class', 'wire-hit');
+    document.body.appendChild(wire);
+    const got = vi.fn();
+    wire.addEventListener('pointerdown', (e) => got((e as MouseEvent).clientX, (e as MouseEvent).clientY, (e as MouseEvent).button));
+    const under = vi.fn(() => [c, wire]);
+    (document as unknown as { elementsFromPoint: typeof under }).elementsFromPoint = under;
+    fireEvent.pointerDown(c, { clientX: 100, clientY: 50, button: 0, pointerId: 1 });
+    fireEvent.pointerMove(window, { clientX: 102, clientY: 51, pointerId: 1 }); // within the slop: still a click
+    expect(got).not.toHaveBeenCalled();
+    fireEvent.pointerMove(window, { clientX: 100, clientY: 70, pointerId: 1 });
+    expect(under).toHaveBeenCalledWith(100, 50);
+    expect(got).toHaveBeenCalledWith(100, 50, 0); // pressed where the drag started
+    fireEvent.pointerUp(window, { clientX: 100, clientY: 70, pointerId: 1 });
+    fireEvent.click(c);
+    expect(onOpen).not.toHaveBeenCalled();
+    fireEvent.pointerDown(c, { clientX: 100, clientY: 50, button: 0, pointerId: 2 }); // a still press is a click again
+    fireEvent.pointerUp(window, { clientX: 100, clientY: 50, pointerId: 2 });
+    fireEvent.click(c);
+    expect(onOpen).toHaveBeenCalledWith('expand');
+    wire.remove();
+  });
+  it('a drag on a link chip with no wire under it does nothing', () => {
+    const onOpen = vi.fn();
+    show({ onOpen });
+    const c = chipOf('expand')!;
+    (document as unknown as { elementsFromPoint: () => Element[] }).elementsFromPoint = () => [c];
+    fireEvent.pointerDown(c, { clientX: 100, clientY: 50, button: 0, pointerId: 1 });
+    fireEvent.pointerMove(window, { clientX: 100, clientY: 80, pointerId: 1 });
+    fireEvent.pointerUp(window, { clientX: 100, clientY: 80, pointerId: 1 });
+    fireEvent.click(c);
+    expect(onOpen).not.toHaveBeenCalled();
+  });
   it('a link chip is reached with Tab and opens on Enter or Space, without the board seeing the key', () => {
     const onOpen = vi.fn(); const onPick = vi.fn(); const boardKey = vi.fn();
     show({ onOpen, onPick });

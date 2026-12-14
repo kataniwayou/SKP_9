@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import type { Page } from '@playwright/test';
 import { test, expect } from '../fixtures';
 import {
-  EXPANDER, allSteps, childTab, clickEmptyBoard, dragBy, drawWire, flowPos, openAt, openFitted, outLine, pickStep, save, selectWorkflowAlone, showStep, stNode, tab, toolbar,
+  EXPANDER, allSteps, childTab, clickEmptyBoard, dragBy, drawWire, flowPos, inspector, openAt, openFitted, outLine, pickStep, save, selectWorkflowAlone, showStep, stNode, tab, toolbar,
   waitLoaded, wireEdge,
 } from '../helpers';
 import { setMetrics } from '../layersMenu';
@@ -181,6 +181,44 @@ test('31 · D4 a click on a chip picks its step and opens Processor › Metrics,
     expect(await view(), 'the board did not pan or zoom').toBe(before);
     expect(await page.locator('.react-flow__node-step .node.sel').count(), 'only that step is picked').toBe(1);
   }
+});
+
+test('31 · D5 a drag that starts on a chip bends the wire under it; one undo takes it back', async ({ page }) => {
+  await openFitted(page);
+  await setMetrics(page, true, 5);
+  await nextBoardPoll(page);
+  const first = (await chips(page).first().getAttribute('data-step'))!;
+  const at = await flowPos(stNode(page, first));
+  await page.evaluate((v) => localStorage.setItem('acto.view', JSON.stringify(v)), { x: 500 - at.x, y: 300 - at.y, zoom: 1, selection: null });
+  await page.reload();
+  await waitLoaded(page);
+  await nextBoardPoll(page);
+  await clickEmptyBoard(page);
+
+  // an on-screen chip beside its card (not raised), with a straight link wire into its step
+  const vp = page.viewportSize()!;
+  let pick: { step: string; wire: string } | null = null;
+  for (const step of await chips(page).evaluateAll((cs) => cs.filter((c) => c.getAttribute('data-raised') !== 'true').map((c) => c.getAttribute('data-step')!))) {
+    const c = await chipOf(page, step).boundingBox();
+    if (!c || c.x < 0 || c.x + c.width > vp.width || c.y < 0 || c.y + c.height > vp.height) continue;
+    const ids = await page.locator(`.react-flow__edge[data-id^="wire:"][data-id$=":${step}"]`).evaluateAll((es) =>
+      es.filter((e) => e.querySelector('g.link-wire:not([data-bent="true"])')).map((e) => e.getAttribute('data-id')!));
+    if (ids.length > 0) { pick = { step, wire: ids[0]! }; break; }
+  }
+  test.skip(pick === null, 'no unraised on-screen chip with a straight wire into its step');
+  const wire = page.locator(`.react-flow__edge[data-id="${pick!.wire}"] g.link-wire`);
+  const view = () => page.locator('.react-flow__viewport').getAttribute('style');
+  const before = await view();
+
+  await dragBy(page, chipOf(page, pick!.step), 0, 50);
+  await expect(wire, 'the wire under the chip is bent').toHaveAttribute('data-bent', 'true');
+  expect(await view(), 'the board did not pan').toBe(before);
+  await expect(childTab(page, 'Processor', 'Metrics'), 'the drag did not open Metrics').toHaveCount(0);
+
+  await inspector(page).getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(wire, 'one undo straightens it').not.toHaveAttribute('data-bent', 'true');
+  evidence.d5 = pick;
+  writeEvidence();
 });
 
 test('31 · D3 the chip sits 6px before a real entrance handle', async ({ page }) => {
