@@ -2,9 +2,9 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { Page } from '@playwright/test';
 import { test, expect } from '../fixtures';
-import { childLabels, openFitted, pickStep, tab, waitLoaded } from '../helpers';
+import { childLabels, childTab, openFitted, pickStep, tab, waitLoaded } from '../helpers';
 import { getJson, type Row } from '../stack';
-import { closeLayers, intervalSelect, layersButton, metricsTick, openLayers, setMetrics, storedLayers } from '../layersMenu';
+import { closeLayers, intervalSelect, layersButton, layersPop, metricsTick, openLayers, setMetrics, storedLayers } from '../layersMenu';
 import { chipOf, chips, chipText, expectedChipSteps, metricsTab, nextBoardPoll, openMetricsTab, type ChipText } from '../metrics';
 import { oracle, promAt, type Oracle } from '../prom';
 import { chipNumber, exactNumber, rate } from '../../src/metrics/format';
@@ -212,5 +212,130 @@ test('30 · M3 the Metrics tab: header, rows, raw numbers from Prometheus', asyn
     return false;
   }), 'the Metrics tab scrolls when taller than the Inspector').toBe(true);
   evidence.m3 = { step, processor: pid, tries, rowOrder: order, rank: await mt.locator('.mt-rank').innerText() };
+  writeEvidence();
+});
+
+const chipFaces = (page: Page) => chips(page).evaluateAll((cs) => cs.map((c) => ({
+  step: c.getAttribute('data-step'), text: c.textContent ?? '',
+  tones: [...c.querySelectorAll('[class*="tone-"]')].map((s) => /tone-(\w+)/.exec(s.className)?.[1]),
+})));
+/** Counts the conclusion's calls to the model from now on. */
+function countModelCalls(page: Page) {
+  const calls: number[] = [];
+  page.on('request', (r) => { if (r.method() === 'POST' && new URL(r.url()).pathname === '/ai/chat/completions') calls.push(Date.now()); });
+  return calls;
+}
+const EMPTY_VECTOR = { status: 'success', data: { resultType: 'vector', result: [] } };
+
+// The only fakes in this spec: a failing and an empty Prometheus can't be made on a shared cluster, so the app's own /prom/
+// requests are answered by page.route here. Everything else is the real thing.
+test('30 · M4 stale, no data and no Prometheus', async ({ page }) => {
+  // stale: a failed poll keeps the last values, grey; the tab says since when; no problem dots; Refresh disabled
+  await metricsBoard(page);
+  const { step } = await busiestStep(page);
+  await openMetricsTab(page, step);
+  await nextBoardPoll(page);
+  const before = await chipFaces(page);
+  await page.route('**/prom/api/v1/query?**', (r) => r.abort());
+  const mt = metricsTab(page);
+  await expect(mt.locator('.mt-state')).toHaveText(/^METRICS · STALE SINCE \d\d:\d\d:\d\d · EVERY 5S · LAST 15 MIN$/, { timeout: 15_000 });
+  await expect.poll(async () => (await chipFaces(page)).every((c) => c.tones.every((t) => t === 'grey')), { timeout: 15_000 }).toBe(true);
+  const stale = await chipFaces(page);
+  expect(stale.map((c) => [c.step, c.text]), 'stale chips keep the last values').toEqual(before.map((c) => [c.step, c.text]));
+  await expect(mt.locator('.mt-dot[aria-label="problem"]')).toHaveCount(0);
+  await expect(mt.locator('.mt-concl .cb-btn')).toBeDisabled();
+  await page.unroute('**/prom/api/v1/query?**');
+  await expect(mt.locator('.mt-state')).toHaveText(/^METRICS · LIVE /, { timeout: 15_000 });
+  await expect.poll(async () => (await chipFaces(page)).some((c) => c.tones.some((t) => t !== 'grey')), { timeout: 15_000 }).toBe(true);
+  evidence.m4stale = { step, before, stale };
+
+  // no data: an empty answer gives – / – everywhere and no model call
+  await page.route('**/prom/api/v1/query?**', (r) => r.fulfill({ json: EMPTY_VECTOR }));
+  await page.reload();
+  await waitLoaded(page);
+  const calls = countModelCalls(page);
+  await nextBoardPoll(page);
+  for (const c of await chipFaces(page)) {
+    expect(c.text, `no data on ${c.step}`).toBe('––');
+    expect(c.tones).toEqual(['grey', 'grey']);
+  }
+  await openMetricsTab(page, step);
+  await expect(mt.locator('.mt-big .mt-sub').first()).toHaveText('no reading for this processor');
+  await expect(mt.locator('.mt-rank')).toHaveCount(0);
+  await expect(mt.locator('.mt-concl')).toContainText('No conclusion: there are no readings to explain.');
+  await nextBoardPoll(page);
+  await nextBoardPoll(page);
+  expect(calls.length, 'no model call without readings').toBe(0);
+  await page.unroute('**/prom/api/v1/query?**');
+
+  // no Prometheus: the tick is disabled and says why while Metrics is off; a stored "on" counts 0 and can still be cleared
+  await page.route('**/prom/-/ready', (r) => r.fulfill({ status: 503, body: '' }));
+  await page.evaluate(() => localStorage.setItem('acto.layers', JSON.stringify({ metrics: false, intervalS: 5 })));
+  await page.reload();
+  await waitLoaded(page);
+  await openLayers(page);
+  await expect(metricsTick(page)).toBeDisabled();
+  await expect(layersPop(page).locator('label.show-it').first()).toHaveAttribute('title', 'No Prometheus: Metrics needs PROMETHEUS_URL');
+  await closeLayers(page);
+  await page.evaluate(() => localStorage.setItem('acto.layers', JSON.stringify({ metrics: true, intervalS: 5 })));
+  await page.reload();
+  await waitLoaded(page);
+  await expect(layersButton(page)).toHaveText('Layers · 0 ▾');
+  await page.waitForTimeout(6_000);
+  await expect(chips(page)).toHaveCount(0);
+  await openLayers(page);
+  await expect(metricsTick(page)).toBeEnabled();
+  await closeLayers(page);
+  writeEvidence();
+});
+
+test('30 · M5 the conclusion: once on opening, again only on Refresh', async ({ page }) => {
+  test.setTimeout(8 * 60_000);
+  const configured = (await page.request.get('/ai/config')).status() === 200;
+  evidence.m5 = { configured };
+  await metricsBoard(page);
+  const { step, pid } = await busiestStep(page);
+  const calls = countModelCalls(page);
+  const chat = page.locator('[data-panel="chat"]');
+  const chatHidden = async () => ((await chat.count()) === 0 ? null : chat.evaluate((el) => el.hasAttribute('hidden')));
+  const chatBefore = await chatHidden();
+  await openMetricsTab(page, step);
+  const concl = metricsTab(page).locator('.mt-concl');
+
+  if (!configured) {
+    await expect(concl.locator('.cb-error')).toContainText('The chat is not configured', { timeout: 30_000 });
+    await expect(concl.getByRole('button', { name: 'Try again' })).toBeEnabled();
+    expect(calls.length, 'no model: nothing reaches /ai/chat/completions').toBe(0);
+    evidence.m5 = { configured, step, processor: pid, error: await concl.locator('.cb-error').innerText() };
+    writeEvidence();
+    return;
+  }
+
+  // written once on opening
+  await expect(concl.locator('.cb-text')).not.toBeEmpty({ timeout: 90_000 });
+  const first = await concl.locator('.cb-text').innerText();
+  const when1 = await concl.locator('.cb-when').innerText();
+  expect(when1).toMatch(/^updated \d\d:\d\d:\d\d · just now$/);
+  for (let i = 0; i < 3; i++) await nextBoardPoll(page);
+  expect(calls.length, 'polls write nothing').toBe(1);
+
+  // Refresh writes again, and never opens the chat pane
+  await concl.getByRole('button', { name: 'Refresh' }).click();
+  await expect.poll(() => calls.length).toBe(2);
+  await expect(concl.locator('.cb-when')).not.toHaveText(when1, { timeout: 90_000 });
+  await expect(concl.locator('.cb-text')).not.toBeEmpty();
+  const second = await concl.locator('.cb-text').innerText();
+  expect(await chatHidden(), 'Refresh leaves the chat pane as it was').toBe(chatBefore);
+
+  // the hint once the readings move (the feed keeps them moving); it refreshes nothing
+  await expect(concl.locator('.cb-hint')).toHaveText('readings have changed since this was written', { timeout: 150_000 });
+  expect(calls.length, 'the hint writes nothing').toBe(2);
+
+  // leaving the tab and coming back writes once more
+  await tab(page, 'Step').click();
+  await tab(page, 'Processor').click();
+  await childTab(page, 'Processor', 'Metrics').click();
+  await expect.poll(() => calls.length, { timeout: 30_000 }).toBe(3);
+  evidence.m5 = { configured, step, processor: pid, calls: calls.length, texts: [first, second] };
   writeEvidence();
 });

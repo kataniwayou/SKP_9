@@ -1,5 +1,6 @@
 // The Metrics overlay's live regression (specs 30 and 31), headed, with real traffic:
-//   node scripts/e2e-metrics.mjs [--preflight] [--no-feed] [--warm <s>] [playwright test arguments]
+//   node scripts/e2e-metrics.mjs [--preflight] [--no-feed] [--no-model] [--warm <s>] [playwright test arguments]
+// The conclusion's model: KIMI_* from this environment, else from the acto pod (never printed or written); --no-model: none.
 // 1. Preflight: BaseAPI and Prometheus forwards, the two real workflows running, skp-kafka up, Python for the feed.
 // 2. tools/simulate-endless-feed.py in the background, 5 files every 7.5 s (40/min; the chain imports at most 50/min),
 //    --no-wipe so the run deletes nothing on the node. Through scripts/feed-shim.py when App Control blocks confluent_kafka.
@@ -24,6 +25,7 @@ const flag = (f) => { const i = args.indexOf(f); if (i < 0) return false; args.s
 const value = (f, d) => { const i = args.indexOf(f); if (i < 0) return d; const v = args[i + 1]; args.splice(i, 2); return v; };
 const preflightOnly = flag('--preflight');
 const noFeed = flag('--no-feed');
+const noModel = flag('--no-model');
 const warmS = Number(value('--warm', '90'));
 
 const say = (m) => console.log(`[e2e:metrics] ${m}`);
@@ -102,7 +104,28 @@ for (let waited = 0; rate <= 0 && waited < 120; waited += 10) { await sleep(10_0
 if (rate <= 0) { say('FAIL: nothing is consumed (sum of pipeline_messages_consumed_total rates is 0)'); cleanUp(); process.exit(1); }
 say(`consumed ${rate.toFixed(2)}/s over every processor; running the specs`);
 
-const env = { ...process.env, ACTO_E2E_LIVE: '1', ACTO_SLOWMO: process.env.ACTO_SLOWMO ?? '350', ...(feed ? { ACTO_FEED: '1' } : {}) };
+/**
+ * The chat model's settings for the Metrics conclusion (spec §6.4): the environment's when set, else the acto pod's (as spec
+ * 21 takes them), handed to Vite's /ai proxy through the child's environment only: never printed, never written.
+ */
+function modelEnv() {
+  const names = ['KIMI_API_KEY', 'KIMI_BASE_URL', 'KIMI_MODEL_ID'];
+  if (noModel) { say('model: off (--no-model); the conclusion asserts "not configured"'); return Object.fromEntries(names.map((n) => [n, ''])); }
+  if (names.every((n) => process.env[n])) { say('model: from this environment'); return {}; }
+  const got = {};
+  for (const n of names) {
+    const r = spawnSync('kubectl', ['-n', 'skp', 'exec', 'deploy/acto', '--', 'printenv', n], { encoding: 'utf8' });
+    if (r.status !== 0 || !r.stdout.trim()) { say('model: not configured (the acto pod has no KIMI_*); the conclusion asserts "not configured"'); return {}; }
+    got[n] = r.stdout.trim();
+  }
+  say('model: from the acto pod');
+  return got;
+}
+
+const env = { ...process.env, ...modelEnv(), ACTO_E2E_LIVE: '1', ACTO_SLOWMO: process.env.ACTO_SLOWMO ?? '350', ...(feed ? { ACTO_FEED: '1' } : {}) };
 const files = args.some((a) => a.endsWith('.spec.ts')) ? [] : SPECS;
-const pw = spawn('npx', ['playwright', 'test', '--headed', ...files, ...args], { cwd: ACTO, stdio: 'inherit', env, shell: process.platform === 'win32' });
+// on Windows npx runs through cmd, so an argument with a space or | (-g "M4|M5") is quoted for it
+const win = process.platform === 'win32';
+const quote = (a) => (win && /[\s|&<>^"]/.test(a) ? `"${a.replace(/"/g, '\\"')}"` : a);
+const pw = spawn('npx', ['playwright', 'test', '--headed', ...files, ...args].map(quote), { cwd: ACTO, stdio: 'inherit', env, shell: win });
 pw.on('exit', (code, signal) => { cleanUp(); process.exit(signal ? 1 : code ?? 1); });
