@@ -67,6 +67,16 @@ public sealed class QueueDepthProbe : QueueStatsProbe
     /// </summary>
     private readonly HashSet<string> _starved = [];
 
+    /// <summary>Queues this probe has published, so it forgets only its own when they leave its list.</summary>
+    private readonly HashSet<string> _reported = [];
+
+    /// <inheritdoc/>
+    protected override void OnMissing(string queue)
+    {
+        QueueDepthMetrics.Forget(queue);
+        _reported.Remove(queue);
+    }
+
     /// <summary>Consecutive passes each queue has now read zero consumers.</summary>
     private readonly Dictionary<string, int> _idleFor = [];
 
@@ -95,6 +105,13 @@ public sealed class QueueDepthProbe : QueueStatsProbe
     {
         _starved.IntersectWith(queues);
 
+        // a queue that left this probe's list stops reporting its last depth (QueueDepthMetrics.Forget)
+        foreach (var gone in _reported.Where(q => !queues.Contains(q)).ToList())
+        {
+            QueueDepthMetrics.Forget(gone);
+            _reported.Remove(gone);
+        }
+
         foreach (var gone in _idleFor.Keys.Where(q => !queues.Contains(q)).ToList())
         {
             _idleFor.Remove(gone);
@@ -116,6 +133,7 @@ public sealed class QueueDepthProbe : QueueStatsProbe
     protected override void Report(string queue, QueueDeclareOk ok)
     {
         QueueDepthMetrics.Report(queue, (long)ok.MessageCount, (long)ok.ConsumerCount);
+        _reported.Add(queue);
 
         if (ok.ConsumerCount == 0)
         {

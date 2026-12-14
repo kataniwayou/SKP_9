@@ -142,6 +142,22 @@ public sealed class QueueDepthTests : IDisposable
     }
 
     [Fact]
+    public void AForgottenQueueStopsReporting()
+    {
+        // A deleted queue's last depth must not stay on the gauge forever: it showed a phantom "86 queued"
+        // in the 2026-12-14 load test. Forgetting one queue leaves the others.
+        QueueDepthMetrics.Report("q-gone", depth: 86, consumers: 0);
+        QueueDepthMetrics.Report("q-kept", depth: 3, consumers: 1);
+
+        QueueDepthMetrics.Forget("q-gone");
+        _listener.RecordObservableInstruments();
+
+        Assert.DoesNotContain(_depths, d => d.Queue == "q-gone");
+        Assert.DoesNotContain(_consumers, c => c.Queue == "q-gone");
+        Assert.Contains(("q-kept", 3L), _depths);
+    }
+
+    [Fact]
     public void TheInstrumentNamesCarryNoRatioSuffix()
     {
         // Guards the unit trap this project has already paid for once. An OpenTelemetry unit of

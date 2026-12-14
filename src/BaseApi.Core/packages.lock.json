@@ -76,7 +76,7 @@
         "type": "Direct",
         "requested": "[1.0.0, 1.0.0]",
         "resolved": "1.0.0",
-        "contentHash": "OK/iJmVQI7IUfPhRdKA6ZP/Ywyq9pNLxn3ooBNgu7JcW4Wf3D9nEf0i7xXdYI5GN3FL3itIJzKY7VhVkmKY+bw==",
+        "contentHash": "mLFKJ8rCwrsE8ESqS7alJ7TtjH/3S669vdivwpVqdAX389WrOUdL+vss+6343Axq7Kigpb/9XUMwTNc4i2RiRw==",
         "dependencies": {
           "Messaging.Contracts": "[1.0.0]",
           "Microsoft.Extensions.Hosting.Abstractions": "8.0.1",

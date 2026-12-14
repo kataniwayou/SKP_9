@@ -156,6 +156,14 @@ public abstract class QueueStatsProbe : BackgroundService
     {
     }
 
+    /// <summary>
+    /// The broker answered 404 for <paramref name="queue"/>: it no longer exists. Lets a subclass drop what it
+    /// published for it. Only on a 404, never on other failures: an unreachable broker fails every queue at once.
+    /// </summary>
+    protected virtual void OnMissing(string queue)
+    {
+    }
+
     /// <summary>Publish one reading. Called once per queue per pass.</summary>
     protected abstract void Report(string queue, QueueDeclareOk ok);
 
@@ -231,7 +239,13 @@ public abstract class QueueStatsProbe : BackgroundService
                         _logger.LogWarning(ex, "could not read {Queue} for {Purpose}", queue, Purpose);
                     }
 
-                    _onResult?.Invoke(queue, Classify(ex));
+                    var outcome = Classify(ex);
+                    if (outcome == ProbeOutcome.Missing)
+                    {
+                        OnMissing(queue);
+                    }
+
+                    _onResult?.Invoke(queue, outcome);
                 }
             }
 

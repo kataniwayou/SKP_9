@@ -111,6 +111,17 @@ public static class QueueDepthMetrics
         Observed[queue] = new Stats(depth, consumers);
     }
 
+    /// <summary>
+    /// Stop publishing <paramref name="queue"/>: it left the probe's list, or the broker says it no longer
+    /// exists. Without this its last reading stayed on the gauge for the life of the process (a phantom
+    /// "86 queued" in the 2026-12-14 load test). A queue that comes back is reported again on its next pass.
+    /// </summary>
+    public static void Forget(string queue)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(queue);
+        Observed.TryRemove(queue, out _);
+    }
+
     private static IEnumerable<Measurement<long>> Snapshot(Func<Stats, long> select) =>
         Observed.Select(e => new Measurement<long>(
             select(e.Value), new KeyValuePair<string, object?>("queue", e.Key)));
