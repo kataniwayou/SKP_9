@@ -4,7 +4,8 @@ import type { Derived, Problem, Readings } from './derive';
 
 const SYSTEM = 'You explain the state of one processor of a message pipeline to its operator. The code has already marked the problems '
   + '(the "problems" list); do not look for others. Say the likely cause and what to do, in at most 4 sentences. '
-  + 'Use only the readings given; do not guess other numbers.';
+  + 'Use only the readings given; do not guess other numbers. '
+  + 'Suggest another copy only if the problems include "busy".';
 
 /** JSON cannot carry Infinity: it becomes "never" (a wait that never ends). */
 const finite = (_k: string, v: unknown): unknown => (typeof v === 'number' && !Number.isFinite(v) ? (Number.isNaN(v) ? null : 'never') : v);

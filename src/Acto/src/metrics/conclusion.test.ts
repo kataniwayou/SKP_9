@@ -16,6 +16,7 @@ describe('conclusionPrompt', () => {
     expect(s).toMatch(/already marked the problems/);
     expect(s).toMatch(/at most 4 sentences/);
     expect(s).toMatch(/Use only the readings/);
+    expect(s).toMatch(/another copy only if the problems include "busy"/);
   });
   it('has a user message of valid JSON with readings, derived, problems, rank and usage, never Infinity, no analyst', () => {
     const o = JSON.parse(p[1]!.content) as Record<string, unknown>;

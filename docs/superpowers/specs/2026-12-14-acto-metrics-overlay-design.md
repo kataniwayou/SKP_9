@@ -210,6 +210,7 @@ The conclusion is written by **Acto's own chat model**: the one the chat pane us
 - **Scope:** the conclusion is about the **processor**, across every workflow and step that uses it. The Analyst processor belongs to the workflow business and plays no part here. Acto reads nothing of it.
 - **Input:** only the tab's readings (§4.4, §4.5), the rank, and the workflows and steps that use the processor. The model gets **no tools**.
 - **Job:** code has already decided what is a problem (§6.3). The model only explains the likely cause and what to do, in a few sentences.
+- **Copies:** the model may suggest another copy only when the problems include Busy.
 - **When it's written:** when the Metrics tab is **activated**. While the tab stays open, it is **never refreshed automatically**.
 - **Refresh button:** sends the current readings and replaces the text. It **never opens the chat pane**. It isn't called "Ask chat", because Output's Ask chat sends a line into the chat pane.
 - **Timestamp:** `updated 12:01:10 · 3 min ago`.
