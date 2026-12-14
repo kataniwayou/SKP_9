@@ -22,8 +22,6 @@ export interface ShellProps {
   brand?: ReactNode;
   /** The page's own top-bar buttons (Discard, Pull, Push, ...), after Show and Board only. */
   actions?: ReactNode;
-  /** The board chip, top left of the board [spec rule 4]; none when not given. */
-  chip?: string;
   /** Filled with a way to show a hidden panel (Output's Ask chat shows the chat). */
   revealRef?: MutableRefObject<((id: PanelId) => void) | null>;
 }
@@ -45,7 +43,7 @@ const ICON_RESTORE = 'M6 2.5V6H2.5M13.5 6H10V2.5M10 13.5V10h3.5M2.5 10H6v3.5';
  * edge; the tab shows it again at its old size. "Board only" hides them all, then "Restore layout" puts back the layout
  * from before [user, 2026-11-23]. Show and Board only sit in the top bar, before the page's actions [user, 2026-12-03].
  */
-export function Shell({ toolbox, board, inspector, output, chat, storage, marks, inspectorNote, show, layers, brand, actions, chip, revealRef }: ShellProps) {
+export function Shell({ toolbox, board, inspector, output, chat, storage, marks, inspectorNote, show, layers, brand, actions, revealRef }: ShellProps) {
   const store = useRef<Storage | null>(storage === undefined ? browserStorage() : storage).current;
   const [sizes, setSizes] = useState<PanelSizes>(() => readSizes(store));
   const [layout, setLayout] = useState<PanelLayout>(() => readLayout(store));
@@ -151,7 +149,6 @@ export function Shell({ toolbox, board, inspector, output, chat, storage, marks,
       <div className="s1">{splitter('tools', 'x', 1, 'Resize toolbox', hidden.toolbox)}</div>
       <div className="pane board" data-panel="board">
         {board}
-        {chip && <div className="board-chip">{chip}</div>}
       </div>
       <div className="s2">{splitter('inspector', 'x', -1, 'Resize inspector', hidden.inspector)}</div>
       <div className="pane insp" data-panel="inspector" hidden={hidden.inspector}>

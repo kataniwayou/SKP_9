@@ -72,6 +72,10 @@ spec:
             # without resolv.conf's search domains, so a bare "prometheus" would not resolve and /prom/ would answer 502.
             - name: PROMETHEUS_URL
               value: "http://prometheus.skp.svc.cluster.local:9090"
+            # Which deployment this Acto serves (2026-12-14): "dev" (sage page, DEV beside the logo) or "prod" (blush, PROD).
+            # Empty or anything else: no tint, no label. A prod deployment sets "prod"; the image is the same.
+            - name: ACTO_ENV
+              value: "dev"
           startupProbe:
             httpGet: { path: /healthz, port: 8080 }
             initialDelaySeconds: 2

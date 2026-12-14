@@ -26,14 +26,15 @@ FROM ${NGINX_IMAGE}
 # nginx.conf is a template (the chat's model, 2026-10-11): at start the image writes it to conf.d/default.conf with only these
 # variables filled in, so nginx's own $variables stay: BASEAPI_URL, the model's base URL, id and key (env KIMI_BASE_URL,
 # KIMI_MODEL_ID, KIMI_API_KEY, set by k8s/47-acto.yaml; any empty: /ai answers 503), the Metrics overlay's Prometheus
-# (PROMETHEUS_URL, 2026-12-14; empty: /prom/ answers 503) and the pod's DNS resolvers (NGINX_LOCAL_RESOLVERS; the /ai
+# (PROMETHEUS_URL, 2026-12-14; empty: /prom/ answers 503), the deployment's name (ACTO_ENV, dev or prod, 2026-12-14;
+# /env/config; empty: today's look) and the pod's DNS resolvers (NGINX_LOCAL_RESOLVERS; the /ai
 # and /prom/ upstreams are resolved per request, without resolv.conf's search domains, so their hosts must be fully
 # qualified, e.g. prometheus.skp.svc.cluster.local).
 # BaseApi's address (env BASEAPI_URL, 2026-10-18; k8s/47-acto.yaml): scheme, host and port only, looked up when nginx
 # starts; the default is the cluster's service.
 ENV BASEAPI_URL="http://baseapi-service:8080" \
-    KIMI_API_KEY=""     KIMI_BASE_URL=""     KIMI_MODEL_ID=""     PROMETHEUS_URL=""     NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1 \
-    NGINX_ENVSUBST_FILTER="^(BASEAPI_URL|KIMI_API_KEY|KIMI_BASE_URL|KIMI_MODEL_ID|PROMETHEUS_URL|NGINX_LOCAL_RESOLVERS)$"
+    KIMI_API_KEY=""     KIMI_BASE_URL=""     KIMI_MODEL_ID=""     PROMETHEUS_URL=""     ACTO_ENV=""     NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1 \
+    NGINX_ENVSUBST_FILTER="^(BASEAPI_URL|KIMI_API_KEY|KIMI_BASE_URL|KIMI_MODEL_ID|PROMETHEUS_URL|ACTO_ENV|NGINX_LOCAL_RESOLVERS)$"
 COPY src/Acto/nginx.conf /etc/nginx/templates/default.conf.template
 COPY --from=build /app/dist /usr/share/nginx/html
 EXPOSE 8080

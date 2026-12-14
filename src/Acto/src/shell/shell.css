@@ -39,8 +39,6 @@
 .ph:has(.hide-panel) { padding-right: 8px; }
 .app > .board { position: relative; }
 /* the board chip, top left of the board [spec rule 4] */
-.board-chip { position: absolute; top: 14px; left: 14px; z-index: 5; pointer-events: none; font: 500 11px var(--mono); color: var(--muted);
-  background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; white-space: nowrap; }
 /* Board only, in the top bar after Show [user, 2026-12-03] */
 .board-only { display: inline-flex; align-items: center; gap: 6px; background: var(--card); }
 .board-only svg { width: 14px; height: 14px; }

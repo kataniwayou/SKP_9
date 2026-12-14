@@ -9,7 +9,7 @@
   --page: #F3F4F7; --ink: #1A1D29; --muted: #5D6478; --line: #DCDFE7; --card: #FFFFFF; --card-2: #F7F8FA;
   --accent: #FF0072; --accent-soft: rgba(255, 0, 114, .14); --on-colour: #FFFFFF;
   --ok: #16A34A; --warn: #D97706; --idle: #94A3B8; --danger: #DC2626; --warn-ink: #B45309;
-  --paper: #FAFAFB; --dot: #C9CCD6;
+  --paper: #FAFAFB; --dot: #C9CCD6; --env-page: #F3F4F7; --env-tag-ink: #1A1D29; --env-tag-line: #DCDFE7; /* no ACTO_ENV: the page as before */
   /* toolbars */
   --bar: #1A1D29; --bar-ink: #FFFFFF; --bar-danger: #FF8A8A; --bar-hover: rgba(127, 127, 127, .22);
   --sh-bar: 0 8px 22px -8px rgba(0, 0, 0, .45);
@@ -57,7 +57,7 @@
   --page: #111318; --ink: #ECEEF4; --muted: #9AA1B4; --line: #2A2E3A; --card: #1A1D25; --card-2: #20242E;
   --accent: #FF4D9A; --accent-soft: rgba(255, 77, 154, .18); --on-colour: #FFFFFF;
   --ok: #22C55E; --warn: #F5B841; --idle: #94A3B8; --danger: #F87171; --warn-ink: #F5B841;
-  --paper: #15181F; --dot: #2E3340;
+  --paper: #15181F; --dot: #2E3340; --env-page: #111318; --env-tag-ink: #ECEEF4; --env-tag-line: #2A2E3A;
   --bar: #ECEEF4; --bar-ink: #111318; --bar-danger: #C81E1E; --bar-hover: rgba(127, 127, 127, .22);
   --sh-bar: 0 8px 22px -8px rgba(0, 0, 0, .45);
   --sh-multi: 0 10px 28px -10px rgba(255, 0, 114, .45);
@@ -93,5 +93,12 @@
   --never: #DB2777;
 }
 
-html, body { height: 100%; margin: 0; background: var(--page); color: var(--ink); font-family: var(--sans); font-size: 14px; }
+/* The deployment's tint behind the panels (ACTO_ENV via /env/config, shell/environment.ts) [user, 2026-12-14]: dev sage,
+   prod blush; none keeps --page. --page itself is untouched (it is also text on ink buttons). The dark rules are more
+   specific, so they win in the dark theme whatever the order. */
+[data-env="dev"] { --env-page: #E3EFE9; --env-tag-ink: #1E6B4F; --env-tag-line: #9CC7B4; }
+[data-env="prod"] { --env-page: #F6E2E4; --env-tag-ink: #A3182E; --env-tag-line: #E3A3AD; }
+[data-theme="dark"][data-env="dev"] { --env-page: #0E1A14; --env-tag-ink: #7FD1AE; --env-tag-line: #2F5A48; }
+[data-theme="dark"][data-env="prod"] { --env-page: #1C0F12; --env-tag-ink: #F59AA8; --env-tag-line: #6B2C36; }
+html, body { height: 100%; margin: 0; background: var(--env-page); color: var(--ink); font-family: var(--sans); font-size: 14px; }
 * { box-sizing: border-box; }

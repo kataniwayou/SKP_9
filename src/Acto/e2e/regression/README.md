@@ -262,7 +262,7 @@ not asked here (the real model costs tokens); its unit tests cover it.
 
 | # | Rule | Pinned by |
 |---|---|---|
-| SV1 | Unticking a workflow hides its triangle, arrows and only-its steps and wires; a shared step stays while any shown workflow uses it; the chip reads `board · S of N workflows shown`; the button fills and counts; Esc closes and refocuses; a group tick acts only on the rows the search matches | 26 · 1 |
+| SV1 | Unticking a workflow hides its triangle, arrows and only-its steps and wires; a shared step stays while any shown workflow uses it; the button fills and counts S/N (no board chip since 2026-12-14); Esc closes and refocuses; a group tick acts only on the rows the search matches | 26 · 1 |
 | SV2 | `acto.shown` keeps the ticks across a reload; the search is not kept | 26 · 2 |
 | SV3 | Pull: a workflow made elsewhere arrives shown; one deleted elsewhere loses its row and its saved tick | 26 · 3 |
 | SV4 | Running / Stopped follow the live state (fake hub, then Pull's actual read); a tick does not change with the group | 26 · 4 |

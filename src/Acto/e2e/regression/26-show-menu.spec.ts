@@ -44,7 +44,8 @@ const seedTwo = () => seed({
   ],
 });
 
-const chip = (page: Page) => page.locator('.board-chip');
+/** The Show button's shown/total count, drawn only while a workflow is hidden; the board chip is gone [user, 2026-12-14]. */
+const shownCount = (page: Page) => page.locator('button.show-menu .show-n[title="workflows shown"]');
 const scNode = (page: Page, id: string) => page.locator(`.react-flow__node-schema:not(.ghost)[data-id="sc:${id}"]`);
 const pullButton = (page: Page) => page.getByRole('button', { name: 'Pull', exact: true });
 
@@ -56,10 +57,10 @@ async function pull(page: Page) {
   await expect(pullButton(page)).toBeEnabled({ timeout: 30_000 });
 }
 
-/** The workflow count the chip gives while every row is ticked. */
+/** How many workflow triangles the board draws while every row is ticked (no count shows then). */
 async function allCount(page: Page): Promise<number> {
-  await expect(chip(page)).toHaveText(/^board · \d+ workflows?$/);
-  return Number(/(\d+)/.exec(await chip(page).innerText())![1]);
+  await expect(shownCount(page)).toHaveCount(0);
+  return page.locator('.react-flow__node-workflow:not(.ghost)').count();
 }
 
 /** The board with w1, w2 and their steps all drawn. */
@@ -96,7 +97,7 @@ test('1 · hide w2 in the menu: its triangle and only-its steps leave the board;
   await closeShow(page);
   await expect(showButton(page), 'Esc gives the focus back to the button').toBeFocused();
 
-  await expect(chip(page)).toHaveText(`board · ${n - 1} of ${n} workflows shown`);
+  await expect(shownCount(page)).toHaveText(`${n - 1}/${n}`);
   await expect(showButton(page)).toHaveClass(/\bon\b/);
   await expect(showButton(page).locator('.show-n[title="workflows shown"]')).toHaveText(`${n - 1}/${n}`);
   expect((await storedShown(page))?.hiddenWorkflows).toEqual([id.w2!]);
@@ -109,7 +110,7 @@ test('1 · hide w2 in the menu: its triangle and only-its steps leave the board;
   await expect(showRow(page, N.w2)).toBeChecked();
   await closeShow(page);
   await expectAllShown(page, id);
-  await expect(chip(page)).toHaveText(`board · ${n} workflows`);
+  await expect(shownCount(page)).toHaveCount(0);
 });
 
 test('2 · reload keeps the ticks (acto.shown)', async ({ page }) => {
@@ -134,7 +135,7 @@ test('3 · Pull: a workflow seeded through the API meanwhile arrives shown; one 
   await openAt(page);
   const n = await allCount(page);
   await setShown(page, N.w2, false);
-  await expect(chip(page)).toHaveText(`board · ${n - 1} of ${n} workflows shown`);
+  await expect(shownCount(page)).toHaveText(`${n - 1}/${n}`);
 
   // meanwhile, elsewhere: w3 made, w2 deleted
   const w3 = (await seed({
@@ -151,7 +152,7 @@ test('3 · Pull: a workflow seeded through the API meanwhile arrives shown; one 
   await expect(showRow(page, N.w2), 'the deleted workflow has no row').toHaveCount(0);
   await closeShow(page);
   expect((await storedShown(page))?.hiddenWorkflows, 'its saved tick goes with it').toEqual([]);
-  await expect(chip(page), 'one gone, one new, nothing hidden').toHaveText(`board · ${n} workflows`);
+  await expect(shownCount(page), 'one gone, one new, nothing hidden').toHaveCount(0);
   // b now belongs to no workflow: shown with No workflow
   await expect(stNode(page, id.b!)).toHaveCount(1);
 });
@@ -298,5 +299,5 @@ test('8 · an Inspector chip on a hidden step shows its workflow', async ({ page
   await openShow(page);
   await expect(showRow(page, N.w2)).toBeChecked();
   await closeShow(page);
-  await expect(chip(page)).toHaveText(/^board · \d+ workflows$/);
+  await expect(shownCount(page)).toHaveCount(0);
 });

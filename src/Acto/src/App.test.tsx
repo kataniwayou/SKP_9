@@ -563,20 +563,20 @@ describe('App', () => {
       expect(shownOf(storage).hiddenWorkflows).toEqual([]);
     });
 
-    it('board chip says 4 of 6 workflows shown', async () => {
+    it('no board chip; the Show button counts 4/6 shown', async () => {
       const storage = view();
       const six = ['a1', 'a2', 'a3', 'a4', 'a5', 'a6'].map((id, i) => workflowDto({ id, name: id, entryStepIds: [], boardX: 0, boardY: 200 * i } as object));
       renderApp(boardApi({ workflows: six }), { storage });
       expect(await screen.findByText('Board loaded: 6 workflows')).toBeInTheDocument();
-      expect(document.querySelector('.board-chip')).toHaveTextContent(/^board · 6 workflows$/);
+      expect(document.querySelector('.board-chip')).toBeNull();
       openShow();
       fireEvent.click(screen.getByRole('checkbox', { name: 'a2' }));
       fireEvent.click(screen.getByRole('checkbox', { name: 'a5' }));
-      await waitFor(() => expect(document.querySelector('.board-chip')).toHaveTextContent(/^board · 4 of 6 workflows shown$/));
+      await waitFor(() => expect(document.querySelector('.show-n')).toHaveTextContent(/^4\/6$/));
       // No workflow unticked alone is a workflow row unticked too, but no real workflow is hidden
       fireEvent.click(screen.getByRole('button', { name: 'All workflows' }));
       fireEvent.click(screen.getByRole('checkbox', { name: 'steps in no workflow' }));
-      await waitFor(() => expect(document.querySelector('.board-chip')).toHaveTextContent(/^board · 6 of 6 workflows shown$/));
+      await waitFor(() => expect(document.querySelector('.board-chip')).toBeNull());
     });
 
     it('Layers, Show and Board only sit in the top bar before Discard; nothing is over the board', async () => {

@@ -98,10 +98,9 @@ describe('Shell', () => {
     expect(screen.queryByRole('button', { name: /^Schemas/ })).toBeNull();
   });
 
-  it('the board chip, top left of the board, reads what it is given', () => {
-    render(<Shell toolbox="T" board="B" inspector="I" output="O" chat="C" storage={null} chip="board · 4 of 6 workflows shown" />);
-    const chip = document.querySelector('[data-panel="board"] .board-chip');
-    expect(chip).toHaveTextContent('board · 4 of 6 workflows shown');
+  it('draws no board chip, top left of the board [user, 2026-12-14]', () => {
+    render(<Shell toolbox="T" board="B" inspector="I" output="O" chat="C" storage={null} />);
+    expect(document.querySelector('[data-panel="board"] .board-chip')).toBeNull();
   });
 
   it('in Board only, showing a panel from its tab ends Board only: the button reads Board only again', () => {

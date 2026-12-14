@@ -56,6 +56,7 @@ import { DiscardButton, KeepMineButton, PullButton, SaveButton, TakeStoredButton
 import { Shell } from './shell/Shell';
 import type { PanelId } from './shell/panelLayout';
 import { applyTheme, saveTheme, savedTheme, type Theme } from './shell/theme';
+import { applyEnvironment, fetchEnvironment, type Environment } from './shell/environment';
 import { dropOnBoard, parseToolboxDrag } from './toolbox/drag';
 import { ToolboxPanel } from './toolbox/ToolboxPanel';
 import './app.css';
@@ -113,6 +114,10 @@ export function App(props: AppProps) {
   const [saved] = useState<SavedView | null>(() => readView(storage));
   // the chat: this tab's sessionStorage, mirrored to localStorage (a new tab picks the conversation up)
   const [chat] = useState<ChatStore>(() => createChatStore(session, storage));
+
+  // the deployment (ACTO_ENV via /env/config): tints the page and labels the logo [user, 2026-12-14]
+  const [env, setEnv] = useState<Environment | null>(null);
+  useEffect(() => { let on = true; void fetchEnvironment().then((e) => { if (on) { setEnv(e); applyEnvironment(e); } }); return () => { on = false; }; }, []);
 
   const [theme, setTheme] = useState<Theme>(() => savedTheme(storage));
   const toggleTheme = useCallback(() => {
@@ -482,13 +487,10 @@ export function App(props: AppProps) {
   // tick: the problems and failures are read through the store, so a change of theirs is a new view
   }), [sel, liveState, store, tick, marks, ghosts, visible]);
 
-  // the Show menu's rows and the board chip [spec rules 4, 6]
+  // the Show menu's rows and counts [spec rule 6]; no board chip [user, 2026-12-14]
   // the rows are made only while the menu is open (a live state change would remake them); the button and chip need counts
   const rows = useCallback(() => menuRows(state, shown, (wf) => statusOf(liveState, wf) === 'running'), [state, shown, liveState]);
   const counts = useMemo(() => showCounts(state, shown), [state, shown]);
-  const chip = counts.anyHidden
-    ? `board · ${counts.workflowsShown} of ${counts.workflows} workflows shown`
-    : `board · ${counts.workflows} workflows`;
   const showMenu = {
     rows, counts, orphans: orphanCount(state), isDefault: isDefault(shown),
     onWorkflows: (ids: string[], on: boolean) => applyShown(setWorkflows(shownRef.current, ids, on)),
@@ -551,7 +553,7 @@ export function App(props: AppProps) {
       <OutputProvider store={output}>
         <div className="acto">
           <Shell
-            brand={<span className="brand">Act<span>o</span></span>}
+            brand={<><span className="brand">Act<span>o</span></span>{env && <span className="env-tag">{env.toUpperCase()}</span>}</>}
             actions={<>
               <DiscardButton unsaved={store.unsaved().size} saving={store.saving()} onDiscard={discard} />
               <PullButton saving={store.saving()} onPull={() => { void pullAll(api, store, output, live).then((r) => { if (r === 'clean') output.log('Pulled: a push would go through', 'ok'); else if (r === 'nothing') output.log('Pulled: nothing to push', 'ok'); }); }} />
@@ -567,7 +569,6 @@ export function App(props: AppProps) {
             marks={{ output: outputLines, chat: chatEntries }}
             layers={{ layers, available: metrics.available, onChange: changeLayers }}
             show={showMenu}
-            chip={chip}
             inspectorNote={sel.picks.length > 1 ? `${sel.picks.length} selected`
               : sel.picks[0] ? (pickName(sel.picks[0], state, ghostStore) ?? '') : ''}
             toolbox={<ToolboxPanel processors={processors} />}
