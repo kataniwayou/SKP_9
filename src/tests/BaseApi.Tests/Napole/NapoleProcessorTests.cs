@@ -13,15 +13,18 @@ using Xunit;
 
 namespace BaseApi.Tests.Napole;
 
-/// <summary>Answers every read with the trails it was given, and remembers what it was asked.</summary>
+/// <summary>
+/// Answers every read with the tally of the trails it was given, counted by the C# reach rules (what the
+/// statement counts in Elasticsearch), and remembers what it was asked.
+/// </summary>
 internal sealed class FakeTrailSource(params ExecutionTrail[] trails) : IExecutionTrailSource
 {
     internal (WatchedSection Section, ReportWindow Window, TimeSpan Trail)? Asked { get; private set; }
 
-    public Task<IReadOnlyList<ExecutionTrail>> ReadAsync(WatchedSection section, ReportWindow window, TimeSpan trail, CancellationToken ct)
+    public Task<SectionTally> ReadAsync(WatchedSection section, ReportWindow window, TimeSpan trail, CancellationToken ct)
     {
         Asked = (section, window, trail);
-        return Task.FromResult<IReadOnlyList<ExecutionTrail>>(trails);
+        return Task.FromResult(SectionTally.Of(trails));
     }
 }
 

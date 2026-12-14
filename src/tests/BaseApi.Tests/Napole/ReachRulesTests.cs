@@ -54,4 +54,17 @@ public sealed class ReachRulesTests
     public void NoRootButAReachIsCounted()
         // The start record is outside the trail; nothing needs to know whether the run ended any more.
         => Expect(T(0, 1, 1, 0, 0, 0, 0), Reach.Reached, new(1, 1, 0, 0));
+
+    [Fact]
+    public void TheTallyCountsEachExecutionOnceByItsReach()
+    {
+        // what the statement's last STATS answers, counted here by the rules above: the reference it was checked against
+        var tally = SectionTally.Of([
+            NapoleProcessorTests.Reached2(), NapoleProcessorTests.FailedOnTheWay(), NapoleProcessorTests.CancelledOnTheWay(),
+            NapoleProcessorTests.NoEnd(), NapoleProcessorTests.ReImported()]);
+
+        Assert.Equal(new SectionTally(Selected: 5, ReImported: 1, Reached: 1, EndedOnTheWay: 2, AnyReached: 2,
+            Input: 3, Output: 2, Failed: 1, Discarded: 1), tally);
+        Assert.Equal(1, tally.NoProvenEnd);
+    }
 }

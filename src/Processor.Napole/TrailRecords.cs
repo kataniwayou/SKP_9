@@ -16,10 +16,4 @@ internal static class TrailRecords
 {
     /// <summary>Where the OTel collector writes every service's logs (the Analyst's index too).</summary>
     public const string Index = "logs-generic.otel-default";
-
-    /// <summary>
-    /// The statement's <c>LIMIT</c>, Elasticsearch's default ES|QL result ceiling. An answer this long
-    /// may be truncated, so it fails the tick rather than under-count.
-    /// </summary>
-    public const int RowLimit = 10_000;
 }

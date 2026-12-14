@@ -88,12 +88,12 @@ public sealed class NapoleProcessor(
         }
 
         var window = WindowFor(config);
-        var trails = await source.ReadAsync(
+        var tally = await source.ReadAsync(
             WatchedSection.Of(config), window, TimeSpan.FromMinutes(options.Value.TrailMinutes), ct).ConfigureAwait(false);
 
-        var reaches = trails.Select(ReachRules.Classify).ToList();
-        var report = ReportBuilder.Build(
-            window, trails.Select(ReachRules.Count), ReportDimensions.Of(config), clock.GetUtcNow());
+        var counted = new Contribution(
+            checked((int)tally.Input), checked((int)tally.Output), checked((int)tally.Failed), checked((int)tally.Discarded));
+        var report = ReportBuilder.Build(window, [counted], ReportDimensions.Of(config), clock.GetUtcNow());
         var m = report.MandatoryMeasurments;
 
         if (m.InputCount == 0)
@@ -104,7 +104,7 @@ public sealed class NapoleProcessor(
                 + "window {From:o}..{To:o}; a report with 0,0,0,0 is sent",
                 config.WatchedWorkflowId, config.FromStepId, config.ToStepId, window.From, window.To);
         }
-        else if (trails.All(t => t.Reached == 0))
+        else if (tally.AnyReached == 0)
         {
             // A typo in toStepId does not empty the answer the way one in fromStepId does: the executions are
             // still traced, none ever reaches the end, and a report with output 0 goes out every tick (final
@@ -113,7 +113,7 @@ public sealed class NapoleProcessor(
             logger.LogWarning(
                 "none of the {Selected} executions of workflow {WatchedWorkflowId} that reached from step {FromStepId} in window "
                 + "{From:o}..{To:o} reached to step {ToStepId}; if that is not expected, check the step id",
-                trails.Count, config.WatchedWorkflowId, config.FromStepId, window.From, window.To, config.ToStepId);
+                tally.Selected, config.WatchedWorkflowId, config.FromStepId, window.From, window.To, config.ToStepId);
         }
 
         // Executions with no proven end, and re-imports, are in no count; this line is the only place
@@ -123,7 +123,7 @@ public sealed class NapoleProcessor(
             + "{OutputCount} output, {DiscardedCount} discarded, {FailedCount} failed; left out {NoEndCount} not in report, "
             + "{ReImportedCount} re-imported; window {ReportFromTime}..{ReportToTime}",
             m.InputCount, config.WatchedWorkflowId, config.FromStepId, config.ToStepId, m.OutputCount, m.DiscardedCount,
-            m.FailedCount, reaches.Count(x => x == Reach.NoProvenEnd), reaches.Count(x => x == Reach.ReImported),
+            m.FailedCount, tally.NoProvenEnd, tally.ReImported,
             report.CommonDimentions.ReportFromTime, report.CommonDimentions.ReportToTime);
 
         return report;

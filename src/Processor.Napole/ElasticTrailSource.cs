@@ -58,7 +58,7 @@ public sealed class ElasticTrailSource : IExecutionTrailSource
         }
     }
 
-    public async Task<IReadOnlyList<ExecutionTrail>> ReadAsync(
+    public async Task<SectionTally> ReadAsync(
         WatchedSection section, ReportWindow window, TimeSpan trail, CancellationToken ct)
     {
         if (_misconfigured is not null)
@@ -74,16 +74,25 @@ public sealed class ElasticTrailSource : IExecutionTrailSource
             ("fromStep", section.FromStepId.ToString("D")), ("toStep", section.ToStepId.ToString("D")),
             ("from", Iso(window.From)), ("to", Iso(window.To))).ConfigureAwait(false);
 
-        return [.. rows.Select(r => new ExecutionTrail(
-            Guid.Parse(Text(r, "attributes.ExecutionId")),
-            Long(r, "roots"), Long(r, "reached"), Long(r, "endCompleted"), Long(r, "endFailed"), Long(r, "endCancelled"),
-            Long(r, "wayFailed"), Long(r, "wayCancelled")))];
+        if (rows.Count != 1)
+        {
+            throw new FailedException($"the section statement returned {rows.Count} rows, not the one row of totals");
+        }
+
+        var r = rows[0];
+        return new SectionTally(
+            Long(r, "selected"), Long(r, "reimported"), Long(r, "reachedExec"), Long(r, "onWay"), Long(r, "anyReached"),
+            Long(r, "input"), Long(r, "output"), Long(r, "failed"), Long(r, "discarded"));
     }
 
     // Run word for word against the dev cluster on 2026-11-09: it reproduced reach spec §5 on all five
     // sections. `res` leaves the root record out because it carries a Result too; `root` is a SUM so two
     // runs of one id stay two even if they ever shared an EntryId. INLINE STATS gives each step run its
     // execution's fromT without a second round trip; nothing before fromT is counted.
+    // The last two lines (2026-12-14) sort each execution as ReachRules.Classify does and sum what ReachRules.Count
+    // gives, in Elasticsearch: one row back, so no LIMIT can cut a busy window. Checked on the dev cluster against the
+    // per-execution answer counted in C#: 225 two-minute windows, 64,215 executions, 0 mismatches; and the 10x-load
+    // ten-minute windows (14,025-15,473 executions, which the old 10,000-row answer could not hold) equal their slices.
     private static readonly string Statement = $$"""
         FROM {{TrailRecords.Index}}
         | WHERE attributes.WorkflowId == ?workflow AND resource.attributes.service.name == "orchestrator"
@@ -105,8 +114,16 @@ public sealed class ElasticTrailSource : IExecutionTrailSource
                 wayFailed = SUM(CASE(after == 1 AND outcome == "Failed", 1, 0)),
                 wayCancelled = SUM(CASE(after == 1 AND outcome == "Cancelled", 1, 0)) BY attributes.ExecutionId
         | WHERE fromT >= ?from AND fromT < ?to
-        | KEEP attributes.ExecutionId, roots, reached, endCompleted, endFailed, endCancelled, wayFailed, wayCancelled
-        | LIMIT {{TrailRecords.RowLimit}}
+        | EVAL kind = CASE(roots > 1, "reimported", reached > 0, "reached", wayFailed + wayCancelled > 0, "onWay", "none")
+        | STATS selected = COUNT(*),
+                reimported = SUM(CASE(kind == "reimported", 1, 0)),
+                reachedExec = SUM(CASE(kind == "reached", 1, 0)),
+                onWay = SUM(CASE(kind == "onWay", 1, 0)),
+                anyReached = SUM(CASE(reached > 0, 1, 0)),
+                input = SUM(CASE(kind == "reached" OR kind == "onWay", 1, 0)),
+                output = SUM(CASE(kind == "reached", endCompleted, 0)),
+                failed = SUM(CASE(kind == "reached", endFailed, kind == "onWay", wayFailed, 0)),
+                discarded = SUM(CASE(kind == "reached", endCancelled, kind == "onWay", wayCancelled, 0))
         """;
 
     private static string Iso(DateTimeOffset t)
@@ -198,13 +215,6 @@ public sealed class ElasticTrailSource : IExecutionTrailSource
                 rows.Add(names.Zip(cells).ToDictionary(p => p.First, p => p.Second.Clone(), StringComparer.Ordinal));
             }
 
-            if (rows.Count >= TrailRecords.RowLimit)
-            {
-                throw new FailedException(
-                    $"the {statement} statement returned {rows.Count} rows, its limit of {TrailRecords.RowLimit}; "
-                    + "the answer may be truncated, so nothing is counted");
-            }
-
             return rows;
         }
     }
@@ -213,11 +223,6 @@ public sealed class ElasticTrailSource : IExecutionTrailSource
         => row.TryGetValue(column, out var cell)
             ? cell
             : throw new FailedException($"an elasticsearch answer has no column '{column}'");
-
-    private static string Text(Dictionary<string, JsonElement> row, string column)
-        => Cell(row, column) is { ValueKind: JsonValueKind.String } cell
-            ? cell.GetString()!
-            : throw new FailedException($"elasticsearch column '{column}' is not a string");
 
     /// <summary>A count column; null (a SUM over no rows) reads as zero.</summary>
     private static long Long(Dictionary<string, JsonElement> row, string column) => Cell(row, column) switch

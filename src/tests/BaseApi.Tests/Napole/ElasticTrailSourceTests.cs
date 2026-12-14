@@ -11,35 +11,33 @@ namespace BaseApi.Tests.Napole;
 
 public sealed class ElasticTrailSourceTests
 {
-    private static readonly Guid Good = Guid.Parse("09f6b055-c309-5ffb-aaa1-ee5d165d39ca");
-    private static readonly Guid BadExt = Guid.Parse("11cfa200-ccc2-56c1-a32f-da781e1f13d6");
     private static readonly TimeSpan Trail = TimeSpan.FromMinutes(10);
 
     private static readonly WatchedSection Section = new(
         NapoleProcessorTests.Watched, NapoleProcessorTests.FromStep, NapoleProcessorTests.ToStep);
 
-    // The answer's shape, as the live cluster returned the statement on 2026-11-09.
+    // The answer's shape: one row of totals (the statement counts in Elasticsearch, 2026-12-14, so a busy window has
+    // no row limit; checked against the per-execution statement on 225 windows, 64,215 executions, 0 mismatches).
     private const string Columns = """
-        [{"name":"attributes.ExecutionId","type":"keyword"},{"name":"roots","type":"long"},{"name":"reached","type":"long"},
-         {"name":"endCompleted","type":"long"},{"name":"endFailed","type":"long"},{"name":"endCancelled","type":"long"},
-         {"name":"wayFailed","type":"long"},{"name":"wayCancelled","type":"long"}]
+        [{"name":"selected","type":"long"},{"name":"reimported","type":"long"},{"name":"reachedExec","type":"long"},
+         {"name":"onWay","type":"long"},{"name":"anyReached","type":"long"},{"name":"input","type":"long"},
+         {"name":"output","type":"long"},{"name":"failed","type":"long"},{"name":"discarded","type":"long"}]
         """;
 
     private static string Answer(params string[] rows) => $$"""{"columns":{{Columns}},"values":[{{string.Join(",", rows)}}]}""";
 
-    private static string Ids(params Guid[] ids)
-        => Answer([.. ids.Select(i => $"""["{i}",1,1,1,0,0,0,0]""")]);
+    private static string Totals() => Answer("[2,0,1,1,1,2,2,1,0]");
 
     private static ElasticTrailSource Source(HttpMessageHandler handler, string baseUrl = "http://es.test")
         => new(new HttpClient(handler), Options.Create(new NapoleOptions { ElasticBaseUrl = baseUrl }));
 
-    private static Task<IReadOnlyList<ExecutionTrail>> Read(ElasticTrailSource source)
+    private static Task<SectionTally> Read(ElasticTrailSource source)
         => source.ReadAsync(Section, ReportBuilderTests.Window, Trail, TestContext.Current.CancellationToken);
 
     [Fact]
     public async Task ItPostsOneStatementWithTheSectionAsParams()
     {
-        var handler = new ScriptedHandler(Ids(Good));
+        var handler = new ScriptedHandler(Totals());
 
         await Read(Source(handler));
 
@@ -63,6 +61,9 @@ public sealed class ElasticTrailSourceTests
         Assert.DoesNotContain("toT", query, StringComparison.Ordinal);
         Assert.DoesNotContain("kafka-importer", query, StringComparison.Ordinal);
         Assert.DoesNotContain("Record", query, StringComparison.Ordinal);
+        // counted in Elasticsearch: the last STATS has no BY, so one row comes back and no LIMIT can cut it
+        Assert.DoesNotContain("LIMIT", query, StringComparison.Ordinal);
+        Assert.DoesNotContain("BY", query[query.LastIndexOf("| STATS", StringComparison.Ordinal)..], StringComparison.Ordinal);
     }
 
     [Fact]
@@ -70,7 +71,7 @@ public sealed class ElasticTrailSourceTests
     {
         // The outcome is read by exact equality on the orchestrator's templates, so they come from the
         // contract constants and are never spliced into the statement as text.
-        var handler = new ScriptedHandler(Ids(Good));
+        var handler = new ScriptedHandler(Totals());
 
         await Read(Source(handler));
 
@@ -82,60 +83,57 @@ public sealed class ElasticTrailSourceTests
     }
 
     [Fact]
-    public async Task ItReadsTheTrailsBack()
+    public async Task ItReadsTheTotalsBack()
     {
         // The good file reaches split-exporter on both branches; the bad extension fails at the fetcher.
-        var handler = new ScriptedHandler(Answer($"""["{Good}",1,2,2,0,0,0,0]""", $"""["{BadExt}",1,0,0,0,0,1,0]"""));
+        var tally = await Read(Source(new ScriptedHandler(Totals())));
 
-        var trails = await Read(Source(handler));
-
-        Assert.Equal(
-            [new ExecutionTrail(Good, Roots: 1, Reached: 2, EndCompleted: 2, EndFailed: 0, EndCancelled: 0, WayFailed: 0, WayCancelled: 0),
-             new ExecutionTrail(BadExt, Roots: 1, Reached: 0, EndCompleted: 0, EndFailed: 0, EndCancelled: 0, WayFailed: 1, WayCancelled: 0)],
-            trails);
-        Assert.Equal([new Contribution(1, 2, 0, 0), new Contribution(1, 0, 1, 0)], trails.Select(ReachRules.Count));
+        Assert.Equal(new SectionTally(Selected: 2, ReImported: 0, Reached: 1, EndedOnTheWay: 1, AnyReached: 1,
+            Input: 2, Output: 2, Failed: 1, Discarded: 0), tally);
+        Assert.Equal(0, tally.NoProvenEnd);
     }
 
     [Fact]
-    public async Task ItReadsRowsByColumnName()
+    public async Task ItReadsTheRowByColumnName()
     {
         const string shuffled = """
-            [{"name":"wayCancelled","type":"long"},{"name":"wayFailed","type":"long"},{"name":"endCancelled","type":"long"},
-             {"name":"endFailed","type":"long"},{"name":"endCompleted","type":"long"},{"name":"reached","type":"long"},
-             {"name":"roots","type":"long"},{"name":"attributes.ExecutionId","type":"keyword"}]
+            [{"name":"discarded","type":"long"},{"name":"failed","type":"long"},{"name":"output","type":"long"},
+             {"name":"input","type":"long"},{"name":"anyReached","type":"long"},{"name":"onWay","type":"long"},
+             {"name":"reachedExec","type":"long"},{"name":"reimported","type":"long"},{"name":"selected","type":"long"}]
             """;
-        var handler = new ScriptedHandler($$"""{"columns":{{shuffled}},"values":[[7,6,5,4,3,2,1,"{{Good}}"]]}""");
+        var handler = new ScriptedHandler($$"""{"columns":{{shuffled}},"values":[[9,8,7,6,5,4,3,2,30]]}""");
 
-        var trail = Assert.Single(await Read(Source(handler)));
-
-        Assert.Equal(new ExecutionTrail(Good, Roots: 1, Reached: 2, EndCompleted: 3, EndFailed: 4, EndCancelled: 5, WayFailed: 6, WayCancelled: 7), trail);
+        Assert.Equal(new SectionTally(Selected: 30, ReImported: 2, Reached: 3, EndedOnTheWay: 4, AnyReached: 5,
+            Input: 6, Output: 7, Failed: 8, Discarded: 9), await Read(Source(handler)));
     }
 
     [Fact]
-    public async Task AnEmptyAnswerIsNoTrails()
+    public async Task NothingSelectedReadsAsZeros()
     {
-        var handler = new ScriptedHandler(Answer());
+        // STATS with no BY over no rows answers one row: COUNT 0 and every SUM null
+        var handler = new ScriptedHandler(Answer("[0,null,null,null,null,null,null,null,null]"));
 
-        Assert.Empty(await Read(Source(handler)));
+        Assert.Equal(new SectionTally(0, 0, 0, 0, 0, 0, 0, 0, 0), await Read(Source(handler)));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(2)]
+    public async Task AnAnswerWithoutExactlyOneRowFails(int rows)
+    {
+        var body = Answer([.. Enumerable.Repeat("[2,0,1,1,1,2,2,1,0]", rows)]);
+
+        var ex = await Assert.ThrowsAsync<FailedException>(() => Read(Source(new ScriptedHandler(body))));
+
+        Assert.Contains($"{rows} rows", ex.Message, StringComparison.Ordinal);
     }
 
     [Fact]
     public async Task APartialAnswerFails()
     {
-        var body = Ids(Good).Insert(1, "\"is_partial\":true,");
+        var body = Totals().Insert(1, "\"is_partial\":true,");
 
         await Assert.ThrowsAsync<FailedException>(() => Read(Source(new ScriptedHandler(body))));
-    }
-
-    [Fact]
-    public async Task AnAnswerAtTheRowLimitFails()
-    {
-        // 10,000 rows is what a truncated answer looks like; counting it would under-report silently.
-        var ids = Enumerable.Range(0, TrailRecords.RowLimit).Select(_ => Guid.NewGuid()).ToArray();
-
-        var ex = await Assert.ThrowsAsync<FailedException>(() => Read(Source(new ScriptedHandler(Ids(ids)))));
-
-        Assert.Contains("10000", ex.Message, StringComparison.Ordinal);
     }
 
     [Fact]
