@@ -1,0 +1,76 @@
+# Handover 2026-12-14 (afternoon): Metrics fixes, Napole without a row limit, stale queue gauge
+
+Branch `feature/acto`. This work follows up `docs/HANDOVER-2026-12-14-processor-leak-load-test.md` §5; items #1–#5 there are now done.
+- **Pushed:** everything through `b28b4fab`.
+- **Not pushed:** `43f31bbe` (#5), plus this handover.
+- **Your own uncommitted edits** (Acto, analyst yaml, tools) are untouched. Where they shared files with mine, only my hunks were committed.
+
+## 1. Done and live on dev
+
+| # | What | Commits | Verified |
+|---|---|---|---|
+| 1 | **Metrics false "growing"** (see below) | e0725c73, 51617ac5, f37992fc, abdb3331, 2b354228 | replay of the 10× test, vitest, headed e2e 30–31 |
+| — | **Chip click** (see below) | 8e177292 | new e2e 31·D4 |
+| 2 | **Short times and Refresh spinner** (see below) | 38cbd7cf | vitest, e2e 30·M5 |
+| 3 | **Napole counts in ES** (see below) | 949bd7fc | live comparison: 225 windows, 64,215 executions, 0 mismatches; first live tick matched |
+| 4 | **The "slow drain" was not slow** (see below) | b28b4fab | importer batch logs and Kafka record timestamps |
+
+**#1, Metrics false "growing".** These changes stop bursty or standing queues from showing "never · growing", a red chip and "add a copy":
+- The waiting trend is now `deriv` of each minute's lowest depth.
+- A new reading, `waitingRise`, is the last minute's lowest count minus the highest of 4–5 minutes ago.
+- "Growing" now requires trend > 0 **and** rise > 0. If the rise reading is missing (less than 5 minutes of history), the trend alone decides.
+- A queue with messages waiting that is neither shrinking nor growing reads `steady · not shrinking`, in green.
+- The conclusion suggests another copy only when the problems include `busy`.
+
+The design is in `docs/superpowers/specs/2026-12-14-acto-metrics-burst-trend-design.md`.
+
+**Chip click.** Clicking an entrance chip picks its step and opens Processor › Metrics, without panning the board.
+
+**#2, short times and the Refresh spinner.**
+- Work avg, work p95 and queue wait p95 show one decimal from 1 s to 10 s (`2.9s`).
+- The conclusion's Refresh button shows the toolbar spinner, `◌ Refreshing…`.
+- The spec's rate examples now read `12/s` and `14/s`.
+
+**#3, Napole counts in ES.** The statement ends in a STATS with no BY, so it returns one row of totals (`SectionTally`) and has no 10,000-row limit.
+- The 10× windows of 14–15K executions now count correctly, in 0.7–2 s.
+- Processor row `d336a2e3` is now version 3.0.3, sourceHash `57727325…`.
+
+**#4, the drain.** The importer read at its ceiling, 1,500/min (6 × 250), the whole time. The feeds produced in bursts, and that made the lag slope look like ~400/min. Details are in the earlier handover, §3.
+
+Acto (`acto:local`) and Napole (`processor-napole:local`) are rolled out on dev. The Acto port-forward on `localhost:18083` was restarted in the background; re-run `kubectl -n skp port-forward svc/acto 18083:8080` if it's gone.
+
+## 2. #5, stale queue gauge: committed, NOT deployed (`43f31bbe`)
+
+**The fix:**
+- `QueueDepthMetrics.Forget(queue)` drops a queue's series.
+- `QueueDepthProbe` calls it for queues that left its list (`PruneState`, via its own `_reported` set).
+- It is also called on a broker 404 (new virtual `QueueStatsProbe.OnMissing`).
+- Other failures do not forget: an outage fails every queue at once.
+
+**Tests:** new `QueueDepthTests.AForgottenQueueStopsReporting`. I ran it in the SDK container together with `ProcessorHostWiringTests` (12/12).
+- `BothInstrumentsUseAnAnnotationUnitRatherThanOne` fails, and it did already: dev-machine-quirks records it as failing on `ef1e9a1e`.
+- I did not watch the new test fail before the fix.
+
+**Packaging:** Messaging.Transport 1.0.0 was repacked in place. The nupkg and the hash line in 20 `packages.lock.json` files are committed.
+
+**To roll out:**
+1. `git push`.
+2. **Orchestrator first.** It watches 32 queues, which is where the phantom "86 queued" came from, and it has no source-hash row to update.
+   - `docker build -f src/Orchestrator/Dockerfile -t orchestrator:local .` (check the image name in its k8s yaml).
+   - `docker save --platform linux/amd64 <img> | docker exec -i desktop-control-plane ctr -n k8s.io images import -`
+   - `kubectl -n skp rollout restart` the orchestrator.
+3. **Each processor** gets the fix only when its image is rebuilt.
+   - A rebuild changes its source hash, printed in the build log as `SourceHash (<Project>): <hash>`.
+   - PUT the new `sourceHash` (and bump `version`) on its row in `/api/v1/processors/{id}` **before** the rollout, or identity discovery retries forever. That's what was done for Napole today.
+4. BaseApi also runs a probe. Rebuild it when convenient.
+5. **Check:** delete or rename a test queue (or stop a workflow whose processor queue is removed). In Prometheus, `pipeline_queue_depth{queue="<it>"}` should vanish within a probe pass, instead of holding its last value.
+
+## 3. Left open / deferred
+- **Acto chip, small issues:**
+  - no keyboard access (`role=button` without `tabIndex` or Enter/Space);
+  - its `aria-label` hides the numbers and uses the step id;
+  - a link chip catches clicks and bend-drags on the few pixels of wire under it.
+- **A wording oddity:** "steady · not shrinking" can show next to an ↑ arrow (trend > 0, rise ≤ 0). The spec calls for exactly this.
+- **Two probes disagree on FileFetcher's queue:** FileFetcher's own probe reports 0 while the orchestrator's probes report about 20. The overlay takes the max; not investigated.
+- **Napole:** `ReachRules` + `ExecutionTrail` remain only as the C# reference (`SectionTally.Of`, used by the tests' fake source). The comparison script is in the session temp (`$TEMP/napole-agg/compare.py`) and is not kept; the method is recorded in the code comment in `ElasticTrailSource.cs`.
+- **The feed:** `simulate-endless-feed.py --start-serial 2100001` was still running at the start of the session.
