@@ -243,7 +243,9 @@ test('30 · M4 stale, no data and no Prometheus', async ({ page }) => {
   await waitLoaded(page);
   const calls = countModelCalls(page);
   await nextBoardPoll(page);
-  for (const c of await chipFaces(page)) {
+  const empties = await chipFaces(page);
+  expect(empties.length, 'the chips are there with no data, not gone').toBe(before.length);
+  for (const c of empties) {
     expect(c.text, `no data on ${c.step}`).toBe('––');
     expect(c.tones).toEqual(['grey', 'grey']);
   }

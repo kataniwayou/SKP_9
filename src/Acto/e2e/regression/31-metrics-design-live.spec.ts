@@ -3,14 +3,14 @@ import { resolve } from 'node:path';
 import type { Page } from '@playwright/test';
 import { test, expect } from '../fixtures';
 import {
-  EXPANDER, allSteps, dragBy, drawWire, flowPos, openAt, openFitted, outLine, pickStep, save, selectWorkflowAlone, showStep, stNode, toolbar,
+  EXPANDER, allSteps, clickEmptyBoard, dragBy, drawWire, flowPos, openAt, openFitted, outLine, pickStep, save, selectWorkflowAlone, showStep, stNode, toolbar,
   waitLoaded, wireEdge,
 } from '../helpers';
 import { setMetrics } from '../layersMenu';
 import { chipFor, chipOf, chips, chipText, nextBoardPoll } from '../metrics';
 import { oracle } from '../prom';
 import { seed } from '../seed';
-import { getJson, type Row } from '../stack';
+import { getJson, stopAndWait, type Row } from '../stack';
 
 // Regression 31 (user, 2026-12-14): the Metrics overlay blocks nothing (spec §2.1) and sits where it should on real cards.
 //   D1. every design action with Metrics on, on e2e- rows: pick, toolbar under the chips, copy/paste a draft (no chip),
@@ -37,11 +37,12 @@ const writeEvidence = () => {
 const chipMap = (page: Page) => chips(page).evaluateAll((cs) => cs.map((c) => `${c.getAttribute('data-step')}→${c.getAttribute('data-processor')}`).sort());
 
 /** e2e-r31-wf → s1 (archive-expander, as spec 29), and s2 on the same processor in no workflow: an expander's output is
- *  not an expander's input, so the two are not wired (Start would refuse the edge). */
+ *  not an expander's input, so the two are not wired (Start would refuse the edge). s1 stands 40 px after the triangle (120
+ *  wide), under the 60 px that raises a chip (spec §5.2), so a running s1's chip sits over the gap beside its toolbar. */
 async function seedChain() {
   return seed({
     steps: [
-      { key: 's1', name: `${P}-s1`, at: { x: 300, y: 60 }, processor: EXPANDER },
+      { key: 's1', name: `${P}-s1`, at: { x: 200, y: 60 }, processor: EXPANDER },
       { key: 's2', name: `${P}-s2`, at: { x: 600, y: 60 }, processor: EXPANDER },
     ],
     payloads: [{ key: 'p1', step: 's1', payload: '{"maxDepth": 2}' }],
@@ -59,12 +60,9 @@ test('31 · D1 every design action works with Metrics on', async ({ page }) => {
   await expect(chipOf(page, id.s1!), 'a stopped workflow has no chip').toHaveCount(0);
   await expect(chipOf(page, id.s2!)).toHaveCount(0);
 
-  // the toolbar is not under a chip: Copy is the element at its own centre
+  // copy and paste a draft (the toolbar under a chip is checked in D2, on a running step whose chip is raised)
   await pickStep(page, id.s1!);
   const copy = toolbar(page, 'step').getByRole('button', { name: 'Copy' });
-  const b = (await copy.boundingBox())!;
-  expect(await page.evaluate(([x, y]) => document.elementFromPoint(x!, y!)?.closest('button')?.textContent ?? null, [b.x + b.width / 2, b.y + b.height / 2]))
-    .toBe('Copy');
   await copy.click();
   await expect(outLine(page, 'Copied 1 step')).toHaveCount(1);
   const before = await allSteps(page).count();
@@ -109,31 +107,57 @@ test('31 · D2 Start makes a chip, Stop takes it away', async ({ page }) => {
   await nextBoardPoll(page);
   const realChips = await chipMap(page);
 
-  await selectWorkflowAlone(page, id.wf!);
-  await toolbar(page, 'workflow').getByRole('button', { name: '▶ Start' }).click();
-  await expect(outLine(page, `${P}-wf: Start requested`)).toHaveCount(1);
-  await expect(chipOf(page, id.s1!)).toHaveCount(1, { timeout: 30_000 });
-  await expect(chipOf(page, id.s2!), 's2 is in no workflow: no chip').toHaveCount(0);
-  // its numbers are the processor's (shared with the real chain's expander): as Prometheus says at the poll
-  let match: unknown = null;
+  // a failure after Start must not leave the e2e- workflow firing into the real archive-expander
   const tries: unknown[] = [];
-  for (let i = 0; i < 3 && !match; i++) {
-    const t = await nextBoardPoll(page);
-    const pid = (await chipOf(page, id.s1!).getAttribute('data-processor'))!;
-    const [ui, o] = await Promise.all([chipText(chipOf(page, id.s1!)), oracle(pid, t)]);
-    const { raised: _r, ...got } = ui;
-    tries.push({ t, got, want: chipFor(o) });
-    if (JSON.stringify(got) === JSON.stringify(chipFor(o))) match = { t, got };
-  }
-  expect(match, `the e2e- step's chip matches Prometheus: ${JSON.stringify(tries)}`).not.toBeNull();
+  const hits: { name: string; meets: boolean }[] = [];
+  let match: unknown = null, chipBox: unknown = null;
+  try {
+    await selectWorkflowAlone(page, id.wf!);
+    await toolbar(page, 'workflow').getByRole('button', { name: '▶ Start' }).click();
+    await expect(outLine(page, `${P}-wf: Start requested`)).toHaveCount(1);
+    await expect(chipOf(page, id.s1!)).toHaveCount(1, { timeout: 30_000 });
+    await expect(chipOf(page, id.s2!), 's2 is in no workflow: no chip').toHaveCount(0);
+    // its numbers are the processor's (shared with the real chain's expander): as Prometheus says at the poll
+    for (let i = 0; i < 3 && !match; i++) {
+      const t = await nextBoardPoll(page);
+      const pid = (await chipOf(page, id.s1!).getAttribute('data-processor'))!;
+      const [ui, o] = await Promise.all([chipText(chipOf(page, id.s1!)), oracle(pid, t)]);
+      const { raised: _r, ...got } = ui;
+      tries.push({ t, got, want: chipFor(o) });
+      if (JSON.stringify(got) === JSON.stringify(chipFor(o))) match = { t, got };
+    }
+    expect(match, `the e2e- step's chip matches Prometheus: ${JSON.stringify(tries)}`).not.toBeNull();
 
-  await selectWorkflowAlone(page, id.wf!);
-  await toolbar(page, 'workflow').getByRole('button', { name: '■ Stop' }).click();
-  await expect.poll(async () => (await getJson<string[]>('/orchestration/live')).includes(id.wf!), { timeout: 60_000 }).toBe(false);
-  await expect(chipOf(page, id.s1!), 'stopped: no chip').toHaveCount(0, { timeout: 15_000 });
-  await expect(chipOf(page, id.s2!)).toHaveCount(0);
-  expect(await chipMap(page), 'the real chips are as they were').toEqual(realChips);
-  evidence.d2 = { tries, match };
+    // the chip blocks nothing (spec §2.1): no chip or leader takes the pointer; and s1's raised chip, over the gap beside the
+    // triangle, stays clear of the picked step's toolbar (spec §5.2): no button's box meets the chip's
+    await expect(chipOf(page, id.s1!), 's1 is 40 px after the triangle: its chip is raised').toHaveAttribute('data-raised', 'true');
+    const catching = await page.locator('[data-testid="entrance-chip"], .chip-leader')
+      .evaluateAll((els) => els.filter((e) => getComputedStyle(e).pointerEvents !== 'none').map((e) => e.getAttribute('data-step')));
+    expect(catching, 'chips and leaders that take the pointer').toEqual([]);
+    await clickEmptyBoard(page);
+    await pickStep(page, id.s1!);
+    const buttons = toolbar(page, 'step').getByRole('button');
+    await expect(buttons.first()).toBeVisible();
+    const c = (await chipOf(page, id.s1!).boundingBox())!;
+    chipBox = c;
+    for (const btn of await buttons.all()) {
+      const name = (await btn.innerText()).trim();
+      const b = (await btn.boundingBox())!;
+      const meets = b.x < c.x + c.width && c.x < b.x + b.width && b.y < c.y + c.height && c.y < b.y + b.height;
+      hits.push({ name, meets });
+      expect(meets, `the toolbar's ${name} is clear of the raised chip`).toBe(false);
+    }
+
+    await selectWorkflowAlone(page, id.wf!);
+    await toolbar(page, 'workflow').getByRole('button', { name: '■ Stop' }).click();
+    await expect.poll(async () => (await getJson<string[]>('/orchestration/live')).includes(id.wf!), { timeout: 60_000 }).toBe(false);
+    await expect(chipOf(page, id.s1!), 'stopped: no chip').toHaveCount(0, { timeout: 15_000 });
+    await expect(chipOf(page, id.s2!)).toHaveCount(0);
+    expect(await chipMap(page), 'the real chips are as they were').toEqual(realChips);
+  } finally {
+    if ((await getJson<string[]>('/orchestration/live')).includes(id.wf!)) await stopAndWait(id.wf!).catch(() => null);
+  }
+  evidence.d2 = { tries, match, toolbar: hits, chipBox };
   writeEvidence();
 });
 
@@ -176,5 +200,7 @@ test('31 · D3 the chip sits 6px before a real entrance handle', async ({ page }
   writeEvidence();
   expect(rows.length, 'at least one chip measured on screen').toBeGreaterThan(0);
   const c = (await chipOf(page, first).boundingBox())!;
-  await page.screenshot({ path: resolve(process.cwd(), 'test-results', 'regression-31-chips.png'), clip: { x: Math.max(0, c.x - 260), y: Math.max(0, c.y - 160), width: 760, height: 380 } });
+  const shot = { x: Math.max(0, c.x - 260), y: Math.max(0, c.y - 160), width: 760, height: 380 };
+
+  await page.screenshot({ path: resolve(process.cwd(), 'test-results', 'regression-31-chips.png'), clip: shot });
 });

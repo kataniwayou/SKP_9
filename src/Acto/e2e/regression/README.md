@@ -68,6 +68,7 @@ Plan: `docs/superpowers/plans/2026-12-14-acto-metrics-e2e.md`. Live only, and me
 | Both specs headed, with the feed | `npm run e2e:metrics` |
 | One spec or test | `npm run e2e:metrics -- e2e/regression/31-metrics-design-live.spec.ts`, `npm run e2e:metrics -- -g "M4\|M5"` |
 | You run the feed yourself | `npm run e2e:metrics -- --no-feed` |
+| A run killed outright | the feed dies on its next write; the next run's preflight also stops any feed whose pid is in `%TEMP%\acto-e2e-feed.pid` |
 | No chat model | `npm run e2e:metrics -- --no-model` (M5 then checks the "not configured" message) |
 
 What it needs: BaseAPI on `localhost:18080` and Prometheus on `localhost:19090` (the forwards from
@@ -88,7 +89,7 @@ What it needs: BaseAPI on `localhost:18080` and Prometheus on `localhost:19090` 
 
 | # | Spec rule | Pinned by |
 |---|---|---|
-| MO1 | §2.1 blocks nothing: pick, toolbar under the chips (`elementFromPoint`), copy/paste, move, wire, delete, undo, redo, push, Start/Stop | 31 · D1, D2 |
+| MO1 | §2.1 blocks nothing: pick, copy/paste, move, wire, delete, undo, redo, push, Start/Stop; no chip or leader takes the pointer; a running step's raised chip (40 px after its triangle) is clear of its toolbar | 31 · D1, D2 |
 | MO2 | §2.2, §5.1 saved state only: chips exactly on the `.running` cards, all reached by a live workflow (BaseAPI); none on a draft, a stopped workflow, a step in no workflow; Start adds them, Stop removes them | 30 · M1; 31 · D1, D2 |
 | MO3 | §2.3, §4.1 availability: `/prom/-/ready` 503 disables the tick with its reason; a stored "on" counts 0 and can be cleared; the route's allow-list | 30 · M4, M0 |
 | MO4 | §2.4, §7 stale: last values kept, grey, `STALE SINCE`, no dots, Refresh disabled; live again after | 30 · M4 |

@@ -8,7 +8,7 @@
 // 4. The feed is stopped whatever happens. Its output: <temp>/acto-e2e-feed.log (Playwright empties test-results/ as it starts).
 // Plan: docs/superpowers/plans/2026-12-14-acto-metrics-e2e.md (Task 2).
 import { spawn, spawnSync } from 'node:child_process';
-import { createWriteStream } from 'node:fs';
+import { createWriteStream, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -74,18 +74,31 @@ async function consumedRate() {
   return Number(body.data.result[0]?.value[1] ?? 0);
 }
 
+/** Where the running feed's pid is kept, so a run killed too hard to clean up is cleaned up by the next one's preflight. */
+const PID_FILE = resolve(tmpdir(), 'acto-e2e-feed.pid');
+function killTree(pid) {
+  if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore' });
+  else try { process.kill(pid, 'SIGINT'); } catch { /* gone */ }
+}
 function stop(child) {
-  if (!child || child.exitCode !== null) return;
-  if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
-  else child.kill('SIGINT');
+  if (child && child.exitCode === null && child.signalCode === null) killTree(child.pid);
+  try { unlinkSync(PID_FILE); } catch { /* none */ }
+}
+/** A feed a previous run left behind (the runner was killed outright): stopped before this run starts its own. */
+function stopLeftover() {
+  let pid;
+  try { pid = Number(readFileSync(PID_FILE, 'utf8').trim()); } catch { return; }
+  try { process.kill(pid, 0); say(`stopping a feed a previous run left running (pid ${pid})`); killTree(pid); } catch { /* not running */ }
+  try { unlinkSync(PID_FILE); } catch { /* none */ }
 }
 
+stopLeftover();
 const ok = await preflight();
 if (preflightOnly || !ok) process.exit(ok ? 0 : 1);
 
 let feed = null;
-const cleanUp = () => stop(feed);
-process.on('SIGINT', () => { cleanUp(); process.exit(130); });
+const cleanUp = () => { stop(feed); feed = null; };
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGBREAK', 'SIGHUP']) process.on(sig, () => { cleanUp(); process.exit(130); });
 process.on('exit', cleanUp);
 
 if (!noFeed) {
@@ -95,6 +108,7 @@ if (!noFeed) {
   const serial = String(100000 + (Math.floor(Date.now() / 1000) % 900000));
   feed = spawn(python, [...feedCommand(), '--interval', '7.5', '--no-wipe', '--start-serial', serial], { cwd: REPO, stdio: ['ignore', 'pipe', 'pipe'] });
   feed.stdout.pipe(log); feed.stderr.pipe(log);
+  writeFileSync(PID_FILE, String(feed.pid));
   feed.on('exit', (code) => say(`the feed stopped (${code})`));
   say(`the feed runs (pid ${feed.pid}, serial ${serial}, log ${logPath}); warming up ${warmS}s`);
   await sleep(warmS * 1000);
@@ -114,7 +128,7 @@ function modelEnv() {
   if (names.every((n) => process.env[n])) { say('model: from this environment'); return {}; }
   const got = {};
   for (const n of names) {
-    const r = spawnSync('kubectl', ['-n', 'skp', 'exec', 'deploy/acto', '--', 'printenv', n], { encoding: 'utf8' });
+    const r = spawnSync('kubectl', ['-n', 'skp', 'exec', 'deploy/acto', '--', 'printenv', n], { encoding: 'utf8', timeout: 20_000 });
     if (r.status !== 0 || !r.stdout.trim()) { say('model: not configured (the acto pod has no KIMI_*); the conclusion asserts "not configured"'); return {}; }
     got[n] = r.stdout.trim();
   }
