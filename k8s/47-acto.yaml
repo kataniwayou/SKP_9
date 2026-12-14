@@ -67,6 +67,9 @@ spec:
             - name: KIMI_API_KEY
               valueFrom:
                 secretKeyRef: { name: skp-dev-secrets, key: KIMI_API_KEY, optional: true }
+            # The Metrics overlay's Prometheus for nginx's /prom/ route (GET of the query endpoints only). Empty: 503.
+            - name: PROMETHEUS_URL
+              value: "http://prometheus:9090"
           startupProbe:
             httpGet: { path: /healthz, port: 8080 }
             initialDelaySeconds: 2

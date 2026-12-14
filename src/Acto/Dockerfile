@@ -30,8 +30,8 @@ FROM ${NGINX_IMAGE}
 # BaseApi's address (env BASEAPI_URL, 2026-10-18; k8s/47-acto.yaml): scheme, host and port only, looked up when nginx
 # starts; the default is the cluster's service.
 ENV BASEAPI_URL="http://baseapi-service:8080" \
-    KIMI_API_KEY=""     KIMI_BASE_URL=""     KIMI_MODEL_ID=""     NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1 \
-    NGINX_ENVSUBST_FILTER="^(BASEAPI_URL|KIMI_API_KEY|KIMI_BASE_URL|KIMI_MODEL_ID|NGINX_LOCAL_RESOLVERS)$"
+    KIMI_API_KEY=""     KIMI_BASE_URL=""     KIMI_MODEL_ID=""     PROMETHEUS_URL=""     NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1 \
+    NGINX_ENVSUBST_FILTER="^(BASEAPI_URL|KIMI_API_KEY|KIMI_BASE_URL|KIMI_MODEL_ID|PROMETHEUS_URL|NGINX_LOCAL_RESOLVERS)$"
 COPY src/Acto/nginx.conf /etc/nginx/templates/default.conf.template
 COPY --from=build /app/dist /usr/share/nginx/html
 EXPOSE 8080
