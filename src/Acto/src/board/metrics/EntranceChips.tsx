@@ -1,4 +1,4 @@
-import { Fragment, useMemo, type MouseEvent, type PointerEvent } from 'react';
+import { Fragment, useMemo, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react';
 import { useStore, type Node } from '@xyflow/react';
 import { chipTones, type ChipTone, type Readings } from '../../metrics/derive';
 import { chipNumber, rate } from '../../metrics/format';
@@ -66,9 +66,14 @@ export function EntranceChips({ metrics, steps, onOpen }: EntranceChipsProps) {
             <div className={onOpen ? 'entrance-chip link nodrag nopan' : 'entrance-chip'} data-testid="entrance-chip" data-step={stepId}
               data-processor={processorId} {...(place.raised ? { 'data-raised': 'true' } : {})} style={{ left: place.x, top: place.y }}
               {...(onOpen ? {
-                role: 'button', title: 'Open Metrics', 'aria-label': `Open Metrics of step ${stepId}`,
+                role: 'button', tabIndex: 0, title: 'Open Metrics', 'aria-label': `Open Metrics of step ${stepId}`,
                 onPointerDown: (e: PointerEvent) => e.stopPropagation(),
                 onClick: (e: MouseEvent) => { e.stopPropagation(); onOpen(stepId); },
+                // a native button's keys: Enter or Space opens; the board never sees them (Space would pan, Enter pick)
+                onKeyDown: (e: KeyboardEvent) => {
+                  if (e.key !== 'Enter' && e.key !== ' ') return;
+                  e.preventDefault(); e.stopPropagation(); onOpen(stepId);
+                },
               } : {})}>
               <span className={`chip-waiting tone-${face.tones.waiting}`}>{face.waiting}</span>
               <span className="chip-hair" />

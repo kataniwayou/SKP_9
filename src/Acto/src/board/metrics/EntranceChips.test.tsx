@@ -82,6 +82,27 @@ describe('EntranceChips', () => {
     show();
     expect(chipOf('fetch')).not.toHaveClass('link');
     expect(chipOf('fetch')!.getAttribute('role')).toBeNull();
+    expect(chipOf('fetch')!.hasAttribute('tabindex')).toBe(false);
+  });
+  it('a link chip is reached with Tab and opens on Enter or Space, without the board seeing the key', () => {
+    const onOpen = vi.fn(); const onPick = vi.fn(); const boardKey = vi.fn();
+    show({ onOpen, onPick });
+    document.addEventListener('keydown', boardKey);
+    const c = chipOf('expand')!;
+    expect(c.tabIndex).toBe(0);
+    c.focus();
+    expect(document.activeElement).toBe(c);
+    const enter = fireEvent.keyDown(c, { key: 'Enter' });
+    expect(onOpen).toHaveBeenLastCalledWith('expand');
+    const space = fireEvent.keyDown(c, { key: ' ' });
+    expect(onOpen).toHaveBeenCalledTimes(2);
+    expect(enter).toBe(false); // default prevented: no form submit or page scroll
+    expect(space).toBe(false);
+    fireEvent.keyDown(c, { key: 'a' });
+    expect(onOpen).toHaveBeenCalledTimes(2);
+    expect(boardKey).toHaveBeenCalledTimes(1); // only the 'a'
+    expect(onPick).not.toHaveBeenCalled();
+    document.removeEventListener('keydown', boardKey);
   });
 
   describe('chips shown', () => {
