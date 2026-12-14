@@ -1,11 +1,11 @@
 # Handover 2026-12-14: build the Acto Metrics overlay
 
 **Branch:** feature/acto. The design is finished and approved; the plan is built (see Status below).
-**Next action:** run the plan with **superpowers:subagent-driven-development**. The user chose this: a fresh implementer for each task, a reviewer after each one, then a review of the whole branch.
+**Next action:** deploy to dev once the user approves (`kubectl apply -f k8s/47-acto.yaml` and the Acto image rollout), then the live checks in Status below.
 
 ## Status: built (all 11 tasks)
 
-**Commits:** `fb6d785b..9eb0e087` plus the Task 11 commits after it. Whole check passed: 110 test files, 1355 tests, `tsc --noEmit` and `npm run build` clean, on the working tree and on a clean checkout of HEAD.
+**Commits:** `fb6d785b..4b619b05`. Whole check passed: 110 test files, 1355 tests, `tsc --noEmit` and `npm run build` clean, on the working tree and on a clean checkout of HEAD.
 
 **Changed after review:**
 - `PROMETHEUS_URL` is the fully qualified `http://prometheus.skp.svc.cluster.local:9090` (nginx's variable `proxy_pass` needs it); the spec says so in §4.1.
