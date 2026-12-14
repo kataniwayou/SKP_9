@@ -34,6 +34,16 @@ export function chipWorkflowsOf(saved: BoardState, live: (workflowId: Id) => Liv
   });
 }
 
+/**
+ * Whether Metrics shows under Processor (spec §6.1): the overlay is on (`steps` given) and some chip step runs the
+ * processor. The Inspector and the chat's read_selection both ask this.
+ */
+export function hasChip(steps: ReadonlyMap<Id, Id> | null | undefined, processorId: Id | null): boolean {
+  if (!steps || processorId === null) return false;
+  for (const p of steps.values()) if (p === processorId) return true;
+  return false;
+}
+
 /** The processors with a chip, each once, in first-seen order: the board poll's id list. */
 export function chipProcessorIds(steps: ReadonlyMap<Id, Id>): string[] {
   return [...new Set(steps.values())];

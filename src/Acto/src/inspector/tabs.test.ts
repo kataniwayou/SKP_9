@@ -102,14 +102,14 @@ describe("stepTabsOf (Step's children, rule 3)", () => {
 
 describe("processorTabsOf (Processor's children)", () => {
   it('a schema tab per slot holding a schema, in slot order; no Processor child', () => {
-    const subs = processorTabsOf(withSlots, 'p1');
+    const subs = processorTabsOf(withSlots, 'p1', false);
     expect(subs.map((t) => t.id)).toEqual(['schema:input', 'schema:config']);
     expect(subs.map((t) => t.label)).toEqual(['Input schema', 'Config schema']);
   });
   it('no schemas, no processor or an unknown one: none', () => {
-    expect(processorTabsOf(b, 'p1')).toEqual([]);
-    expect(processorTabsOf(b, null)).toEqual([]);
-    expect(processorTabsOf(b, 'gone')).toEqual([]);
+    expect(processorTabsOf(b, 'p1', false)).toEqual([]);
+    expect(processorTabsOf(b, null, false)).toEqual([]);
+    expect(processorTabsOf(b, 'gone', false)).toEqual([]);
   });
   it('metricsOn: Metrics last, after Config schema; off: no Metrics tab', () => {
     expect(processorTabsOf(withSlots, 'p1', true).map((t) => t.label)).toEqual(['Input schema', 'Config schema', 'Metrics']);
@@ -133,7 +133,7 @@ describe('activeTab, activeChild, chooseTab, chooseChild', () => {
   const s = sel(wfPick('daily'), step('fetch'));
   const tabs = tabsOf(s, b, noGhosts);
   const kids = stepTabsOf(s, b, 'fetch');
-  const schemaKids = processorTabsOf(withSlots, 'p1');
+  const schemaKids = processorTabsOf(withSlots, 'p1', false);
   it('a new pick: Step, no child', () => {
     expect(activeTab(tabs, 'st:fetch', null)).toBe('step');
     expect(activeChild(kids, 'st:fetch', 'step', null)).toBeNull();
@@ -191,7 +191,7 @@ describe('schema and processor picks', () => {
   it('a schema pick gives the Schema tab; a processor pick gives Processor with its slot child tabs', () => {
     expect(tabsOf(sel({ kind: 'schema', id: 's-cfg' }), full, noGhosts)).toEqual([{ id: 'schema', label: 'Schema' }]);
     expect(tabsOf(sel({ kind: 'processor', id: 'p1' }), full, noGhosts)).toEqual([{ id: 'stepless', label: 'Processor' }]);
-    expect(processorTabsOf(full, 'p1').map((t) => t.id)).toEqual(['schema:input', 'schema:config']);
+    expect(processorTabsOf(full, 'p1', false).map((t) => t.id)).toEqual(['schema:input', 'schema:config']);
     expect(tabsOf(sel({ kind: 'schema', id: 'gone' }), full, noGhosts)).toEqual([]);
   });
 });

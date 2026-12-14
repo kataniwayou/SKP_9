@@ -95,7 +95,8 @@ export function MetricsTab({ processorId, processorName, version, metrics, usage
     return () => ctrl.abort();
   }, [processorId, state, live, at, seriesFetch]);
 
-  const head = `METRICS · ${state === 'stale' ? `STALE SINCE ${clock(staleSince ?? at)}` : `LIVE ${clock(at)}`} · EVERY ${intervalS}S · LAST 15 MIN`;
+  const when = state === 'stale' ? `STALE SINCE ${clock(staleSince ?? at)}` : state === 'live' ? `LIVE ${clock(at)}` : NONE;
+  const head = `METRICS · ${when} · EVERY ${intervalS}S · LAST 15 MIN`;
   const copies = r ? `${plural(r.copies, 'copy', 'copies')} running` : 'no copies reporting';
   const used = usageLine(usage);
   const d = r ? derive(r) : null;

@@ -16,7 +16,7 @@ import { orphanCount, schemaStates, steplessProcessors } from './design/schemaSt
 import { SelectionBar } from './board/SelectionBarView';
 import { toolbarFor } from './board/Toolbar';
 import type { BoardView } from './board/toFlow';
-import { chipProcessorIds, chipStepsOf, chipWorkflowsOf } from './board/metrics/chipSteps';
+import { chipProcessorIds, chipStepsOf, chipWorkflowsOf, hasChip } from './board/metrics/chipSteps';
 import { menuRows, pickVisible, revealFor, showCounts, visibleOf } from './board/visible';
 import { hueOf } from './board/hues';
 import { dropLoneGhostTicks, isDefault, readShown, reconcile, setCaches, setSchemas, setWorkflows, withGroups, writeShown, type Shown } from './shell/shown';
@@ -153,6 +153,9 @@ export function App(props: AppProps) {
   const inspectorMetrics = useMemo(() => (layers.metrics
     ? { state: metrics, steps: chipSteps, intervalS: layers.intervalS, workflows: chipWorkflowsOf(store.base(), (wf) => statusOf(liveState, wf), chipSteps) }
     : null), [layers.metrics, layers.intervalS, metrics, chipSteps, store, liveState, tick]);
+  // the chat's read_selection asks the Inspector's own rule (Metrics under Processor) of the steps shown now
+  const chipStepsRef = useRef<ReadonlyMap<string, string> | null>(null);
+  chipStepsRef.current = inspectorMetrics ? inspectorMetrics.steps : null;
   const changeLayers = useCallback((l: Layers) => { setLayersState(l); writeLayers(storage, l); }, [storage]);
   const shownRef = useRef(shown);
   const schemasOn = shown.shownSchemas.length > 0;
@@ -521,6 +524,7 @@ export function App(props: AppProps) {
     store, api, output, live, session, newId, ghosts: ghostStore,
     processors: () => Object.values(store.state().processors),
     caches: () => Object.values(store.state().caches),
+    metricsOn: (processorId) => hasChip(chipStepsRef.current, processorId),
     commands: {
       focus,
       setPicks: (picks) => setSelection(withPicks(selRef.current, picks)),

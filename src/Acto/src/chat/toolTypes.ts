@@ -40,7 +40,9 @@ export interface ActoCommands {
 export interface ToolContext { store: BoardStore; api: StudioApi; output: OutputStore; live: LiveStore;
   commands: ActoCommands; processors(): Processor[]; caches(): CacheRow[]; session: Storage | null; newId: () => Id;
   /** The page's ghosts, for the chat's Save to remap their ids (saveBoard's `ghosts`). */
-  ghosts?: GhostStore }
+  ghosts?: GhostStore;
+  /** Whether the Inspector shows Metrics under this processor (overlay on, processor has a chip); absent: never. */
+  metricsOn?: (processorId: string) => boolean }
 
 /** What a tool run came to: an answer for the model and the chat, or a question for the user first. */
 export type ToolOutcome =

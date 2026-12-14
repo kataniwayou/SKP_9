@@ -6,6 +6,7 @@ import type { BoardState, ItemRef, Slot } from '../design/board';
 import type { BoardStore } from '../design/boardStore';
 import type { GhostStore } from '../design/ghosts';
 import { useLive, useLiveStore } from '../live/LiveContext';
+import { hasChip } from '../board/metrics/chipSteps';
 import { statusOf } from '../live/liveState';
 import { rankOf, usageOf, waitsOf, type RankWorkflow } from '../metrics/rank';
 import type { MetricsState, ProcessorMetrics } from '../metrics/useMetrics';
@@ -38,17 +39,16 @@ export interface InspectorMetrics {
 }
 
 /** Metrics shows under Processor while the overlay is on and the processor has a chip (spec §6.1). */
-const metricsOn = (m: InspectorMetrics | null | undefined, processorId: string | null): boolean =>
-  !!m && processorId !== null && [...m.steps.values()].includes(processorId);
+const metricsOn = (m: InspectorMetrics | null | undefined, processorId: string | null): boolean => hasChip(m?.steps, processorId);
 
-/** Before the first poll answers a processor has no reading yet. */
-const notYet = (): ProcessorMetrics => ({ state: 'nodata', readings: null, at: Date.now(), staleSince: null });
+/** Before the first poll answers a processor has no reading yet: no data, with no time (the header shows –, spec §7). */
+const NOT_YET: ProcessorMetrics = { state: 'nodata', readings: null, at: 0, staleSince: null };
 
 function MetricsChild({ state, processorId, m }: { state: BoardState; processorId: string; m: InspectorMetrics }) {
   const p = state.processors[processorId];
   if (!p) return null;
   return (
-    <MetricsTab processorId={processorId} processorName={p.name} version={p.version} metrics={m.state.byProcessor.get(processorId) ?? notYet()}
+    <MetricsTab processorId={processorId} processorName={p.name} version={p.version} metrics={m.state.byProcessor.get(processorId) ?? NOT_YET}
       usage={usageOf(processorId, m.workflows)} rank={rankOf(processorId, m.workflows, waitsOf(m.state))} intervalS={m.intervalS}
       conclusion={null} {...(m.series ? { series: m.series } : {})} />
   );

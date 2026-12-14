@@ -114,6 +114,8 @@ describe('MetricsTab (spec §6.2)', () => {
   });
   it('no data: – everywhere, no reading, no rank line', () => {
     render(tab(pm(null, 'nodata'), { rank: null }));
+    expect(screen.getByText('METRICS · – · EVERY 15S · LAST 15 MIN')).toBeTruthy();
+    expect(screen.queryByText(/LIVE/)).toBeNull();
     expect(screen.getAllByText('no reading for this processor')).toHaveLength(2);
     for (const name of ['Wait for a new message', 'Backlog empties in', 'Keeping up', 'Busy', 'Parked', 'Failed sends', 'Memory', 'Restarts', 'Gate']) {
       expect(within(rowOf(name)).getByText('–')).toBeTruthy();
@@ -180,6 +182,14 @@ describe('Metrics under Processor in the Inspector (spec §6.1)', () => {
     ui.rerender(null);
     expect(childNames('Processor')).toEqual([]);
     expect(screen.queryByText(/^METRICS · /)).toBeNull();
+  });
+  it('before the first poll answers: no data, no live time', () => {
+    const m = on([['fetch', 'p1']]);
+    inspector({ ...m, state: { available: true, byProcessor: new Map() } });
+    fireEvent.click(topTab('Processor'));
+    fireEvent.click(childTab('Processor', 'Metrics'));
+    expect(screen.getByText('METRICS · – · EVERY 15S · LAST 15 MIN')).toBeTruthy();
+    expect(screen.getAllByText('no reading for this processor')).toHaveLength(2);
   });
   it('no chip on the processor: no Metrics tab', () => {
     inspector(on([['fetch', 'p9']]));

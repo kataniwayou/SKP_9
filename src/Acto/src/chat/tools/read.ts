@@ -211,7 +211,8 @@ const readSelection: ToolDef = {
     if (focus.kind !== 'step') return json({ selected: picked, inspector: { tabs } }, `read selection (${picked.length})`);
     const step = b.steps[focus.id];
     const stepChildren = stepTabsOf(sel, b, focus.id);
-    const processorChildren = processorTabsOf(b, step?.processorId ?? null).map((c) => c.label);
+    const pid = step?.processorId ?? null;
+    const processorChildren = processorTabsOf(b, pid, pid !== null && (ctx.metricsOn?.(pid) ?? false)).map((c) => c.label);
     const shown = stepChildren.map((c) => {
       const wf = c.id.slice('assignment:'.length);
       const a = assignmentsOf(b, wf).find((x) => x.stepId === focus.id);

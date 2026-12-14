@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { LiveStatus } from '../../api/liveStatus';
 import { scheduledBoard } from '../../design/boardFixtures';
-import { chipStepsOf, chipWorkflowsOf } from './chipSteps';
+import { chipStepsOf, chipWorkflowsOf, hasChip } from './chipSteps';
 
 const runs = (...ids: string[]) => (wf: string): LiveStatus => (ids.includes(wf) ? 'running' : 'stopped');
 
@@ -23,5 +23,15 @@ describe('chipWorkflowsOf (rank and usage of the Metrics tab)', () => {
     const b = scheduledBoard();
     const live = runs('daily');
     expect(chipWorkflowsOf(b, live, new Map())).toEqual([]);
+  });
+});
+
+describe('hasChip (Metrics under Processor, spec §6.1)', () => {
+  it('a processor with a chip step; none with the overlay off (null) or no processor', () => {
+    const steps = new Map([['fetch', 'p1']]);
+    expect(hasChip(steps, 'p1')).toBe(true);
+    expect(hasChip(steps, 'p2')).toBe(false);
+    expect(hasChip(null, 'p1')).toBe(false);
+    expect(hasChip(steps, null)).toBe(false);
   });
 });

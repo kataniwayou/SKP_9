@@ -95,7 +95,7 @@ export function stepTabsOf(sel: SelectionState, b: BoardState, stepId: string): 
  * Processor's children: a schema tab per slot of the processor that holds a schema, then Metrics when `metricsOn` (the
  * caller's rule: the overlay is on and the processor has a chip, Metrics overlay §6.1). Empty: none, or no such processor.
  */
-export function processorTabsOf(b: BoardState, processorId: string | null, metricsOn = false): ChildTab[] {
+export function processorTabsOf(b: BoardState, processorId: string | null, metricsOn: boolean): ChildTab[] {
   const p = processorId === null ? undefined : b.processors[processorId];
   if (!p) return [];
   const schemas = SLOTS.flatMap((slot): ChildTab[] => (p[SLOT_FIELD[slot]] !== null ? [{ id: `schema:${slot}`, label: SLOT_LABEL[slot] }] : []));
