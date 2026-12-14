@@ -19,11 +19,28 @@ const aiConfig: Plugin = {
   },
 };
 
+// The Metrics overlay's Prometheus (2026-12-14), as nginx.conf's /prom/ route: only GET, and only the readiness probe and the
+// instant/range query endpoints; any other path under /prom/ is 404, any other method 405 (the proxy below forwards the rest,
+// /prom stripped). SKP_PROM points it elsewhere; by default the port-forward of tools/dev-up-after-restart.ps1.
+const PROM = process.env.SKP_PROM ?? 'http://localhost:19090';
+const PROM_PATHS = /^\/(-\/ready|api\/v1\/query|api\/v1\/query_range)(\?|$)/;
+const promGate: Plugin = {
+  name: 'skp-prom-gate',
+  configureServer(server) {
+    server.middlewares.use('/prom', (req, res, next) => {
+      // connect strips the mount: req.url is the path after /prom
+      if (!PROM_PATHS.test(req.url ?? '')) { res.statusCode = 404; res.end(); return; }
+      if (req.method !== 'GET') { res.statusCode = 405; res.end(); return; }
+      next();
+    });
+  },
+};
+
 // Acto is same-origin with BaseApi (BaseApi has no CORS policy). In dev the proxy points at
 // the RealStack port-forward; in the cluster nginx does the same job. SKP_API points it at
 // another BaseApi (e.g. a branch's BaseApi run locally) for the dev server and the e2e tests.
 export default defineConfig({
-  plugins: [react(), aiConfig],
+  plugins: [react(), aiConfig, promGate],
   server: {
     port: 5174,
     // ws: the liveness hub (/api/hubs/liveness) is a WebSocket
@@ -31,6 +48,7 @@ export default defineConfig({
     // KIMI_BASE_URL/chat/completions (/ai/config is answered above); any other /ai path is not proxied, another method 404s
     proxy: {
       '/api': { target: process.env.SKP_API ?? 'http://localhost:18080', ws: true },
+      '/prom/': { target: PROM, rewrite: (p: string) => p.replace(/^\/prom/, '') },
       ...(aiBase ? {
         '^/ai/chat/completions$': {
           target: aiBase.origin, changeOrigin: true,
