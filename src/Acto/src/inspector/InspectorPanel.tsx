@@ -233,7 +233,7 @@ export function InspectorPanel({ store, selection: given, ghosts, onPicks, onCen
   const openAt = (picks: Pick[], open: Parameters<Go>[1], center: boolean) => {
     if (!onPicks) return;
     const next = focusKey({ workflows: [], picks }, store.state());
-    setChosen(open ? { key: next, tab: open.tab, children: open.child ? { step: open.child as ChildId } : {} } : null);
+    setChosen(open ? { key: next, tab: open.tab, children: open.child ? { [open.tab]: open.child as ChildId } : {} } : null);
     setSeen(next);
     onPicks(picks);
     if (!center) return;

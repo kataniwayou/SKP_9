@@ -70,6 +70,12 @@ describe('chipStepsOf / chipProcessorIds', () => {
 });
 
 describe('EntranceChips', () => {
+  it('a chip is a link only when given onOpen; without it, it is not a button', () => {
+    show();
+    expect(chipOf('fetch')).not.toHaveClass('link');
+    expect(chipOf('fetch')!.getAttribute('role')).toBeNull();
+  });
+
   describe('chips shown', () => {
     it('one chip per running saved step, even with two wires in', async () => {
       show();

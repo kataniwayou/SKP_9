@@ -17,17 +17,19 @@ export async function promAt(query: string, t: number): Promise<Sample[]> {
 /** The first sample's value; an empty answer (or NaN) reads as 0. */
 const one = async (query: string, t: number) => { const v = (await promAt(query, t))[0]?.value; return v === undefined || Number.isNaN(v) ? 0 : v; };
 
-export interface Oracle { waiting: number; consumers: number; trend: number; handled: number; out: number; copies: number }
+export interface Oracle { waiting: number; consumers: number; trend: number; rise: number; handled: number; out: number; copies: number }
 
 export async function oracle(pid: string, t: number): Promise<Oracle> {
   const q = `queue="processor-${pid}"`, P = `processorId="${pid}"`;
-  const [waiting, consumers, trend, handled, out, copies] = await Promise.all([
+  const [waiting, consumers, trend, rise, handled, out, copies] = await Promise.all([
     one(`max(last_over_time(pipeline_queue_depth{${q}}[1m]))`, t),
     one(`max(last_over_time(pipeline_queue_consumers{${q}}[1m]))`, t),
-    one(`deriv(max(pipeline_queue_depth{${q}})[5m:30s])`, t),
+    // burst-trend design: the slope of each minute's low point, and the last minute's low minus the highest of 4-5 min ago
+    one(`deriv(max(min_over_time(pipeline_queue_depth{${q}}[1m]))[5m:30s])`, t),
+    one(`max(min_over_time(pipeline_queue_depth{${q}}[1m])) - max(max_over_time(pipeline_queue_depth{${q}}[1m] offset 4m))`, t),
     one(`sum(rate(pipeline_messages_consumed_total{${P}}[1m]))`, t),
     one(`sum(rate(pipeline_messages_produced_total{${P},outcome="accepted"}[1m]))`, t),
     one(`count(count by (service_instance_id)(pipeline_container_memory_bytes{${P}}))`, t),
   ]);
-  return { waiting, consumers, trend, handled, out, copies };
+  return { waiting, consumers, trend, rise, handled, out, copies };
 }

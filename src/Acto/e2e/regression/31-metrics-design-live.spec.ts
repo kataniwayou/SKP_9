@@ -3,11 +3,11 @@ import { resolve } from 'node:path';
 import type { Page } from '@playwright/test';
 import { test, expect } from '../fixtures';
 import {
-  EXPANDER, allSteps, clickEmptyBoard, dragBy, drawWire, flowPos, openAt, openFitted, outLine, pickStep, save, selectWorkflowAlone, showStep, stNode, toolbar,
+  EXPANDER, allSteps, childTab, clickEmptyBoard, dragBy, drawWire, flowPos, openAt, openFitted, outLine, pickStep, save, selectWorkflowAlone, showStep, stNode, tab, toolbar,
   waitLoaded, wireEdge,
 } from '../helpers';
 import { setMetrics } from '../layersMenu';
-import { chipFor, chipOf, chips, chipText, nextBoardPoll } from '../metrics';
+import { chipFor, chipOf, chips, chipText, metricsTab, nextBoardPoll } from '../metrics';
 import { oracle } from '../prom';
 import { seed } from '../seed';
 import { getJson, stopAndWait, type Row } from '../stack';
@@ -128,12 +128,13 @@ test('31 · D2 Start makes a chip, Stop takes it away', async ({ page }) => {
     }
     expect(match, `the e2e- step's chip matches Prometheus: ${JSON.stringify(tries)}`).not.toBeNull();
 
-    // the chip blocks nothing (spec §2.1): no chip or leader takes the pointer; and s1's raised chip, over the gap beside the
-    // triangle, stays clear of the picked step's toolbar (spec §5.2): no button's box meets the chip's
+    // the chip blocks nothing (spec §2.1): no leader takes the pointer, and a chip takes it only as a link (burst-trend design:
+    // a click opens Processor › Metrics); and s1's raised chip, over the gap beside the triangle, stays clear of the picked
+    // step's toolbar (spec §5.2): no button's box meets the chip's
     await expect(chipOf(page, id.s1!), 's1 is 40 px after the triangle: its chip is raised').toHaveAttribute('data-raised', 'true');
-    const catching = await page.locator('[data-testid="entrance-chip"], .chip-leader')
+    const catching = await page.locator('[data-testid="entrance-chip"]:not(.link), .chip-leader')
       .evaluateAll((els) => els.filter((e) => getComputedStyle(e).pointerEvents !== 'none').map((e) => e.getAttribute('data-step')));
-    expect(catching, 'chips and leaders that take the pointer').toEqual([]);
+    expect(catching, 'leaders, and chips that are not links, that take the pointer').toEqual([]);
     await clickEmptyBoard(page);
     await pickStep(page, id.s1!);
     const buttons = toolbar(page, 'step').getByRole('button');
@@ -159,6 +160,27 @@ test('31 · D2 Start makes a chip, Stop takes it away', async ({ page }) => {
   }
   evidence.d2 = { tries, match, toolbar: hits, chipBox };
   writeEvidence();
+});
+
+test('31 · D4 a click on a chip picks its step and opens Processor › Metrics, without panning the board', async ({ page }) => {
+  await openFitted(page);
+  await setMetrics(page, true, 5);
+  await nextBoardPoll(page);
+  await clickEmptyBoard(page);
+  const all = await chips(page).evaluateAll((els) => els.map((e) => e.getAttribute('data-step')!));
+  expect(all.length, 'the real chain has chips').toBeGreaterThan(1);
+  const view = () => page.locator('.react-flow__viewport').getAttribute('style');
+  for (const step of [all[0]!, all[all.length - 1]!]) {
+    const before = await view();
+    await chipOf(page, step).click();
+    await expect(stNode(page, step).locator('.node.sel'), `${step} is picked`).toHaveCount(1);
+    await expect(tab(page, 'Processor')).toHaveAttribute('aria-selected', 'true');
+    await expect(childTab(page, 'Processor', 'Metrics')).toHaveAttribute('aria-selected', 'true');
+    await expect(metricsTab(page)).toBeVisible();
+    await expect(metricsTab(page).locator('.mt-state')).toHaveText(/^METRICS · LIVE /);
+    expect(await view(), 'the board did not pan or zoom').toBe(before);
+    expect(await page.locator('.react-flow__node-step .node.sel').count(), 'only that step is picked').toBe(1);
+  }
 });
 
 test('31 · D3 the chip sits 6px before a real entrance handle', async ({ page }) => {

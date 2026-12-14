@@ -11,7 +11,7 @@ export type Edit = (fn: (b: BoardState) => BoardState, merge?: string) => void;
 /** `base`: the board as BaseAPI last gave it (the saved values JSON is compared with). */
 export interface Ctx { state: BoardState; base: BoardState; edit: Edit; go?: Go; api?: StudioApi | undefined }
 /** Moves the selection to `picks` and opens `tab` (and Step's `child`) for it; absent where the Inspector cannot select. */
-export type Go = (picks: Pick[], open?: { tab: 'step'; child?: string }) => void;
+export type Go = (picks: Pick[], open?: { tab: 'step' | 'processor'; child?: string }) => void;
 
 /**
  * A related item as a chip [user, 2026-11-19: one style for all]: its name links to it (hover: accent border, pointer).

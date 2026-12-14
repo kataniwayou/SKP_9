@@ -1,4 +1,4 @@
-import { Fragment, useMemo } from 'react';
+import { Fragment, useMemo, type MouseEvent, type PointerEvent } from 'react';
 import { useStore, type Node } from '@xyflow/react';
 import { chipTones, type ChipTone, type Readings } from '../../metrics/derive';
 import { chipNumber, rate } from '../../metrics/format';
@@ -12,6 +12,8 @@ export interface EntranceChipsProps {
   metrics: MetricsState;
   /** Step id → processor id of the steps with a chip (chipStepsOf): only these steps' cards get one. */
   steps: ReadonlyMap<Id, Id>;
+  /** A click on a chip: opens its step's Processor › Metrics. Absent, the chip does not take the pointer. */
+  onOpen?: (stepId: Id) => void;
 }
 
 /** What the chip says and in which tones (spec §5.3, §5.4, §7). */
@@ -34,7 +36,7 @@ const boxOf = (n: Node, w: number, h: number): Rect =>
  * nearest step card or workflow triangle, ghosts included: those are what sit on a step's incoming wires. Caches, schemas and
  * processor cards are left out: they never sit on a wire.
  */
-export function EntranceChips({ metrics, steps }: EntranceChipsProps) {
+export function EntranceChips({ metrics, steps, onOpen }: EntranceChipsProps) {
   const nodes = useStore((s) => s.nodes);
   const placed = useMemo(() => {
     const cards = nodes.filter((n) => n.type === 'step' || n.type === 'workflow').map((n) => ({ n, box: boxOf(n, STEP_W, STEP_H) }));
@@ -61,8 +63,13 @@ export function EntranceChips({ metrics, steps }: EntranceChipsProps) {
               <div className="chip-leader" data-step={stepId} aria-hidden="true"
                 style={{ left: place.leader.x, top: place.leader.y1, height: place.leader.y2 - place.leader.y1 }} />
             )}
-            <div className="entrance-chip" data-testid="entrance-chip" data-step={stepId} data-processor={processorId}
-              {...(place.raised ? { 'data-raised': 'true' } : {})} style={{ left: place.x, top: place.y }}>
+            <div className={onOpen ? 'entrance-chip link nodrag nopan' : 'entrance-chip'} data-testid="entrance-chip" data-step={stepId}
+              data-processor={processorId} {...(place.raised ? { 'data-raised': 'true' } : {})} style={{ left: place.x, top: place.y }}
+              {...(onOpen ? {
+                role: 'button', title: 'Open Metrics', 'aria-label': `Open Metrics of step ${stepId}`,
+                onPointerDown: (e: PointerEvent) => e.stopPropagation(),
+                onClick: (e: MouseEvent) => { e.stopPropagation(); onOpen(stepId); },
+              } : {})}>
               <span className={`chip-waiting tone-${face.tones.waiting}`}>{face.waiting}</span>
               <span className="chip-hair" />
               <span className={`chip-handled tone-${face.tones.handled}`}>{face.handled}</span>

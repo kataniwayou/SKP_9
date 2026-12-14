@@ -69,6 +69,15 @@ describe('App with the Metrics overlay', () => {
     expect(screen.getByRole('tab', { name: 'Metrics' })).toBeInTheDocument();
   });
 
+  it('clicking a chip picks its step and opens Processor › Metrics (burst-trend design, chip link)', async () => {
+    await start(true);
+    await waitFor(() => expect(chipOf('expand')).not.toBeNull());
+    fireEvent.click(chipOf('expand') as HTMLElement);
+    await waitFor(() => expect(screen.getByRole('tab', { name: 'Processor' })).toHaveAttribute('aria-selected', 'true'));
+    expect(screen.getByRole('tab', { name: 'Metrics' })).toHaveAttribute('aria-selected', 'true');
+    expect(document.querySelector('.react-flow__node.selected')?.textContent).toContain('expand');
+  });
+
   it('off: no chips and no query', async () => {
     await start(false);
     await screen.findByText('expand', { selector: '.sn' });

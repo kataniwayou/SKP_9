@@ -304,6 +304,12 @@ export function App(props: AppProps) {
     if (inspectorOpen.current) inspectorOpen.current(picks, { tab: 'step', child: `assignment:${workflowId}` });
     else setSelection(withPicks(selRef.current, picks));
   }, [setSelection]);
+  /** A step's entrance chip (burst-trend design, chip link): picked as the key label does, and the Inspector opens Processor › Metrics. */
+  const onMetricsChip = useCallback((stepId: Id) => {
+    const picks: Pick[] = [...synced(selRef.current).picks.filter((p) => p.kind === 'workflow'), { kind: 'step', id: stepId }];
+    if (inspectorOpen.current) inspectorOpen.current(picks, { tab: 'processor', child: 'metrics' });
+    else setSelection(withPicks(selRef.current, picks));
+  }, [setSelection]);
   const onPick = useCallback((p: Pick | null, additive: boolean) => setSelection(selectPick(selRef.current, p, additive)), [setSelection]);
   /** A right-button box: its picks replace the selection, or (Ctrl) join it; an empty box clears it (with Ctrl, changes nothing). */
   const onBoxPick = useCallback((picks: Pick[], additive: boolean) =>
@@ -569,7 +575,7 @@ export function App(props: AppProps) {
               ? <div className="board-wait">Loading the board…</div>
               : <Board state={state} view={view} onPick={onPick} onBoxPick={onBoxPick} onMove={onMove} onBend={onBend} onCacheBend={onCacheBend} onMoveGhosts={onMoveGhosts} onConnect={onConnect} onDropData={onDropData}
                   onKeyChip={onKeyChip} toolbar={toolbar} bar={barView} settled={loaded} focusRef={boardFocus} centerRef={boardCenter} stateNow={stateNow} onViewChange={onViewChange}
-                  {...(boardMetrics ? { metrics: boardMetrics } : {})}
+                  {...(boardMetrics ? { metrics: boardMetrics, onMetricsChip } : {})}
                   {...(saved ? { initialView: { x: saved.x, y: saved.y, zoom: saved.zoom } } : {})} />}
             inspector={<InspectorPanel store={store} selection={sel} ghosts={ghostStore} onPicks={onInspectorPicks} onCenter={center} api={api} openRef={inspectorOpen} metrics={inspectorMetrics} />}
             output={<OutputPanel onAsk={askChat} askBlocked={!loaded ? 'The board is still loading' : chatBusy ? 'The chat is busy: answer or stop it first' : null} />}
