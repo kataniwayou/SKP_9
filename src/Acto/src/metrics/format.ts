@@ -1,0 +1,43 @@
+// Pure number and duration formatters for the Metrics overlay.
+// Rounding always goes down; a trailing ".0" is dropped.
+
+const EPS = 1e-6 // absorbs float error such as 9.8 * 10 = 98.00000000000001 or 0.29 * 100 = 28.999999999999996
+
+function floorTo1(x: number): string {
+  const v = Math.floor(x * 10 + EPS) / 10
+  return Number.isInteger(v) ? String(v) : v.toFixed(1)
+}
+
+function floorInt(x: number): number {
+  return Math.floor(x + EPS)
+}
+
+/** Compact number for board chips: 9999, 12.4K, 124K, 1.2M, 12M. */
+export function chipNumber(n: number): string {
+  if (n < 10_000) return String(floorInt(n))
+  if (n < 100_000) return `${floorTo1(n / 1_000)}K`
+  if (n < 1_000_000) return `${floorInt(n / 1_000)}K`
+  if (n < 10_000_000) return `${floorTo1(n / 1_000_000)}M`
+  return `${floorInt(n / 1_000_000)}M`
+}
+
+/** Full number with comma thousands separators, regardless of locale. */
+export function exactNumber(n: number): string {
+  return Math.floor(n + EPS).toLocaleString('en-US')
+}
+
+/** Per-second rate: one decimal under 10, none from 10; `short` uses K/M rules. */
+export function rate(n: number, short: boolean): string {
+  if (n < 10) return `${floorTo1(n)}/s`
+  return `${short ? chipNumber(n) : exactNumber(n)}/s`
+}
+
+/** Duration: Ns, Nm, Nh Mm, Nd. Infinity reads as "never". */
+export function duration(seconds: number): string {
+  if (!Number.isFinite(seconds)) return 'never'
+  const s = Math.floor(seconds)
+  if (s < 60) return `${s}s`
+  if (s < 3600) return `${Math.floor(s / 60)}m`
+  if (s < 86400) return `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`
+  return `${Math.floor(s / 86400)}d`
+}

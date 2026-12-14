@@ -1,0 +1,31 @@
+import { describe, expect, it } from 'vitest'
+import { chipNumber, duration, exactNumber, rate } from './format'
+
+describe('chipNumber', () => {
+  const rows: Array<[number, string]> = [
+    [0, '0'], [9999, '9999'], [10000, '10K'], [10049, '10K'], [12400, '12.4K'], [99999, '99.9K'],
+    [100000, '100K'], [124500, '124K'], [999999, '999K'],
+    [1000000, '1M'], [1290000, '1.2M'], [9999999, '9.9M'], [10000000, '10M'], [12345678, '12M'],
+  ]
+  it.each(rows)('%d -> %s', (n, s) => expect(chipNumber(n)).toBe(s))
+})
+
+describe('rate', () => {
+  it('formats short and long', () => {
+    expect(rate(9.8, true)).toBe('9.8/s')
+    expect(rate(12400, true)).toBe('12.4K/s')
+    expect(rate(0.1, false)).toBe('0.1/s')
+    expect(rate(0, true)).toBe('0/s')
+  })
+})
+
+describe('exactNumber', () => {
+  it('uses comma separators', () => expect(exactNumber(12431)).toBe('12,431'))
+})
+
+describe('duration', () => {
+  const rows: Array<[number, string]> = [
+    [0, '0s'], [4.2, '4s'], [720, '12m'], [10000, '2h 46m'], [259200, '3d'], [Infinity, 'never'],
+  ]
+  it.each(rows)('%d -> %s', (n, s) => expect(duration(n)).toBe(s))
+})
