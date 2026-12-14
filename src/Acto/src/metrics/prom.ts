@@ -108,7 +108,7 @@ export async function fetchReadings(
     let r = out.get(id);
     if (!r) {
       r = {
-        waiting: 0, consumers: 0, waitingTrend: 0, waitingRise: 0, handled: 0, out: 0,
+        waiting: 0, consumers: 0, waitingTrend: 0, waitingRise: null, handled: 0, out: 0,
         parked15: 0, requeued15: 0, consumed15: 0, failed15: 0, sends15: 0, deadLetter: 0,
         workAvg: null, workP95: null, queueWaitP95: null,
         memory: null, memoryLimit: null, memoryTrend: 0,
@@ -119,7 +119,7 @@ export async function fetchReadings(
     return r;
   };
 
-  const numeric = ['waiting', 'consumers', 'waitingTrend', 'waitingRise', 'handled', 'out', 'parked15', 'requeued15',
+  const numeric = ['waiting', 'consumers', 'waitingTrend', 'handled', 'out', 'parked15', 'requeued15',
     'consumed15', 'failed15', 'sends15', 'deadLetter', 'restarts15', 'copies'] as const;
   for (const k of numeric) {
     for (const s of got[k]) {
@@ -127,7 +127,7 @@ export async function fetchReadings(
       if (id) row(id)[k] = finite(s.value) ?? 0;
     }
   }
-  for (const k of ['workAvg', 'workP95'] as const) {
+  for (const k of ['workAvg', 'workP95', 'waitingRise'] as const) {
     for (const s of got[k]) {
       const id = idOf(s);
       if (id) row(id)[k] = finite(s.value);

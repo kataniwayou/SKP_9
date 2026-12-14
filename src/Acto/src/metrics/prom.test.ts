@@ -53,6 +53,11 @@ describe('fetchReadings', () => {
     expect(m.get('a')!.waitingRise).toBe(-3);
   });
 
+  it('waiting rise is null, not 0, when Prometheus has no series for it (no history 4-5 minutes back)', async () => {
+    const m = await fetchReadings(['a'], sig(), fake([['last_over_time(pipeline_queue_depth', [q('a', '41')]]]));
+    expect(m.get('a')!.waitingRise).toBeNull();
+  });
+
   it('empty id list resolves empty without fetching', async () => {
     const calls: string[] = [];
     expect((await fetchReadings([], sig(), fake([], calls))).size).toBe(0);

@@ -59,7 +59,7 @@ The user chose to add a second condition on top of B:
 - **Steady:** a queue with messages waiting that is neither shrinking nor growing reads `steady · not shrinking`, in green and with no problem.
 
 On the replay, the stricter rule gave 17 red readings for FileFetcher and 25 for the real 486 backlog.
-Cost: growth smaller than the queue's own swing is flagged only after it exceeds that swing (about 5 minutes). A queue with no depth from 4 minutes ago has no rise reading (counted as 0), so it is not flagged before 5 minutes of history exist.
+Cost: growth smaller than the queue's own swing is flagged only after it exceeds that swing (about 5 minutes). A queue with no depth from 4 minutes ago (new, restarted, or after a scrape gap) has no rise reading (null); the trend alone decides then, so a new backlog still goes red (final review fix).
 
 ## Chip link (added 2026-12-14, user request)
 Clicking an entrance chip opens its step in the Inspector, at Processor › Metrics. As with the key label, the board is not centred, and any picked workflows stay picked. The chip now takes the pointer, but only over its own small area; the leader line still does not.

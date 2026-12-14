@@ -29,7 +29,7 @@ export function chipFor(o: Oracle): Omit<ChipText, 'raised'> {
   return {
     waiting: `${chipNumber(o.waiting)}${arrow}`,
     handled: rate(o.handled, true),
-    waitingTone: idle ? 'grey' : o.waiting > 0 && o.trend > 0 && o.rise > 0 ? 'red' : 'green',
+    waitingTone: idle ? 'grey' : o.waiting > 0 && o.trend > 0 && (o.rise === null || o.rise > 0) ? 'red' : 'green',
     handledTone: idle ? 'grey' : o.handled <= 0 && o.waiting > 0 ? 'red' : 'green',
   };
 }

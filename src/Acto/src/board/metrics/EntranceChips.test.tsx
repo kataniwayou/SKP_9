@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
-import { render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
 import type { LiveStatus } from '../../api/liveStatus';
 import type { BoardState } from '../../design/board';
 import { scheduledBoard } from '../../design/boardFixtures';
@@ -33,14 +33,14 @@ function chain(): BoardState {
   return b;
 }
 
-function show(o: { present?: BoardState; base?: BoardState; status?: (wf: string) => LiveStatus; metrics?: MetricsState | null; ghosts?: GhostItem[] } = {}) {
+function show(o: { present?: BoardState; base?: BoardState; status?: (wf: string) => LiveStatus; metrics?: MetricsState | null; ghosts?: GhostItem[]; onOpen?: (s: string) => void; onPick?: () => void } = {}) {
   const base = o.base ?? chain();
   const present = o.present ?? base;
   const status = o.status ?? runs('daily');
   const view: BoardView = { workflows: [], picks: [], live: status, ...(o.ghosts ? { ghosts: o.ghosts } : {}) };
   const m = o.metrics === undefined ? metricsOf({ p1: live(R({ waiting: 41, waitingTrend: 0.5, handled: 9.8 })) }) : o.metrics;
-  return render(<Board state={present} view={view} onPick={() => {}} initialZoom={1}
-    {...(m ? { metrics: { state: m, steps: chipStepsOf(base, status) } } : {})} />);
+  return render(<Board state={present} view={view} onPick={o.onPick ?? (() => {})} initialZoom={1}
+    {...(m ? { metrics: { state: m, steps: chipStepsOf(base, status) } } : {})} {...(o.onOpen ? { onMetricsChip: o.onOpen } : {})} />);
 }
 
 const chipOf = (stepId: string) => document.querySelector(`.entrance-chip[data-step="${stepId}"]`) as HTMLElement | null;
@@ -70,6 +70,14 @@ describe('chipStepsOf / chipProcessorIds', () => {
 });
 
 describe('EntranceChips', () => {
+  it('a click on a link chip calls onOpen with its step and picks nothing on the board', () => {
+    const onOpen = vi.fn(); const onPick = vi.fn();
+    show({ onOpen, onPick });
+    expect(chipOf('expand')).toHaveClass('link', 'nodrag', 'nopan');
+    fireEvent.click(chipOf('expand')!);
+    expect(onOpen).toHaveBeenCalledWith('expand');
+    expect(onPick).not.toHaveBeenCalled();
+  });
   it('a chip is a link only when given onOpen; without it, it is not a button', () => {
     show();
     expect(chipOf('fetch')).not.toHaveClass('link');

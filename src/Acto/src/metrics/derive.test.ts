@@ -37,6 +37,13 @@ describe('derive', () => {
     expect(p).toContain('emptiesNever');
     expect(chipTones(x).waiting).toBe('red');
   });
+  it('no rise reading yet (under 5 min of history): the trend alone decides, so a new backlog still goes red', () => {
+    const { x, d, p } = check({ waiting: 5000, handled: 1, waitingTrend: 25, waitingRise: null });
+    expect(d.emptiesIn).toBe('never');
+    expect(p).toContain('emptiesNever');
+    expect(chipTones(x).waiting).toBe('red');
+    expect(check({ waiting: 20, waitingTrend: 0, waitingRise: null }).d.emptiesIn).toBe('steady');
+  });
   it('healthy step', () => {
     const { d, p } = check({ waiting: 0 });
     expect(d.waitForNew).toBe(0);

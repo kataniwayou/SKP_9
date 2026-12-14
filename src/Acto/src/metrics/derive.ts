@@ -3,8 +3,11 @@
 
 export interface Readings {
   waiting: number; consumers: number; waitingTrend: number; // per s
-  /** The last minute's lowest waiting count minus the highest of 4-5 minutes ago (burst-trend design): above 0 means the whole queue moved up. */
-  waitingRise: number;
+  /**
+   * The last minute's lowest waiting count minus the highest of 4-5 minutes ago (burst-trend design): above 0 means the whole
+   * queue moved up. null: no history that far back yet (a new or restarted queue); the trend alone decides then.
+   */
+  waitingRise: number | null;
   handled: number; out: number;                              // per s
   parked15: number; requeued15: number; consumed15: number;
   failed15: number; sends15: number; deadLetter: number;
@@ -27,7 +30,8 @@ export type ChipTone = 'green' | 'red' | 'grey';
  * Growing (burst-trend design): messages wait, the queue's low point slopes up, and its lowest count of the last minute is
  * above its highest of 4-5 minutes ago. A standing queue whose noise only wobbles around a flat floor is not growing.
  */
-export const rising = (r: Readings): boolean => r.waiting > 0 && r.waitingTrend > 0 && r.waitingRise > 0;
+export const rising = (r: Readings): boolean =>
+  r.waiting > 0 && r.waitingTrend > 0 && (r.waitingRise === null || r.waitingRise > 0);
 
 const ratio = (a: number, b: number | null): number | null =>
   b === null || !(b > 0) ? null : a / b;
