@@ -19,6 +19,8 @@ import type { BoardView } from './board/toFlow';
 import { menuRows, pickVisible, revealFor, showCounts, visibleOf } from './board/visible';
 import { hueOf } from './board/hues';
 import { dropLoneGhostTicks, isDefault, readShown, reconcile, setCaches, setSchemas, setWorkflows, withGroups, writeShown, type Shown } from './shell/shown';
+import { readLayers, writeLayers, type Layers } from './metrics/layers';
+import { useMetrics } from './metrics/useMetrics';
 import { ChatHost } from './chat/ChatHost';
 import { sendToChat } from './chat/useChat';
 import { createChatStore, type ChatStore } from './chat/chatStore';
@@ -69,6 +71,8 @@ function browserSession(): Storage | null {
   try { return window.sessionStorage; } catch { return null; }
 }
 
+/** The processors whose chips want readings: none until the board draws chips. */
+const NO_IDS: readonly string[] = [];
 const NONE: SelectionState = { workflows: [], picks: [] };
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
@@ -134,6 +138,9 @@ export function App(props: AppProps) {
   const boardRead = useRef(false);
   // what the board shows [spec rules 1-3, 8]: remembered per browser; refs for the key handlers and the chat
   const [shown, setShownState] = useState<Shown>(() => readShown(storage));
+  const [layers, setLayersState] = useState<Layers>(() => readLayers(storage));
+  const metrics = useMetrics(layers.metrics, layers.intervalS, NO_IDS);
+  const changeLayers = useCallback((l: Layers) => { setLayersState(l); writeLayers(storage, l); }, [storage]);
   const shownRef = useRef(shown);
   const schemasOn = shown.shownSchemas.length > 0;
   const schemasRef = useRef(schemasOn);
@@ -532,6 +539,7 @@ export function App(props: AppProps) {
             </>}
             storage={storage}
             marks={{ output: outputLines, chat: chatEntries }}
+            layers={{ layers, available: metrics.available, onChange: changeLayers }}
             show={showMenu}
             chip={chip}
             inspectorNote={sel.picks.length > 1 ? `${sel.picks.length} selected`

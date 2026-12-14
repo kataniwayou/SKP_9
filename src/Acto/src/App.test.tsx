@@ -579,11 +579,11 @@ describe('App', () => {
       await waitFor(() => expect(document.querySelector('.board-chip')).toHaveTextContent(/^board · 6 of 6 workflows shown$/));
     });
 
-    it('Show and Board only sit in the top bar before Discard; nothing is over the board', async () => {
+    it('Layers, Show and Board only sit in the top bar before Discard; nothing is over the board', async () => {
       renderApp();
       await loaded();
-      const bar = [...document.querySelectorAll('.topbar-actions > *')].map((e) => (e.classList.contains('show-wrap') ? 'Show' : e.textContent));
-      expect(bar.slice(0, 4)).toEqual(['Show', 'Board only', 'Discard', 'Pull']);
+      const bar = [...document.querySelectorAll('.topbar-actions > *')].map((e) => (e.classList.contains('show-wrap') ? (e.textContent?.startsWith('Layers') ? 'Layers' : 'Show') : e.textContent));
+      expect(bar.slice(0, 5)).toEqual(['Layers', 'Show', 'Board only', 'Discard', 'Pull']);
       expect(document.querySelector('.board-btns')).toBeNull();
     });
   });

@@ -1,0 +1,59 @@
+import { useEffect, useRef, useState } from 'react';
+import type { IntervalS, Layers } from '../metrics/layers';
+import { escapeBelongsElsewhere } from './escape';
+
+export interface LayersMenuProps {
+  layers: Layers;
+  /** Whether Prometheus answered its readiness check: null while not known yet. */
+  available: boolean | null;
+  onChange(l: Layers): void;
+}
+
+const INTERVALS: readonly IntervalS[] = [5, 15, 30, 60];
+
+/** The Layers menu, in the top bar before Show: the Metrics overlay on or off, and how often it polls [spec §3]. */
+export function LayersMenu({ layers, available, onChange }: LayersMenuProps) {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const btn = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const down = (e: MouseEvent) => { if (root.current && !root.current.contains(e.target as Node)) setOpen(false); };
+    // as ShowMenu: Esc closes the open menu and goes no further, unless it belongs to a field or popup outside it
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || escapeBelongsElsewhere(e.target, root.current)) return;
+      e.stopPropagation(); setOpen(false); btn.current?.focus();
+    };
+    document.addEventListener('mousedown', down);
+    document.addEventListener('keydown', key, true);
+    return () => { document.removeEventListener('mousedown', down); document.removeEventListener('keydown', key, true); };
+  }, [open]);
+
+  const count = layers.metrics ? 1 : 0;
+  const none = available === false;
+  return (
+    <div className="show-wrap" ref={root}>
+      <button ref={btn} type="button" className={`pbtn show-menu${count ? ' on' : ''}`} aria-haspopup="dialog" aria-expanded={open}
+        title="Choose the overlays drawn on the board" onClick={() => setOpen((o) => !o)}>
+        Layers · {count} ▾
+      </button>
+      {open && (
+        <div className="show-pop layers-pop" role="dialog" aria-label="Layers">
+          <label className="show-it" title={none ? 'No Prometheus: Metrics needs PROMETHEUS_URL' : undefined}>
+            <input type="checkbox" aria-label="Metrics" checked={layers.metrics} disabled={none}
+              onChange={() => onChange({ ...layers, metrics: !layers.metrics })} />
+            <span className="nm">Metrics</span>
+          </label>
+          <label className="show-it">
+            <span className="nm">Poll every</span>
+            <select aria-label="Poll interval" value={layers.intervalS}
+              onChange={(e) => onChange({ ...layers, intervalS: Number(e.target.value) as IntervalS })}>
+              {INTERVALS.map((s) => <option key={s} value={s}>{s}s</option>)}
+            </select>
+          </label>
+        </div>
+      )}
+    </div>
+  );
+}

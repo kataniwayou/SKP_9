@@ -2,6 +2,7 @@ import { useMemo, useRef, useState, type CSSProperties, type MutableRefObject, t
 import { PanelHideContext, type PanelHide } from './HideButton';
 import { hidePanel, readLayout, showPanel, toggleBoardOnly, writeLayout, type PanelId, type PanelLayout } from './panelLayout';
 import { clampSize, DEFAULT_SIZES, readSizes, writeSizes, type PanelSizes, type SizeKey } from './panelSizes';
+import { LayersMenu, type LayersMenuProps } from './LayersMenu';
 import { ShowMenu, type ShowMenuProps } from './ShowMenu';
 import './shell.css';
 
@@ -15,6 +16,8 @@ export interface ShellProps {
   inspectorNote?: string;
   /** The Show menu, first in the top bar, before Board only [user, 2026-12-03]. */
   show?: ShowMenuProps;
+  /** The Layers menu, before Show. */
+  layers?: LayersMenuProps;
   /** The top bar's brand, left. */
   brand?: ReactNode;
   /** The page's own top-bar buttons (Discard, Pull, Push, ...), after Show and Board only. */
@@ -42,7 +45,7 @@ const ICON_RESTORE = 'M6 2.5V6H2.5M13.5 6H10V2.5M10 13.5V10h3.5M2.5 10H6v3.5';
  * edge; the tab shows it again at its old size. "Board only" hides them all, then "Restore layout" puts back the layout
  * from before [user, 2026-11-23]. Show and Board only sit in the top bar, before the page's actions [user, 2026-12-03].
  */
-export function Shell({ toolbox, board, inspector, output, chat, storage, marks, inspectorNote, show, brand, actions, chip, revealRef }: ShellProps) {
+export function Shell({ toolbox, board, inspector, output, chat, storage, marks, inspectorNote, show, layers, brand, actions, chip, revealRef }: ShellProps) {
   const store = useRef<Storage | null>(storage === undefined ? browserStorage() : storage).current;
   const [sizes, setSizes] = useState<PanelSizes>(() => readSizes(store));
   const [layout, setLayout] = useState<PanelLayout>(() => readLayout(store));
@@ -130,6 +133,7 @@ export function Shell({ toolbox, board, inspector, output, chat, storage, marks,
     <>
     <header className="topbar">{brand}
       <div className="topbar-actions">
+        {layers && <LayersMenu {...layers} />}
         {show && <ShowMenu {...show} />}
         <button type="button" className={`pbtn board-only${layout.saved ? ' on' : ''}`} onClick={() => change(toggleBoardOnly)}
           title={layout.saved ? 'Put the panels back as they were' : 'Hide every panel'}>
