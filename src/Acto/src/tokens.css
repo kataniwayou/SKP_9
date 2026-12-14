@@ -45,6 +45,9 @@
   --pill-ink: #04111F; /* the letter on an entry-condition pill, whose fill is a constant colour */
   /* drawn straight on the paper (arrows, cache lines, names under triangles, grey wires): must follow the paper, not the cards */
   --on-paper: #1A1D29; --on-paper-2: #64748B; --on-paper-run: #15803D; --ghost-wire: #94A3B8;
+  /* the Metrics entrance chip (spec 5.2, 5.3): a white frame and fixed number colours in both themes */
+  --chip-bg: #FFFFFF; --chip-line: #C9CCD6; --chip-shadow: 0 1px 3px rgba(20, 24, 40, .12);
+  --chip-green: #15803D; --chip-red: #DC2626; --chip-grey: #8A90A3;
   --never: #DB2777; /* the Never entry condition's pink, as wires.ts draws its pill and wires: a constant, both themes */
 }
 
@@ -84,6 +87,9 @@
   --ghost-line: #94A3B8; --ghost-tag-bg: #F1F5F9; --ghost-tag-ink: #475569;
   --pill-ink: #04111F; /* the letter on an entry-condition pill, whose fill is a constant colour */
   --on-paper: #E3E6EE; --on-paper-2: #A3ADC2; --on-paper-run: #4ADE80; --ghost-wire: #CBD5E1;
+  /* the Metrics entrance chip (spec 5.2, 5.3): a white frame and fixed number colours in both themes */
+  --chip-bg: #FFFFFF; --chip-line: #C9CCD6; --chip-shadow: 0 1px 3px rgba(20, 24, 40, .12);
+  --chip-green: #15803D; --chip-red: #DC2626; --chip-grey: #8A90A3;
   --never: #DB2777;
 }
 

@@ -101,6 +101,23 @@ function chipText(payload: string, suffix: string): string {
   return `◆ ${n === null ? 'payload' : `${n} key${n === 1 ? '' : 's'}`}${suffix}`;
 }
 
+/**
+ * The steps of `b` that run: a step runs, and its wires flow, while a running workflow reaches it through what actually fires
+ * [user, 2026-11-25]: an entry arrow fires only with a cron (none: the orchestrator schedules nothing for it) into a step that is
+ * not Never (the fire skips a frozen entry step), and a wire never fires into a Never step. So a Never step never runs, nor does
+ * anything only it leads to.
+ */
+export function runningStepIds(b: BoardState, live: (workflowId: Id) => LiveStatus): Set<Id> {
+  const out = new Set<Id>();
+  for (const w of Object.values(b.workflows)) {
+    if (live(w.id) !== 'running') continue;
+    const firing = [...new Set(w.entryStepIds)].filter((sid) => b.steps[sid] && idleOf(b, w.id, sid) === null);
+    const steps = new Map(Object.values(b.steps).map((s) => [s.id, { nextStepIds: s.nextStepIds.filter((to) => b.steps[to]?.entryCondition !== NEVER) }]));
+    for (const sid of reachableStepIds(firing, steps)) out.add(sid);
+  }
+  return out;
+}
+
 export function toFlow(b: BoardState, view: BoardView): { nodes: Node[]; edges: Edge[] } {
   const selected = view.workflows.filter((w) => b.workflows[w]);
   const hue = (wf: Id) => hueOf({ workflows: view.workflows }, wf);
@@ -112,16 +129,7 @@ export function toFlow(b: BoardState, view: BoardView): { nodes: Node[]; edges: 
   const vis = view.visible;
   const schemasOn = vis?.schemasOn ?? false;
 
-  // a step runs, and its wires flow, while a running workflow reaches it through what actually fires [user, 2026-11-25]: an entry
-  // arrow fires only with a cron (none: the orchestrator schedules nothing for it) into a step that is not Never (the fire skips a
-  // frozen entry step), and a wire never fires into a Never step. So a Never step never runs, nor does anything only it leads to.
-  const live = new Set<Id>();
-  for (const w of Object.values(b.workflows)) {
-    if (!running(w.id)) continue;
-    const firing = [...new Set(w.entryStepIds)].filter((sid) => b.steps[sid] && idleOf(b, w.id, sid) === null);
-    const steps = new Map(Object.values(b.steps).map((s) => [s.id, { nextStepIds: s.nextStepIds.filter((to) => b.steps[to]?.entryCondition !== NEVER) }]));
-    for (const sid of reachableStepIds(firing, steps)) live.add(sid);
-  }
+  const live = runningStepIds(b, view.live);
   const stepRuns = (sid: Id) => live.has(sid);
 
   const nodes: Node[] = [];

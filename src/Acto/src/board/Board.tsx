@@ -25,6 +25,7 @@ import { ProcessorCard } from './nodes/ProcessorCard';
 import { SchemaCard } from './nodes/SchemaCard';
 import { StepCard } from './nodes/StepCard';
 import { TriangleNode } from './nodes/TriangleNode';
+import { EntranceChips, type EntranceChipsProps } from './metrics/EntranceChips';
 import './board.css';
 
 const nodeTypes: NodeTypes = { workflow: TriangleNode, step: StepCard, cache: CacheNode, schema: SchemaCard, processor: ProcessorCard };
@@ -79,6 +80,8 @@ export interface BoardProps {
    * drawn it. Without it, the last render's.
    */
   stateNow?: () => BoardState;
+  /** The Metrics overlay while it is on: the readings and the steps with an entrance chip. Absent: no chips. */
+  metrics?: { state: EntranceChipsProps['metrics']; steps: EntranceChipsProps['steps'] };
 }
 
 /** Pans the board to a workflow (and, given, steps); a workflow not on the board is ignored. */
@@ -117,7 +120,7 @@ const SETTLE_MS = 280;
 /** Whether a click landed on a node's handle: a connection, not a pick. */
 export const onHandle = (t: EventTarget | null): boolean => t instanceof Element && t.closest('.react-flow__handle') !== null;
 
-export function Board({ state, view, onPick, onBoxPick, onMove, onBend, onCacheBend, onMoveGhosts, onConnect, onKeyChip, toolbar, initialZoom, initialView, onViewChange, onDropData, bar, settled = true, focusRef, centerRef, stateNow }: BoardProps) {
+export function Board({ state, view, onPick, onBoxPick, onMove, onBend, onCacheBend, onMoveGhosts, onConnect, onKeyChip, toolbar, initialZoom, initialView, onViewChange, onDropData, bar, settled = true, focusRef, centerRef, stateNow, metrics }: BoardProps) {
   const fitAtMount = useRef(settled);
   const flow = useRef<{
     getViewport: () => Viewport; fitBounds: (b: { x: number; y: number; width: number; height: number }, o?: { padding?: number }) => unknown; screenToFlowPosition: (p: { x: number; y: number }) => { x: number; y: number };
@@ -452,6 +455,7 @@ export function Board({ state, view, onPick, onBoxPick, onMove, onBend, onCacheB
               ))}
             </ViewportPortal>
           )}
+          {metrics && <ViewportPortal><EntranceChips metrics={metrics.state} steps={metrics.steps} /></ViewportPortal>}
           {box && <div className="box-select" data-testid="box-select" style={{ left: box.x, top: box.y, width: box.w, height: box.h }} />}
           {bar && <Panel position="top-center" className="selbar-panel">{bar}</Panel>}
           <BoardMiniMap nodes={nodes} picked={picked} />

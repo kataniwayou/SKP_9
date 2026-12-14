@@ -16,6 +16,7 @@ import { orphanCount, schemaStates, steplessProcessors } from './design/schemaSt
 import { SelectionBar } from './board/SelectionBarView';
 import { toolbarFor } from './board/Toolbar';
 import type { BoardView } from './board/toFlow';
+import { chipProcessorIds, chipStepsOf } from './board/metrics/chipSteps';
 import { menuRows, pickVisible, revealFor, showCounts, visibleOf } from './board/visible';
 import { hueOf } from './board/hues';
 import { dropLoneGhostTicks, isDefault, readShown, reconcile, setCaches, setSchemas, setWorkflows, withGroups, writeShown, type Shown } from './shell/shown';
@@ -71,8 +72,9 @@ function browserSession(): Storage | null {
   try { return window.sessionStorage; } catch { return null; }
 }
 
-/** The processors whose chips want readings: none until the board draws chips. */
+/** No processor to read (Metrics off, or no step with a chip): one array, so the poll's key never churns. */
 const NO_IDS: readonly string[] = [];
+const NO_CHIPS: ReadonlyMap<string, string> = new Map();
 const NONE: SelectionState = { workflows: [], picks: [] };
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
@@ -139,7 +141,14 @@ export function App(props: AppProps) {
   // what the board shows [spec rules 1-3, 8]: remembered per browser; refs for the key handlers and the chat
   const [shown, setShownState] = useState<Shown>(() => readShown(storage));
   const [layers, setLayersState] = useState<Layers>(() => readLayers(storage));
-  const metrics = useMetrics(layers.metrics, layers.intervalS, NO_IDS);
+  // the steps with an entrance chip [spec §2.2]: from the saved board (the store's base) and the live status; one rule feeds
+  // the chips and the board poll's ids. tick: the base changes with the store, not always with `state`
+  const chipSteps = useMemo(() => (layers.metrics ? chipStepsOf(store.base(), (wf) => statusOf(liveState, wf)) : NO_CHIPS),
+    [layers.metrics, store, liveState, tick]);
+  const chipIdsKey = chipProcessorIds(chipSteps).join('\n');
+  const chipIds = useMemo(() => (chipIdsKey === '' ? NO_IDS : chipIdsKey.split('\n')), [chipIdsKey]);
+  const metrics = useMetrics(layers.metrics, layers.intervalS, chipIds);
+  const boardMetrics = useMemo(() => (layers.metrics ? { state: metrics, steps: chipSteps } : null), [layers.metrics, metrics, chipSteps]);
   const changeLayers = useCallback((l: Layers) => { setLayersState(l); writeLayers(storage, l); }, [storage]);
   const shownRef = useRef(shown);
   const schemasOn = shown.shownSchemas.length > 0;
@@ -549,6 +558,7 @@ export function App(props: AppProps) {
               ? <div className="board-wait">Loading the board…</div>
               : <Board state={state} view={view} onPick={onPick} onBoxPick={onBoxPick} onMove={onMove} onBend={onBend} onCacheBend={onCacheBend} onMoveGhosts={onMoveGhosts} onConnect={onConnect} onDropData={onDropData}
                   onKeyChip={onKeyChip} toolbar={toolbar} bar={barView} settled={loaded} focusRef={boardFocus} centerRef={boardCenter} stateNow={stateNow} onViewChange={onViewChange}
+                  {...(boardMetrics ? { metrics: boardMetrics } : {})}
                   {...(saved ? { initialView: { x: saved.x, y: saved.y, zoom: saved.zoom } } : {})} />}
             inspector={<InspectorPanel store={store} selection={sel} ghosts={ghostStore} onPicks={onInspectorPicks} onCenter={center} api={api} openRef={inspectorOpen} />}
             output={<OutputPanel onAsk={askChat} askBlocked={!loaded ? 'The board is still loading' : chatBusy ? 'The chat is busy: answer or stop it first' : null} />}
