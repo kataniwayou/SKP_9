@@ -16,6 +16,9 @@ import { CacheTab } from './tabs/CacheTab';
 import { GhostTab, ghostName } from './tabs/GhostTab';
 import { HideButton } from '../shell/HideButton';
 import { LinkTab } from './tabs/LinkTab';
+import { derive, problemsOf } from '../metrics/derive';
+import { conclusionPrompt } from '../metrics/conclusion';
+import { ConclusionBlock } from './tabs/ConclusionBlock';
 import { MetricsTab, type SeriesFetch } from './tabs/MetricsTab';
 import { ProcessorCardTab } from './tabs/ProcessorCardTab';
 import { ProcessorTab } from './tabs/ProcessorTab';
@@ -36,6 +39,8 @@ type Ghosts = { get: GhostStore['get']; ghosts: GhostStore['ghosts']; subscribe:
  */
 export interface InspectorMetrics {
   state: MetricsState; steps: ReadonlyMap<string, string>; workflows: readonly RankWorkflow[]; intervalS: number; series?: SeriesFetch;
+  /** The chat model's fetch and the clock for the conclusion (tests inject them). */
+  ai?: typeof fetch; now?: () => number;
 }
 
 /** Metrics shows under Processor while the overlay is on and the processor has a chip (spec §6.1). */
@@ -47,10 +52,20 @@ const NOT_YET: ProcessorMetrics = { state: 'nodata', readings: null, at: 0, stal
 function MetricsChild({ state, processorId, m }: { state: BoardState; processorId: string; m: InspectorMetrics }) {
   const p = state.processors[processorId];
   if (!p) return null;
+  const cur = m.state.byProcessor.get(processorId) ?? NOT_YET;
+  const usage = usageOf(processorId, m.workflows);
+  const rank = rankOf(processorId, m.workflows, waitsOf(m.state));
+  const build = () => {
+    const r = cur.readings;
+    if (!r) return [];
+    const d = derive(r);
+    return conclusionPrompt(p.name, r, d, problemsOf(r, d), rank?.text ?? null, usage);
+  };
   return (
-    <MetricsTab processorId={processorId} processorName={p.name} version={p.version} metrics={m.state.byProcessor.get(processorId) ?? NOT_YET}
-      usage={usageOf(processorId, m.workflows)} rank={rankOf(processorId, m.workflows, waitsOf(m.state))} intervalS={m.intervalS}
-      conclusion={null} {...(m.series ? { series: m.series } : {})} />
+    <MetricsTab processorId={processorId} processorName={p.name} version={p.version} metrics={cur}
+      usage={usage} rank={rank} intervalS={m.intervalS}
+      conclusion={<ConclusionBlock key={processorId} state={cur.state} readingsKey={JSON.stringify(cur.readings)} now={m.now ?? Date.now}
+        build={build} {...(m.ai ? { fetchFn: m.ai } : {})} />} {...(m.series ? { series: m.series } : {})} />
   );
 }
 

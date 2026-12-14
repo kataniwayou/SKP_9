@@ -1,0 +1,11 @@
+/* The conclusion under the Metrics tab (spec §6.4, §7). No motion. */
+.cb-note, .cb-when { font: 10.5px var(--mono); color: var(--muted); }
+.cb-text { font-size: 12px; line-height: 1.45; color: var(--ink); white-space: pre-wrap; }
+.cb-text.cb-grey { color: var(--muted); }
+.cb-hint { font: 10.5px var(--mono); color: var(--warn-ink); margin-top: 4px; }
+.cb-error { font-size: 12px; color: var(--danger); margin-bottom: 6px; }
+.cb-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; }
+.cb-bars > div { height: 8px; border-radius: 3px; background: var(--line); margin-bottom: 6px; }
+.cb-bars > .cb-short { width: 60%; }
+.cb-btn { font: 11px var(--mono); padding: 2px 8px; border: 1px solid var(--line); border-radius: 4px; background: var(--card); color: var(--ink); cursor: pointer; }
+.cb-btn:disabled { color: var(--muted); cursor: default; }
