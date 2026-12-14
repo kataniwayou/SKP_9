@@ -56,7 +56,7 @@ Each running copy of a processor reports its own series:
 
 ### 4.4 Readings
 
-`P` is the processor id. Rate windows (`[1m]`, `[5m]`) are the starting values. They must be at least 4× the Prometheus scrape interval: check this before building.
+`P` is the processor id. Rate windows (`[1m]`, `[5m]`) must be at least 4× the data's resolution. Checked: processors export every 10s (`OTEL_METRIC_EXPORT_INTERVAL`) and Prometheus scrapes every 15s (`k8s/02-configmaps.yaml`), so the resolution is 15s and `[1m]` is the shortest window allowed.
 
 | Reading | PromQL (shape) |
 |---|---|
