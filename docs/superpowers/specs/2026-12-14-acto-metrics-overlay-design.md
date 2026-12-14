@@ -136,7 +136,7 @@ The gallery in the mock shows each one:
 - **Stale:** the last values, grey. There's no other mark: grey is enough.
 - **No data:** `–` / `–`, grey.
 
-Parked and dead-letter messages are **not** on the chip. They go to the card's status stripe and the Inspector.
+Parked and dead-letter messages are **not** on the chip, and step cards get no stripe for them. They appear **only in the Inspector's Metrics tab** (user, 2026-12-14). Step cards have no status stripe today; only workflow frames do.
 
 ### 5.5 Number format (chip only)
 
