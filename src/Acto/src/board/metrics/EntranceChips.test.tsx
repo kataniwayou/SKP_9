@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { LiveStatus } from '../../api/liveStatus';
@@ -6,7 +7,7 @@ import { scheduledBoard } from '../../design/boardFixtures';
 import type { GhostItem } from '../../design/ghosts';
 import type { Readings } from '../../metrics/derive';
 import type { MetricsState, ProcessorMetrics } from '../../metrics/useMetrics';
-import { Board } from '../Board';
+import { Board, LIFTED_Z } from '../Board';
 import { STEP_W } from '../geometry';
 import type { BoardView } from '../toFlow';
 import { chipProcessorIds, chipStepsOf } from './chipSteps';
@@ -187,5 +188,17 @@ describe('EntranceChips', () => {
       expect(document.querySelector('.chip-leader[data-step="expand"]')).not.toBeNull();
       expect(chipOf('fetch')).not.toHaveAttribute('data-raised', 'true');
     });
+  });
+});
+
+describe('chip layer', () => {
+  // React Flow lifts a picked card to 1000; a dragged card goes to LIFTED_Z: the chips sit between the two
+  it('draws above picked cards and wires but below a dragged card', () => {
+    const chipCss = readFileSync('src/board/metrics/chip.css', 'utf8');
+    const z = (sel: string) => Number(new RegExp(`\\${sel} \\{[^}]*z-index: (\\d+)`).exec(chipCss)?.[1]);
+    for (const sel of ['.entrance-chip', '.chip-leader']) {
+      expect(z(sel)).toBeGreaterThan(1000);
+      expect(z(sel)).toBeLessThan(LIFTED_Z);
+    }
   });
 });

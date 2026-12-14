@@ -46,8 +46,7 @@ async function instant(query: string, signal: AbortSignal, fetchFn: typeof fetch
   return (data?.result ?? []).map((r: any) => ({ labels: r.metric ?? {}, value: num(r.value?.[1]) }));
 }
 
-async function range(query: string, signal: AbortSignal, fetchFn: typeof fetch): Promise<[number, number][]> {
-  const end = Math.floor(Date.now() / 1000);
+async function range(query: string, end: number, signal: AbortSignal, fetchFn: typeof fetch): Promise<[number, number][]> {
   const url = `/prom/api/v1/query_range?query=${encodeURIComponent(query)}&start=${end - 900}&end=${end}&step=30`;
   const data = await getJson(url, signal, fetchFn);
   const values: [number, string][] = data?.result?.[0]?.values ?? [];
@@ -171,9 +170,11 @@ export async function fetchReadings(
 export async function fetchSeries(
   id: string, signal: AbortSignal, fetchFn: typeof fetch = (...a) => fetch(...a),
 ): Promise<Series> {
+  // one end for both ranges, so their points fall on the same timestamps
+  const end = Math.floor(Date.now() / 1000);
   const [waiting, handled] = await Promise.all([
-    range(`max(last_over_time(pipeline_queue_depth{queue="processor-${id}"}[1m]))`, signal, fetchFn),
-    range(`sum(rate(pipeline_messages_consumed_total{processorId="${id}"}[1m]))`, signal, fetchFn),
+    range(`max(last_over_time(pipeline_queue_depth{queue="processor-${id}"}[1m]))`, end, signal, fetchFn),
+    range(`sum(rate(pipeline_messages_consumed_total{processorId="${id}"}[1m]))`, end, signal, fetchFn),
   ]);
   return { waiting, handled };
 }

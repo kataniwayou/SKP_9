@@ -1,5 +1,5 @@
 // Polls Prometheus for the Metrics overlay (spec §2.4, §2.6, §4.3): one setTimeout chain and one AbortController per poll.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Readings } from './derive';
 import { fetchReadings, promReady } from './prom';
 
@@ -64,5 +64,6 @@ export function useMetrics(on: boolean, intervalS: number, ids: readonly string[
     return () => { stopped = true; ctrl?.abort(); clearTimeout(timer); };
   }, [on, available, intervalS, key]);
 
-  return { available, byProcessor };
+  // one object while nothing changed, so the callers' memos do not recompute on every render
+  return useMemo(() => ({ available, byProcessor }), [available, byProcessor]);
 }

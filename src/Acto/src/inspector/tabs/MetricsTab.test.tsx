@@ -10,7 +10,7 @@ import { LiveStoreProvider } from '../../live/LiveContext';
 import { createOutputStore } from '../../output/outputStore';
 import { liveStub } from '../../test/liveStub';
 import { InspectorPanel, type InspectorMetrics } from '../InspectorPanel';
-import { MetricsTab } from './MetricsTab';
+import { MetricsTab, waitSeries } from './MetricsTab';
 import { childNames, childTab, topTab } from './testBoard';
 
 const Mi = 1024 * 1024;
@@ -142,6 +142,11 @@ describe('MetricsTab sparklines', () => {
     await act(async () => {});
     expect(series).toHaveBeenCalledTimes(2);
     expect(document.querySelectorAll('svg.mt-spark polyline')).toHaveLength(2);
+  });
+  it('the wait sparkline pairs waiting and handled by timestamp, not by index', () => {
+    // handled has no point at 0 (rate[1m] is empty in the first minute after a Start) and one at 90 that waiting lacks
+    const s: Series = { waiting: [[0, 10], [30, 10], [60, 10], [120, 0]], handled: [[30, 5], [60, 2], [90, 4], [120, 3]] };
+    expect(waitSeries(s)).toEqual([Infinity, 2, 5, 0]);
   });
   it('a failed fetch leaves the sparklines empty and the tab live', async () => {
     render(tab(pm(BEHIND), { series: () => Promise.reject(new Error('down')) }));

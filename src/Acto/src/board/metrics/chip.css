@@ -1,8 +1,9 @@
 /* The Metrics entrance chip (spec §5.2, §5.3, §5.6): a fixed white frame (tokens --chip-*, the same in both themes), the colour
    only on the numbers, no motion.
-   It never takes the pointer: the board stays fully usable under the overlay (spec §2.1). */
+   It never takes the pointer: the board stays fully usable under the overlay (spec §2.1).
+   z-index 2500: above every card and wire (a picked card is lifted to 1000), below a dragged card (Board.tsx LIFTED_Z 3000). */
 .entrance-chip {
-  position: absolute; z-index: 3500; box-sizing: border-box; width: 50px; height: 37px; padding: 4px 0;
+  position: absolute; z-index: 2500; box-sizing: border-box; width: 50px; height: 37px; padding: 4px 0;
   display: flex; flex-direction: column; align-items: center;
   background: var(--chip-bg); border: 1px solid var(--chip-line); border-radius: 8px; box-shadow: var(--chip-shadow);
   font-family: var(--mono); font-size: 10px; line-height: 13px; white-space: nowrap;
@@ -13,4 +14,4 @@
 .entrance-chip .tone-red { color: var(--chip-red); }
 .entrance-chip .tone-grey { color: var(--chip-grey); }
 /* a raised chip's line down to the wire */
-.chip-leader { position: absolute; z-index: 3499; width: 1px; background: var(--chip-line); pointer-events: none; }
+.chip-leader { position: absolute; z-index: 2499; width: 1px; background: var(--chip-line); pointer-events: none; }

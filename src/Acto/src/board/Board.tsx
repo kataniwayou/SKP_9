@@ -113,7 +113,7 @@ const isGhost = (n: Node) => (n.className ?? '').split(' ').includes('ghost');
 /** A node's box on the board, measured once React Flow has drawn it (else its declared size). */
 const boxOf = (n: Node) => ({ x: n.position.x, y: n.position.y, w: n.measured?.width ?? n.width ?? 0, h: n.measured?.height ?? n.height ?? 0 });
 /** Above every other node, picked ones (React Flow adds 1000 for those) included, while it is dragged. */
-const LIFTED_Z = 3000;
+export const LIFTED_Z = 3000;
 /** How long a drop slides to its free place (board.css .settling). */
 const SETTLE_MS = 280;
 

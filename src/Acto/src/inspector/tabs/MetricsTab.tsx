@@ -70,9 +70,14 @@ function Spark({ points, tone }: { points: number[] | null; tone: Tone }) {
   return <svg className={`mt-spark${toneCls(tone)}`} aria-hidden="true" width="70" height="18" viewBox="0 0 70 18"><polyline points={xy.join(' ')} /></svg>;
 }
 
-/** The wait for a new message at each point of the series (waiting ÷ handled), 0 when nothing waits. */
-function waitSeries(s: Series): number[] {
-  return s.waiting.map(([, w], i) => { const h = s.handled[i]?.[1] ?? 0; return w <= 0 ? 0 : h > 0 ? w / h : Infinity; });
+/**
+ * The wait for a new message at each point of the waiting series (waiting ÷ handled at the same timestamp), 0 when nothing
+ * waits. Paired by timestamp, not index: Prometheus leaves out empty steps, so the two series can have different points;
+ * a waiting point with no handled point counts as nothing handled.
+ */
+export function waitSeries(s: Series): number[] {
+  const handled = new Map(s.handled);
+  return s.waiting.map(([t, w]) => { const h = handled.get(t) ?? 0; return w <= 0 ? 0 : h > 0 ? w / h : Infinity; });
 }
 
 export function MetricsTab({ processorId, processorName, version, metrics, usage, rank, conclusion, intervalS, series: seriesFetch = fetchSeries }: {

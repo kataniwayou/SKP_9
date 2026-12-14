@@ -111,10 +111,19 @@ describe('useMetrics', () => {
     release(new Map([['a', R(99)]])); // late answer of the aborted poll
     await flush();
     expect(result.current.byProcessor.get('a')!.readings).toEqual(R(1));
-    await adv(5_000);
-    expect(fetchR).toHaveBeenCalledTimes(3);
-    await adv(5_000);
-    expect(fetchR).toHaveBeenCalledTimes(4); // one chain: exactly one poll per 5 s
+    // one chain: exactly one poll per 5 s, past the old 15 s timer's time too
+    for (let n = 3; n <= 7; n++) {
+      await adv(5_000);
+      expect(fetchR).toHaveBeenCalledTimes(n);
+    }
+  });
+
+  it('a re-render with nothing new returns the same state object', async () => {
+    const { result, rerender } = renderHook(() => useMetrics(true, 15, ['a']));
+    await flush();
+    const first = result.current;
+    rerender();
+    expect(result.current).toBe(first);
   });
 
   it('an aborted poll that rejects does not mark stale', async () => {

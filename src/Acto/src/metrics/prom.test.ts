@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { fetchReadings, fetchSeries, promReady, PromError } from './prom';
 
 type Row = { labels: Record<string, string>; value: string };
@@ -148,6 +148,19 @@ describe('fetchSeries', () => {
     }
     expect(s.waiting[0]).toEqual([100, 3]);
     expect(s.waiting[1]).toEqual([130, 0]);
+  });
+  it('both ranges share one end, even when the clock moves between them', async () => {
+    const calls: string[] = [];
+    const fn = (async (u: RequestInfo | URL) => {
+      calls.push(String(u));
+      return new Response(JSON.stringify({ status: 'success', data: { resultType: 'matrix', result: [] } }), { status: 200 });
+    }) as unknown as typeof fetch;
+    let t = 1_000_000_000_000;
+    const now = vi.spyOn(Date, 'now').mockImplementation(() => (t += 7_000));
+    try { await fetchSeries('a', sig(), fn); } finally { now.mockRestore(); }
+    const ends = calls.map((c) => new URL(c, 'http://x').searchParams.get('end'));
+    expect(ends).toHaveLength(2);
+    expect(ends[0]).toBe(ends[1]);
   });
   it('rejects with PromError on failure', async () => {
     const fn = (async () => new Response('', { status: 500 })) as unknown as typeof fetch;

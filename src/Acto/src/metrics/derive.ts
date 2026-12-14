@@ -49,7 +49,8 @@ export function derive(r: Readings): Derived {
 export function problemsOf(r: Readings, d: Derived): Problem[] {
   const p: Problem[] = [];
   if (d.emptiesIn === 'never') p.push('emptiesNever');
-  if (d.keepingUp !== null && d.keepingUp < 1 && r.waitingTrend > 0) p.push('keepingUp');
+  // rising only with messages waiting [spec §5.3]: right after a queue drains the 5-min trend can still be positive
+  if (d.keepingUp !== null && d.keepingUp < 1 && r.waitingTrend > 0 && r.waiting > 0) p.push('keepingUp');
   if (d.busy !== null && d.busy >= 1 - 1e-9 && r.waiting > 0) p.push('busy');
   if (r.parked15 > 0 || r.deadLetter > 0) p.push('parked');
   if (r.failed15 > 0) p.push('failedSends');

@@ -28,6 +28,14 @@ describe('derive', () => {
     expect(d.emptiesIn).toBe('empty');
     expect(p).toEqual([]);
   });
+  it('just drained: a positive 5-min trend with nothing waiting is no keepingUp problem (and grey chips agree)', () => {
+    const { x, d, p } = check({ waiting: 0, handled: 0, waitingTrend: 0.2 });
+    expect(d.keepingUp).toBeCloseTo(0);
+    expect(p).not.toContain('keepingUp');
+    expect(chipTones(x)).toEqual({ waiting: 'grey', handled: 'grey' });
+    expect(check({ waiting: 0, handled: 5, waitingTrend: 0.2 }).p).not.toContain('keepingUp');
+    expect(check({ waiting: 3, handled: 0.1, waitingTrend: 0.2 }).p).toContain('keepingUp');
+  });
   it('shrinking', () => {
     expect(check({ waiting: 18, waitingTrend: -0.5 }).d.emptiesIn).toBeCloseTo(36);
   });
