@@ -19,6 +19,21 @@ export function chipStepsOf(saved: BoardState, live: (workflowId: Id) => LiveSta
   return out;
 }
 
+/**
+ * Each running workflow of `saved` with its own chip steps (the steps it runs, by the card's rule, that have a chip), as
+ * the Metrics tab's rank and usage read them (spec §4.5, §6.2). A step shared by two running workflows counts in both; a
+ * workflow with no chip step is left out.
+ */
+export function chipWorkflowsOf(saved: BoardState, live: (workflowId: Id) => LiveStatus, steps: ReadonlyMap<Id, Id>):
+  { id: Id; name: string; steps: { processorId: Id }[] }[] {
+  return Object.values(saved.workflows).flatMap((w) => {
+    if (live(w.id) !== 'running') return [];
+    const own = runningStepIds(saved, (id) => (id === w.id ? 'running' : 'stopped'));
+    const mine = [...own].flatMap((sid) => { const p = steps.get(sid); return p === undefined ? [] : [{ processorId: p }]; });
+    return mine.length > 0 ? [{ id: w.id, name: w.name, steps: mine }] : [];
+  });
+}
+
 /** The processors with a chip, each once, in first-seen order: the board poll's id list. */
 export function chipProcessorIds(steps: ReadonlyMap<Id, Id>): string[] {
   return [...new Set(steps.values())];

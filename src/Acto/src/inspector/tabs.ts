@@ -12,8 +12,11 @@ import type { GhostStore } from '../design/ghosts';
 export type TabId = 'workflow' | 'step' | 'processor' | 'cache' | 'link' | 'ghost' | 'schema' | 'stepless';
 export interface Tab { id: TabId; label: string }
 
-/** A child tab: `assignment:<workflow id>` (under Step) is that workflow's payload on the step; `schema:<slot>` (under Processor) the schema in that slot. */
-export type ChildId = `assignment:${string}` | `schema:${Slot}`;
+/**
+ * A child tab: `assignment:<workflow id>` (under Step) is that workflow's payload on the step; `schema:<slot>` (under
+ * Processor) the schema in that slot; `metrics` (under Processor) the processor's Metrics readings (Metrics overlay §6.1).
+ */
+export type ChildId = `assignment:${string}` | `schema:${Slot}` | 'metrics';
 export interface ChildTab { id: ChildId; label: string; hue?: string }
 
 /** The processor's slots in tab order, and their tab labels. */
@@ -88,11 +91,15 @@ export function stepTabsOf(sel: SelectionState, b: BoardState, stepId: string): 
   });
 }
 
-/** Processor's children: a schema tab per slot of the processor that holds a schema. Empty: none, or no such processor. */
-export function processorTabsOf(b: BoardState, processorId: string | null): ChildTab[] {
+/**
+ * Processor's children: a schema tab per slot of the processor that holds a schema, then Metrics when `metricsOn` (the
+ * caller's rule: the overlay is on and the processor has a chip, Metrics overlay §6.1). Empty: none, or no such processor.
+ */
+export function processorTabsOf(b: BoardState, processorId: string | null, metricsOn = false): ChildTab[] {
   const p = processorId === null ? undefined : b.processors[processorId];
   if (!p) return [];
-  return SLOTS.flatMap((slot): ChildTab[] => (p[SLOT_FIELD[slot]] !== null ? [{ id: `schema:${slot}`, label: SLOT_LABEL[slot] }] : []));
+  const schemas = SLOTS.flatMap((slot): ChildTab[] => (p[SLOT_FIELD[slot]] !== null ? [{ id: `schema:${slot}`, label: SLOT_LABEL[slot] }] : []));
+  return metricsOn ? [...schemas, { id: 'metrics', label: 'Metrics' }] : schemas;
 }
 
 /**

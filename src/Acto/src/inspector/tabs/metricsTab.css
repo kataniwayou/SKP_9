@@ -1,0 +1,39 @@
+/* The Metrics tab under Processor (Metrics overlay spec §6.2, §6.3, §7). Number colours are the chip's tokens (--chip-*):
+   green, red and grey are fixed in both themes. No motion. The Inspector's body (.pb) scrolls. */
+.metrics-tab { display: flex; flex-direction: column; font-size: 12px; color: var(--ink); }
+.metrics-tab .mt-cap { font: 10.5px var(--mono); letter-spacing: .06em; color: var(--muted); }
+.metrics-tab .mt-sub { font: 10.5px var(--mono); color: var(--muted); margin-top: 2px; }
+.metrics-tab .mt-indent { margin-left: 13px; }
+.metrics-tab .tone-green { color: var(--chip-green); }
+.metrics-tab .tone-red { color: var(--chip-red); }
+.metrics-tab .tone-grey { color: var(--chip-grey); }
+
+.mt-head { padding: 0 0 8px; }
+.mt-name { font-size: 13px; font-weight: 600; }
+.mt-head .mt-state { margin-top: 2px; }
+.mt-rank { margin-top: 6px; font-weight: 600; color: var(--muted); }
+
+.mt-big { padding: 10px 0; border-top: 1px solid var(--line); }
+.mt-big-label { display: flex; align-items: center; gap: 6px; color: var(--muted); }
+.mt-big-line { display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; }
+.mt-big-value { font-size: 24px; font-weight: 600; letter-spacing: -.3px; }
+.mt-spark { flex: none; }
+.mt-spark polyline { fill: none; stroke: var(--muted); stroke-width: 1.5; }
+.mt-spark.tone-red polyline { stroke: var(--chip-red); }
+.mt-spark.tone-grey polyline { stroke: var(--chip-grey); }
+
+.mt-row { padding: 7px 0; border-top: 1px solid var(--line); }
+.mt-row-line { display: flex; align-items: center; gap: 6px; }
+.mt-row .mt-label { flex: 1; color: var(--muted); }
+.mt-value { font: 600 12px var(--mono); }
+.mt-dot { width: 7px; height: 7px; border-radius: 4px; background: var(--chip-red); display: inline-block; flex: none; }
+.mt-dot-gap { width: 7px; display: inline-block; flex: none; }
+.mt-bar { margin-top: 4px; height: 4px; background: var(--line); border-radius: 2px; }
+.mt-bar > div { height: 4px; background: var(--chip-grey); border-radius: 2px; }
+
+.mt-raw { padding: 8px; border-top: 1px solid var(--line); background: var(--card-2); }
+.mt-raw .mt-cap { margin-bottom: 4px; }
+.mt-raw-lines { font: 11px/17px var(--mono); color: var(--muted); }
+
+.mt-concl { padding: 10px 0 0; border-top: 1px solid var(--line); }
+.mt-concl .mt-cap { margin-bottom: 5px; }

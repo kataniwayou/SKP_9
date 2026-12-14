@@ -111,6 +111,13 @@ describe("processorTabsOf (Processor's children)", () => {
     expect(processorTabsOf(b, null)).toEqual([]);
     expect(processorTabsOf(b, 'gone')).toEqual([]);
   });
+  it('metricsOn: Metrics last, after Config schema; off: no Metrics tab', () => {
+    expect(processorTabsOf(withSlots, 'p1', true).map((t) => t.label)).toEqual(['Input schema', 'Config schema', 'Metrics']);
+    expect(processorTabsOf(withSlots, 'p1', true).at(-1)?.id).toBe('metrics');
+    expect(processorTabsOf(withSlots, 'p1', false).map((t) => t.id)).toEqual(['schema:input', 'schema:config']);
+    expect(processorTabsOf(b, 'p1', true).map((t) => t.id)).toEqual(['metrics']);
+    expect(processorTabsOf(b, 'gone', true)).toEqual([]);
+  });
 });
 
 describe('keepChosen', () => {

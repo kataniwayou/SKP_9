@@ -7,12 +7,15 @@ import type { BoardStore } from '../design/boardStore';
 import type { GhostStore } from '../design/ghosts';
 import { useLive, useLiveStore } from '../live/LiveContext';
 import { statusOf } from '../live/liveState';
+import { rankOf, usageOf, waitsOf, type RankWorkflow } from '../metrics/rank';
+import type { MetricsState, ProcessorMetrics } from '../metrics/useMetrics';
 import { activeChild, activeTab, chooseChild, chooseTab, focusKey, focusOf, keepChosen, listOf, processorTabsOf, stepTabsOf, tabsOf, type ChildId, type Chosen, type TabId } from './tabs';
 import { AssignmentTab } from './tabs/AssignmentTab';
 import { CacheTab } from './tabs/CacheTab';
 import { GhostTab, ghostName } from './tabs/GhostTab';
 import { HideButton } from '../shell/HideButton';
 import { LinkTab } from './tabs/LinkTab';
+import { MetricsTab, type SeriesFetch } from './tabs/MetricsTab';
 import { ProcessorCardTab } from './tabs/ProcessorCardTab';
 import { ProcessorTab } from './tabs/ProcessorTab';
 import { SchemaCardTab } from './tabs/SchemaCardTab';
@@ -24,6 +27,32 @@ import { WorkflowTab } from './tabs/WorkflowTab';
 type Id = string;
 export interface InspectorSelection { workflows: Id[]; picks: Pick[] }
 type Ghosts = { get: GhostStore['get']; ghosts: GhostStore['ghosts']; subscribe: GhostStore['subscribe'] };
+
+/**
+ * The Metrics overlay as the Inspector reads it (spec §6): the poll's readings, the chip steps (step id → processor id),
+ * each running workflow with its chip steps (rank and usage), the poll interval, and the sparklines' series read (tests).
+ * Absent or null: the overlay is off, so no Metrics tab.
+ */
+export interface InspectorMetrics {
+  state: MetricsState; steps: ReadonlyMap<string, string>; workflows: readonly RankWorkflow[]; intervalS: number; series?: SeriesFetch;
+}
+
+/** Metrics shows under Processor while the overlay is on and the processor has a chip (spec §6.1). */
+const metricsOn = (m: InspectorMetrics | null | undefined, processorId: string | null): boolean =>
+  !!m && processorId !== null && [...m.steps.values()].includes(processorId);
+
+/** Before the first poll answers a processor has no reading yet. */
+const notYet = (): ProcessorMetrics => ({ state: 'nodata', readings: null, at: Date.now(), staleSince: null });
+
+function MetricsChild({ state, processorId, m }: { state: BoardState; processorId: string; m: InspectorMetrics }) {
+  const p = state.processors[processorId];
+  if (!p) return null;
+  return (
+    <MetricsTab processorId={processorId} processorName={p.name} version={p.version} metrics={m.state.byProcessor.get(processorId) ?? notYet()}
+      usage={usageOf(processorId, m.workflows)} rank={rankOf(processorId, m.workflows, waitsOf(m.state))} intervalS={m.intervalS}
+      conclusion={null} {...(m.series ? { series: m.series } : {})} />
+  );
+}
 
 function BoardSummary({ state }: { state: BoardState }) {
   const live = useLiveStore();
@@ -96,12 +125,13 @@ function TabBar<T extends string>({ tabs, active, choose, label = 'Inspector tab
  * Step and Processor, the two parents [user, 2026-11-18]: the parent's own fields, or the chosen child's (Step: an
  * assignment, Processor: a schema). The child row is drawn only when it has tabs; none is chosen at first.
  */
-function ParentTab({ tab, ctx, sel, stepId, child, choose }: {
+function ParentTab({ tab, ctx, sel, stepId, child, choose, metrics }: {
   tab: 'step' | 'processor' | 'stepless'; ctx: { state: BoardState; base: BoardState; edit: Edit; go?: Go }; sel: InspectorSelection; stepId: string;
-  child: ChildId | null; choose: (c: ChildId) => void;
+  child: ChildId | null; choose: (c: ChildId) => void; metrics?: InspectorMetrics | null;
 }) {
   const stepless = tab === 'stepless';
-  const children = tab === 'step' ? stepTabsOf(sel, ctx.state, stepId) : processorTabsOf(ctx.state, stepless ? stepId : ctx.state.steps[stepId]?.processorId ?? null);
+  const processorId = stepless ? stepId : ctx.state.steps[stepId]?.processorId ?? null;
+  const children = tab === 'step' ? stepTabsOf(sel, ctx.state, stepId) : processorTabsOf(ctx.state, processorId, metricsOn(metrics, processorId));
   const own = tab === 'step' ? <StepTab {...ctx} id={stepId} sel={sel} />
     : stepless ? <ProcessorCardTab state={ctx.state} id={stepId} {...(ctx.go ? { go: ctx.go } : {})} /> : <ProcessorTab {...ctx} stepId={stepId} />;
   if (children.length === 0) return own;
@@ -110,7 +140,9 @@ function ParentTab({ tab, ctx, sel, stepId, child, choose }: {
       <TabBar tabs={children} active={child} choose={choose} label={tab === 'step' ? 'Step tabs' : 'Processor tabs'} cls="ins-subtab" panel="ins-subpanel" />
       {child === null ? own : (
         <div role="tabpanel" id="ins-subpanel" aria-labelledby={`ins-subtab-${child}`}>
-          {child.startsWith('assignment:')
+          {child === 'metrics'
+            ? (metrics && processorId !== null ? <MetricsChild state={ctx.state} processorId={processorId} m={metrics} /> : null)
+            : child.startsWith('assignment:')
             ? <AssignmentTab key={child} {...ctx} stepId={stepId} workflowId={child.slice('assignment:'.length)} />
             : <SchemaTab key={child} {...ctx} stepId={stepless ? null : stepId} {...(stepless ? { processorId: stepId, readOnly: true } : {})} slot={child.slice('schema:'.length) as Slot} />}
         </div>
@@ -119,9 +151,10 @@ function ParentTab({ tab, ctx, sel, stepId, child, choose }: {
   );
 }
 
-function TabBody({ tab, focus, state, base, edit, ghosts, sel, child, choose, go, api }: {
+function TabBody({ tab, focus, state, base, edit, ghosts, sel, child, choose, go, api, metrics }: {
   tab: TabId; focus: Pick; state: BoardState; base: BoardState; edit: Edit; ghosts: Ghosts;
   sel: InspectorSelection; child: ChildId | null; choose: (c: ChildId) => void; go?: Go; api?: StudioApi;
+  metrics?: InspectorMetrics | null;
 }) {
   const ctx = { state, base, edit, ...(go ? { go } : {}) };
   if (tab === 'workflow' && focus.kind === 'workflow') return <WorkflowTab {...ctx} id={focus.id} />;
@@ -132,10 +165,10 @@ function TabBody({ tab, focus, state, base, edit, ghosts, sel, child, choose, go
     return g ? <GhostTab state={state} ghosts={ghosts} item={g} /> : null;
   }
   if (focus.kind === 'step' && (tab === 'step' || tab === 'processor')) {
-    return <ParentTab tab={tab} ctx={ctx} sel={sel} stepId={focus.id} child={child} choose={choose} />;
+    return <ParentTab tab={tab} ctx={ctx} sel={sel} stepId={focus.id} child={child} choose={choose} metrics={metrics} />;
   }
   if (tab === 'schema' && focus.kind === 'schema') return <SchemaCardTab state={state} id={focus.id} {...(go ? { go } : {})} />;
-  if (tab === 'stepless' && focus.kind === 'processor') return <ParentTab tab={tab} ctx={ctx} sel={sel} stepId={focus.id} child={child} choose={choose} />;
+  if (tab === 'stepless' && focus.kind === 'processor') return <ParentTab tab={tab} ctx={ctx} sel={sel} stepId={focus.id} child={child} choose={choose} metrics={metrics} />;
   return null;
 }
 
@@ -144,7 +177,7 @@ function TabBody({ tab, focus, state, base, edit, ghosts, sel, child, choose, go
  * history). A new pick opens its first tab with no child; the chosen tab and child are kept while the same thing stays
  * picked and they still exist. Rule 2: one thing, or one triangle with one step, shows tabs; anything else the numbered pick list.
  */
-export function InspectorPanel({ store, selection: given, ghosts, onPicks, onCenter, api, openRef }: {
+export function InspectorPanel({ store, selection: given, ghosts, onPicks, onCenter, api, openRef, metrics }: {
   store: BoardStore; selection: InspectorSelection; ghosts: Ghosts; onPicks?: (picks: Pick[]) => void;
   /** Centres an item on the board: a chip's link centres the step (or cache) it opens [user, 2026-11-19]. */
   onCenter?: (ref: ItemRef) => void;
@@ -155,6 +188,8 @@ export function InspectorPanel({ store, selection: given, ghosts, onPicks, onCen
    * does but without centring the board (a step's key label is clicked where it is) [user, 2026-12-13].
    */
   openRef?: MutableRefObject<Go | null>;
+  /** The Metrics overlay while it is on: adds Metrics under Processor for a processor with a chip (spec §6.1). */
+  metrics?: InspectorMetrics | null;
 }) {
   // one shape: the selected workflows are the picked triangles (rule 1)
   const selection = synced(given);
@@ -174,9 +209,10 @@ export function InspectorPanel({ store, selection: given, ghosts, onPicks, onCen
   const list = listOf(selection, state);
   const tabs = tabsOf(selection, state, ghosts);
   const tab = activeTab(tabs, key, chosen);
+  const stepProcessor = focus?.kind === 'step' ? state.steps[focus.id]?.processorId ?? null : null;
   const children = focus?.kind === 'step' && tab === 'step' ? stepTabsOf(selection, state, focus.id)
-    : focus?.kind === 'step' && tab === 'processor' ? processorTabsOf(state, state.steps[focus.id]?.processorId ?? null)
-      : focus?.kind === 'processor' && tab === 'stepless' ? processorTabsOf(state, focus.id) : [];
+    : focus?.kind === 'step' && tab === 'processor' ? processorTabsOf(state, stepProcessor, metricsOn(metrics, stepProcessor))
+      : focus?.kind === 'processor' && tab === 'stepless' ? processorTabsOf(state, focus.id, metricsOn(metrics, focus.id)) : [];
   const child = activeChild(children, key, tab, chosen);
   // a chip's name [user, 2026-11-19]: the selection moves to its picks, and the tab (and Step's child) it names opens
   const openAt = (picks: Pick[], open: Parameters<Go>[1], center: boolean) => {
@@ -199,7 +235,7 @@ export function InspectorPanel({ store, selection: given, ghosts, onPicks, onCen
         {list ? <PickList picks={list} state={state} ghosts={ghosts} />
           : tab !== null && focus ? <TabBody key={`${key}|${tab}|${child ?? ''}`} tab={tab} focus={focus} state={state} base={store.base()} edit={edit} ghosts={ghosts}
             sel={selection} child={child} choose={(c) => { if (tab === 'step' || tab === 'processor' || tab === 'stepless') setChosen(chooseChild(chosen, key, tab, c)); }}
-            {...(go ? { go } : {})} {...(api ? { api } : {})} />
+            {...(go ? { go } : {})} {...(api ? { api } : {})} metrics={metrics} />
           : <BoardSummary state={state} />}
       </div>
     </>

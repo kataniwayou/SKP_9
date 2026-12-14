@@ -16,7 +16,7 @@ import { orphanCount, schemaStates, steplessProcessors } from './design/schemaSt
 import { SelectionBar } from './board/SelectionBarView';
 import { toolbarFor } from './board/Toolbar';
 import type { BoardView } from './board/toFlow';
-import { chipProcessorIds, chipStepsOf } from './board/metrics/chipSteps';
+import { chipProcessorIds, chipStepsOf, chipWorkflowsOf } from './board/metrics/chipSteps';
 import { menuRows, pickVisible, revealFor, showCounts, visibleOf } from './board/visible';
 import { hueOf } from './board/hues';
 import { dropLoneGhostTicks, isDefault, readShown, reconcile, setCaches, setSchemas, setWorkflows, withGroups, writeShown, type Shown } from './shell/shown';
@@ -149,6 +149,10 @@ export function App(props: AppProps) {
   const chipIds = useMemo(() => (chipIdsKey === '' ? NO_IDS : chipIdsKey.split('\n')), [chipIdsKey]);
   const metrics = useMetrics(layers.metrics, layers.intervalS, chipIds);
   const boardMetrics = useMemo(() => (layers.metrics ? { state: metrics, steps: chipSteps } : null), [layers.metrics, metrics, chipSteps]);
+  // the Inspector's Metrics tab [spec §6]: the same chips, plus each running workflow's chip steps for rank and usage
+  const inspectorMetrics = useMemo(() => (layers.metrics
+    ? { state: metrics, steps: chipSteps, intervalS: layers.intervalS, workflows: chipWorkflowsOf(store.base(), (wf) => statusOf(liveState, wf), chipSteps) }
+    : null), [layers.metrics, layers.intervalS, metrics, chipSteps, store, liveState, tick]);
   const changeLayers = useCallback((l: Layers) => { setLayersState(l); writeLayers(storage, l); }, [storage]);
   const shownRef = useRef(shown);
   const schemasOn = shown.shownSchemas.length > 0;
@@ -560,7 +564,7 @@ export function App(props: AppProps) {
                   onKeyChip={onKeyChip} toolbar={toolbar} bar={barView} settled={loaded} focusRef={boardFocus} centerRef={boardCenter} stateNow={stateNow} onViewChange={onViewChange}
                   {...(boardMetrics ? { metrics: boardMetrics } : {})}
                   {...(saved ? { initialView: { x: saved.x, y: saved.y, zoom: saved.zoom } } : {})} />}
-            inspector={<InspectorPanel store={store} selection={sel} ghosts={ghostStore} onPicks={onInspectorPicks} onCenter={center} api={api} openRef={inspectorOpen} />}
+            inspector={<InspectorPanel store={store} selection={sel} ghosts={ghostStore} onPicks={onInspectorPicks} onCenter={center} api={api} openRef={inspectorOpen} metrics={inspectorMetrics} />}
             output={<OutputPanel onAsk={askChat} askBlocked={!loaded ? 'The board is still loading' : chatBusy ? 'The chat is busy: answer or stop it first' : null} />}
             revealRef={reveal}
             chat={<ChatHost chat={chat} ctx={chatCtx} ready={loaded} storage={storage} {...(props.aiFetch ? { fetchFn: props.aiFetch } : {})} />}
