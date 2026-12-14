@@ -4,8 +4,9 @@ import type { Page } from '@playwright/test';
 import { test, expect } from '../fixtures';
 import { openFitted, waitLoaded } from '../helpers';
 import { closeLayers, intervalSelect, layersButton, metricsTick, openLayers, setMetrics, storedLayers } from '../layersMenu';
-import { chipOf, chips, expectedChipSteps, nextBoardPoll } from '../metrics';
-import { promAt } from '../prom';
+import { chipOf, chips, chipText, expectedChipSteps, nextBoardPoll, type ChipText } from '../metrics';
+import { oracle, promAt, type Oracle } from '../prom';
+import { chipNumber, rate } from '../../src/metrics/format';
 
 // Regression 30 (user, 2026-12-14): "plan ui inhead e2e regression tests with real workflows and verify by prometheus and
 // playwright". The Metrics overlay on the real running workflows, read only: what the chips and the Metrics tab show
@@ -91,4 +92,53 @@ test('30 · M1 Layers ▾ and chips only on running saved steps', async ({ page 
   await expect(chips(page)).toHaveCount(0);
   evidence.m1 = { chipSteps: onChips, runningCards: running, unreached };
   writeEvidence();
+});
+
+/** What a chip must say for the oracle's readings (spec §5.2-5.5): the app's own formatters, Prometheus's numbers. */
+function chipFor(o: Oracle): Omit<ChipText, 'raised'> {
+  const arrow = o.waiting > 0 ? (o.trend > 0 ? ' ↑' : o.trend < 0 ? ' ↓' : '') : '';
+  const idle = o.waiting <= 0 && o.handled <= 0;
+  return {
+    waiting: `${chipNumber(o.waiting)}${arrow}`,
+    handled: rate(o.handled, true),
+    waitingTone: idle ? 'grey' : o.waiting > 0 && o.trend > 0 ? 'red' : 'green',
+    handledTone: idle ? 'grey' : o.handled <= 0 && o.waiting > 0 ? 'red' : 'green',
+  };
+}
+
+/** Opens the board with Metrics on at 5 s and waits for the first poll's chips. */
+async function metricsBoard(page: Page) {
+  await freshBoard(page);
+  await setMetrics(page, true, 5);
+  await nextBoardPoll(page);
+  await expect(chips(page).first()).toBeVisible();
+}
+
+test('30 · M2 each chip shows Prometheus\'s waiting and handled at the poll\'s moment', async ({ page }) => {
+  await metricsBoard(page);
+  const steps = await chipSteps(page);
+  const pending = new Map(await Promise.all(steps.map(async (s) => [s, (await chipOf(page, s).getAttribute('data-processor'))!] as const)));
+  const tries = new Map<string, unknown[]>();
+  const matched: { step: string; processor: string; t: number; ui: ChipText; oracle: Oracle; polls: number }[] = [];
+  for (let poll = 1; poll <= 3 && pending.size > 0; poll++) {
+    const t = await nextBoardPoll(page);
+    for (const [step, pid] of [...pending]) {
+      const [ui, o] = await Promise.all([chipText(chipOf(page, step)), oracle(pid, t)]);
+      const want = chipFor(o);
+      const { raised: _r, ...got } = ui;
+      tries.set(step, [...(tries.get(step) ?? []), { t, got, want }]);
+      if (JSON.stringify(got) === JSON.stringify(want)) { matched.push({ step, processor: pid, t, ui, oracle: o, polls: poll }); pending.delete(step); }
+    }
+  }
+  evidence.m2 = { matched, unmatched: Object.fromEntries([...pending.keys()].map((s) => [s, tries.get(s)])) };
+  writeEvidence();
+  expect([...pending.keys()], `chips that matched Prometheus on none of 3 polls: ${JSON.stringify(evidence.m2)}`).toEqual([]);
+
+  expect(Math.max(...matched.map((m) => m.oracle.handled)), 'the feed drives a chip (npm run e2e:metrics)').toBeGreaterThan(0);
+  // every number belongs to a processor (spec §4.2): chips of one processor say the same
+  // read in one go, so a poll's re-render can't fall between two chips
+  const faces = await chips(page).evaluateAll((cs) => cs.map((c) => [c.getAttribute('data-processor')!, c.textContent ?? ''] as const));
+  const byProc = new Map<string, Set<string>>();
+  for (const [pid, text] of faces) byProc.set(pid, (byProc.get(pid) ?? new Set()).add(text));
+  for (const [pid, faces] of byProc) expect(faces.size, `the chips of processor ${pid} say the same`).toBe(1);
 });
