@@ -34,9 +34,9 @@ export function derive(r: Readings): Derived {
   const busy = capacity !== null && capacity > 0 ? r.handled / capacity : null;
   const memoryShare = r.memory !== null && r.memoryLimit !== null ? ratio(r.memory, r.memoryLimit) : null;
   const memoryFullIn: Derived['memoryFullIn'] =
-    r.memory === null || r.memoryLimit === null ? null
+    r.memory === null || r.memoryLimit === null || !(r.memoryLimit > 0) ? null
       : r.memoryTrend <= 0 ? 'steady'
-        : (r.memoryLimit - r.memory) / r.memoryTrend;
+        : Math.max(0, (r.memoryLimit - r.memory) / r.memoryTrend);
   return {
     arriving, waitForNew, emptiesIn, keepingUp, capacity, busy,
     parkedShare: ratio(r.parked15, r.consumed15),

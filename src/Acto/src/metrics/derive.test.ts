@@ -83,6 +83,20 @@ describe('derive', () => {
     expect(d.memoryShare).toBeNull();
     expect(d.memoryFullIn).toBeNull();
   });
+  it('memory limit 0 (no limit) is unknown, not a problem', () => {
+    const { d, p } = check({ memory: 100, memoryLimit: 0, memoryTrend: 5 });
+    expect(d.memoryShare).toBeNull();
+    expect(d.memoryFullIn).toBeNull();
+    expect(p).not.toContain('memory');
+  });
+  it('memory over the limit', () => {
+    const grow = check({ memory: 500, memoryLimit: 400, memoryTrend: 2 });
+    expect(grow.d.memoryFullIn).toBe(0);
+    expect(grow.p).toContain('memory');
+    const flat = check({ memory: 500, memoryLimit: 400, memoryTrend: 0 });
+    expect(flat.d.memoryFullIn).toBe('steady');
+    expect(flat.p).not.toContain('memory');
+  });
   it('busy threshold', () => {
     expect(check({ waiting: 5, handled: 0.95, consumers: 1, workAvg: 1 / 1 }).p).not.toContain('busy');
     expect(check({ waiting: 5, handled: 1, consumers: 1, workAvg: 1 }).p).toContain('busy');
