@@ -36,7 +36,7 @@ A **Layers · n ▾** button in the top bar, beside Show ▾. The count is the n
 
 Acto reaches its backends through its own nginx (`src/Acto/nginx.conf`). Metrics adds one more route in the same pattern as `/api/` and `/ai/`:
 
-- **Route:** `location /prom/`, which proxies to `${PROMETHEUS_URL}` (`http://prometheus:9090` in `k8s/47-acto.yaml`) and allows only `GET /api/v1/query` and `GET /api/v1/query_range`.
+- **Route:** `location /prom/`, which proxies to `${PROMETHEUS_URL}` (`http://prometheus.skp.svc.cluster.local:9090` in `k8s/47-acto.yaml`; nginx's variable `proxy_pass` needs the fully qualified name) and allows only `GET /api/v1/query` and `GET /api/v1/query_range`.
 - **Availability:** Acto asks `/prom/-/ready` at start. If `PROMETHEUS_URL` is empty, or the answer isn't 200, Metrics is unavailable (rule 3).
 
 ### 4.2 What a number belongs to

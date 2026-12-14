@@ -1,7 +1,24 @@
 # Handover 2026-12-14: build the Acto Metrics overlay
 
-**Branch:** feature/acto. The design is finished and approved; nothing is built yet.
+**Branch:** feature/acto. The design is finished and approved; the plan is built (see Status below).
 **Next action:** run the plan with **superpowers:subagent-driven-development**. The user chose this: a fresh implementer for each task, a reviewer after each one, then a review of the whole branch.
+
+## Status: built (all 11 tasks)
+
+**Commits:** `fb6d785b..9eb0e087` plus the Task 11 commits after it. Whole check passed: 110 test files, 1355 tests, `tsc --noEmit` and `npm run build` clean, on the working tree and on a clean checkout of HEAD.
+
+**Changed after review:**
+- `PROMETHEUS_URL` is the fully qualified `http://prometheus.skp.svc.cluster.local:9090` (nginx's variable `proxy_pass` needs it); the spec says so in §4.1.
+- Metrics is effective only while Prometheus is ready.
+- Ruling R13: a Metrics tab opened before its first reading writes its conclusion once, on the first live reading.
+- `keepingUp` needs `waiting > 0`.
+- The wait sparkline pairs its points by timestamp.
+- The conclusion block writes under React StrictMode (`npm run dev`).
+
+**Remaining:** deploying to dev waits for the user's approval: `kubectl apply -f k8s/47-acto.yaml` plus the Acto image rollout. Then check live:
+- `/prom/-/ready` from the acto pod returns 200.
+- The metric names, including queue-wait p95, select by `processorId`.
+- The Entrance chip's 6px gap against a real handle.
 
 ## Read these first
 
