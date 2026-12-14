@@ -30,7 +30,9 @@ export function LayersMenu({ layers, available, onChange }: LayersMenuProps) {
     return () => { document.removeEventListener('mousedown', down); document.removeEventListener('keydown', key, true); };
   }, [open]);
 
-  const count = layers.metrics ? 1 : 0;
+  // Metrics counts only while it is on in effect: switched on and Prometheus known to be ready [spec §2.3]. The tick is
+  // disabled only when Metrics is off and Prometheus is not there, so a stored "on" can still be cleared.
+  const count = layers.metrics && available === true ? 1 : 0;
   const none = available === false;
   return (
     <div className="show-wrap" ref={root}>
@@ -41,7 +43,7 @@ export function LayersMenu({ layers, available, onChange }: LayersMenuProps) {
       {open && (
         <div className="show-pop layers-pop" role="dialog" aria-label="Layers">
           <label className="show-it" title={none ? 'No Prometheus: Metrics needs PROMETHEUS_URL' : undefined}>
-            <input type="checkbox" aria-label="Metrics" checked={layers.metrics} disabled={none}
+            <input type="checkbox" aria-label="Metrics" checked={layers.metrics} disabled={none && !layers.metrics}
               onChange={() => onChange({ ...layers, metrics: !layers.metrics })} />
             <span className="nm">Metrics</span>
           </label>

@@ -28,6 +28,21 @@ describe('LayersMenu', () => {
     expect(c.closest('label')).toHaveAttribute('title', 'No Prometheus: Metrics needs PROMETHEUS_URL');
   });
 
+  it('a stored "on" with no Prometheus counts as off but stays enabled, so it can be cleared', () => {
+    const p = open(props({ available: false, layers: { metrics: true, intervalS: 15 } }));
+    expect(screen.getByRole('button', { name: /^Layers/ })).toHaveTextContent('Layers · 0 ▾');
+    const c = screen.getByRole('checkbox', { name: 'Metrics' });
+    expect(c).toBeChecked();
+    expect(c).toBeEnabled();
+    fireEvent.click(c);
+    expect(p.onChange).toHaveBeenCalledWith({ metrics: false, intervalS: 15 });
+  });
+
+  it('counts Metrics only once Prometheus is known to be ready', () => {
+    render(<LayersMenu {...props({ available: null, layers: { metrics: true, intervalS: 15 } })} />);
+    expect(screen.getByRole('button', { name: /^Layers/ })).toHaveTextContent('Layers · 0 ▾');
+  });
+
   it('stays enabled while readiness is unknown', () => {
     open(props({ available: null }));
     expect(screen.getByRole('checkbox', { name: 'Metrics' })).toBeEnabled();

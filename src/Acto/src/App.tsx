@@ -148,11 +148,14 @@ export function App(props: AppProps) {
   const chipIdsKey = chipProcessorIds(chipSteps).join('\n');
   const chipIds = useMemo(() => (chipIdsKey === '' ? NO_IDS : chipIdsKey.split('\n')), [chipIdsKey]);
   const metrics = useMetrics(layers.metrics, layers.intervalS, chipIds);
-  const boardMetrics = useMemo(() => (layers.metrics ? { state: metrics, steps: chipSteps } : null), [layers.metrics, metrics, chipSteps]);
+  // Metrics on in effect [spec §2.3]: switched on and Prometheus known to be ready. Unready (or not yet known), the board
+  // shows no chips, the Inspector no Metrics tab and the chat no readings; useMetrics itself polls only when ready.
+  const metricsOn = layers.metrics && metrics.available === true;
+  const boardMetrics = useMemo(() => (metricsOn ? { state: metrics, steps: chipSteps } : null), [metricsOn, metrics, chipSteps]);
   // the Inspector's Metrics tab [spec §6]: the same chips, plus each running workflow's chip steps for rank and usage
-  const inspectorMetrics = useMemo(() => (layers.metrics
+  const inspectorMetrics = useMemo(() => (metricsOn
     ? { state: metrics, steps: chipSteps, intervalS: layers.intervalS, workflows: chipWorkflowsOf(store.base(), (wf) => statusOf(liveState, wf), chipSteps) }
-    : null), [layers.metrics, layers.intervalS, metrics, chipSteps, store, liveState, tick]);
+    : null), [metricsOn, layers.intervalS, metrics, chipSteps, store, liveState, tick]);
   // the chat's read_selection asks the Inspector's own rule (Metrics under Processor) of the steps shown now
   const chipStepsRef = useRef<ReadonlyMap<string, string> | null>(null);
   chipStepsRef.current = inspectorMetrics ? inspectorMetrics.steps : null;
