@@ -123,7 +123,8 @@ export function MetricsTab({ processorId, processorName, version, metrics, usage
         : r.waitingTrend < 0 ? `shrinking ${perMin(r.waitingTrend)}/min${last}` : `not shrinking${last}`;
   const emptiesTone: Tone = !d ? 'grey' : tone('emptiesNever', d.emptiesIn === 'never' ? null : 'green');
 
-  const trendArrow = r && r.waiting > 0 ? (r.waitingTrend > 0 ? ' ↑' : r.waitingTrend < 0 ? ' ↓' : '') : '';
+  // ↑ only when growing, as on the chip: never beside 'steady'
+  const trendArrow = r && r.waiting > 0 ? (rising(r) ? ' ↑' : r.waitingTrend < 0 ? ' ↓' : '') : '';
   const qwait = !r || r.queueWaitP95 === null ? NONE : r.queueWaitP95 >= QUEUE_WAIT_CAP ? 'over 5m' : secs(r.queueWaitP95);
 
   return (

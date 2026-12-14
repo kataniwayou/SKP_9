@@ -11,7 +11,7 @@ import { Board, LIFTED_Z } from '../Board';
 import { STEP_W } from '../geometry';
 import type { BoardView } from '../toFlow';
 import { chipProcessorIds, chipStepsOf } from './chipSteps';
-import { chipLabel } from './EntranceChips';
+import { chipFace, chipLabel } from './EntranceChips';
 
 const R = (over: Partial<Readings> = {}): Readings => ({
   waiting: 0, consumers: 1, waitingTrend: 0, waitingRise: 1, handled: 0, out: 0,
@@ -227,6 +227,16 @@ describe('EntranceChips', () => {
       show({ metrics: metricsOf({ p1: live(R({ waiting: 18, waitingTrend: -0.2, handled: 14.1 })) }) });
       await screen.findByText('lonely');
       expect(nums(chipOf('fetch')!)[0]).toHaveTextContent(/^18 ↓$/);
+    });
+    it('steady (trend up, but no rise past the earlier swing): no arrow, green, as the tab says steady', () => {
+      const p = live(R({ waiting: 20, waitingTrend: 0.4, waitingRise: -3, handled: 5 }));
+      expect(chipFace(p)).toMatchObject({ waiting: '20', tones: { waiting: 'green' } });
+      expect(chipLabel('s', p)).toBe('s: 20 waiting; 5/s handled. Open Metrics');
+    });
+    it('the arrow follows growing: ↑ only with the rise, and with the trend alone while the rise is unknown', () => {
+      expect(chipFace(live(R({ waiting: 20, waitingTrend: 0.4, waitingRise: 2 }))).waiting).toBe('20 ↑');
+      expect(chipFace(live(R({ waiting: 20, waitingTrend: 0.4, waitingRise: null }))).waiting).toBe('20 ↑');
+      expect(chipFace(live(R({ waiting: 20, waitingTrend: -0.4, waitingRise: 5 }))).waiting).toBe('20 ↓');
     });
     it('a stale processor keeps its text, grey', async () => {
       show({ metrics: metricsOf({ p1: live(R({ waiting: 41, waitingTrend: 0.5, handled: 9.8 }), 'stale') }) });

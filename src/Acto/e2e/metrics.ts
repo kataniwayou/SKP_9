@@ -24,12 +24,13 @@ export async function chipText(chip: Locator): Promise<ChipText> {
 
 /** What a chip must say for the oracle's readings (spec §5.2-5.5): the app's own formatters, Prometheus's numbers. */
 export function chipFor(o: Oracle): Omit<ChipText, 'raised'> {
-  const arrow = o.waiting > 0 ? (o.trend > 0 ? ' ↑' : o.trend < 0 ? ' ↓' : '') : '';
+  const growing = o.waiting > 0 && o.trend > 0 && (o.rise === null || o.rise > 0);
+  const arrow = o.waiting > 0 ? (growing ? ' ↑' : o.trend < 0 ? ' ↓' : '') : '';
   const idle = o.waiting <= 0 && o.handled <= 0;
   return {
     waiting: `${chipNumber(o.waiting)}${arrow}`,
     handled: rate(o.handled, true),
-    waitingTone: idle ? 'grey' : o.waiting > 0 && o.trend > 0 && (o.rise === null || o.rise > 0) ? 'red' : 'green',
+    waitingTone: idle ? 'grey' : growing ? 'red' : 'green',
     handledTone: idle ? 'grey' : o.handled <= 0 && o.waiting > 0 ? 'red' : 'green',
   };
 }

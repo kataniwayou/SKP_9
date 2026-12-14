@@ -55,7 +55,7 @@ A replay of the 10× test (11:20–12:40 UTC) showed that B alone clears the sho
 The user chose to add a second condition on top of B:
 - **Waiting rise:** the last minute's lowest count minus the highest of 4–5 minutes ago.
 - **Growing:** messages wait, the trend is above 0, and the rise is above 0. "Never", red and the `keepingUp` problem all require growing.
-- **The arrow** still shows B's trend.
+- **The arrow** follows growing (user, 2026-12-14 evening): ↑ only when the queue is growing (trend > 0 and rise > 0, or trend alone while the rise is unknown), ↓ when the trend is down, and no arrow when it is steady. That holds on the chip and on the Metrics tab's raw `waiting` line, so ↑ never stands beside `steady`, and ↑ always comes with red.
 - **Steady:** a queue with messages waiting that is neither shrinking nor growing reads `steady · not shrinking`, in green and with no problem.
 
 On the replay, the stricter rule gave 17 red readings for FileFetcher and 25 for the real 486 backlog.

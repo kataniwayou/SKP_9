@@ -171,7 +171,7 @@ test('30 · M3 the Metrics tab: header, rows, raw numbers from Prometheus', asyn
     const [raw, head, o] = await Promise.all([
       mt.locator('.mt-raw-lines > div').allInnerTexts(), mt.locator('.mt-head > .mt-sub').innerText(), oracle(pid, t),
     ]);
-    const arrow = o.waiting > 0 ? (o.trend > 0 ? ' ↑' : o.trend < 0 ? ' ↓' : '') : '';
+    const arrow = o.waiting > 0 ? (o.trend > 0 && (o.rise === null || o.rise > 0) ? ' ↑' : o.trend < 0 ? ' ↓' : '') : '';
     const want = [
       `waiting ${exactNumber(o.waiting)}${arrow} · consumers ${exactNumber(o.consumers)}`,
       `in ${rate(o.handled, false)} · out ${rate(o.out, false)}`,

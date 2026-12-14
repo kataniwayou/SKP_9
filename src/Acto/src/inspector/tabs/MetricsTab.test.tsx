@@ -78,6 +78,15 @@ describe('MetricsTab (spec §6.2)', () => {
     expect(within(backlog).getByText('steady').className).toContain('tone-green');
     expect(within(backlog).getByText('not shrinking')).toBeTruthy();
     expect(within(backlog).queryByLabelText('problem')).toBeNull();
+    // no ↑ beside 'steady': the arrow follows growing, as the chip's
+    expect(screen.getByText(/^waiting 20 · consumers/)).toBeTruthy();
+  });
+  it('the raw waiting line: ↑ when growing, ↓ when shrinking', () => {
+    const { unmount } = render(tab(pm(R({ waiting: 20, handled: 19, waitingTrend: 0.05, waitingRise: 2 }))));
+    expect(screen.getByText(/^waiting 20 ↑ · consumers/)).toBeTruthy();
+    unmount();
+    render(tab(pm(R({ waiting: 20, handled: 19, waitingTrend: -0.05, waitingRise: 2 }))));
+    expect(screen.getByText(/^waiting 20 ↓ · consumers/)).toBeTruthy();
   });
   it('nothing waiting: ≈ 0s and empty', () => {
     render(tab(pm(R())));
