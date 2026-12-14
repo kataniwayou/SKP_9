@@ -36,6 +36,13 @@ describe('fetchReadings', () => {
     expect(new Set(qs).size).toBe(qs.length);
   });
 
+  it('waiting trend is the slope of each minute\'s lowest depth, max over copies', async () => {
+    const calls: string[] = [];
+    await fetchReadings(['a'], sig(), fake([], calls));
+    const qs = calls.map((c) => new URL(c, 'http://x').searchParams.get('query'));
+    expect(qs).toContain('deriv(max by (queue)(min_over_time(pipeline_queue_depth{queue=~"processor-a"}[1m]))[5m:30s])');
+  });
+
   it('empty id list resolves empty without fetching', async () => {
     const calls: string[] = [];
     expect((await fetchReadings([], sig(), fake([], calls))).size).toBe(0);

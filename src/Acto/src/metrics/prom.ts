@@ -72,7 +72,8 @@ export async function fetchReadings(
   const queries = {
     waiting: `max by (queue)(last_over_time(pipeline_queue_depth{${Q}}[1m]))`,
     consumers: `max by (queue)(last_over_time(pipeline_queue_consumers{${Q}}[1m]))`,
-    waitingTrend: `deriv(max by (queue)(pipeline_queue_depth{${Q}})[5m:30s])`,
+    // low points only: bursts that drain between batches are not growth (burst-trend design)
+    waitingTrend: `deriv(max by (queue)(min_over_time(pipeline_queue_depth{${Q}}[1m]))[5m:30s])`,
     handled: `sum by (${by})(rate(${consumed}}[1m]))`,
     out: `sum by (${by})(rate(${produced},outcome="accepted"}[1m]))`,
     parked15: `sum by (${by})(increase(${consumed},disposition="parked"}[15m]))`,

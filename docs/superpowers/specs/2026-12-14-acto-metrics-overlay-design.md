@@ -62,7 +62,7 @@ Each running copy of a processor reports its own series:
 |---|---|
 | waiting | `max(last_over_time(pipeline_queue_depth{queue="processor-P"}[1m]))` |
 | consumers | `max(last_over_time(pipeline_queue_consumers{queue="processor-P"}[1m]))` |
-| waiting trend (per s) | `deriv(max(pipeline_queue_depth{queue="processor-P"})[5m:30s])` |
+| waiting trend (per s) | `deriv(max(min_over_time(pipeline_queue_depth{queue="processor-P"}[1m]))[5m:30s])` |
 | handled (per s) | `sum(rate(pipeline_messages_consumed_total{processorId="P"}[1m]))` |
 | out (per s) | `sum(rate(pipeline_messages_produced_total{processorId="P",outcome="accepted"}[1m]))` |
 | parked, consumed (15 min) | `sum(increase(pipeline_messages_consumed_total{processorId="P",disposition="parked"}[15m]))` and the same with no `disposition` filter |
@@ -76,6 +76,8 @@ Each running copy of a processor reports its own series:
 | restarts (15 min) | `sum(changes(pipeline_process_start_timestamp_seconds{processorId="P"}[15m]))` |
 | gate | `min(last_over_time(pipeline_gate_open_ratio{processorId="P"}[1m]))` |
 | copies | `count(count by (service_instance_id)(pipeline_container_memory_bytes{processorId="P"}))` |
+
+The waiting trend follows the queue's low point each minute, so a queue that empties between bursts does not count as growing (burst-trend design, 2026-12-14).
 
 The queue-wait histogram's top bucket is 300s, so its p95 can't read higher. Above that it shows **over 5m**.
 
@@ -119,7 +121,7 @@ Durations read as `4s`, `12m`, `2h 47m`, `3d` or `never`.
 
 | Number | Green `#15803D` | Red `#DC2626` | Grey `#8A90A3` |
 |---|---|---|---|
-| waiting | not rising | rising (trend > 0 with messages waiting) | idle, stale, no data |
+| waiting | not rising | rising (the queue's low point rises, with messages waiting) | idle, stale, no data |
 | handled per second | handling | 0 while messages wait | idle, stale, no data |
 
 Falling behind turns **only the waiting number** red; the rate stays green. The ↑ and ↓ arrows carry the trend for anyone who can't tell red from green.
@@ -191,7 +193,7 @@ A **Metrics** sub-tab under **Processor**, after Input schema, Output schema and
 A row gets a **red dot**, and its value turns red, when its direction is wrong:
 
 - **Backlog empties in:** `never` while messages wait.
-- **Keeping up:** under 100% while the waiting count rises.
+- **Keeping up:** under 100% while the queue's low point rises.
 - **Busy:** 100% with messages waiting.
 - **Parked:** anything parked in 15 min, or a dead-letter count above 0.
 - **Failed sends:** any failed send in 15 min.
