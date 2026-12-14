@@ -1,6 +1,8 @@
 import { expect, type Locator, type Page, type Response } from '@playwright/test';
 import { childTab, inspector, pickStep, stNode, tab } from './helpers';
 import { getJson, type Row } from './stack';
+import type { Oracle } from './prom';
+import { chipNumber, rate } from '../src/metrics/format';
 
 // The Metrics overlay as the specs see it (spec docs/superpowers/specs/2026-12-14-acto-metrics-overlay-design.md):
 // entrance chips on the board, the Metrics tab under Processor, and the moment of the app's own board poll.
@@ -17,6 +19,18 @@ export async function chipText(chip: Locator): Promise<ChipText> {
     waiting: (await w.innerText()).trim(), handled: (await h.innerText()).trim(),
     waitingTone: toneOf(await w.getAttribute('class')), handledTone: toneOf(await h.getAttribute('class')),
     raised: (await chip.getAttribute('data-raised')) === 'true',
+  };
+}
+
+/** What a chip must say for the oracle's readings (spec §5.2-5.5): the app's own formatters, Prometheus's numbers. */
+export function chipFor(o: Oracle): Omit<ChipText, 'raised'> {
+  const arrow = o.waiting > 0 ? (o.trend > 0 ? ' ↑' : o.trend < 0 ? ' ↓' : '') : '';
+  const idle = o.waiting <= 0 && o.handled <= 0;
+  return {
+    waiting: `${chipNumber(o.waiting)}${arrow}`,
+    handled: rate(o.handled, true),
+    waitingTone: idle ? 'grey' : o.waiting > 0 && o.trend > 0 ? 'red' : 'green',
+    handledTone: idle ? 'grey' : o.handled <= 0 && o.waiting > 0 ? 'red' : 'green',
   };
 }
 

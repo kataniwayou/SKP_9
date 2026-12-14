@@ -5,9 +5,9 @@ import { test, expect } from '../fixtures';
 import { childLabels, childTab, openFitted, pickStep, tab, waitLoaded } from '../helpers';
 import { getJson, type Row } from '../stack';
 import { closeLayers, intervalSelect, layersButton, layersPop, metricsTick, openLayers, setMetrics, storedLayers } from '../layersMenu';
-import { chipOf, chips, chipText, expectedChipSteps, metricsTab, nextBoardPoll, openMetricsTab, type ChipText } from '../metrics';
+import { chipFor, chipOf, chips, chipText, expectedChipSteps, metricsTab, nextBoardPoll, openMetricsTab, type ChipText } from '../metrics';
 import { oracle, promAt, type Oracle } from '../prom';
-import { chipNumber, exactNumber, rate } from '../../src/metrics/format';
+import { exactNumber, rate } from '../../src/metrics/format';
 
 // Regression 30 (user, 2026-12-14): "plan ui inhead e2e regression tests with real workflows and verify by prometheus and
 // playwright". The Metrics overlay on the real running workflows, read only: what the chips and the Metrics tab show
@@ -94,18 +94,6 @@ test('30 · M1 Layers ▾ and chips only on running saved steps', async ({ page 
   evidence.m1 = { chipSteps: onChips, runningCards: running, unreached };
   writeEvidence();
 });
-
-/** What a chip must say for the oracle's readings (spec §5.2-5.5): the app's own formatters, Prometheus's numbers. */
-function chipFor(o: Oracle): Omit<ChipText, 'raised'> {
-  const arrow = o.waiting > 0 ? (o.trend > 0 ? ' ↑' : o.trend < 0 ? ' ↓' : '') : '';
-  const idle = o.waiting <= 0 && o.handled <= 0;
-  return {
-    waiting: `${chipNumber(o.waiting)}${arrow}`,
-    handled: rate(o.handled, true),
-    waitingTone: idle ? 'grey' : o.waiting > 0 && o.trend > 0 ? 'red' : 'green',
-    handledTone: idle ? 'grey' : o.handled <= 0 && o.waiting > 0 ? 'red' : 'green',
-  };
-}
 
 /** Opens the board with Metrics on at 5 s and waits for the first poll's chips. */
 async function metricsBoard(page: Page) {
