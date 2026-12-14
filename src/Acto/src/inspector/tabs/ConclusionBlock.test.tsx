@@ -35,8 +35,12 @@ describe('ConclusionBlock', () => {
     await screen.findByText('Too slow.');
     expect(screen.queryByText('readings have changed since this was written')).toBeNull();
     rerender(view(f, { readingsKey: 'b', build: () => [...PROMPT] }));
+    expect(screen.getByText('readings have changed since this was written')).toBeTruthy();
+    expect(screen.getByText('Too slow.')).toBeTruthy();
+    expect(screen.getByText('updated 12:04:25 · just now')).toBeTruthy();
     rerender(view(f, { readingsKey: 'c' }));
     expect(screen.getByText('readings have changed since this was written')).toBeTruthy();
+    expect(screen.getByText('Too slow.')).toBeTruthy();
     expect(completions(f)).toBe(1);
   });
 
@@ -84,14 +88,45 @@ describe('ConclusionBlock', () => {
     expect(completions(f)).toBe(1);
   });
 
-  it('stale on mount: no call, a line, Refresh disabled; going live enables Refresh without a call', () => {
-    const f = scriptedAi();
+  it('stale on mount: no call, a line, Refresh disabled; first going live writes once, later polls do not', async () => {
+    const f = scriptedAi([say('Now live.')]);
     const { rerender } = render(view(f, { state: 'stale' }));
     expect(screen.getByText('No conclusion yet: the readings are stale.')).toBeTruthy();
     expect((screen.getByRole('button', { name: 'Refresh' }) as HTMLButtonElement).disabled).toBe(true);
-    rerender(view(f, { state: 'live' }));
-    expect((screen.getByRole('button', { name: 'Refresh' }) as HTMLButtonElement).disabled).toBe(false);
     expect(f).not.toHaveBeenCalled();
+    rerender(view(f, { state: 'live' }));
+    expect(await screen.findByText('Now live.')).toBeTruthy();
+    expect(completions(f)).toBe(1);
+    rerender(view(f, { state: 'stale', readingsKey: 'b' }));
+    rerender(view(f, { state: 'live', readingsKey: 'c' }));
+    await act(async () => { await new Promise((r) => setTimeout(r, 10)); });
+    expect(completions(f)).toBe(1);
+  });
+
+  it('opened before the first reading: no call while nodata, one call on the first live reading, none on later polls', async () => {
+    const f = scriptedAi([say('First reading.')]);
+    const { rerender } = render(view(f, { state: 'nodata', readingsKey: 'null' }));
+    rerender(view(f, { state: 'nodata', readingsKey: 'null' }));
+    expect(f).not.toHaveBeenCalled();
+    rerender(view(f, { state: 'live', readingsKey: 'a' }));
+    expect(await screen.findByText('First reading.')).toBeTruthy();
+    expect(completions(f)).toBe(1);
+    rerender(view(f, { state: 'live', readingsKey: 'b' }));
+    rerender(view(f, { state: 'nodata', readingsKey: 'null' }));
+    rerender(view(f, { state: 'live', readingsKey: 'c' }));
+    await act(async () => { await new Promise((r) => setTimeout(r, 10)); });
+    expect(completions(f)).toBe(1);
+  });
+
+  it('a failed first write is not retried by later polls', async () => {
+    const f = vi.fn(async () => new Response('{}', { status: 500 }));
+    const { rerender } = render(view(f as never, { state: 'nodata' }));
+    rerender(view(f as never, { state: 'live' }));
+    expect(await screen.findByText(NOT_CONFIGURED)).toBeTruthy();
+    const calls = f.mock.calls.length;
+    rerender(view(f as never, { state: 'live', readingsKey: 'b' }));
+    await act(async () => { await new Promise((r) => setTimeout(r, 10)); });
+    expect(f.mock.calls.length).toBe(calls);
   });
 
   it('no data: a line and no call', () => {

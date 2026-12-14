@@ -1,4 +1,5 @@
-// The conclusion under the Metrics tab (spec §6.4, §7): written once when the tab opens, again only on Refresh.
+// The conclusion under the Metrics tab (spec §6.4, §7): written once, on the first live reading since the tab opened (at
+// once when it opens live), again only on Refresh.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ChatError, type ChatWire } from '../../chat/kimi';
 import { writeConclusion } from '../../metrics/conclusion';
@@ -22,8 +23,11 @@ export function ConclusionBlock({ state, readingsKey, build, now, fetchFn }: {
   const keyRef = useRef(readingsKey); keyRef.current = readingsKey;
   const nowRef = useRef(now); nowRef.current = now;
   const ctrl = useRef<AbortController | null>(null);
+  // whether this mount has written (or tried to): only the first live reading writes by itself
+  const attempted = useRef(false);
 
   const run = useCallback(() => {
+    attempted.current = true;
     ctrl.current?.abort();
     const c = new AbortController();
     ctrl.current = c;
@@ -38,12 +42,12 @@ export function ConclusionBlock({ state, readingsKey, build, now, fetchFn }: {
     );
   }, [fetchFn]);
 
-  // Only opening (a new mount) writes, and only with live readings; polls and later going live never do.
+  // The first live reading since the tab opened writes once: at once when it opens live, or when a tab opened before its
+  // first reading (nodata) or on stale readings first goes live. Later polls, and going live again, never write.
   useEffect(() => {
-    if (state === 'live') run();
-    return () => ctrl.current?.abort();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    if (state === 'live' && !attempted.current) run();
+  }, [state, run]);
+  useEffect(() => () => ctrl.current?.abort(), []);
 
   useEffect(() => {
     if (phase.k !== 'done') return;
