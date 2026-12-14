@@ -54,3 +54,19 @@ In practice:
   - Conclusion written once with Refresh. Its model call needs `KIMI_*` on dev, otherwise the spec asserts the "not configured" message with Try again.
   - Every design action still works with Metrics on.
 - **Commits:** the main checkout holds the user's uncommitted edits (~29 files, a StudioApi→ActoApi rename). Commit only your own files and never stash or reset them.
+
+## Built, 2026-12-14
+
+The plan (`docs/superpowers/plans/2026-12-14-acto-metrics-e2e.md`) is built, through commits `c9bbb170..`, and not pushed.
+
+- **Specs:** `30-metrics-live.spec.ts` (M0-M5, read only) and `31-metrics-design-live.spec.ts` (D1-D3, `e2e-` rows only).
+- **Helpers:** `e2e/prom.ts` (the Prometheus oracle), `e2e/metrics.ts`, `e2e/layersMenu.ts`.
+- **Runner:** `npm run e2e:metrics` (`scripts/e2e-metrics.mjs`). It does a preflight, runs the feed in the background (through
+  `scripts/feed-shim.py` when App Control blocks `confluent_kafka`), warms up, takes the model from the acto pod, runs both specs
+  headed, and stops the feed.
+- **Vite:** the dev server got a `/prom/` route like nginx's. Without it the e2e server answered `/prom/-/ready` with its index
+  page and status 200.
+- **Last run:** 9 passed, teardown clean, unit suite 1355 passed. Details are in `src/Acto/e2e/regression/README.md`
+  ("Metrics overlay, live").
+- **For the user's eye:** `src/Acto/test-results/regression-31-chips.png` (the chip against real handles; the measured gap is 6.8 px).
+- **Observed:** the Metrics tab flags kafka-exporter's memory as growing (`5c2b4c34…`).

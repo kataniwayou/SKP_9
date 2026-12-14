@@ -56,6 +56,63 @@ a workflow the run made, and the teardown fails the run if a real row changed be
 | Y | The chat follows the Schemas rules: set_shown ticks schema rows (set_schemas_mode went with the Show ▾ menu, 2026-12-03); pick, move, delete (orphans alone) and copy of cards as the board allows; read_board gives the cards, each with shown (drawn) and ticked (2026-11-26) | `e2e/chat-schemas.spec.ts` (real model); chat tool unit tests |
 | V | Real workflows keep running after real schema and processor locations are saved | 14 (ES, live) |
 
+## Metrics overlay, live, 2026-12-14
+
+`30-metrics-live.spec.ts` (read only: the real running workflows, nothing written) and `31-metrics-design-live.spec.ts`
+(`e2e-` rows only; it starts and stops only its own `e2e-` workflow). Spec: `docs/superpowers/specs/2026-12-14-acto-metrics-overlay-design.md`.
+Plan: `docs/superpowers/plans/2026-12-14-acto-metrics-e2e.md`. Live only, and meant to run with traffic:
+
+| What | Command (from `src/Acto`) |
+|---|---|
+| Check the environment only | `node scripts/e2e-metrics.mjs --preflight` |
+| Both specs headed, with the feed | `npm run e2e:metrics` |
+| One spec or test | `npm run e2e:metrics -- e2e/regression/31-metrics-design-live.spec.ts`, `npm run e2e:metrics -- -g "M4\|M5"` |
+| You run the feed yourself | `npm run e2e:metrics -- --no-feed` |
+| No chat model | `npm run e2e:metrics -- --no-model` (M5 then checks the "not configured" message) |
+
+What it needs: BaseAPI on `localhost:18080` and Prometheus on `localhost:19090` (the forwards from
+`tools/dev-up-after-restart.ps1`), the chain and napole-splitchain running, `skp-kafka` up, and Python for the feed.
+
+- **The feed.** `scripts/e2e-metrics.mjs` runs `tools/simulate-endless-feed.py --interval 7.5 --no-wipe`: 40 files a minute, under
+  the chain's 50. `--no-wipe` means the run deletes nothing on the node. When App Control blocks `confluent_kafka`, the same tool runs
+  through `scripts/feed-shim.py`, which sends through `kafka-console-producer` in `skp-kafka`. The runner waits 90 s, checks that
+  Prometheus sees messages consumed, runs the specs, and stops the feed. The feed's log is `%TEMP%\acto-e2e-feed.log`.
+- **The model.** The conclusion (M5) uses `KIMI_*` from the environment, or else from the acto pod. The values go into the dev
+  server's environment only; they are never printed or written.
+- **`/prom/` on the dev server.** `vite.config.ts` mirrors `nginx.conf`: GET only, and only `-/ready`, `api/v1/query` and
+  `api/v1/query_range`. Any other path is 404, any other method 405.
+- **The oracle.** `e2e/prom.ts` asks Prometheus directly, with the spec's §4.4 queries for one processor, at the moment the app sent its
+  own poll (`nextBoardPoll` in `e2e/metrics.ts`). It allows up to 3 polls for a match, and never compares exactly across time.
+- **Fakes.** Only M4 uses them: `page.route` answers the app's `/prom/` requests with an abort, an empty vector or a 503 ready. A
+  failing or empty Prometheus can't be made on a shared cluster.
+
+| # | Spec rule | Pinned by |
+|---|---|---|
+| MO1 | §2.1 blocks nothing: pick, toolbar under the chips (`elementFromPoint`), copy/paste, move, wire, delete, undo, redo, push, Start/Stop | 31 · D1, D2 |
+| MO2 | §2.2, §5.1 saved state only: chips exactly on the `.running` cards, all reached by a live workflow (BaseAPI); none on a draft, a stopped workflow, a step in no workflow; Start adds them, Stop removes them | 30 · M1; 31 · D1, D2 |
+| MO3 | §2.3, §4.1 availability: `/prom/-/ready` 503 disables the tick with its reason; a stored "on" counts 0 and can be cleared; the route's allow-list | 30 · M4, M0 |
+| MO4 | §2.4, §7 stale: last values kept, grey, `STALE SINCE`, no dots, Refresh disabled; live again after | 30 · M4 |
+| MO5 | §2.6, §3 Layers · n ▾, interval 5/15/30/60 (default 15), `acto.layers` across a reload, Esc refocuses | 30 · M1 |
+| MO6 | §4.2, §4.4, §5.2-5.5 chips: waiting, trend arrow, handled, tones equal to Prometheus at the poll; one processor's chips the same | 30 · M2; 31 · D2 |
+| MO7 | §5.2 placement on real handles: 6 px (±1) before the entrance handle, at its height; a raised chip's leader; 50 px wide | 31 · D3 (+ `regression-31-chips.png`) |
+| MO8 | §6.1-6.2 the tab: only with Metrics on; header; copies; raw waiting, consumers, in, out equal to Prometheus; problem rows first; rank; sparklines; it scrolls | 30 · M3 |
+| MO9 | §7 no data: `–`/`–`, "no reading for this processor", no rank, no model call | 30 · M4 |
+| MO10 | §6.4 conclusion: written once on opening, no call on polls, Refresh writes again and leaves the chat pane alone, the hint once the readings move, written once more on coming back; or "not configured" with Try again | 30 · M5 |
+
+Evidence: `test-results/regression-30-evidence.json`, `test-results/regression-31-evidence.json` and
+`test-results/regression-31-chips.png`.
+
+### Last run, 2026-12-14
+
+| Run | Result |
+|---|---|
+| `npm run e2e:metrics` (headed, slowed, feed and model from the acto pod) | 9 passed (3.6 min). Prometheus saw 6.66 messages/s consumed before the specs. M2: 12 of 12 chips equal to Prometheus on the first poll, the busiest handling 0.6/s. M5: the real model wrote 3 conclusions (open, Refresh, back), none on polls. D3: the gap to the real handles is 6.8 px (tolerance 6 ± 1), 0.5 px off their height. The feed was stopped after the run |
+| Teardown | `e2e- rows left: 0; real rows changed beyond location: 0; real rows whose location Acto wrote: 0` |
+| `npx vitest run`; `npm run typecheck` | 1355 passed; clean |
+
+Seen on the way, not a test failure: the Metrics tab put **Memory** first as a problem for kafka-exporter (`5c2b4c34…`, used by
+2 steps of the chain and 1 of napole). Its memory is growing; the model read it as about 115 of 403 MB and climbing.
+
 ## Last full run — 2026-12-13
 
 | Run | Result |
