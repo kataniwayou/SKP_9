@@ -23,9 +23,15 @@ export async function chipText(chip: Locator): Promise<ChipText> {
 }
 
 /** What a chip must say for the oracle's readings (spec §5.2-5.5): the app's own formatters, Prometheus's numbers. */
+/** The waiting count's arrow for the oracle's readings: ↑ growing; ↓ the steeper of the two slopes falls; else none. */
+export function arrowFor(o: Oracle): string {
+  const growing = o.waiting > 0 && o.trend > 0 && (o.rise === null || o.rise > 0);
+  return o.waiting > 0 ? (growing ? ' ↑' : Math.min(o.trend, o.fast) < 0 ? ' ↓' : '') : '';
+}
+
 export function chipFor(o: Oracle): Omit<ChipText, 'raised'> {
   const growing = o.waiting > 0 && o.trend > 0 && (o.rise === null || o.rise > 0);
-  const arrow = o.waiting > 0 ? (growing ? ' ↑' : o.trend < 0 ? ' ↓' : '') : '';
+  const arrow = arrowFor(o);
   const idle = o.waiting <= 0 && o.handled <= 0;
   return {
     waiting: `${chipNumber(o.waiting)}${arrow}`,

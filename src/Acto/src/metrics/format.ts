@@ -26,8 +26,12 @@ export function exactNumber(n: number): string {
   return Math.floor(n + EPS).toLocaleString('en-US')
 }
 
-/** Per-second rate: one decimal under 10, none from 10; `short` uses K/M rules. */
+/**
+ * Per-second rate: one decimal under 10, none from 10; `short` uses K/M rules. The long form reads per minute under
+ * 0.1/s, so a slow but real rate (a trigger every 10 s) is not floored to "0/s" [load test round 2, 12-14].
+ */
 export function rate(n: number, short: boolean): string {
+  if (!short && n > 0 && n < 0.1) { const m = floorTo1(n * 60); return m === '0' ? '<0.1/min' : `${m}/min` }
   if (n < 10) return `${floorTo1(n)}/s`
   return `${short ? chipNumber(n) : exactNumber(n)}/s`
 }
@@ -64,4 +68,26 @@ export function duration(seconds: number): string {
   if (s < 3600) return `${Math.floor(s / 60)}m`
   if (s < 86400) return `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`
   return `${Math.floor(s / 86400)}d`
+}
+
+/** A share as a percent: one decimal rounded down (99.7%, 100%), two decimals under 1% (0.08%). */
+export function percent(x: number): string {
+  const p = x * 100
+  if (p <= 0) return '0%'
+  if (p < 1) { const v = Math.round(p * 100) / 100; return v === 0 ? '<0.01%' : `${v}%` }
+  return `${Math.floor(p * 10 + EPS) / 10}%`
+}
+
+const MiB = 1024 * 1024
+
+/** Bytes as whole MiB, rounded down: "93 MiB". */
+export function mib(bytes: number): string {
+  return `${exactNumber(bytes / MiB)} MiB`
+}
+
+/** A signed per-minute change from a per-second one, one decimal under 10: "+0.8 MiB/min", "-3.6/min". */
+export function perMinute(perSecond: number, unit = ''): string {
+  const m = Math.abs(perSecond) * 60
+  const v = m < 10 ? floorTo1(m) : exactNumber(m)
+  return `${perSecond < 0 ? '-' : '+'}${v}${unit === '' ? '' : ` ${unit}`}/min`
 }

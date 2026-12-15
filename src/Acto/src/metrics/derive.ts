@@ -8,6 +8,11 @@ export interface Readings {
    * queue moved up. null: no history that far back yet (a new or restarted queue); the trend alone decides then.
    */
   waitingRise: number | null;
+  /**
+   * The last minute's slope of the raw depth, per s; absent when not read. Follows a fast drain the 5-min low-point trend
+   * lags behind [load test round 2, 12-14].
+   */
+  waitingFast?: number;
   handled: number; out: number;                              // per s
   parked15: number; requeued15: number; consumed15: number;
   failed15: number; sends15: number; deadLetter: number;
@@ -33,14 +38,24 @@ export type ChipTone = 'green' | 'red' | 'grey';
 export const rising = (r: Readings): boolean =>
   r.waiting > 0 && r.waitingTrend > 0 && (r.waitingRise === null || r.waitingRise > 0);
 
+/**
+ * How fast the queue goes down, per s (negative), or 0 when it does not: the steeper of the 5-min low-point trend and the
+ * last minute's slope. Never while growing, so the tab never shows an empties-in time beside the chip's ↑.
+ */
+export const falling = (r: Readings): number =>
+  rising(r) ? 0 : Math.min(0, r.waitingTrend, r.waitingFast ?? 0);
+
 const ratio = (a: number, b: number | null): number | null =>
   b === null || !(b > 0) ? null : a / b;
 
 export function derive(r: Readings): Derived {
-  const arriving = r.handled + r.waitingTrend;
+  // Nothing waiting: whatever arrived was handled. The 5-min trend of an empty queue is noise, and read as arrivals it
+  // made an idle importer "Keeping up 110.7% · arriving 0/s" [load test round 2, 12-14].
+  const arriving = r.waiting <= 0 ? r.handled : r.handled + r.waitingTrend;
   const waitForNew = r.waiting <= 0 ? 0 : r.handled > 0 ? r.waiting / r.handled : Infinity;
+  const fall = falling(r);
   const emptiesIn: Derived['emptiesIn'] =
-    r.waiting <= 0 ? 'empty' : r.waitingTrend < 0 ? r.waiting / -r.waitingTrend : rising(r) ? 'never' : 'steady';
+    r.waiting <= 0 ? 'empty' : rising(r) ? 'never' : fall < 0 ? r.waiting / -fall : 'steady';
   const keepingUp = arriving > 0 ? r.handled / arriving : null;
   const capacity = ratio(r.consumers, r.workAvg);
   const busy = capacity !== null && capacity > 0 ? r.handled / capacity : null;

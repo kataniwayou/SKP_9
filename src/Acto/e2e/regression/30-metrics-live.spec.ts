@@ -5,7 +5,7 @@ import { test, expect } from '../fixtures';
 import { childLabels, childTab, openFitted, pickStep, tab, waitLoaded } from '../helpers';
 import { getJson, type Row } from '../stack';
 import { closeLayers, intervalSelect, layersButton, layersPop, metricsTick, openLayers, setMetrics, storedLayers } from '../layersMenu';
-import { chipFor, chipOf, chips, chipText, expectedChipSteps, metricsTab, nextBoardPoll, openMetricsTab, type ChipText } from '../metrics';
+import { arrowFor, chipFor, chipOf, chips, chipText, expectedChipSteps, metricsTab, nextBoardPoll, openMetricsTab, type ChipText } from '../metrics';
 import { oracle, promAt, type Oracle } from '../prom';
 import { exactNumber, rate } from '../../src/metrics/format';
 
@@ -171,7 +171,7 @@ test('30 · M3 the Metrics tab: header, rows, raw numbers from Prometheus', asyn
     const [raw, head, o] = await Promise.all([
       mt.locator('.mt-raw-lines > div').allInnerTexts(), mt.locator('.mt-head > .mt-sub').innerText(), oracle(pid, t),
     ]);
-    const arrow = o.waiting > 0 ? (o.trend > 0 && (o.rise === null || o.rise > 0) ? ' ↑' : o.trend < 0 ? ' ↓' : '') : '';
+    const arrow = arrowFor(o);
     const want = [
       `waiting ${exactNumber(o.waiting)}${arrow} · consumers ${exactNumber(o.consumers)}`,
       `in ${rate(o.handled, false)} · out ${rate(o.out, false)}`,

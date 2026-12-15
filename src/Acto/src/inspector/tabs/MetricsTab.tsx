@@ -1,7 +1,7 @@
 // The Metrics child tab under Processor (Metrics overlay spec §6, §7): one processor's readings, problem first.
 import { useEffect, useState, type ReactNode } from 'react';
-import { derive, problemsOf, rising, type Derived, type Problem, type Readings } from '../../metrics/derive';
-import { duration, durationUp, exactNumber, rate, workTime } from '../../metrics/format';
+import { derive, falling, problemsOf, rising, type Derived, type Problem, type Readings } from '../../metrics/derive';
+import { duration, durationUp, exactNumber, percent, rate, workTime } from '../../metrics/format';
 import { fetchSeries, type Series } from '../../metrics/prom';
 import { usageLine, type Rank, type Usage } from '../../metrics/rank';
 import type { ProcessorMetrics } from '../../metrics/useMetrics';
@@ -18,13 +18,7 @@ const pad = (n: number) => String(n).padStart(2, '0');
 /** Local hh:mm:ss, 24 h. */
 export const clock = (t: number) => { const d = new Date(t); return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`; };
 
-/** A share as a percent: one decimal rounded down (99.7%, 100%), two decimals under 1% (0.08%). */
-function pct(x: number): string {
-  const p = x * 100;
-  if (p <= 0) return '0%';
-  if (p < 1) { const v = Math.round(p * 100) / 100; return v === 0 ? '<0.01%' : `${v}%`; }
-  return `${Math.floor(p * 10 + EPS) / 10}%`;
-}
+const pct = percent;
 /** Seconds as 44ms under a second, else a duration. */
 const secs = (s: number | null) => (s === null ? NONE : workTime(s));
 const perMin = (perS: number) => { const m = Math.abs(perS) * 60; return m < 10 ? `${Math.floor(m * 10 + EPS) / 10}` : exactNumber(m); };
@@ -120,11 +114,11 @@ export function MetricsTab({ processorId, processorName, version, metrics, usage
   const emptiesSub = !r || !d ? 'no reading for this processor'
     : d.emptiesIn === 'empty' ? `nothing waiting${last}`
       : rising(r) ? `growing ${perMin(r.waitingTrend)}/min · arriving faster than handled${last}`
-        : r.waitingTrend < 0 ? `shrinking ${perMin(r.waitingTrend)}/min${last}` : `not shrinking${last}`;
+        : falling(r) < 0 ? `shrinking ${perMin(falling(r))}/min${last}` : `not shrinking${last}`;
   const emptiesTone: Tone = !d ? 'grey' : tone('emptiesNever', d.emptiesIn === 'never' ? null : 'green');
 
   // ↑ only when growing, as on the chip: never beside 'steady'
-  const trendArrow = r && r.waiting > 0 ? (rising(r) ? ' ↑' : r.waitingTrend < 0 ? ' ↓' : '') : '';
+  const trendArrow = r && r.waiting > 0 ? (rising(r) ? ' ↑' : falling(r) < 0 ? ' ↓' : '') : '';
   const qwait = !r || r.queueWaitP95 === null ? NONE : r.queueWaitP95 >= QUEUE_WAIT_CAP ? 'over 5m' : secs(r.queueWaitP95);
 
   return (

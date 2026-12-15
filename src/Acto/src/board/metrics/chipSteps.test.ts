@@ -11,7 +11,7 @@ describe('chipWorkflowsOf (rank and usage of the Metrics tab)', () => {
     b.steps.expand = { ...b.steps.expand!, processorId: 'p2' };
     const live = runs('daily');
     expect(chipWorkflowsOf(b, live, chipStepsOf(b, live))).toEqual([
-      { id: 'daily', name: 'daily', steps: [{ processorId: 'p1' }, { processorId: 'p2' }] },
+      { id: 'daily', name: 'daily', steps: [{ processorId: 'p1', stepId: 'fetch' }, { processorId: 'p2', stepId: 'expand' }] },
     ]);
   });
   it('a step shared by two running workflows counts in both', () => {

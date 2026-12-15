@@ -1,6 +1,6 @@
 import { Fragment, useMemo, useRef, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react';
 import { useStore, type Node } from '@xyflow/react';
-import { chipTones, rising, type ChipTone, type Readings } from '../../metrics/derive';
+import { chipTones, falling, rising, type ChipTone, type Readings } from '../../metrics/derive';
 import { chipNumber, rate } from '../../metrics/format';
 import { frontOf, placeChip, type ChipPlace, type Rect } from '../../metrics/chipPlace';
 import type { MetricsState, ProcessorMetrics } from '../../metrics/useMetrics';
@@ -21,7 +21,7 @@ export function chipFace(p: ProcessorMetrics | undefined): { waiting: string; ha
   const r: Readings | null = p?.readings ?? null;
   if (!p || p.state === 'nodata' || r === null) return { waiting: '–', handled: '–', tones: { waiting: 'grey', handled: 'grey' } };
   // ↑ only when growing (the rule that turns it red and the tab's 'growing'); a steady queue gets no arrow
-  const arrow = r.waiting > 0 ? (rising(r) ? ' ↑' : r.waitingTrend < 0 ? ' ↓' : '') : '';
+  const arrow = r.waiting > 0 ? (rising(r) ? ' ↑' : falling(r) < 0 ? ' ↓' : '') : '';
   return {
     waiting: `${chipNumber(r.waiting)}${arrow}`,
     handled: rate(r.handled, true),
@@ -33,7 +33,7 @@ export function chipFace(p: ProcessorMetrics | undefined): { waiting: string; ha
 export function chipLabel(name: string, p: ProcessorMetrics | undefined): string {
   const r = p?.readings ?? null;
   if (!p || p.state === 'nodata' || r === null) return `${name}: no readings. Open Metrics`;
-  const trend = r.waiting > 0 ? (rising(r) ? ', rising' : r.waitingTrend < 0 ? ', falling' : '') : '';
+  const trend = r.waiting > 0 ? (rising(r) ? ', rising' : falling(r) < 0 ? ', falling' : '') : '';
   const stale = p.state === 'live' ? '' : ', not current';
   return `${name}: ${chipNumber(r.waiting)} waiting${trend}; ${rate(r.handled, true)} handled${stale}. Open Metrics`;
 }

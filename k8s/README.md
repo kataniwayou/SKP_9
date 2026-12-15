@@ -215,6 +215,31 @@ Worth knowing before you interpret a re-deploy: without that, a fresh Postgres c
 old schema and rows, so a processor row registered in a previous run is still there and the pods go
 ready immediately.
 
+## Redis full (L2 out of memory)
+
+Redis runs `--maxmemory-policy noeviction`. Once `used_memory` reaches `maxmemory` it refuses
+every write (`OOM command not allowed`), and the chain stops: **it does not recover by itself**
+(load test round 2, 2026-12-14).
+
+- **Why it can't drain:** each in-flight branch output is a `skp:data:*` blob with no TTL, freed
+  only when the orchestrator handles its outcome. Handling an outcome first copies the blob to the
+  successor's key (a write), then deletes the source. With Redis full the copy is refused, the L2
+  gate closes, and nothing frees memory. The gate means "Redis is dysfunctional, whatever the
+  reason", so this is by design. A full Redis is not drained from inside.
+- **Signs:** `L2 gate closed — projection store unusable, consumers paused` on the orchestrator and
+  processors; `orchestrator-result` depth frozen; `redis-cli INFO memory` shows `used_memory` at
+  `maxmemory`. The gate flaps (the probe only PINGs, and a full Redis answers PING).
+- **Recover:** raise `maxmemory` until the orchestrator drains, then lower it again. Resize in place,
+  without a restart and without losing L2: raise the container limit first, then
+  `kubectl -n skp exec redis-0 -- redis-cli CONFIG SET maxmemory <size>`. To shrink, lower
+  `maxmemory` first, then the limit. **Never set `maxmemory` above the container limit**: Redis is
+  OOM-killed and L2 and the live set are wiped.
+- **Prevent:** size Redis, not the app. The org monitors Redis memory. Per fire, the importer
+  admits `maxMessageCount` records, each becoming a file blob, so keep
+  `maxMessageCount × file size` well inside the free memory (dev: 25 × 265 KB ≈ 7 MB of 144 MB).
+  About 1,300 files/min of 265 KB files is sustainable on dev; above that `orchestrator-result`
+  backs up and every queued outcome holds its blob.
+
 ## Resilience scenarios
 
 `src/tests/BaseApi.Tests/Live/Resilience` drives **seven** timed orchestrations against this

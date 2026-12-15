@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chipTones, derive, problemsOf, type Readings } from './derive';
+import { chipTones, derive, falling, problemsOf, type Readings } from './derive';
 
 const base: Readings = {
   waiting: 0, consumers: 1, waitingTrend: 0, waitingRise: 1, handled: 5, out: 5,
@@ -52,11 +52,32 @@ describe('derive', () => {
   });
   it('just drained: a positive 5-min trend with nothing waiting is no keepingUp problem (and grey chips agree)', () => {
     const { x, d, p } = check({ waiting: 0, handled: 0, waitingTrend: 0.2 });
-    expect(d.keepingUp).toBeCloseTo(0);
+    expect(d.keepingUp).toBeNull(); // nothing waiting: arriving is what was handled, here nothing
     expect(p).not.toContain('keepingUp');
     expect(chipTones(x)).toEqual({ waiting: 'grey', handled: 'grey' });
     expect(check({ waiting: 0, handled: 5, waitingTrend: 0.2 }).p).not.toContain('keepingUp');
     expect(check({ waiting: 3, handled: 0.1, waitingTrend: 0.2 }).p).toContain('keepingUp');
+  });
+  it('nothing waiting: arriving is what was handled and keeping up is 100%, whatever the trend (load test round 2, 12-14)', () => {
+    // the importer read "Keeping up 110.7% · arriving 0/s": a tiny negative trend on an empty queue
+    const { d } = check({ waiting: 0, handled: 0.1, waitingTrend: -0.0097 });
+    expect(d.arriving).toBeCloseTo(0.1);
+    expect(d.keepingUp).toBe(1);
+  });
+  it('draining: over 100% still reads while messages wait', () => {
+    expect(check({ waiting: 400, handled: 80, waitingTrend: -8 }).d.keepingUp).toBeCloseTo(80 / 72);
+  });
+  it('a fast drain is followed by the last minute\'s slope, not only the slow 5-min low-point trend (load test round 2, 12-14)', () => {
+    // FileFetcher drained 422 -> 0 in 50 s at 80/s while the tab read "≈ 1h 55m · shrinking 3.6/min"
+    const fast = check({ waiting: 422, handled: 80, waitingTrend: -0.06, waitingFast: -8.4, waitingRise: -10 });
+    expect(fast.d.emptiesIn).toBeCloseTo(422 / 8.4);
+    expect(falling(fast.x)).toBeCloseTo(-8.4);
+    // the 5-min trend still positive from the build-up, but the queue is going down now: no longer "steady"
+    expect(check({ waiting: 300, handled: 80, waitingTrend: 0.4, waitingFast: -6, waitingRise: -50 }).d.emptiesIn).toBeCloseTo(50);
+    // growing wins, as on the chip: a dip inside a growing queue is not an empties-in estimate
+    expect(check({ waiting: 500, handled: 3, waitingTrend: 0.5, waitingFast: -2, waitingRise: 40 }).d.emptiesIn).toBe('never');
+    // no fast reading: the 5-min trend alone, as before
+    expect(check({ waiting: 18, waitingTrend: -0.5 }).d.emptiesIn).toBeCloseTo(36);
   });
   it('shrinking', () => {
     expect(check({ waiting: 18, waitingTrend: -0.5 }).d.emptiesIn).toBeCloseTo(36);

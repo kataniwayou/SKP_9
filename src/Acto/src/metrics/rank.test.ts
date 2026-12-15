@@ -27,6 +27,18 @@ describe('rankOf (spec §4.5)', () => {
     expect(rankOf('p2', ws, waits({ p1: 9, p2: 4, p3: 1, p4: 2 })))
       .toEqual({ text: 'Slowest of 3 steps in split-chain', worst: true });
   });
+  it('opened from a step: ranked in that step\'s own workflow, not the worst one (load test round 2, 12-14)', () => {
+    // kafka-exporter runs a step in each workflow; opened from split-exporter (in the chain) it must not read napole's rank
+    const ws: RankWorkflow[] = [
+      { id: 'chain', name: 'chain', steps: [{ processorId: 'p1', stepId: 's1' }, { processorId: 'p2', stepId: 's2' }, { processorId: 'p3', stepId: 's3' }] },
+      { id: 'napole', name: 'napole', steps: [{ processorId: 'p4', stepId: 's4' }, { processorId: 'p2', stepId: 's5' }] },
+    ];
+    const w = waits({ p1: 9, p2: 4, p3: 1, p4: 2 });
+    expect(rankOf('p2', ws, w, 's2')).toEqual({ text: '2nd slowest of 3 steps in chain', worst: false });
+    expect(rankOf('p2', ws, w, 's5')).toEqual({ text: 'Slowest of 2 steps in napole', worst: true });
+    expect(rankOf('p2', ws, w)).toEqual({ text: 'Slowest of 2 steps in napole', worst: true }); // stepless: worst, as before
+    expect(rankOf('p2', ws, w, 'gone')).toEqual({ text: 'Slowest of 2 steps in napole', worst: true }); // step in no running workflow
+  });
   it('a single-step workflow, no data or not used: no rank', () => {
     expect(rankOf('p1', [wf('w', 'p1')], waits({ p1: 9 }))).toBeNull();
     expect(rankOf('p1', [wf('w', 'p1', 'p2')], waits({ p2: 9 }))).toBeNull();

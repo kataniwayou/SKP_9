@@ -49,12 +49,12 @@ const metricsOn = (m: InspectorMetrics | null | undefined, processorId: string |
 /** Before the first poll answers a processor has no reading yet: no data, with no time (the header shows –, spec §7). */
 const NOT_YET: ProcessorMetrics = { state: 'nodata', readings: null, at: 0, staleSince: null };
 
-function MetricsChild({ state, processorId, m }: { state: BoardState; processorId: string; m: InspectorMetrics }) {
+function MetricsChild({ state, processorId, stepId, m }: { state: BoardState; processorId: string; stepId: string | null; m: InspectorMetrics }) {
   const p = state.processors[processorId];
   if (!p) return null;
   const cur = m.state.byProcessor.get(processorId) ?? NOT_YET;
   const usage = usageOf(processorId, m.workflows);
-  const rank = rankOf(processorId, m.workflows, waitsOf(m.state));
+  const rank = rankOf(processorId, m.workflows, waitsOf(m.state), stepId ?? undefined);
   const build = () => {
     const r = cur.readings;
     if (!r) return [];
@@ -156,7 +156,7 @@ function ParentTab({ tab, ctx, sel, stepId, child, choose, metrics }: {
       {child === null ? own : (
         <div role="tabpanel" id="ins-subpanel" aria-labelledby={`ins-subtab-${child}`}>
           {child === 'metrics'
-            ? (metrics && processorId !== null ? <MetricsChild state={ctx.state} processorId={processorId} m={metrics} /> : null)
+            ? (metrics && processorId !== null ? <MetricsChild state={ctx.state} processorId={processorId} stepId={stepless ? null : stepId} m={metrics} /> : null)
             : child.startsWith('assignment:')
             ? <AssignmentTab key={child} {...ctx} stepId={stepId} workflowId={child.slice('assignment:'.length)} />
             : <SchemaTab key={child} {...ctx} stepId={stepless ? null : stepId} {...(stepless ? { processorId: stepId, readOnly: true } : {})} slot={child.slice('schema:'.length) as Slot} />}

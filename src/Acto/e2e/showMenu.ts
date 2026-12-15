@@ -4,7 +4,8 @@ import { expect, type Page } from '@playwright/test';
 // shows, as ticks on workflows and schemas. It replaced the Schemas toggle (2026-11-26), so the Schemas mode is on while any
 // schema row is ticked.
 
-export const showButton = (page: Page) => page.locator('button.show-menu');
+// not Layers ▾, which shares the class (since the Metrics overlay, 12-14)
+export const showButton = (page: Page) => page.locator('button.show-menu', { hasNotText: /^Layers/ });
 /** The open menu (absent while closed). */
 export const showPop = (page: Page) => page.getByRole('dialog', { name: 'What the board shows' });
 /** The red orphan count on the button, there whether schemas are shown or not. */

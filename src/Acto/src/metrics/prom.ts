@@ -74,6 +74,8 @@ export async function fetchReadings(
     consumers: `max by (queue)(last_over_time(pipeline_queue_consumers{${Q}}[1m]))`,
     // low points only: bursts that drain between batches are not growth (burst-trend design)
     waitingTrend: `deriv(max by (queue)(min_over_time(pipeline_queue_depth{${Q}}[1m]))[5m:30s])`,
+    // the last minute's slope of the raw depth: follows a fast drain the low-point trend lags behind (load test round 2)
+    waitingFast: `deriv(max by (queue)(pipeline_queue_depth{${Q}})[1m:10s])`,
     // the whole queue moved up: the last minute's low point above the highest of 4-5 minutes ago (burst-trend design)
     waitingRise: `max by (queue)(min_over_time(pipeline_queue_depth{${Q}}[1m])) - max by (queue)(max_over_time(pipeline_queue_depth{${Q}}[1m] offset 4m))`,
     handled: `sum by (${by})(rate(${consumed}}[1m]))`,
@@ -126,6 +128,11 @@ export async function fetchReadings(
       const id = idOf(s);
       if (id) row(id)[k] = finite(s.value) ?? 0;
     }
+  }
+  for (const s of got.waitingFast) {
+    const id = idOf(s);
+    const v = finite(s.value);
+    if (id && v !== null) row(id).waitingFast = v;
   }
   for (const k of ['workAvg', 'workP95', 'waitingRise'] as const) {
     for (const s of got[k]) {

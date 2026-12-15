@@ -16,6 +16,11 @@ describe('rate', () => {
     expect(rate(12400, true)).toBe('12.4K/s')
     expect(rate(0.1, false)).toBe('0.1/s')
     expect(rate(0, true)).toBe('0/s')
+    // under 0.1/s the long form reads per minute, so a trigger every 10 s is not "0/s" (load test round 2, 12-14)
+    expect(rate(0.0903, false)).toBe('5.4/min')
+    expect(rate(0.001, false)).toBe('<0.1/min')
+    expect(rate(0.0903, true)).toBe('0/s') // chips keep /s
+    expect(rate(0, false)).toBe('0/s')
   })
 })
 
