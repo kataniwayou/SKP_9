@@ -9,7 +9,7 @@ import { baseline } from './stack';
 // refusals of duplicates. Nothing here is saved: no request reaches BaseAPI (the guard would fail the test).
 
 const unsavedCount = async (page: import('@playwright/test').Page) => {
-  const t = await saveButton(page).innerText();
+  const t = (await saveButton(page).getAttribute('aria-label'))!;
   return t === 'Push' ? 0 : Number(/·\s*(\d+)/.exec(t)![1]);
 };
 
@@ -66,7 +66,7 @@ test('a wire from a step\'s right handle, an entry arrow from the triangle\'s ti
   const cache = await dropTool(page, cacheTool(page), 'cache', await regionPoint(page, { x: 200, y: 360 }));
   await selectWorkflowAlone(page, wf);
   await renameTo(page, 'e2e-create-wf');
-  const n0 = await (async () => { const t = await saveButton(page).innerText(); return Number(/·\s*(\d+)/.exec(t)![1]); })();
+  const n0 = await (async () => { const t = (await saveButton(page).getAttribute('aria-label'))!; return Number(/·\s*(\d+)/.exec(t)![1]); })();
 
   // the wire s1 -> s2
   await drawWire(page, stNode(page, s1), stNode(page, s2));
@@ -98,7 +98,7 @@ test('a wire from a step\'s right handle, an entry arrow from the triangle\'s ti
   await expect(page.locator(`.react-flow__edge[data-id="entry:${wf}:${cache}"]`)).toHaveCount(0);
 
   // three links, each an edit: unsaved count up by the rows they changed (the step with the wire, the triangle with arrow and line)
-  const t = await saveButton(page).innerText();
+  const t = (await saveButton(page).getAttribute('aria-label'))!;
   expect(Number(/·\s*(\d+)/.exec(t)![1])).toBe(n0);
   await expect(wfNode(page, wf).locator('.unsaved-mark')).toBeVisible();
   await expect(stNode(page, s1).locator('.unsaved-mark')).toBeVisible();

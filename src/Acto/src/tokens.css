@@ -8,6 +8,7 @@
   /* page chrome */
   --page: #F3F4F7; --ink: #1A1D29; --muted: #5D6478; --line: #DCDFE7; --card: #FFFFFF; --card-2: #F7F8FA;
   --accent: #FF0072; --accent-soft: rgba(255, 0, 114, .14); --on-colour: #FFFFFF;
+  --accent-solid: #E5006A; /* a solid accent fill under white words (Push): #FF0072 is too light for 12.5px white text */
   --ok: #16A34A; --warn: #D97706; --idle: #94A3B8; --danger: #DC2626; --warn-ink: #B45309;
   --paper: #FAFAFB; --dot: #C9CCD6; --env-page: #F3F4F7; --env-tag-ink: #1A1D29; --env-tag-line: #DCDFE7; /* no ACTO_ENV: the page as before */
   /* toolbars */
@@ -56,6 +57,7 @@
   --sans: "Inter Tight", "Helvetica Neue", Arial, sans-serif;
   --page: #111318; --ink: #ECEEF4; --muted: #9AA1B4; --line: #2A2E3A; --card: #1A1D25; --card-2: #20242E;
   --accent: #FF4D9A; --accent-soft: rgba(255, 77, 154, .18); --on-colour: #FFFFFF;
+  --accent-solid: #D6005F;
   --ok: #22C55E; --warn: #F5B841; --idle: #94A3B8; --danger: #F87171; --warn-ink: #F5B841;
   --paper: #15181F; --dot: #2E3340; --env-page: #111318; --env-tag-ink: #ECEEF4; --env-tag-line: #2A2E3A;
   --bar: #ECEEF4; --bar-ink: #111318; --bar-danger: #C81E1E; --bar-hover: rgba(127, 127, 127, .22);

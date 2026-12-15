@@ -6,12 +6,8 @@
 .brand span { color: var(--accent); }
 /* the deployment beside the logo (ACTO_ENV, shell/environment.ts) [user, 2026-12-14] */
 .env-tag { margin-left: -6px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--env-tag-line); background: var(--card); color: var(--env-tag-ink); font: 600 11px var(--mono); letter-spacing: .08em; }
-/* the top bar's buttons (Discard · Pull · Push · Take stored · Keep mine · theme), pushed right together: one size and one
-   6 px gap for all [user, 2026-12-03: they were two sizes, 22 and 25 px tall, and Pull sat lower] */
-.topbar-actions { margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.topbar-actions .pbtn { box-sizing: border-box; height: 26px; display: inline-flex; align-items: center; justify-content: center;
-  font-size: 12.5px; line-height: 1; padding: 0 12px; white-space: nowrap; }
-.save-board.primary { background: var(--accent); border-color: var(--accent); color: var(--on-colour); }
+/* the right side of the top bar: [Conflicts] · Changes · theme [user, 2026-12-15]; the View group sits left after the logo */
+.topbar-actions { margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .board-wait { display: grid; place-items: center; height: 100%; color: var(--muted); font-size: 13px; background: var(--paper); }
 
 /* toolbox (the mock's .tools) */

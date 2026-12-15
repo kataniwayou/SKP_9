@@ -279,7 +279,7 @@ export async function save(page: Page) {
     await saveButton(page).click();
     await pulled;
     // the button says Pushing… from the press until the pull, the apply, the read back and the diagrams are done
-    await expect(saveButton(page)).not.toHaveText('Pushing…', { timeout: 60_000 });
+    await expect(saveButton(page)).not.toHaveAccessibleName('Pushing…', { timeout: 60_000 });
   } finally {
     page.off('response', onResponse);
   }
@@ -342,7 +342,7 @@ export type ConditionName = keyof typeof CONDITION;
 
 /** The Save button's count (0 when it says just Save). */
 export async function unsavedCount(page: Page): Promise<number> {
-  const t = await saveButton(page).innerText();
+  const t = (await saveButton(page).getAttribute('aria-label'))!;
   return t === 'Push' ? 0 : Number(/·\s*(\d+)/.exec(t)?.[1] ?? NaN);
 }
 
@@ -463,7 +463,7 @@ export async function boardSnapshot(page: Page) {
   const edges = await page.locator('.react-flow__edge:not(.ghost)').evaluateAll((es) => es
     .filter((e) => !e.querySelector('.ghost'))
     .map((e) => `${(e as HTMLElement).dataset.id} ${e.querySelector('.link-wire')?.getAttribute('data-condition') ?? ''}`).sort());
-  return { nodes, edges, save: await saveButton(page).innerText() };
+  return { nodes, edges, save: (await saveButton(page).getAttribute('aria-label'))! };
 }
 
 /** The node's place on the board in flow units, rounded. */

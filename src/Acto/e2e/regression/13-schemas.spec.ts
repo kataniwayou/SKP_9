@@ -78,7 +78,7 @@ async function flushPlacements(page: Page) {
     const answer = await save(page);
     expect(answer.applied, 'the placements saved').toBe(true);
   }
-  await expect(saveButton(page)).toHaveText('Push');
+  await expect(saveButton(page)).toHaveAccessibleName('Push');
 }
 async function openSeeded(page: Page): Promise<Seeded> {
   const id = await seed(SEED);
@@ -138,10 +138,10 @@ test('1 · Show ▾: schemas off by default, a red orphan count, remembered acro
   await expect(refEdges(page)).toHaveCount(0);
   await expect(orphanBadge(page), 'the count shows with the mode off too').toBeVisible();
 
-  // Show ▾ comes first in the top bar, right before Board only [user, 2026-12-03]
-  const btns = page.locator('.topbar-actions > .show-wrap > button, .topbar-actions > button');
-  await expect(btns.nth(0)).toHaveClass(/\bshow-menu\b/);
-  await expect(btns.nth(1)).toHaveClass(/\bboard-only\b/);
+  // Show ▾ then Board only, at the end of the View group after the logo [user, 2026-12-03; top bar strip, 2026-12-15]
+  const btns = page.locator('.tb-grp.view > .show-wrap > button, .tb-grp.view > button');
+  await expect(btns.nth(1)).toHaveClass(/\bshow-menu\b/);
+  await expect(btns.nth(2)).toHaveClass(/\bboard-only\b/);
   await expect(page.locator('.board-btns'), 'nothing is overlaid on the board any more').toHaveCount(0);
 });
 
@@ -301,13 +301,13 @@ test('4 · toolbar and bar: Delete on orphans only; any other mix has no action 
   // the Delete key deletes nothing, even on a lone picked orphan
   await clickEmptyBoard(page);
   await pickSchema(page, id.O1!);
-  const label = await saveButton(page).innerText();
+  const label = (await saveButton(page).getAttribute('aria-label'))!;
   await page.keyboard.press('Delete');
   await page.keyboard.press('Backspace');
   await page.waitForTimeout(300);
   await expect(scNode(page, id.O1!)).toHaveCount(1);
   await expect(scGhost(page, id.O1!)).toHaveCount(0);
-  await expect(saveButton(page), 'nothing new to save').toHaveText(label);
+  await expect(saveButton(page), 'nothing new to save').toHaveAccessibleName(label);
 });
 
 test('5 · delete an orphan: a ghost that drags and restores; undone it leaves nothing; saved it is gone', async ({ page }) => {
@@ -327,7 +327,7 @@ test('5 · delete an orphan: a ghost that drags and restores; undone it leaves n
   await key(page, 'Control+z');
   await expect(scGhost(page, id.O1!)).toHaveCount(0);
   await expect(scNode(page, id.O1!)).toHaveCount(1);
-  await expect(saveButton(page), 'nothing to save').toHaveText('Push');
+  await expect(saveButton(page), 'nothing to save').toHaveAccessibleName('Push');
   await expect(saveButton(page)).toBeDisabled();
   await expect(orphanBadge(page)).toHaveText(String(n0));
 
@@ -372,7 +372,7 @@ test('5 · delete an orphan: a ghost that drags and restores; undone it leaves n
   await expectSchemasOn(page, true);
   await expect(scNode(page, id.O2!)).toBeVisible();
   await expect(scNode(page, id.O1!)).toHaveCount(0);
-  await expect(saveButton(page)).toHaveText('Push');
+  await expect(saveButton(page)).toHaveAccessibleName('Push');
   await expect(G).toHaveCount(1);
   await expect(orphanBadge(page)).toHaveText(String(n0 - 1));
 });
@@ -697,7 +697,7 @@ test('9 · a dragged card stays lifted: hovering on and off schema cards mid-dra
   expect(frames.length, 'the step lifted').toBeGreaterThan(20);
   const lastS = frames.map((f) => f.lifted).lastIndexOf(true);
   expect(frames.slice(0, lastS + 1).filter((f) => !f.lifted).length, 'frames in which the step lost its lift over a schema card').toBe(0);
-  await expect(saveButton(page), 'nothing to save: both drags were cancelled').toHaveText('Push');
+  await expect(saveButton(page), 'nothing to save: both drags were cancelled').toHaveAccessibleName('Push');
 });
 
 test('10 · turning the mode on frames the board with every schema and processor card in it; turning it off keeps the view', async ({ page }) => {

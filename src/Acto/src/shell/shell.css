@@ -39,18 +39,29 @@
 .ph:has(.hide-panel) { padding-right: 8px; }
 .app > .board { position: relative; }
 /* the board chip, top left of the board [spec rule 4] */
-/* Board only, in the top bar after Show [user, 2026-12-03] */
-.board-only { display: inline-flex; align-items: center; gap: 6px; background: var(--card); }
-.board-only svg { width: 14px; height: 14px; }
-.pbtn.board-only.on { background: var(--accent); border-color: var(--accent); color: var(--on-colour); }
-/* the orphan count: red on the button, white on the filled one */
-.schemas-n { font: 500 10.5px var(--mono); background: var(--danger); color: var(--on-colour); border-radius: 999px; padding: 0 6px; }
-.pbtn.show-menu { display: inline-flex; align-items: center; gap: 6px; background: var(--card); }
-.show-menu svg { width: 14px; height: 14px; }
-.pbtn.show-menu.on { background: var(--accent); border-color: var(--accent); color: var(--on-colour); }
-.show-n { font: 500 10.5px var(--mono); border: 1px solid currentColor; border-radius: 999px; padding: 0 6px; }
-.show-car { font-size: 10px; }
-.show-menu.on .schemas-n { background: var(--on-colour); color: var(--accent); }
+/* The top bar strip [user, 2026-12-15, proposal B]: groups of borderless buttons in a white box, one size and one look.
+   On = the accent's soft fill; only Push is ever solid; counts are pills, red only for a problem (orphan schemas). */
+.tb-grp { display: inline-flex; align-items: center; gap: 2px; padding: 3px; background: var(--card); border: 1px solid var(--line); border-radius: 9px; }
+.tb-b { box-sizing: border-box; height: 28px; display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; border: 0; border-radius: 6px;
+  background: transparent; color: var(--ink); font: 500 12.5px/1 var(--sans); white-space: nowrap; cursor: pointer; }
+.tb-b:hover:not(:disabled) { background: var(--card-2); }
+.tb-b:focus-visible, .tb-ico:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.tb-b:disabled { color: var(--muted); opacity: .6; cursor: default; }
+.tb-b.on, .tb-b.on:hover:not(:disabled) { background: var(--accent-soft); color: color-mix(in srgb, var(--accent) 72%, var(--ink)); }
+.tb-b.pri, .tb-b.pri:hover:not(:disabled) { background: var(--accent-solid); color: var(--on-colour); }
+.tb-i { width: 14px; height: 14px; flex: none; } .tb-car { width: 10px; height: 10px; flex: none; }
+.n { font: 500 10.5px/1.5 var(--mono); padding: 0 6px; border-radius: 999px; background: color-mix(in srgb, var(--muted) 16%, transparent); color: var(--ink); }
+.n.bad { background: var(--danger); color: var(--on-colour); }
+.tb-b.pri .n { background: color-mix(in srgb, var(--on-colour) 25%, transparent); color: var(--on-colour); }
+.tb-b.on .n:not(.bad) { background: var(--card); color: inherit; }
+.tb-grp.warn { background: var(--dirty-bg); border-color: color-mix(in srgb, var(--warn) 55%, transparent); }
+.tb-grp.warn .tb-b, .tb-warn { color: var(--warn-ink); }
+.tb-warn { font: 600 12px var(--sans); padding: 0 6px 0 8px; white-space: nowrap; }
+.tb-ico { box-sizing: border-box; width: 30px; height: 30px; display: inline-grid; place-items: center; padding: 0; border: 1px solid var(--line); border-radius: 9px;
+  background: var(--card); color: var(--ink); cursor: pointer; }
+/* the View group sits left, after the logo: its menus open from their button's left edge, so they stay on screen [top bar strip, 2026-12-15] */
+.tb-grp.view .show-pop { left: 0; right: auto; }
+.tb-ico:hover { border-color: var(--accent); } .tb-ico svg { width: 15px; height: 15px; }
 .show-wrap { position: relative; display: flex; }
 .show-pop { position: absolute; top: calc(100% + 6px); right: 0; z-index: 50; width: 340px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 14px 34px -14px var(--ink); padding: 8px; }
 .show-q { width: 100%; box-sizing: border-box; font: 13px var(--sans); color: var(--ink); background: var(--card-2); border: 1px solid var(--line); border-radius: 7px; padding: 5px 8px; }
@@ -116,9 +127,8 @@
 /* Push and its ▾ as one unit [user, 2026-12-13]: shared border, a thin divider, the same colour; the list behind it in
    two sections, what changes the workflows and what is layout only (muted) */
 .push-split { display: inline-flex; }
-.topbar-actions .push-split > .save-board { border-radius: 6px 0 0 6px; }
-.topbar-actions .push-split > .pbtn.changes-menu { border-radius: 0 6px 6px 0; border-left: 1px solid color-mix(in srgb, currentColor 35%, transparent); padding: 0 7px; margin-left: -1px; background: var(--card-2); }
-.topbar-actions .push-split > .pbtn.changes-menu.primary { background: var(--accent); border-color: var(--accent); border-left-color: color-mix(in srgb, var(--on-colour) 45%, transparent); color: var(--on-colour); }
+.push-split > .save-board { border-radius: 6px 0 0 6px; }
+.push-split > .tb-b.changes-menu { border-radius: 0 6px 6px 0; padding: 0 6px; border-left: 1px solid color-mix(in srgb, currentColor 30%, transparent); }
 .changes-pop { width: 480px; }
 .chg-head { font: 500 11.5px var(--mono); color: var(--muted); padding: 2px 6px 4px; }
 .chg-sec .show-sec .note { font: 400 11px var(--sans); color: var(--muted); }

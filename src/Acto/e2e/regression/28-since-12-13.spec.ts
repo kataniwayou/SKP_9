@@ -188,16 +188,16 @@ async function sixRows(page: Page, id: Ids) {
   await pickStep(page, id.b!);
   await field(page, 'Name').fill(`${P}-b2`);
   await clickEmptyBoard(page);
-  await expect(saveButton(page)).toHaveText('Push · 6');
+  await expect(saveButton(page)).toHaveAccessibleName('Push · 6');
 }
 
 test('28 · Push and ▾ are one button', async ({ page }) => {
   const id = await seed(SEED28);
   await openAt(page);
-  await expect(saveButton(page)).toHaveText('Push');
+  await expect(saveButton(page)).toHaveAccessibleName('Push');
   await expect(caret(page)).toBeDisabled();
   await dragBy(page, stNode(page, id.solo!), 120, 0);
-  await expect(saveButton(page)).toHaveText('Push · 1');
+  await expect(saveButton(page)).toHaveAccessibleName('Push · 1');
   await expect(caret(page)).toBeEnabled();
   const unit = page.locator('.push-split');
   await expect(unit.locator('button.save-board')).toHaveCount(1);
@@ -279,7 +279,7 @@ test('28 · the list follows undo, redo, Push and Discard', async ({ page }) => 
   for (let i = 0; i < 8; i++) { await page.keyboard.press('Control+z'); await expectListMatchesCount(page); }
   await expect(caret(page)).toBeDisabled();
   for (let i = 0; i < 8; i++) { await page.keyboard.press('Control+y'); await expectListMatchesCount(page); }
-  await expect(saveButton(page)).toHaveText('Push · 6');
+  await expect(saveButton(page)).toHaveAccessibleName('Push · 6');
 
   await save(page);
   await expect(caret(page)).toBeDisabled();

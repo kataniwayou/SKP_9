@@ -20,8 +20,8 @@ async function changeElsewhere(id: string, patch: Record<string, unknown>) {
 }
 const stored = (id: string) => getJson<Row & { name: string; description: string | null }>(`/steps/${id}`);
 const pullButton = (page: Page) => page.getByRole('button', { name: 'Pull', exact: true });
-const takeStored = (page: Page) => page.getByRole('button', { name: /^Take stored · \d+$/ });
-const keepMine = (page: Page) => page.getByRole('button', { name: /^Keep mine · \d+$/ });
+const takeStored = (page: Page) => page.getByRole('button', { name: 'Take stored' });
+const keepMine = (page: Page) => page.getByRole('button', { name: 'Keep mine' });
 
 async function oneStep(page: Page, tag: string) {
   const id = await seed({ steps: [{ key: 's', name: `${P}-${tag}`, at: { x: 300, y: 120 } }] });
@@ -51,7 +51,8 @@ test('the same field on both sides: nothing is sent, the red line names theirs a
   expect((await save(page)).sent).toBe(false);
   await expect(outLine(page, new RegExp(`^Push refused · step ${P}-conflict-mine 1\\.0\\.0 \\[id ${s}\\] — changed elsewhere in the same field: name is "${P}-conflict-theirs" there, "${P}-conflict-mine" here\\. Fix: take the stored version of those fields, or keep yours \\(it overwrites theirs\\), then push$`))).toHaveCount(1);
   expect((await stored(s)).name, 'nothing stored').toBe(`${P}-conflict-theirs`);
-  await expect(takeStored(page)).toHaveText('Take stored · 1');
+  await expect(takeStored(page)).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Conflicts' })).toContainText('1 changed elsewhere');
   await keepMine(page).click();
   await expect(keepMine(page)).toHaveCount(0);
   expect((await save(page)).applied).toBe(true);
@@ -78,7 +79,7 @@ test('Pull alone: a change elsewhere shows on the board without a reload, and no
   await expect(stNode(page, s).locator('.sn')).toHaveText(`${P}-pull-theirs`);
   await expect(outLine(page, 'Pulled 1 change made elsewhere')).toHaveCount(1);
   await expect(outLine(page, 'Pulled: nothing to push')).toHaveCount(1);
-  await expect(saveButton(page)).toHaveText('Push');
+  await expect(saveButton(page)).toHaveAccessibleName('Push');
   expect((await stored(s)).updatedAt).not.toBe(before.updatedAt); // only the change elsewhere moved it
 });
 
@@ -91,7 +92,7 @@ test('a reload over a draft merges too: my unsaved rename stays, the description
   await pickStep(page, s);
   await expect(field(page, 'Name')).toHaveValue(`${P}-reload-mine`);
   await expect(field(page, 'Description')).toHaveValue('theirs after the draft');
-  await expect(saveButton(page)).toHaveText('Push · 1');
+  await expect(saveButton(page)).toHaveAccessibleName('Push · 1');
   expect((await save(page)).applied).toBe(true);
   expect(await stored(s)).toMatchObject({ name: `${P}-reload-mine`, description: 'theirs after the draft' });
   await expect(out(page).locator('.k-err')).toHaveCount(0);

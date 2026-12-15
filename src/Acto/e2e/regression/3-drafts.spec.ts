@@ -75,7 +75,7 @@ test('unsaved edits carry their marks and the Save count; a reload brings the sa
   await clickEmptyBoard(page);
   expect(await boardSnapshot(page), 'the same unsaved board after the reload').toEqual(before);
   await expect.poll(ghostIds, { message: 'the same ghosts after the reload' }).toEqual(ghostsBefore);
-  await expect(saveButton(page)).toHaveText('Push · 7');
+  await expect(saveButton(page)).toHaveAccessibleName('Push · 7');
   // and BaseAPI has none of it yet
   expect((await rowsNamed('steps', P)).map((s) => s.name).sort()).toEqual([`${P}s1`, `${P}s2`, `${P}s3`]);
   await selectWorkflowAlone(page, id.w1);
@@ -146,11 +146,12 @@ test('the same field changed elsewhere stops the push (a conflict, Take stored �
   expect(answer.applied, 'refused').toBe(false);
   await expect(outLine(page, new RegExp(`^Push refused · step ${P}s1-mine ${REF_RE} — changed elsewhere in the same field: name is "${P}s1-theirs" there, "${P}s1-mine" here\. Fix: take the stored version`))).toHaveCount(1);
   const take = page.locator('button.take-stored');
-  await expect(take).toHaveText('Take stored · 1');
+  await expect(take).toHaveText('Take stored');
+  await expect(page.getByRole('group', { name: 'Conflicts' })).toContainText('1 changed elsewhere');
   // nothing was saved: s3 is as it was, s1 is the other writer's
   expect((await getJson<Row>(`/steps/${id.s3}`)).updatedAt).toBe(s3Before.updatedAt);
   expect((await getJson<Row>(`/steps/${id.s1}`)).name).toBe(`${P}s1-theirs`);
-  await expect(saveButton(page)).toHaveText('Push · 2');
+  await expect(saveButton(page)).toHaveAccessibleName('Push · 2');
 
   await take.click();
   await expect(take).toHaveCount(0);
@@ -160,7 +161,7 @@ test('the same field changed elsewhere stops the push (a conflict, Take stored �
   await expect(stNode(page, id.s1).locator('.cond-pill')).toHaveText('F');
   await expect(stNode(page, id.s1).locator('.unsaved-mark')).toHaveCount(0);
   await expect(stNode(page, id.s3).locator('.unsaved-mark')).toBeVisible();
-  await expect(saveButton(page)).toHaveText('Push · 1');
+  await expect(saveButton(page)).toHaveAccessibleName('Push · 1');
 
   const again = await save(page);
   expect(again.applied).toBe(true);
@@ -209,7 +210,7 @@ test('a long edit session undoes and redoes exactly, step by step; with everythi
     expect(await boardSnapshot(page), `undo ${n - i + 1} of ${n}`).toEqual(snaps[i - 1]);
   }
   await expect(undoBtn(page)).toBeDisabled();
-  await expect(saveButton(page)).toHaveText('Push');
+  await expect(saveButton(page)).toHaveAccessibleName('Push');
   await expect(saveButton(page)).toBeDisabled();
   // forward again, the same boards
   for (let i = 1; i <= n; i++) {
@@ -237,7 +238,7 @@ test('a Save BaseAPI refuses (a new workflow with no entry arrow) saves nothing 
   const wf = await newWorkflow(page, { x: 0, y: 520 }, `${P}w-noentry`);
   const st = await newStep(page, COLLAPSER, { x: 560, y: 520 }, `${P}s-new`);
   const ca = await newCache(page, { x: 860, y: 300 }, `${P}c-new`);
-  const label = await saveButton(page).innerText();
+  const label = (await saveButton(page).getAttribute('aria-label'))!;
   const s3Before = await getJson<Row>(`/steps/${id.s3}`);
 
   const answer = await save(page);
@@ -252,7 +253,7 @@ test('a Save BaseAPI refuses (a new workflow with no entry arrow) saves nothing 
   expect(await rowsNamed('caches', `${P}c-new`)).toEqual([]);
   expect((await getJson<Row>(`/steps/${id.s3}`)).updatedAt).toBe(s3Before.updatedAt);
   // the board is still unsaved, as it was
-  await expect(saveButton(page)).toHaveText(label);
+  await expect(saveButton(page)).toHaveAccessibleName(label);
   for (const l of [wfNode(page, wf), stNode(page, st), caNode(page, ca), stNode(page, id.s3)]) await expect(l.locator('.unsaved-mark')).toBeVisible();
 
   await entry(page, wf, st);

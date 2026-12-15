@@ -105,7 +105,7 @@ test('three workflows over a branching graph, every entry condition, a cron and 
   const answer = await save(page);
   expect(answer.applied, 'the Save is applied').toBe(true);
   await expect(outLine(page, /^Pushed \d+ changes?$/)).toHaveCount(1);
-  await expect(saveButton(page)).toHaveText('Push');
+  await expect(saveButton(page)).toHaveAccessibleName('Push');
   await expect(saveButton(page)).toBeDisabled();
   const real = (k: string) => answer.made?.[id[k]!] ?? id[k]!;
 

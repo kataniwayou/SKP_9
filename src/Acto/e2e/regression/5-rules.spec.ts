@@ -36,7 +36,7 @@ test('state rule: Delete on a running workflow deletes nothing, sends nothing, a
   await toolbar(page, 'workflow').getByRole('button', { name: 'Delete', exact: true }).click();
   await expect(outLine(page, `${name} is running — stop it first`)).toHaveCount(1);
   await expect(wfNode(page, wf)).toBeVisible();
-  await expect(saveButton(page)).toHaveText('Push');
+  await expect(saveButton(page)).toHaveAccessibleName('Push');
   expect(writes).toEqual([]);
 });
 

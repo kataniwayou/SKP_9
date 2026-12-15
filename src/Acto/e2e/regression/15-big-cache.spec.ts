@@ -270,7 +270,7 @@ test('A5: a Save over 30 MB is refused before anything is sent: a clear error li
   for (let i = 0; i < 31; i++) await addItem(page, `big-${String(i).padStart(2, '0')}`, big);
   // the page shows as many as fit, and its summary counts those only (the Save count is the board's: the one cache)
   await addedOnScreen(page);
-  await expect(saveButton(page)).toHaveText('Push · 1');
+  await expect(saveButton(page)).toHaveAccessibleName('Push · 1');
   await expect(inspector(page).getByText('1 stored', { exact: true })).toBeVisible();
 
   const applies: string[] = [];
@@ -290,7 +290,7 @@ test('A5: a Save over 30 MB is refused before anything is sent: a clear error li
   expect((await itemsPage(cache, undefined, 5)).items.map((i) => i.key)).toEqual(['a']);
   await addedOnScreen(page);
   await expect(storedValue(page, 'big-00')).toBeVisible();
-  await expect(saveButton(page)).toHaveText('Push · 1');
+  await expect(saveButton(page)).toHaveAccessibleName('Push · 1');
   await expect(saveButton(page)).toBeEnabled();
   expect(await unsavedCount(page)).toBeGreaterThanOrEqual(1);
 
@@ -298,7 +298,7 @@ test('A5: a Save over 30 MB is refused before anything is sent: a clear error li
   // restored; recorded, not asserted (a bounded draft is a separate change)
   await page.reload();
   await waitLoaded(page);
-  note('A5 after a reload the Save button says', await saveButton(page).innerText());
+  note('A5 after a reload the Save button says', (await saveButton(page).getAttribute('aria-label'))!);
 });
 
 /** The summary's added count equals the added (green) rows on screen, and more than one of the 31 adds is on screen. */
@@ -429,7 +429,7 @@ test('B3 per-page summary: an edit counts on its own page only; Next shows none,
 
   await editValue(page, artist(500_001), 'edited on this page');
   await expect(itemsSummary(page)).toHaveText('on this page: 1 modified');
-  await expect(saveButton(page)).toHaveText('Push · 1');
+  await expect(saveButton(page)).toHaveAccessibleName('Push · 1');
 
   let t = Date.now();
   await nextBtn(page).click();
@@ -437,7 +437,7 @@ test('B3 per-page summary: an edit counts on its own page only; Next shows none,
   await expect(itemRows(page).first()).toBeVisible();
   note('B3 Next at 1M (middle of the cache), ms', Date.now() - t);
   await expect(itemsSummary(page)).toHaveText('no unsaved changes on this page');
-  await expect(saveButton(page), 'the edit is still on the board').toHaveText('Push · 1');
+  await expect(saveButton(page), 'the edit is still on the board').toHaveAccessibleName('Push · 1');
 
   t = Date.now();
   await prevBtn(page).click();

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { ChangeLine } from '../design/changeLines';
 import { escapeBelongsElsewhere } from './escape';
+import { I_CHEVRON, Icon } from './icons';
 
 const MARK = { new: '+', changed: '~', deleted: '−' } as const;
 const SECTIONS = [
@@ -52,10 +53,10 @@ export function ChangesMenu({ count, lit, children, lines, workflowName, onOpen 
   return (
     <div className="show-wrap push-split" ref={root}>
       {children}
-      <button ref={btn} type="button" className={`pbtn changes-menu${lit ? ' primary' : ''}`} aria-haspopup="dialog" aria-expanded={open}
+      <button ref={btn} type="button" className={`tb-b changes-menu${lit ? ' pri primary' : ''}`} aria-haspopup="dialog" aria-expanded={open}
         aria-label="List the unsaved changes" disabled={count === 0} title={count === 0 ? 'Nothing to push' : 'What the next Push sends'}
         onClick={() => setOpen((o) => !o)}>
-        <span className="show-car" aria-hidden="true">▾</span>
+        <Icon d={I_CHEVRON} small />
       </button>
       {open && (
         <div className="show-pop changes-pop" role="dialog" aria-label="Unsaved changes">

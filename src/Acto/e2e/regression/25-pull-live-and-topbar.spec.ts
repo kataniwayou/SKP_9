@@ -23,8 +23,8 @@ async function actual() {
 
 const pullButton = (page: Page) => page.getByRole('button', { name: 'Pull', exact: true });
 const discardButton = (page: Page) => page.getByRole('button', { name: 'Discard', exact: true });
-const takeStored = (page: Page) => page.getByRole('button', { name: /^Take stored · \d+$/ });
-const keepMine = (page: Page) => page.getByRole('button', { name: /^Keep mine · \d+$/ });
+const takeStored = (page: Page) => page.getByRole('button', { name: 'Take stored' });
+const keepMine = (page: Page) => page.getByRole('button', { name: 'Keep mine' });
 const status = (page: Page, wf: string) => wfNode(page, wf).locator('.tri-st');
 
 /** Presses Pull and waits for the whole pull: the button is disabled from the press until the merge and dry run are done. */
@@ -137,23 +137,30 @@ test('with the hub down (Acto polls), Pull still reads the live state and says s
  * Every top-bar button shown: one height, one font size, one vertical centre, 6 px apart, none wrapped onto another line.
  * Show ▾ and Board only come first [user, 2026-12-03]; Show's counts change with the cluster, so it is named `Show`.
  */
-async function expectOneSize(page: Page, expected: string[]) {
-  const boxes = await page.locator('.topbar-actions > button, .topbar-actions > .show-wrap > button').evaluateAll((els) => els.map((e) => {
+/**
+ * The top bar strip [user, 2026-12-15, proposal B]: View group after the logo; on the right [Conflicts] · Changes · theme.
+ * Every button 28px, 12.5px, on one line; groups one height; the theme icon flush right.
+ */
+async function expectOneSize(page: Page, push: string, conflicts = false) {
+  const right = await page.locator('.topbar-actions > *').evaluateAll((els) => els.map((e) => e.className));
+  expect(right.map((c) => c.split(' ').slice(0, 2).join(' '))).toEqual([...(conflicts ? ['tb-grp warn'] : []), 'tb-grp changes', 'tb-ico theme-toggle']);
+  const names = (sel: string) => page.locator(sel).evaluateAll((els) => els.map((e) => e.getAttribute('aria-label') ?? (e.textContent ?? '').trim()));
+  expect(await names('.tb-grp.changes button:not(.changes-menu)')).toEqual(['Discard', 'Pull', push]);
+  if (conflicts) expect(await names('.tb-grp.warn button')).toEqual(['Take stored', 'Keep mine']);
+  const boxes = await page.locator('.topbar .tb-b').evaluateAll((els) => els.map((e) => {
     const r = e.getBoundingClientRect(); const cs = getComputedStyle(e);
-    const text = e.classList.contains('show-menu') ? 'Show' : (e.textContent ?? '').trim();
-    return { text, top: r.top, height: r.height, left: r.left, right: r.right, font: cs.fontSize, padding: cs.paddingLeft };
+    return { cls: e.className, top: r.top, height: r.height, font: cs.fontSize, padding: cs.paddingLeft };
   }));
-  // Push and its ▾ are one unit [user, 2026-12-13]: the ▾ follows Push, touching it, with its own narrow padding
-  const withCaret = expected.flatMap((t) => (/^Push/.test(t) ? [t, '▾'] : [t]));
-  expect(boxes.map((b) => b.text)).toEqual(['Show', 'Board only', ...withCaret]);
   for (const b of boxes) {
-    expect(b, `${b.text}: height`).toMatchObject({ height: 26, font: '12.5px', padding: b.text === '▾' ? '7px' : '12px' });
-    expect(Math.abs(b.top - boxes[0]!.top), `${b.text}: same line`).toBeLessThan(0.5);
+    expect(b, `${b.cls}: one size`).toMatchObject({ height: 28, font: '12.5px', padding: b.cls.includes('changes-menu') ? '6px' : '10px' });
+    expect(Math.abs(b.top - boxes[0]!.top), `${b.cls}: same line`).toBeLessThan(0.5);
   }
-  for (let i = 1; i < boxes.length; i++) expect(Math.round(boxes[i]!.left - boxes[i - 1]!.right), `gap before ${boxes[i]!.text}`).toBe(boxes[i]!.text === '▾' ? -1 : 6);
+  const groups = await page.locator('.topbar .tb-grp').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height));
+  for (const h of groups) expect(h, 'groups one height').toBe(groups[0]);
   const bar = await page.locator('.topbar').boundingBox();
-  const last = boxes.at(-1)!;
-  expect(Math.round(bar!.x + bar!.width - last.right), 'flush right').toBeLessThanOrEqual(1);
+  const theme = await page.locator('.theme-toggle').boundingBox();
+  expect(theme!.height, 'theme icon 30px').toBe(30);
+  expect(Math.round(bar!.x + bar!.width - (theme!.x + theme!.width)), 'flush right').toBeLessThanOrEqual(1);
 }
 
 async function changeElsewhere(id: string, patch: Record<string, unknown>) {
@@ -172,10 +179,9 @@ test('the top bar: every button one size in every state, and Discard · Pull · 
   const id = await seed({ steps: [{ key: 's', name: `${P}-bar`, at: { x: 300, y: 120 } }] });
   const s = id.s!;
   await openAt(page);
-  const theme = await page.locator('.theme-toggle').innerText();
 
   // nothing changed: Discard and Push disabled, Pull usable
-  await expectOneSize(page, ['Discard', 'Pull', 'Push', theme]);
+  await expectOneSize(page, 'Push');
   await expect(discardButton(page)).toBeDisabled();
   await expect(saveButton(page)).toBeDisabled();
   await expect(pullButton(page)).toBeEnabled();
@@ -184,9 +190,9 @@ test('the top bar: every button one size in every state, and Discard · Pull · 
 
   // one unsaved change: Discard enabled, Push · 1 filled
   await rename(page, s, `${P}-bar-mine`);
-  await expect(saveButton(page)).toHaveText('Push · 1');
+  await expect(saveButton(page)).toHaveAccessibleName('Push · 1');
   await expect(saveButton(page)).toHaveClass(/primary/);
-  await expectOneSize(page, ['Discard', 'Pull', 'Push · 1', theme]);
+  await expectOneSize(page, 'Push · 1');
   // Pull with an unsaved change keeps it and dry-runs it
   await pull(page);
   await expect(outLine(page, 'Pulled: a push would go through')).toHaveCount(1);
@@ -195,26 +201,26 @@ test('the top bar: every button one size in every state, and Discard · Pull · 
   await discardButton(page).click();
   await expect(stNode(page, s).locator('.sn')).toHaveText(`${P}-bar`);
   await expect(discardButton(page)).toBeDisabled();
-  await expect(saveButton(page)).toHaveText('Push');
+  await expect(saveButton(page)).toHaveAccessibleName('Push');
   await page.keyboard.press('Control+z');
   await expect(stNode(page, s).locator('.sn')).toHaveText(`${P}-bar-mine`);
-  await expect(saveButton(page)).toHaveText('Push · 1');
+  await expect(saveButton(page)).toHaveAccessibleName('Push · 1');
   expect(await storedName(s), 'Discard and Pull store nothing').toBe(`${P}-bar`);
 
-  // the same field changed elsewhere: Pull names the conflict, Take stored · 1 and Keep mine · 1 appear, the same size
+  // the same field changed elsewhere: Pull names the conflict, the Conflicts group (1 changed elsewhere, Take stored, Keep mine) appears, the same size, and Push waits
   await changeElsewhere(s, { name: `${P}-bar-theirs` });
   await pull(page);
-  await expect(takeStored(page)).toHaveText('Take stored · 1');
-  await expect(keepMine(page)).toHaveText('Keep mine · 1');
-  await expectOneSize(page, ['Discard', 'Pull', 'Push · 1', 'Take stored · 1', 'Keep mine · 1', theme]);
+  await expect(page.getByRole('group', { name: 'Conflicts' })).toContainText('1 changed elsewhere');
+  await expect(saveButton(page), 'Push waits for the conflict to be settled').toBeDisabled();
+  await expectOneSize(page, 'Push · 1', true);
   // Keep mine: the buttons go, Push stores mine
   await keepMine(page).click();
   await expect(keepMine(page)).toHaveCount(0);
   await expect(takeStored(page)).toHaveCount(0);
-  await expectOneSize(page, ['Discard', 'Pull', 'Push · 1', theme]);
+  await expectOneSize(page, 'Push · 1');
   expect((await save(page)).applied).toBe(true);
   expect(await storedName(s)).toBe(`${P}-bar-mine`);
-  await expect(saveButton(page)).toHaveText('Push');
+  await expect(saveButton(page)).toHaveAccessibleName('Push');
 
   // again, and Take stored: theirs lands on the board, nothing left to push
   await rename(page, s, `${P}-bar-mine2`);
@@ -223,6 +229,6 @@ test('the top bar: every button one size in every state, and Discard · Pull · 
   await takeStored(page).click();
   await expect(takeStored(page)).toHaveCount(0);
   await expect(stNode(page, s).locator('.sn')).toHaveText(`${P}-bar-theirs2`);
-  await expect(saveButton(page)).toHaveText('Push');
+  await expect(saveButton(page)).toHaveAccessibleName('Push');
   expect(await storedName(s)).toBe(`${P}-bar-theirs2`);
 });

@@ -55,10 +55,10 @@ describe('App', () => {
     const el = (await screen.findByTestId('rf__node-st:nowhere')) as HTMLElement;
     expect(el.style.transform).not.toMatch(/translate\(0px,\s*0px\)/);
     // the placed location is unsaved: the next Save writes it; it is no undo step
-    expect(saveButton()).toHaveTextContent('Push · 1');
+    expect(saveButton()).toHaveAccessibleName('Push · 1');
     expect(within(el).getByLabelText('unsaved')).toBeInTheDocument();
     fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true });
-    expect(saveButton()).toHaveTextContent('Push · 1');
+    expect(saveButton()).toHaveAccessibleName('Push · 1');
   });
 
   describe('unsaved marks', () => {
@@ -91,15 +91,15 @@ describe('App', () => {
       (api.applyModel as unknown as ReturnType<typeof vi.fn>).mockImplementation(() => new Promise((res) => { finish = res; }));
       renderApp(api);
       await loaded();
-      expect(saveButton()).toHaveTextContent(/^Push$/);
+      expect(saveButton()).toHaveAccessibleName('Push');
       expect(saveButton()).toBeDisabled();
       fireEvent.click(card('lonely'));
       await waitFor(() => expect(toolbarLabels()).toEqual(['Copy', 'Delete']));
       fireEvent.click(inToolbar().getByRole('button', { name: 'Delete' }));
-      await waitFor(() => expect(saveButton()).toHaveTextContent('Push · 1'));
+      await waitFor(() => expect(saveButton()).toHaveAccessibleName('Push · 1'));
       expect(saveButton()).toBeEnabled();
       fireEvent.click(saveButton());
-      await waitFor(() => expect(saveButton()).toHaveTextContent('Pushing…'));
+      await waitFor(() => expect(saveButton()).toHaveAccessibleName('Pushing…'));
       expect(saveButton()).toBeDisabled();
       expect(api.applyModel).toHaveBeenCalledWith([expect.objectContaining({ op: 'delete', table: 'steps', id: 'lonely' })]);
       await act(async () => { finish({ ok: true, value: { applied: true, results: [], made: {} } }); });
@@ -118,7 +118,7 @@ describe('App', () => {
       await waitFor(() => expect(document.querySelector('.log')!.textContent).toMatch(/Push refused · step expand-2 \S+ \[id expand\] — changed elsewhere since the board read it\. Fix: take the stored version/));
       expect(within(document.querySelector('.log') as HTMLElement).getAllByRole('button', { name: 'Ask chat' }).length).toBeGreaterThan(0);
       await waitFor(() => expect(card('expand-2').closest('.node')).toHaveClass('failed'));
-      fireEvent.click(screen.getByRole('button', { name: 'Take stored · 1' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Take stored' }));
       await waitFor(() => expect(card('expand').closest('.node')).not.toHaveClass('failed'));
       expect(screen.queryByRole('button', { name: /Take stored/ })).toBeNull();
     });
@@ -177,7 +177,7 @@ describe('App', () => {
       fireEvent.click(inToolbar().getByRole('button', { name: 'Delete' }));
       expect(await screen.findByText('hourly is running — stop it first')).toBeInTheDocument();
       expect(screen.getByTestId('rf__node-wf:hourly')).toBeInTheDocument();
-      expect(saveButton()).toHaveTextContent(/^Push$/);
+      expect(saveButton()).toHaveAccessibleName('Push');
     });
   });
 
@@ -195,7 +195,7 @@ describe('App', () => {
       await loaded();
       await waitFor(() => expect(ghost('step:lonely')).not.toBeNull());
       expect(screen.queryByTestId('rf__node-st:lonely')).toBeNull();
-      expect(saveButton()).toHaveTextContent('Push · 1');
+      expect(saveButton()).toHaveAccessibleName('Push · 1');
     });
   });
 
@@ -211,7 +211,7 @@ describe('App', () => {
       fireEvent.click(within(bar).getByText('Delete'));
       await waitFor(() => expect(steps()).toBe(2));
       expect(screen.queryByTestId('rf__node-ca:c1')).toBeNull();
-      expect(saveButton()).toHaveTextContent('Push · 3'); // the step, the cache and daily's cache line
+      expect(saveButton()).toHaveAccessibleName('Push · 3'); // the step, the cache and daily's cache line
     });
 
     it('Esc clears the picks (D1)', async () => {
@@ -239,13 +239,13 @@ describe('App', () => {
       await waitFor(() => expect(toolbarLabels()).toEqual(['Copy', 'Delete']));
       fireEvent.click(inToolbar().getByRole('button', { name: 'Delete' }));
       await waitFor(() => expect(ghost('step:lonely')).not.toBeNull());
-      expect(saveButton()).toHaveTextContent('Push · 1');
+      expect(saveButton()).toHaveAccessibleName('Push · 1');
       fireEvent.click(ghost('step:lonely')!);
       await waitFor(() => expect(toolbarLabels()).toEqual(['Restore', 'Remove']));
       fireEvent.click(inToolbar().getByRole('button', { name: 'Restore' }));
       await waitFor(() => expect(screen.getByTestId('rf__node-st:lonely')).toBeInTheDocument());
       expect(ghost('step:lonely')).toBeNull();
-      expect(saveButton()).toHaveTextContent(/^Push$/);
+      expect(saveButton()).toHaveAccessibleName('Push');
       // the restored ghost left the selection with the ghost
       expect(document.querySelector('.toolbar')).toBeNull();
       // one undo step: undo takes the step away again
@@ -265,11 +265,11 @@ describe('App', () => {
       fireEvent.click(inToolbar().getByRole('button', { name: 'Remove' }));
       await waitFor(() => expect(ghost('step:lonely')).toBeNull());
       expect(document.querySelector('.toolbar')).toBeNull();
-      expect(saveButton()).toHaveTextContent('Push · 1');
+      expect(saveButton()).toHaveAccessibleName('Push · 1');
       fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true });
       await waitFor(() => expect(screen.getByTestId('rf__node-st:lonely')).toBeInTheDocument());
       expect(ghost('step:lonely')).toBeNull();
-      expect(saveButton()).toHaveTextContent(/^Push$/);
+      expect(saveButton()).toHaveAccessibleName('Push');
     });
 
     it('a ghost wire whose step is gone is refused with "restore <name> first"', async () => {
@@ -417,7 +417,7 @@ describe('App', () => {
       expect(await screen.findByText('Pasted 1 step')).toBeInTheDocument();
       expect(await inspector().findByDisplayValue('fetch-orders-2')).toBeInTheDocument();
       expect(JSON.parse(session.getItem('acto.clip')!).pasted).toBe(1);
-      expect(saveButton()).toHaveTextContent('Push · 1');
+      expect(saveButton()).toHaveAccessibleName('Push · 1');
       fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true });
       await waitFor(() => expect(steps()).toBe(3));
     });
@@ -579,11 +579,13 @@ describe('App', () => {
       await waitFor(() => expect(document.querySelector('.board-chip')).toBeNull());
     });
 
-    it('Layers, Show and Board only sit in the top bar before Discard; nothing is over the board', async () => {
+    it('Layers, Show and Board only are the View group after the logo; Discard · Pull · Push the Changes group on the right, then the theme; nothing is over the board [top bar strip, 12-15]', async () => {
       renderApp();
       await loaded();
-      const bar = [...document.querySelectorAll('.topbar-actions > *')].map((e) => (e.classList.contains('show-wrap') ? (e.textContent?.startsWith('Layers') ? 'Layers' : 'Show') : e.textContent));
-      expect(bar.slice(0, 5)).toEqual(['Layers', 'Show', 'Board only', 'Discard', 'Pull']);
+      const names = (sel: string) => [...document.querySelectorAll(sel)].map((e) => e.getAttribute('aria-label') ?? e.textContent);
+      expect(names('.tb-grp.view > .show-wrap > button, .tb-grp.view > button').map((n) => n!.replace(/\d.*$/, '').trim())).toEqual(['Layers', 'Show', 'Board only']);
+      expect(names('.topbar-actions > .tb-grp.changes button:not(.changes-menu)')).toEqual(['Discard', 'Pull', 'Push']);
+      expect(document.querySelector('.topbar-actions')!.lastElementChild).toHaveClass('tb-ico', 'theme-toggle');
       expect(document.querySelector('.board-btns')).toBeNull();
     });
   });
@@ -669,7 +671,7 @@ describe('App', () => {
     expect(await inspector().findByDisplayValue('untitled')).toBeInTheDocument();
     const node = screen.getByTestId(/^rf__node-wf:(?!daily|hourly)/) as HTMLElement;
     await waitFor(() => expect(node.style.transform).toMatch(/translate\(440px,\s*248px\)/));
-    expect(saveButton()).toHaveTextContent('Push · 1');
+    expect(saveButton()).toHaveAccessibleName('Push · 1');
   });
 
   it('a drop selects only the new item, whatever was selected before', async () => {
@@ -721,7 +723,7 @@ describe('the list behind Push\'s count [user, 2026-12-13]', () => {
     fireEvent.click(card('lonely'));
     await waitFor(() => expect(toolbarLabels()).toEqual(['Copy', 'Delete']));
     fireEvent.click(inToolbar().getByRole('button', { name: 'Delete' }));
-    await waitFor(() => expect(saveButton()).toHaveTextContent('Push · 1'));
+    await waitFor(() => expect(saveButton()).toHaveAccessibleName('Push · 1'));
     fireEvent.click(caret());
     const pop = within(screen.getByRole('dialog', { name: 'Unsaved changes' }));
     // one unit with Push
@@ -744,7 +746,7 @@ describe('the list behind Push\'s count [user, 2026-12-13]', () => {
     (api.listSteps as unknown as ReturnType<typeof vi.fn>).mockResolvedValue({ ok: true, value: [...steps0.value, { ...steps0.value[2], id: 'nowhere', name: 'nowhere', boardX: null, boardY: null }] });
     renderApp(api);
     await loaded();
-    expect(saveButton()).toHaveTextContent('Push · 1');
+    expect(saveButton()).toHaveAccessibleName('Push · 1');
     fireEvent.click(screen.getByRole('button', { name: 'List the unsaved changes' }));
     const line = document.querySelector('.chg-it[data-key="step:nowhere"]') as HTMLElement;
     expect(line.tagName).toBe('BUTTON');

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Id } from '../model/graph';
 import type { menuRows, ShowCounts } from '../board/visible';
 import { escapeBelongsElsewhere } from './escape';
+import { Count, I_CHEVRON, Icon } from './icons';
 
 type Rows = ReturnType<typeof menuRows>;
 
@@ -82,15 +83,15 @@ export function ShowMenu({ rows: given, counts, orphans, isDefault, onWorkflows,
 
   return (
     <div className="show-wrap" ref={root}>
-      <button ref={btn} type="button" className={`pbtn show-menu${isDefault ? '' : ' on'}`} aria-haspopup="dialog" aria-expanded={open}
+      <button ref={btn} type="button" className={`tb-b show-menu${isDefault ? '' : ' on'}`} aria-haspopup="dialog" aria-expanded={open}
         title="Choose what the board shows" onClick={() => setOpen((o) => !o)}>
-        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d={ICON_SHOW} /><circle cx="8" cy="8" r="1.8" /></svg>
+        <svg className="tb-i" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d={ICON_SHOW} /><circle cx="8" cy="8" r="1.8" /></svg>
         Show
-        {anyHidden && <span className="show-n" title="workflows shown">{wfShown}/{c.workflows}</span>}
-        {c.cachesHidden > 0 && <span className="show-n" title="caches hidden">−{c.cachesHidden}</span>}
-        {scShown > 0 && <span className="show-n" title="schemas shown">{scShown}</span>}
-        {orphans > 0 && <span className="schemas-n" title={`${orphans} orphan schema${orphans === 1 ? '' : 's'}`}>{orphans}</span>}
-        <span className="show-car" aria-hidden="true">▾</span>
+        {anyHidden && <Count className="show-n" title="workflows shown" n={`${wfShown}/${c.workflows}`} />}
+        {c.cachesHidden > 0 && <Count className="show-n" title="caches hidden" n={`−${c.cachesHidden}`} />}
+        {scShown > 0 && <Count className="show-n" title="schemas shown" n={scShown} />}
+        {orphans > 0 && <Count className="schemas-n bad" title={`${orphans} orphan schema${orphans === 1 ? '' : 's'}`} n={orphans} />}
+        <Icon d={I_CHEVRON} small />
       </button>
       {open && (
         <div className="show-pop" role="dialog" aria-label="What the board shows">
@@ -163,7 +164,7 @@ export function ShowMenu({ rows: given, counts, orphans, isDefault, onWorkflows,
               return (
                 <div key={g}>
                   <GroupTick label={title} ids={ids} on={list.filter((s) => s.shown).length} act={(s) => onSchemas(ids, s)}
-                    extra={g === 'orphan' ? <span className="schemas-n">{ids.length}</span> : null} />
+                    extra={g === 'orphan' ? <span className="schemas-n n bad">{ids.length}</span> : null} />
                   {list.map((s) => (
                     <label key={s.id} className="show-it" title={s.where}>
                       <input type="checkbox" aria-label={`${s.name} ${s.version}`} checked={s.shown} onChange={() => onSchemas([s.id], !s.shown)} />

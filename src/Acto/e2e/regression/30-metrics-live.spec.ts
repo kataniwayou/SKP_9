@@ -57,7 +57,7 @@ const chipSteps = async (page: Page) => (await chips(page).evaluateAll((cs) => c
 
 test('30 · M1 Layers ▾ and chips only on running saved steps', async ({ page }) => {
   await freshBoard(page);
-  await expect(layersButton(page)).toHaveText('Layers · 0 ▾');
+  await expect(layersButton(page)).toHaveAccessibleName('Layers');
   await openLayers(page);
   await expect(metricsTick(page)).not.toBeChecked();
   await expect(intervalSelect(page)).toHaveValue('15');
@@ -65,7 +65,7 @@ test('30 · M1 Layers ▾ and chips only on running saved steps', async ({ page 
   await expect(chips(page)).toHaveCount(0);
 
   await setMetrics(page, true, 5);
-  await expect(layersButton(page)).toHaveText('Layers · 1 ▾');
+  await expect(layersButton(page)).toHaveAccessibleName('Layers · 1');
   await expect(layersButton(page), 'Esc gives the focus back to the button').toBeFocused();
   expect(await storedLayers(page)).toEqual({ metrics: true, intervalS: 5 });
 
@@ -85,11 +85,11 @@ test('30 · M1 Layers ▾ and chips only on running saved steps', async ({ page 
 
   await page.reload();
   await waitLoaded(page);
-  await expect(layersButton(page)).toHaveText('Layers · 1 ▾');
+  await expect(layersButton(page)).toHaveAccessibleName('Layers · 1');
   await expect.poll(() => chipSteps(page), { timeout: 30_000 }).toEqual(running);
 
   await setMetrics(page, false);
-  await expect(layersButton(page)).toHaveText('Layers · 0 ▾');
+  await expect(layersButton(page)).toHaveAccessibleName('Layers');
   await expect(chips(page)).toHaveCount(0);
   evidence.m1 = { chipSteps: onChips, runningCards: running, unreached };
   writeEvidence();
@@ -270,7 +270,7 @@ test('30 · M4 stale, no data and no Prometheus', async ({ page }) => {
   await page.evaluate(() => localStorage.setItem('acto.layers', JSON.stringify({ metrics: true, intervalS: 5 })));
   await page.reload();
   await waitLoaded(page);
-  await expect(layersButton(page)).toHaveText('Layers · 0 ▾');
+  await expect(layersButton(page)).toHaveAccessibleName('Layers');
   await page.waitForTimeout(6_000);
   await expect(chips(page)).toHaveCount(0);
   await openLayers(page);

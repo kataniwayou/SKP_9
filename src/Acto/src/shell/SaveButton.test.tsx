@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { DiscardButton, SaveButton, saveLabel, TakeStoredButton } from './SaveButton';
+import { ConflictGroup, DiscardButton, SaveButton, saveLabel } from './SaveButton';
 
 describe('SaveButton', () => {
   it('reads Save, Save · N or Saving…', () => {
@@ -22,18 +22,38 @@ describe('SaveButton', () => {
     render(<SaveButton unsaved={2} saving={false} blocked onSave={vi.fn()} />);
     expect(screen.getByRole('button')).toBeDisabled();
   });
+  it('is the one solid button when it can push, its count a pill [top bar strip, 12-15]', () => {
+    render(<SaveButton unsaved={5} saving={false} onSave={vi.fn()} />);
+    const b = screen.getByRole('button', { name: 'Push · 5' });
+    expect(b).toHaveClass('tb-b', 'pri');
+    expect(b.querySelector('.n')).toHaveTextContent('5');
+  });
+  it('waits while rows are in conflict, and says to settle them first [top bar strip, 12-15]', () => {
+    render(<SaveButton unsaved={2} saving={false} conflicts={1} onSave={vi.fn()} />);
+    const b = screen.getByRole('button', { name: 'Push · 2' });
+    expect(b).toBeDisabled();
+    expect(b).not.toHaveClass('pri');
+    expect(b).toHaveAttribute('title', 'Settle the conflicts first: Take stored or Keep mine');
+  });
 });
 
-describe('TakeStoredButton', () => {
-  it('is hidden with no stale rows, and takes them when pressed', () => {
-    const onTake = vi.fn();
-    const { rerender, container } = render(<TakeStoredButton count={0} saving={false} onTake={onTake} />);
+describe('ConflictGroup [top bar strip, 12-15]', () => {
+  it('is hidden with no stale rows; else one amber group says how many and offers Take stored and Keep mine', () => {
+    const onTake = vi.fn(), onKeep = vi.fn();
+    const { rerender, container } = render(<ConflictGroup count={0} saving={false} onTake={onTake} onKeep={onKeep} />);
     expect(container).toBeEmptyDOMElement();
-    rerender(<TakeStoredButton count={2} saving={false} onTake={onTake} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Take stored · 2' }));
+    rerender(<ConflictGroup count={2} saving={false} onTake={onTake} onKeep={onKeep} />);
+    const g = screen.getByRole('group', { name: 'Conflicts' });
+    expect(g).toHaveClass('tb-grp', 'warn');
+    expect(g).toHaveTextContent('2 changed elsewhere');
+    fireEvent.click(screen.getByRole('button', { name: 'Take stored' }));
     expect(onTake).toHaveBeenCalledTimes(1);
-    rerender(<TakeStoredButton count={2} saving onTake={onTake} />);
-    expect(screen.getByRole('button')).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Keep mine' }));
+    expect(onKeep).toHaveBeenCalledTimes(1);
+    rerender(<ConflictGroup count={1} saving onTake={onTake} onKeep={onKeep} />);
+    expect(screen.getByRole('group', { name: 'Conflicts' })).toHaveTextContent('1 changed elsewhere');
+    expect(screen.getByRole('button', { name: 'Take stored' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Keep mine' })).toBeDisabled();
   });
 });
 

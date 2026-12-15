@@ -52,7 +52,8 @@ import { OutputPanel } from './output/OutputPanel';
 import { failLine } from './output/failure';
 import { createOutputStore, OutputProvider, type OutputStore } from './output/outputStore';
 import { readView, writeView, type SavedView } from './session/view';
-import { DiscardButton, KeepMineButton, PullButton, SaveButton, TakeStoredButton } from './shell/SaveButton';
+import { ConflictGroup, DiscardButton, PullButton, SaveButton } from './shell/SaveButton';
+import { I_MOON, I_SUN } from './shell/icons';
 import { Shell } from './shell/Shell';
 import type { PanelId } from './shell/panelLayout';
 import { applyTheme, saveTheme, savedTheme, type Theme } from './shell/theme';
@@ -555,15 +556,20 @@ export function App(props: AppProps) {
           <Shell
             brand={<><span className="brand">Act<span>o</span></span>{env && <span className="env-tag">{env.toUpperCase()}</span>}</>}
             actions={<>
-              <DiscardButton unsaved={store.unsaved().size} saving={store.saving()} onDiscard={discard} />
-              <PullButton saving={store.saving()} onPull={() => { void pullAll(api, store, output, live).then((r) => { if (r === 'clean') output.log('Pulled: a push would go through', 'ok'); else if (r === 'nothing') output.log('Pulled: nothing to push', 'ok'); }); }} />
-              <ChangesMenu count={store.unsaved().size} lit={store.unsaved().size > 0 && !store.saving() && !store.saveBlocked()} lines={lines}
-                workflowName={(id) => (state.workflows[id] ?? store.base().workflows[id])?.name} onOpen={onOpenChange}>
-                <SaveButton unsaved={store.unsaved().size} saving={store.saving()} blocked={store.saveBlocked()} onSave={() => { void saveBoard(api, store, output, ghostStore); }} />
-              </ChangesMenu>
-              <TakeStoredButton count={store.stale().length} saving={store.saving()} onTake={() => { void takeStored(api, store, output); }} />
-              <KeepMineButton count={store.stale().length} saving={store.saving()} onKeep={() => { void keepMine(api, store, output); }} />
-              <button type="button" className="pbtn theme-toggle" onClick={toggleTheme}>{theme === 'dark' ? 'Light' : 'Dark'}</button>
+              <ConflictGroup count={store.stale().length} saving={store.saving()}
+                onTake={() => { void takeStored(api, store, output); }} onKeep={() => { void keepMine(api, store, output); }} />
+              <div className="tb-grp changes" role="group" aria-label="Changes">
+                <DiscardButton unsaved={store.unsaved().size} saving={store.saving()} onDiscard={discard} />
+                <PullButton saving={store.saving()} onPull={() => { void pullAll(api, store, output, live).then((r) => { if (r === 'clean') output.log('Pulled: a push would go through', 'ok'); else if (r === 'nothing') output.log('Pulled: nothing to push', 'ok'); }); }} />
+                <ChangesMenu count={store.unsaved().size} lit={store.unsaved().size > 0 && !store.saving() && !store.saveBlocked() && store.stale().length === 0} lines={lines}
+                  workflowName={(id) => (state.workflows[id] ?? store.base().workflows[id])?.name} onOpen={onOpenChange}>
+                  <SaveButton unsaved={store.unsaved().size} saving={store.saving()} blocked={store.saveBlocked()} conflicts={store.stale().length} onSave={() => { void saveBoard(api, store, output, ghostStore); }} />
+                </ChangesMenu>
+              </div>
+              {/* the theme it switches to names it, as its words did before [top bar strip, 2026-12-15] */}
+              <button type="button" className="tb-ico theme-toggle" onClick={toggleTheme} aria-label={theme === 'dark' ? 'Light' : 'Dark'} title={theme === 'dark' ? 'Light' : 'Dark'}>
+                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={theme === 'dark' ? I_SUN : I_MOON} /></svg>
+              </button>
             </>}
             storage={storage}
             marks={{ output: outputLines, chat: chatEntries }}

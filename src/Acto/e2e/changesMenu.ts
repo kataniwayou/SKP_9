@@ -28,7 +28,7 @@ export async function closeChanges(page: Page) {
 export const changesHead = async (page: Page) => (await changesPop(page).locator('.chg-head').innerText()).trim();
 /** N from `Push · N`, 0 for `Push`. */
 export async function pushCount(page: Page): Promise<number> {
-  const t = (await saveButton(page).innerText()).trim();
+  const t = ((await saveButton(page).getAttribute('aria-label'))!).trim();
   return t === 'Push' ? 0 : Number(/·\s*(\d+)/.exec(t)?.[1] ?? NaN);
 }
 /** The list's line count equals Push's count (the list is opened and closed again when it was closed). */

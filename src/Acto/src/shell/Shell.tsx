@@ -41,7 +41,7 @@ const ICON_RESTORE = 'M6 2.5V6H2.5M13.5 6H10V2.5M10 13.5V10h3.5M2.5 10H6v3.5';
 /**
  * The window layout, with the top bar above it. Every panel but the board hides from its header's button to a tab on its
  * edge; the tab shows it again at its old size. "Board only" hides them all, then "Restore layout" puts back the layout
- * from before [user, 2026-11-23]. Show and Board only sit in the top bar, before the page's actions [user, 2026-12-03].
+ * from before [user, 2026-11-23]. Layers, Show and Board only are the top bar's View group, left after the logo; the page's actions sit right [user, 2026-12-15].
  */
 export function Shell({ toolbox, board, inspector, output, chat, storage, marks, inspectorNote, show, layers, brand, actions, revealRef }: ShellProps) {
   const store = useRef<Storage | null>(storage === undefined ? browserStorage() : storage).current;
@@ -130,16 +130,17 @@ export function Shell({ toolbox, board, inspector, output, chat, storage, marks,
   return (
     <>
     <header className="topbar">{brand}
-      <div className="topbar-actions">
+      {/* proposal B [user, 2026-12-15]: what you see on the left, after the logo; what you send on the right */}
+      <div className="tb-grp view" role="group" aria-label="View">
         {layers && <LayersMenu {...layers} />}
         {show && <ShowMenu {...show} />}
-        <button type="button" className={`pbtn board-only${layout.saved ? ' on' : ''}`} onClick={() => change(toggleBoardOnly)}
+        <button type="button" className={`tb-b board-only${layout.saved ? ' on' : ''}`} onClick={() => change(toggleBoardOnly)}
           title={layout.saved ? 'Put the panels back as they were' : 'Hide every panel'}>
-          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d={layout.saved ? ICON_RESTORE : ICON_ONLY} /></svg>
+          <svg className="tb-i" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d={layout.saved ? ICON_RESTORE : ICON_ONLY} /></svg>
           {layout.saved ? 'Restore layout' : 'Board only'}
         </button>
-        {actions}
       </div>
+      <div className="topbar-actions">{actions}</div>
     </header>
     <div className="app" data-testid="shell" style={vars}>
       <div className="pane tools" data-panel="toolbox" hidden={hidden.toolbox}>

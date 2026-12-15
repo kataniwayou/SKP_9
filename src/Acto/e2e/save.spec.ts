@@ -47,7 +47,7 @@ test('Save writes everything the board holds, and a reload shows it back where i
   expect(answer.applied).toBe(true);
   await expect(outLine(page, /^Pushed \d+ changes?$/)).toHaveCount(1);
   await expect(outLine(page, 'e2e-save-wf: Kibana diagram published')).toHaveCount(1);
-  await expect(saveButton(page)).toHaveText('Push');
+  await expect(saveButton(page)).toHaveAccessibleName('Push');
   await expect(saveButton(page)).toBeDisabled();
   await expect(page.locator('.unsaved-mark')).toHaveCount(0);
 
@@ -97,7 +97,7 @@ test('a Save BaseAPI refuses (a new triangle with no entry arrow) saves nothing,
   await renameTo(page, 'e2e-refuse-wf');
   const step = await dropTool(page, toolboxStep(page, PROC_A), 'step', await regionPoint(page, { x: 450, y: 130 }));
   await renameTo(page, 'e2e-refuse-step');
-  const label = await saveButton(page).innerText();
+  const label = (await saveButton(page).getAttribute('aria-label'))!;
 
   const answer = await save(page);
   expect(answer.applied).toBe(false);
@@ -109,7 +109,7 @@ test('a Save BaseAPI refuses (a new triangle with no entry arrow) saves nothing,
   test.info().annotations.push({ type: 'refusal', description: await err.innerText() });
   await expect(wfNode(page, wf).locator('.tri')).toHaveClass(/\bfailed\b/);
   // nothing was saved, nothing was lost: still unsaved, same count, and BaseAPI has none of it
-  await expect(saveButton(page)).toHaveText(label);
+  await expect(saveButton(page)).toHaveAccessibleName(label);
   await expect(saveButton(page)).toBeEnabled();
   await expect(wfNode(page, wf).locator('.unsaved-mark')).toBeVisible();
   await expect(stNode(page, step).locator('.unsaved-mark')).toBeVisible();
@@ -121,7 +121,7 @@ test('a Save BaseAPI refuses (a new triangle with no entry arrow) saves nothing,
   await expect(entryEdge(page, wf, step)).toHaveCount(1);
   const again = await save(page);
   expect(again.applied).toBe(true);
-  await expect(saveButton(page)).toHaveText('Push');
+  await expect(saveButton(page)).toHaveAccessibleName('Push');
   // the saved triangle has BaseAPI's id now, and no failure outline
   await expect(wfNode(page, again.made![wf]!).locator('.tri')).toBeVisible();
   await expect(wfNode(page, again.made![wf]!).locator('.tri')).not.toHaveClass(/\bfailed\b/);

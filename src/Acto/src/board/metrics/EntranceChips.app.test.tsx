@@ -96,7 +96,8 @@ describe('App with the Metrics overlay', () => {
     expect(document.querySelectorAll('.entrance-chip')).toHaveLength(0);
     expect(fetchR).not.toHaveBeenCalled();
     const layers = screen.getByRole('button', { name: /^Layers/ });
-    expect(layers).toHaveTextContent('Layers · 0 ▾');
+    expect(layers).toHaveAccessibleName('Layers');
+    expect(layers.querySelector('.n')).toBeNull();
     // a selected running step shows no Metrics tab
     fireEvent.click(screen.getByText('expand', { selector: '.sn' }));
     await waitFor(() => expect(within(document.querySelector('.toolbar') as HTMLElement).getByRole('button', { name: 'Delete' })).toBeInTheDocument());

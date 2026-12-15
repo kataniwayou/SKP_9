@@ -8,11 +8,15 @@ const props = (over: Partial<LayersMenuProps> = {}): LayersMenuProps => ({
 const open = (p = props()) => { render(<LayersMenu {...p} />); fireEvent.click(screen.getByRole('button', { name: /^Layers/ })); return p; };
 
 describe('LayersMenu', () => {
-  it('button reads Layers · 0 ▾, then Layers · 1 ▾ with Metrics on', () => {
+  it('button reads Layers with no count, then Layers · 1 (a pill) and the on look with Metrics on [top bar strip, 12-15]', () => {
     const { rerender } = render(<LayersMenu {...props()} />);
-    expect(screen.getByRole('button', { name: /^Layers/ })).toHaveTextContent('Layers · 0 ▾');
+    const off = screen.getByRole('button', { name: 'Layers' });
+    expect(off.querySelector('.n')).toBeNull();
+    expect(off).not.toHaveClass('on');
     rerender(<LayersMenu {...props({ layers: { metrics: true, intervalS: 15 } })} />);
-    expect(screen.getByRole('button', { name: /^Layers/ })).toHaveTextContent('Layers · 1 ▾');
+    const on = screen.getByRole('button', { name: 'Layers · 1' });
+    expect(on.querySelector('.n')).toHaveTextContent('1');
+    expect(on).toHaveClass('tb-b', 'on');
   });
 
   it('the Metrics checkbox calls onChange with metrics flipped', () => {
@@ -30,7 +34,7 @@ describe('LayersMenu', () => {
 
   it('a stored "on" with no Prometheus counts as off but stays enabled, so it can be cleared', () => {
     const p = open(props({ available: false, layers: { metrics: true, intervalS: 15 } }));
-    expect(screen.getByRole('button', { name: /^Layers/ })).toHaveTextContent('Layers · 0 ▾');
+    expect(screen.getByRole('button', { name: /^Layers/ })).toHaveAccessibleName('Layers');
     const c = screen.getByRole('checkbox', { name: 'Metrics' });
     expect(c).toBeChecked();
     expect(c).toBeEnabled();
@@ -40,7 +44,7 @@ describe('LayersMenu', () => {
 
   it('counts Metrics only once Prometheus is known to be ready', () => {
     render(<LayersMenu {...props({ available: null, layers: { metrics: true, intervalS: 15 } })} />);
-    expect(screen.getByRole('button', { name: /^Layers/ })).toHaveTextContent('Layers · 0 ▾');
+    expect(screen.getByRole('button', { name: /^Layers/ })).toHaveAccessibleName('Layers');
   });
 
   it('stays enabled while readiness is unknown', () => {

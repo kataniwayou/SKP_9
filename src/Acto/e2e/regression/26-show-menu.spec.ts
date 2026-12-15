@@ -223,15 +223,15 @@ test('6 · Push sends a change made in w2 before it was hidden', async ({ page }
   await pickStep(page, id.b!);
   await field(page, 'Name').fill(`${N.b}-renamed`);
   await page.locator('.react-flow__pane').click({ position: { x: 20, y: 20 } });
-  await expect(saveButton(page)).toHaveText('Push · 1');
+  await expect(saveButton(page)).toHaveAccessibleName('Push · 1');
 
   await setShown(page, N.w2, false);
   await expect(stNode(page, id.b!)).toHaveCount(0);
-  await expect(saveButton(page), 'the hidden change is still to push').toHaveText('Push · 1');
+  await expect(saveButton(page), 'the hidden change is still to push').toHaveAccessibleName('Push · 1');
   expect((await save(page)).applied).toBe(true);
   await expect(outLine(page, /^Pushed \d+ changes?$/)).toHaveCount(1);
   expect((await getJson<Row>(`/steps/${id.b!}`)).name, 'BaseAPI has the change').toBe(`${N.b}-renamed`);
-  await expect(saveButton(page)).toHaveText('Push');
+  await expect(saveButton(page)).toHaveAccessibleName('Push');
   await expect(stNode(page, id.b!), 'still hidden after the push').toHaveCount(0);
 });
 

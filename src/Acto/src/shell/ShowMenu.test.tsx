@@ -18,6 +18,13 @@ const props = (over: Partial<ShowMenuProps> & { rows?: Rows } = {}): ShowMenuPro
 const open = (p = props()) => { render(<ShowMenu {...p} />); fireEvent.click(screen.getByRole('button', { name: /^Show/ })); return p; };
 
 describe('ShowMenu', () => {
+  it('the Orphan section shows its count as the red pill, as the button does [top bar strip review, 12-15]', () => {
+    open();
+    const pill = screen.getByRole('dialog', { name: 'What the board shows' }).querySelector('.schemas-n');
+    expect(pill).toHaveClass('n', 'bad');
+    expect(pill).toHaveTextContent('1');
+  });
+
   it('button: Show, red orphan count always, 4/4 when a workflow is hidden, schema count when ticked, .on unless default', () => {
     const { rerender } = render(<ShowMenu {...props()} />);
     const b = screen.getByRole('button', { name: /^Show/ });

@@ -4,7 +4,7 @@ import { expect, type Page } from '@playwright/test';
 
 export type IntervalS = 5 | 15 | 30 | 60;
 
-export const layersButton = (page: Page) => page.locator('button.show-menu', { hasText: /^Layers · \d ▾$/ });
+export const layersButton = (page: Page) => page.locator('button.layers-menu');
 /** The open menu (absent while closed). */
 export const layersPop = (page: Page) => page.getByRole('dialog', { name: 'Layers', exact: true });
 export const metricsTick = (page: Page) => layersPop(page).getByRole('checkbox', { name: 'Metrics', exact: true });

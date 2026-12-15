@@ -154,7 +154,7 @@ test('32 · G2 every kind of card drags, alone or together, and the board pans, 
   // Discard puts every card back and leaves nothing unsaved
   expect(await unsavedCount(page), 'the moves are unsaved').toBeGreaterThan(0);
   await page.getByRole('button', { name: 'Discard', exact: true }).click();
-  await expect(saveButton(page)).toHaveText('Push');
+  await expect(saveButton(page)).toHaveAccessibleName('Push');
   for (const m of moves as { name: string; was: { x: number; y: number } }[]) {
     const node = m.name === 'triangle' ? wfNode(page, id.wf!) : m.name === 'step' ? stNode(page, id.s1!) : caNode(page, id.c!);
     const p = await flowPos(node);
@@ -216,7 +216,7 @@ test('32 · G3 a real step with a chip: the chip follows the card mid-drag and a
 
   await page.keyboard.press('Control+z');
   await expect.poll(async () => { const p = await flowPos(card); return near(p.x, was.x, 0.01) && near(p.y, was.y, 0.01); }, 'undo puts the card back').toBe(true);
-  await expect(saveButton(page), 'nothing left unsaved on a real card').toHaveText('Push');
+  await expect(saveButton(page), 'nothing left unsaved on a real card').toHaveAccessibleName('Push');
   expect(await chipOffset(page, step!), 'the chip is back where it was').toEqual(off0);
   evidence.g3 = { step, was, moved, off0, mid, after };
   writeEvidence();
@@ -248,7 +248,7 @@ test('32 · G4 a triangle dropped in front of a real chip raises it; undo brings
   await expect.poll(async () => (await chipOffset(page, step!)).raised, 'undo the drag: raised again').toBe(true);
   await page.keyboard.press('Control+z');
   await expect(wfNode(page, tri)).toHaveCount(0);
-  await expect(saveButton(page), 'nothing left unsaved').toHaveText('Push');
+  await expect(saveButton(page), 'nothing left unsaved').toHaveAccessibleName('Push');
   expect(await chipOffset(page, step!)).toEqual(off0);
 });
 

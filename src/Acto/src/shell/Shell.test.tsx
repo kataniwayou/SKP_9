@@ -84,16 +84,20 @@ describe('Shell', () => {
     expect(screen.getByRole('button', { name: 'Board only' })).toBeInTheDocument();
   });
 
-  it('the top bar: Show and Board only come first, then the actions given; nothing lies over the board', () => {
+  it('the top bar: Show and Board only in the View group after the logo, then the actions given on the right; nothing lies over the board', () => {
     const show = { rows: { workflows: [], caches: [], schemas: [] }, orphans: 0, isDefault: true, onWorkflows: vi.fn(), onSchemas: vi.fn(), onCaches: vi.fn() };
     render(<Shell toolbox="T" board="B" inspector="I" output="O" chat="C" storage={null} show={show}
       brand={<span className="brand">Acto</span>} actions={<button type="button" className="pbtn">Discard</button>} />);
-    const bar = document.querySelector('header.topbar .topbar-actions') as HTMLElement;
     expect(document.querySelector('header.topbar .brand')).toHaveTextContent('Acto');
+    const view = screen.getByRole('group', { name: 'View' });
+    expect(view.previousElementSibling).toHaveClass('brand');
     const btn = screen.getByRole('button', { name: /^Show/ });
-    expect(bar.firstElementChild).toBe(btn.closest('.show-wrap'));
+    expect(view.firstElementChild).toBe(btn.closest('.show-wrap'));
     expect(btn.closest('.show-wrap')!.nextElementSibling).toBe(screen.getByRole('button', { name: 'Board only' }));
-    expect(screen.getByRole('button', { name: 'Board only' }).nextElementSibling).toBe(screen.getByRole('button', { name: 'Discard' }));
+    expect(screen.getByRole('button', { name: 'Board only' })).toHaveClass('tb-b');
+    const right = document.querySelector('header.topbar .topbar-actions') as HTMLElement;
+    expect(view.nextElementSibling).toBe(right);
+    expect(right.firstElementChild).toBe(screen.getByRole('button', { name: 'Discard' }));
     expect(document.querySelector('.board-btns')).toBeNull();
     expect(screen.queryByRole('button', { name: /^Schemas/ })).toBeNull();
   });

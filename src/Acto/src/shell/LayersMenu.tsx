@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { IntervalS, Layers } from '../metrics/layers';
 import { escapeBelongsElsewhere } from './escape';
+import { Count, I_CHEVRON, I_LAYERS, Icon } from './icons';
 
 export interface LayersMenuProps {
   layers: Layers;
@@ -36,9 +37,9 @@ export function LayersMenu({ layers, available, onChange }: LayersMenuProps) {
   const none = available === false;
   return (
     <div className="show-wrap" ref={root}>
-      <button ref={btn} type="button" className={`pbtn show-menu${count ? ' on' : ''}`} aria-haspopup="dialog" aria-expanded={open}
-        title="Choose the overlays drawn on the board" onClick={() => setOpen((o) => !o)}>
-        Layers · {count} ▾
+      <button ref={btn} type="button" className={`tb-b layers-menu${count ? ' on' : ''}`} aria-haspopup="dialog" aria-expanded={open}
+        aria-label={count > 0 ? `Layers · ${count}` : 'Layers'} title="Choose the overlays drawn on the board" onClick={() => setOpen((o) => !o)}>
+        <Icon d={I_LAYERS} />Layers{count > 0 && <Count n={count} />}<Icon d={I_CHEVRON} small />
       </button>
       {open && (
         <div className="show-pop layers-pop" role="dialog" aria-label="Layers">

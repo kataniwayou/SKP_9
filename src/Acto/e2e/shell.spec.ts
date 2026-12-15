@@ -99,15 +99,15 @@ test('the theme toggle switches to dark and back, the choice survives a reload, 
   const html = page.locator('html');
   const toggle = page.locator('.theme-toggle');
   await expect(html).toHaveAttribute('data-theme', 'light');
-  await expect(toggle).toHaveText('Dark');
+  await expect(toggle).toHaveAccessibleName('Dark');
   await toggle.click();
   await expect(html).toHaveAttribute('data-theme', 'dark');
-  await expect(toggle).toHaveText('Light');
+  await expect(toggle).toHaveAccessibleName('Light');
   expect(await page.evaluate(() => localStorage.getItem('acto.theme'))).toBe('dark');
   await page.reload();
   await waitLoaded(page);
   await expect(html).toHaveAttribute('data-theme', 'dark');
-  await expect(toggle).toHaveText('Light');
+  await expect(toggle).toHaveAccessibleName('Light');
   // with things picked too (the Inspector's editors show)
   await page.locator('.react-flow__node-workflow .tri-nm').first().click();
   expect(await lightSurfaces(page), 'light surfaces in the dark theme').toEqual([]);
