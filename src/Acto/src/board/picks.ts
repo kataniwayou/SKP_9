@@ -43,6 +43,74 @@ const exists = (b: BoardState, p: Pick): boolean => {
   }
 };
 
+/**
+ * Whether BaseAPI holds the picked thing (it is in the base): only then is Remove offered [user, 2026-12-17]. A ghost, a
+ * processor (never deleted) and a schema that is not an orphan are not removable.
+ */
+export function heldByBase(p: Pick, base: BoardState): boolean {
+  if (p.kind === 'ghost' || p.kind === 'processor') return false;
+  if (p.kind === 'schema') return !!base.schemas[p.id] && schemaStates(base)[p.id] === 'orphan';
+  return exists(base, p);
+}
+
+const nameOfStep = (b: BoardState, id: Id) => b.steps[id]?.name ?? id;
+const nameOfWf = (b: BoardState, id: Id) => b.workflows[id]?.name ?? id;
+/** "step fetch-orders", "the wire a → b", ... */
+function pickLabel(p: Pick, b: BoardState): string {
+  switch (p.kind) {
+    case 'workflow': return `workflow ${nameOfWf(b, p.id)}`;
+    case 'step': return `step ${nameOfStep(b, p.id)}`;
+    case 'cache': return `cache ${b.caches[p.id]?.name ?? p.id}`;
+    case 'schema': return `schema ${b.schemas[p.id]?.name ?? p.id}`;
+    case 'wire': return `the wire ${nameOfStep(b, p.from)} → ${nameOfStep(b, p.to)}`;
+    case 'entry': return `the entry arrow ${nameOfWf(b, p.workflowId)} → ${nameOfStep(b, p.stepId)}`;
+    case 'cacheLink': return `the cache line ${nameOfWf(b, p.workflowId)} ⇢ ${b.caches[p.cacheId]?.name ?? p.cacheId}`;
+    case 'processor': return `processor ${b.processors[p.id]?.name ?? p.id}`;
+    case 'ghost': return 'a ghost';
+  }
+}
+const count = (n: number, one: string, many = `${one}s`) => (n === 1 ? `${one}` : `${n} ${many}`);
+const listing = (parts: string[]) => (parts.length <= 1 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`);
+/** What goes with a lone pick that BaseAPI holds as rows of their own or on its neighbours: "wire, 2 entry arrows and 2 payloads". */
+function goesWith(p: Pick, b: BoardState): string[] {
+  const parts: string[] = [];
+  if (p.kind === 'step') {
+    const wires = (b.steps[p.id]?.nextStepIds.length ?? 0) + Object.values(b.steps).filter((s) => s.nextStepIds.includes(p.id)).length;
+    const entries = Object.values(b.workflows).filter((w) => w.entryStepIds.includes(p.id)).length;
+    const payloads = Object.values(b.assignments).filter((a) => a.stepId === p.id).length;
+    if (wires) parts.push(count(wires, 'wire'));
+    if (entries) parts.push(count(entries, 'entry arrow'));
+    if (payloads) parts.push(count(payloads, 'payload'));
+  } else if (p.kind === 'cache') {
+    const lines = Object.values(b.workflows).filter((w) => w.cacheIds.includes(p.id)).length;
+    if (lines) parts.push(count(lines, 'cache line'));
+  } else if (p.kind === 'workflow') {
+    const w = b.workflows[p.id];
+    const own = (w?.assignmentIds ?? []).filter((a) => !Object.values(b.workflows).some((o) => o.id !== p.id && o.assignmentIds.includes(a))).length;
+    if (own) parts.push(count(own, 'payload'));
+  }
+  return parts;
+}
+
+/** The toolbar's question before a Remove [user, 2026-12-17]. */
+export function removeQuestion(picks: readonly Pick[], b: BoardState): string {
+  if (picks.length > 1) {
+    return `Remove these ${picks.length} items from BaseAPI now (${picks.map((p) => pickLabel(p, b)).join(', ')})? What goes with them goes too. This cannot be undone.`;
+  }
+  const p = picks[0]!;
+  const parts = goesWith(p, b);
+  // one thing (no count) goes; a count or a list go
+  const one = parts.length === 1 && !/^\d/.test(parts[0]!);
+  const along = parts.length ? ` Its ${listing(parts)} ${one ? 'goes' : 'go'} too.` : '';
+  return `Remove ${pickLabel(p, b)} from BaseAPI now?${along} This cannot be undone.`;
+}
+
+/** Output's line once a Remove went through. */
+export function removedLine(picks: readonly Pick[], b: BoardState): string {
+  const parts = picks.length === 1 ? goesWith(picks[0]!, b) : [];
+  return `Removed ${picks.map((p) => pickLabel(p, b)).join(', ')} from BaseAPI${parts.length ? `, with its ${listing(parts)}` : ''}`;
+}
+
 /** The picks whose thing is still on the board, in order. */
 export const livePicks = (picks: readonly Pick[], b: BoardState): Pick[] => picks.filter((p) => exists(b, p));
 

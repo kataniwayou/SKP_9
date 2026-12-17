@@ -66,6 +66,11 @@ export interface BoardStore {
   discard(present?: BoardState): number;
   /** withoutWorkflow on base and every history state; consecutive equal states merged. With `deletedAssignments` the base loses exactly those assignment rows. */
   dropWorkflow(id: Id, deletedAssignments?: Id[]): void;
+  /**
+   * Remove [user, 2026-12-17]: what BaseAPI just deleted leaves the base and every undo state (`fn` on each, consecutive equal
+   * states merged), so it is not unsaved, no undo brings it back, and the other unsaved edits stay as they were.
+   */
+  dropRemoved(fn: (b: BoardState) => BoardState): void;
   problems(wf: Id): number;
   setProblems(wf: Id, n: number): void;
   /** Key as changedKeys → BaseAPI's message. */
@@ -345,6 +350,12 @@ export function createBoardStore(output: OutputStore, session: Storage | null): 
       base = drop(base);
       setHistory(compact({ past: history.past.map(drop), present: drop(history.present), future: history.future.map(drop), merge: history.merge }), 'other');
       // base may have changed even when the history did not
+      writeDraft();
+      notify();
+    },
+    dropRemoved(fn) {
+      base = fn(base);
+      setHistory(compact({ past: history.past.map(fn), present: fn(history.present), future: history.future.map(fn), merge: history.merge }), 'other');
       writeDraft();
       notify();
     },
