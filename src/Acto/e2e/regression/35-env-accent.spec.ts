@@ -1,7 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { test, expect } from '../fixtures';
 import {
-  childTab, clickEmptyBoard, field, inspector, openAt, pickStep, saveButton, selbar, selectWorkflowAlone, stNode, tab, wfNode,
+  clickEmptyBoard, field, inspector, openAt, pickStep, saveButton, selbar, selectWorkflowAlone, stNode, tab, wfNode,
 } from '../helpers';
 import { seed } from '../seed';
 import { openShow, closeShow, setShown, showButton, showPop } from '../showMenu';
