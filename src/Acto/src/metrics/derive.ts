@@ -45,6 +45,12 @@ export const rising = (r: Readings): boolean =>
 export const falling = (r: Readings): number =>
   rising(r) ? 0 : Math.min(0, r.waitingTrend, r.waitingFast ?? 0);
 
+/**
+ * Memory counts as growing only when the 15-min trend would fill the limit within this time. A slower creep is GC noise
+ * (a few B/s that flips sign between readings) and read as "full in ~2 years" it moved the Memory row to the top and back.
+ */
+export const MEMORY_HORIZON_S = 24 * 3600;
+
 const ratio = (a: number, b: number | null): number | null =>
   b === null || !(b > 0) ? null : a / b;
 
@@ -60,10 +66,11 @@ export function derive(r: Readings): Derived {
   const capacity = ratio(r.consumers, r.workAvg);
   const busy = capacity !== null && capacity > 0 ? r.handled / capacity : null;
   const memoryShare = r.memory !== null && r.memoryLimit !== null ? ratio(r.memory, r.memoryLimit) : null;
+  const fillsIn = r.memoryTrend > 0 && r.memoryLimit !== null && r.memory !== null
+    ? Math.max(0, (r.memoryLimit - r.memory) / r.memoryTrend) : Infinity;
   const memoryFullIn: Derived['memoryFullIn'] =
     r.memory === null || r.memoryLimit === null || !(r.memoryLimit > 0) ? null
-      : r.memoryTrend <= 0 ? 'steady'
-        : Math.max(0, (r.memoryLimit - r.memory) / r.memoryTrend);
+      : fillsIn > MEMORY_HORIZON_S ? 'steady' : fillsIn;
   return {
     arriving, waitForNew, emptiesIn, keepingUp, capacity, busy,
     parkedShare: ratio(r.parked15, r.consumed15),

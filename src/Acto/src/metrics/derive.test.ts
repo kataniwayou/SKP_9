@@ -129,6 +129,18 @@ describe('derive', () => {
     expect(d.memoryFullIn).toBeCloseTo(100);
     expect(p).toContain('memory');
   });
+  it('memory creeping too slowly to fill within 24h is steady, not a problem (GC noise)', () => {
+    const Mi = 1024 * 1024;
+    // 2 B/s with 160 Mi free would read "full in ~2.7 years" and flip the row to the top on every sign change
+    const slow = check({ memory: 224 * Mi, memoryLimit: 384 * Mi, memoryTrend: 2 });
+    expect(slow.d.memoryFullIn).toBe('steady');
+    expect(slow.p).not.toContain('memory');
+    const edge = check({ memory: 0, memoryLimit: 24 * 3600 * 10, memoryTrend: 10 }); // fills in exactly 24h
+    expect(edge.d.memoryFullIn).toBe(24 * 3600);
+    expect(edge.p).toContain('memory');
+    const over = check({ memory: 0, memoryLimit: 24 * 3600 * 10 + 10, memoryTrend: 10 }); // 24h and 1s
+    expect(over.d.memoryFullIn).toBe('steady');
+  });
   it('memory unknown', () => {
     const { d } = check({ memory: null, memoryLimit: null });
     expect(d.memoryShare).toBeNull();
