@@ -6,7 +6,7 @@ import { seed } from './seed';
 import { getJson, type Row } from './stack';
 
 // Plan 6 (inspector-tabs spec §6): a deleted item stays on the board as a ghost (faded, dashed, struck through, "deleted · ghost") until the
-// page is reloaded. A ghost's toolbar is Restore · Remove; several ghosts get the bar's Restore · Remove. Only e2e- rows are deleted or made.
+// page is reloaded. A ghost's toolbar is Restore · Dismiss; several ghosts get the bar's Restore · Dismiss. Only e2e- rows are deleted or made.
 
 const steps = async () => (await getJson<Row[]>('/steps')).filter((s) => s.name.startsWith('e2e-gh-'));
 const anyGhost = (page: import('@playwright/test').Page) => page.locator('.react-flow__node.ghost, .react-flow__edge.ghost');
@@ -71,7 +71,7 @@ test('a ghost outlives a Save; Restore after it makes the step anew, created by 
   await expect(page.locator('.unsaved-mark')).toHaveCount(0);
 });
 
-test('Remove drops a ghost; Ctrl+click of two ghosts shows the bar Restore · Remove; the ghosts outlive a reload (they belong to the draft) [user, 2026-11-23]', async ({ page }) => {
+test('Dismiss drops a ghost; Ctrl+click of two ghosts shows the bar Restore · Dismiss; the ghosts outlive a reload (they belong to the draft) [user, 2026-11-23]', async ({ page }) => {
   const id = await seed({
     steps: [
       { key: 'a', name: 'e2e-gh-a', at: { x: 300, y: 60 } },
@@ -87,7 +87,7 @@ test('Remove drops a ghost; Ctrl+click of two ghosts shows the bar Restore · Re
   await selbar(page).getByRole('button', { name: 'Delete', exact: true }).click();
   for (const n of ['e2e-gh-a', 'e2e-gh-b', 'e2e-gh-c']) await expect(ghost(page, n)).toHaveCount(1);
 
-  // Remove: the ghost is gone for this session, the step stays deleted
+  // Dismiss: the ghost is gone for this session, the step stays deleted
   await ghost(page, 'e2e-gh-a').locator('.sn').click();
   await toolbar(page, 'ghost').getByRole('button', { name: 'Dismiss' }).click();
   await expect(ghost(page, 'e2e-gh-a')).toHaveCount(0);
@@ -119,7 +119,7 @@ test('Remove drops a ghost; Ctrl+click of two ghosts shows the bar Restore · Re
   expect((await steps()).map((s) => s.name).sort()).toEqual(['e2e-gh-a', 'e2e-gh-b', 'e2e-gh-c']);
 });
 
-test('a ghost drags like a step: it keeps the new place across a reload, Restore puts the step there, Remove still works [user, 2026-11-24]', async ({ page }) => {
+test('a ghost drags like a step: it keeps the new place across a reload, Restore puts the step there, Dismiss still works [user, 2026-11-24]', async ({ page }) => {
   const id = await seed({ steps: [{ key: 's', name: 'e2e-gh-drag', at: { x: 300, y: 120 } }, { key: 'u', name: 'e2e-gh-drag2', at: { x: 300, y: 300 } }] });
   await openAt(page);
   await deleteStep(page, id.s!);
@@ -141,7 +141,7 @@ test('a ghost drags like a step: it keeps the new place across a reload, Restore
   await expect(stNode(page, id.s!)).toBeVisible();
   expect(await flowPos(stNode(page, id.s!))).toEqual(moved);
 
-  // Remove still works on a moved ghost
+  // Dismiss still works on a moved ghost
   await deleteStep(page, id.u!);
   const g2 = ghost(page, 'e2e-gh-drag2');
   await dragBy(page, g2, 40, 40, { x: 100, y: 25 });

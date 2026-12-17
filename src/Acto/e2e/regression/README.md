@@ -288,3 +288,21 @@ Runs 2026-12-03, headed:
   leave one about 800 units lower, and the board's growing extent moved the seed in every framed view.
 - 13 · 9 opens on its seed with every schema ticked (zoom 0.5, as 13 · 6 does), and its wobble stays more than 40 px clear of the
   board's edges. In the framed view it had come into React Flow's auto-pan band, and the view panned.
+
+## Discard everything, and Remove in one step, 2026-12-17
+
+Plan: `docs/superpowers/plans/2026-12-17-acto-remove-now-and-dropdown-outside.md`. Not live: no Start/Stop, so the running
+workflow's disabled Remove ("Stop the workflow first") stays unit-tested.
+
+| # | What | Pinned by |
+|---|---|---|
+| DX1 | One Discard takes back an edit of every kind (workflows, steps, caches, wires, bends, entries, cache lines, conditions, payloads, creates, deletes, orphans); writes nothing; Ctrl+Z / Ctrl+Y; a reload starts clean | 33 · 1 |
+| DX2 | Schemas mode: Discard puts back moved wired, held and orphan schema cards, a processor card and a deleted orphan | 33 · 2 |
+| RM1 | Remove beside Delete on a wire, entry arrow, cache line, cache, step and stopped workflow: the question, Cancel writes nothing, Remove deletes it in BaseAPI (what goes with it too), no ghost, no undo; a separate unsaved rename stays `Push · 1` and then pushes (the restamp) | 34 · 1 |
+| RM2 | Two picks: the bar asks once and removes both; a step never pushed has Copy · Delete only; a ghost is Restore · Dismiss | 34 · 2 |
+| RM3 | Schemas mode: an orphan card has Delete · Remove; Remove deletes the schema | 34 · 3 |
+| RM4 | Layers and Show ▾ close on a press on the board, the Inspector or the Output | 34 · 4 |
+
+### Last run, 2026-12-17
+
+Headed: 34, 33, ghosts, delete, select, 13-schemas — 30/30; teardown clean.
