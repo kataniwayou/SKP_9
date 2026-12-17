@@ -89,19 +89,18 @@ What it needs: BaseAPI on `localhost:18080` and Prometheus on `localhost:19090` 
 
 | # | Spec rule | Pinned by |
 |---|---|---|
-| MO1 | §2.1 blocks nothing: pick, copy/paste, move, wire, delete, undo, redo, push, Start/Stop; no leader takes the pointer, a chip only as a link (D4: a click opens Processor › Metrics, no pan); a running step's raised chip (40 px after its triangle) is clear of its toolbar | 31 · D1, D2 |
-| MO2 | §2.2, §5.1 saved state only: chips exactly on the `.running` cards, all reached by a live workflow (BaseAPI); none on a draft, a stopped workflow, a step in no workflow; Start adds them, Stop removes them | 30 · M1; 31 · D1, D2 |
+| MO1 | §2.1 blocks nothing: pick, copy/paste, move, wire, delete, undo, redo, push, Start/Stop, every drag; no chip is ever drawn on the board [user, 2026-12-17] | 31 · D1, D2; 32 · G1, G2, G5 |
+| MO2 | §2.2 saved state only: Processor › Metrics on every `.running` card reached by a live workflow (BaseAPI), and on other steps only when their processor runs; none with the tick off; Start adds it, Stop takes it back | 30 · M1; 31 · D2 |
 | MO3 | §2.3, §4.1 availability: `/prom/-/ready` 503 disables the tick with its reason; a stored "on" counts 0 and can be cleared; the route's allow-list | 30 · M4, M0 |
-| MO4 | §2.4, §7 stale: last values kept, grey, `STALE SINCE`, no dots, Refresh disabled; live again after | 30 · M4 |
+| MO4 | §2.4, §7 stale: the tab's last values kept, `STALE SINCE`, no dots, Refresh disabled; live again after | 30 · M4 |
 | MO5 | §2.6, §3 Layers · n ▾, interval 5/15/30/60 (default 15), `acto.layers` across a reload, Esc refocuses | 30 · M1 |
-| MO6 | §4.2, §4.4, §5.2-5.5 chips: waiting, trend arrow, handled, tones equal to Prometheus at the poll; one processor's chips the same | 30 · M2; 31 · D2 |
-| MO7 | §5.2 placement on real handles: 6 px (±1) before the entrance handle, at its height; a raised chip's leader; 50 px wide | 31 · D3 (+ `regression-31-chips.png`) |
+| MO6 | §4.2, §4.4 the tab's raw waiting (with trend arrow), consumers, in, out equal to Prometheus at the poll, also for a just-started e2e- step | 30 · M3; 31 · D2 |
 | MO8 | §6.1-6.2 the tab: only with Metrics on; header; copies; raw waiting, consumers, in, out equal to Prometheus; problem rows first; rank; sparklines; it scrolls | 30 · M3 |
 | MO9 | §7 no data: `–`/`–`, "no reading for this processor", no rank, no model call | 30 · M4 |
 | MO10 | §6.4 conclusion: written once on opening, no call on polls, Refresh writes again and leaves the chat pane alone, the hint once the readings move, written once more on coming back; or "not configured" with Try again | 30 · M5 |
 
-Evidence: `test-results/regression-30-evidence.json`, `test-results/regression-31-evidence.json` and
-`test-results/regression-31-chips.png`.
+Evidence: `test-results/regression-30-evidence.json`, `test-results/regression-31-evidence.json`, `test-results/regression-32-evidence.json`.
+The board's entrance chips were removed 2026-12-17 (user): their checks (old M2, D3-D5, G3, G4) went with them.
 
 ### Last run, 2026-12-14
 

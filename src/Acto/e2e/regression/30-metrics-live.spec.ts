@@ -5,15 +5,15 @@ import { test, expect } from '../fixtures';
 import { childLabels, childTab, openFitted, pickStep, tab, waitLoaded } from '../helpers';
 import { getJson, type Row } from '../stack';
 import { closeLayers, intervalSelect, layersButton, layersPop, metricsTick, openLayers, setMetrics, storedLayers } from '../layersMenu';
-import { arrowFor, chipFor, chipOf, chips, chipText, expectedChipSteps, metricsTab, nextBoardPoll, openMetricsTab, type ChipText } from '../metrics';
+import { anyChip, expectedMetricSteps, hasMetricsChild, metricsTab, nextBoardPoll, openMetricsTab, rawFor } from '../metrics';
 import { oracle, promAt, type Oracle } from '../prom';
-import { exactNumber, rate } from '../../src/metrics/format';
 
 // Regression 30 (user, 2026-12-14): "plan ui inhead e2e regression tests with real workflows and verify by prometheus and
-// playwright". The Metrics overlay on the real running workflows, read only: what the chips and the Metrics tab show
+// playwright". The Metrics overlay on the real running workflows, read only: what the Metrics tab shows
 // (Playwright) against what Prometheus holds (e2e/prom.ts, the spec's §4.4 queries at the app's own poll moment), while
 // tools/simulate-endless-feed.py keeps the chain busy (npm run e2e:metrics). Nothing here writes; the only fakes are M4's
-// page.route answers for a failing or empty Prometheus.
+// page.route answers for a failing or empty Prometheus. No chip on the board [user, 2026-12-17]: the Layers › Metrics
+// tick only decides whether Processor › Metrics is there (M1).
 // Evidence: test-results/regression-30-evidence.json. Live only (ACTO_E2E_LIVE=1).
 // Plan: docs/superpowers/plans/2026-12-14-acto-metrics-e2e.md. Spec: docs/superpowers/specs/2026-12-14-acto-metrics-overlay-design.md.
 
@@ -53,92 +53,68 @@ const stepIdOf = (dataId: string | null) => (dataId ?? '').replace(/^st:/, '');
 const runningCards = async (page: Page) =>
   (await page.locator('.react-flow__node-step').filter({ has: page.locator('.node.running') }).evaluateAll((ns) => ns.map((n) => n.getAttribute('data-id'))))
     .map(stepIdOf).sort();
-const chipSteps = async (page: Page) => (await chips(page).evaluateAll((cs) => cs.map((c) => c.getAttribute('data-step') ?? ''))).sort();
+/** The running saved steps a live workflow reaches (BaseAPI), with their processors: the steps with a Metrics tab. */
+async function metricSteps(page: Page): Promise<Map<string, string>> {
+  const [running, expected] = await Promise.all([runningCards(page), expectedMetricSteps()]);
+  return new Map(running.filter((s) => expected.has(s)).map((s) => [s, expected.get(s)!] as const));
+}
 
-test('30 · M1 Layers ▾ and chips only on running saved steps', async ({ page }) => {
+test('30 · M1 Layers ▾ and the Metrics tab only with the tick, only on running saved steps; no chip on the board', async ({ page }) => {
   await freshBoard(page);
   await expect(layersButton(page)).toHaveAccessibleName('Layers');
   await openLayers(page);
   await expect(metricsTick(page)).not.toBeChecked();
   await expect(intervalSelect(page)).toHaveValue('15');
   await closeLayers(page);
-  await expect(chips(page)).toHaveCount(0);
+  const steps = await metricSteps(page);
+  expect(steps.size, 'the real workflows run steps (tools/dev-up-after-restart.ps1)').toBeGreaterThan(0);
+  const [first] = [...steps.keys()];
+  expect(await hasMetricsChild(page, first!), 'tick off: no Metrics under Processor').toBe(false);
 
   await setMetrics(page, true, 5);
   await expect(layersButton(page)).toHaveAccessibleName('Layers · 1');
   await expect(layersButton(page), 'Esc gives the focus back to the button').toBeFocused();
   expect(await storedLayers(page)).toEqual({ metrics: true, intervalS: 5 });
-
   await nextBoardPoll(page);
-  const running = await runningCards(page);
-  const onChips = await chipSteps(page);
-  const expected = await expectedChipSteps();
-  expect(running.length, 'the real workflows run steps (tools/dev-up-after-restart.ps1)').toBeGreaterThan(0);
-  expect(onChips, 'a chip on every running saved step and nowhere else').toEqual(running);
-  for (const s of onChips) {
-    expect(expected.has(s), `chip step ${s} is reached by a live workflow (BaseAPI)`).toBe(true);
-    await expect(chipOf(page, s)).toHaveAttribute('data-processor', expected.get(s)!);
-  }
+  await expect(anyChip(page), 'no chip on the board with Metrics on').toHaveCount(0);
+
+  const withTab: string[] = [];
+  for (const s of steps.keys()) if (await hasMetricsChild(page, s)) withTab.push(s);
+  expect(withTab, 'Metrics under Processor on every running saved step').toEqual([...steps.keys()]);
   const allCards = (await page.locator('.react-flow__node-step').evaluateAll((ns) => ns.map((n) => n.getAttribute('data-id')))).map(stepIdOf);
-  const unreached = allCards.filter((s) => !expected.has(s));
-  for (const s of unreached) await expect(chipOf(page, s), `no chip on ${s}: no live workflow reaches it`).toHaveCount(0);
+  const unreached = allCards.filter((s) => !steps.has(s));
+  // a processor's tab follows the processor: a step off the live path shows it only when its processor runs elsewhere
+  const runningProcs = new Set(steps.values());
+  const allSteps = await getJson<Row[]>('/steps');
+  const procOf = new Map(allSteps.map((r) => [r.id as string, r.processorId as string]));
+  for (const s of unreached.slice(0, 5)) {
+    expect(await hasMetricsChild(page, s), `${s}: Metrics only when its processor runs`).toBe(runningProcs.has(procOf.get(s)!));
+  }
 
   await page.reload();
   await waitLoaded(page);
   await expect(layersButton(page)).toHaveAccessibleName('Layers · 1');
-  await expect.poll(() => chipSteps(page), { timeout: 30_000 }).toEqual(running);
+  await expect.poll(() => hasMetricsChild(page, first!), { timeout: 30_000 }).toBe(true);
 
   await setMetrics(page, false);
   await expect(layersButton(page)).toHaveAccessibleName('Layers');
-  await expect(chips(page)).toHaveCount(0);
-  evidence.m1 = { chipSteps: onChips, runningCards: running, unreached };
+  expect(await hasMetricsChild(page, first!), 'tick off again: Metrics gone').toBe(false);
+  await expect(anyChip(page)).toHaveCount(0);
+  evidence.m1 = { steps: [...steps.keys()], unreached };
   writeEvidence();
 });
 
-/** Opens the board with Metrics on at 5 s and waits for the first poll's chips. */
+/** Opens the board with Metrics on at 5 s and waits for the first poll. */
 async function metricsBoard(page: Page) {
   await freshBoard(page);
   await setMetrics(page, true, 5);
   await nextBoardPoll(page);
-  await expect(chips(page).first()).toBeVisible();
 }
 
-test('30 · M2 each chip shows Prometheus\'s waiting and handled at the poll\'s moment', async ({ page }) => {
-  await metricsBoard(page);
-  const steps = await chipSteps(page);
-  const pending = new Map(await Promise.all(steps.map(async (s) => [s, (await chipOf(page, s).getAttribute('data-processor'))!] as const)));
-  const tries = new Map<string, unknown[]>();
-  const matched: { step: string; processor: string; t: number; ui: ChipText; oracle: Oracle; polls: number }[] = [];
-  for (let poll = 1; poll <= 3 && pending.size > 0; poll++) {
-    const t = await nextBoardPoll(page);
-    for (const [step, pid] of [...pending]) {
-      const [ui, o] = await Promise.all([chipText(chipOf(page, step)), oracle(pid, t)]);
-      const want = chipFor(o);
-      const { raised: _r, ...got } = ui;
-      tries.set(step, [...(tries.get(step) ?? []), { t, got, want }]);
-      if (JSON.stringify(got) === JSON.stringify(want)) { matched.push({ step, processor: pid, t, ui, oracle: o, polls: poll }); pending.delete(step); }
-    }
-  }
-  evidence.m2 = { matched, unmatched: Object.fromEntries([...pending.keys()].map((s) => [s, tries.get(s)])) };
-  writeEvidence();
-  expect([...pending.keys()], `chips that matched Prometheus on none of 3 polls: ${JSON.stringify(evidence.m2)}`).toEqual([]);
-
-  expect(Math.max(...matched.map((m) => m.oracle.handled)), 'the feed drives a chip (npm run e2e:metrics)').toBeGreaterThan(0);
-  // every number belongs to a processor (spec §4.2): chips of one processor say the same
-  // read in one go, so a poll's re-render can't fall between two chips
-  const faces = await chips(page).evaluateAll((cs) => cs.map((c) => [c.getAttribute('data-processor')!, c.textContent ?? ''] as const));
-  const byProc = new Map<string, Set<string>>();
-  for (const [pid, text] of faces) byProc.set(pid, (byProc.get(pid) ?? new Set()).add(text));
-  for (const [pid, faces] of byProc) expect(faces.size, `the chips of processor ${pid} say the same`).toBe(1);
-});
-
-/** The chip step whose processor handles the most now (by the oracle), with its processor. */
+/** The running step whose processor handles the most now (by the oracle), with its processor. */
 async function busiestStep(page: Page): Promise<{ step: string; pid: string }> {
   const t = Date.now() / 1000;
-  const rows = await Promise.all((await chipSteps(page)).map(async (step) => {
-    const pid = (await chipOf(page, step).getAttribute('data-processor'))!;
-    return { step, pid, handled: (await oracle(pid, t)).handled };
-  }));
+  const rows = await Promise.all([...(await metricSteps(page))].map(async ([step, pid]) => ({ step, pid, handled: (await oracle(pid, t)).handled })));
   rows.sort((a, b) => b.handled - a.handled);
   return rows[0]!;
 }
@@ -171,11 +147,7 @@ test('30 · M3 the Metrics tab: header, rows, raw numbers from Prometheus', asyn
     const [raw, head, o] = await Promise.all([
       mt.locator('.mt-raw-lines > div').allInnerTexts(), mt.locator('.mt-head > .mt-sub').innerText(), oracle(pid, t),
     ]);
-    const arrow = arrowFor(o);
-    const want = [
-      `waiting ${exactNumber(o.waiting)}${arrow} · consumers ${exactNumber(o.consumers)}`,
-      `in ${rate(o.handled, false)} · out ${rate(o.out, false)}`,
-    ];
+    const want = rawFor(o);
     const copies = `${o.copies} ${o.copies === 1 ? 'copy' : 'copies'} running`;
     tries.push({ t, raw, head, want, copies });
     if (raw[0] === want[0] && raw[1] === want[1] && head.startsWith(copies)) matched = { t, o, raw, head };
@@ -190,7 +162,7 @@ test('30 · M3 the Metrics tab: header, rows, raw numbers from Prometheus', asyn
   expect(order.map((r) => r.id).sort()).toEqual([...ROWS].sort());
   const firstOk = order.findIndex((r) => !r.problem);
   expect(order.slice(firstOk === -1 ? order.length : firstOk).every((r) => !r.problem), `problem rows first: ${JSON.stringify(order)}`).toBe(true);
-  // every real running workflow here runs several chip steps, so the step has a rank
+  // every real running workflow here runs several steps, so the step has a rank
   await expect(mt.locator('.mt-rank')).toHaveText(/^(Slowest|\d+(st|nd|rd|th) slowest) of \d+ steps in .+$/);
   // the sparklines: the 15-minute series read for the tab
   await expect(mt.locator('.mt-spark polyline')).toHaveCount(2, { timeout: 15_000 });
@@ -203,10 +175,6 @@ test('30 · M3 the Metrics tab: header, rows, raw numbers from Prometheus', asyn
   writeEvidence();
 });
 
-const chipFaces = (page: Page) => chips(page).evaluateAll((cs) => cs.map((c) => ({
-  step: c.getAttribute('data-step'), text: c.textContent ?? '',
-  tones: [...c.querySelectorAll('[class*="tone-"]')].map((s) => /tone-(\w+)/.exec(s.className)?.[1]),
-})));
 /** Counts the conclusion's calls to the model from now on. */
 function countModelCalls(page: Page) {
   const calls: number[] = [];
@@ -223,18 +191,16 @@ test('30 · M4 stale, no data and no Prometheus', async ({ page }) => {
   const { step } = await busiestStep(page);
   await openMetricsTab(page, step);
   await nextBoardPoll(page);
-  const before = await chipFaces(page);
+  const before = await metricsTab(page).locator('.mt-raw-lines').innerText();
   await page.route('**/prom/api/v1/query?**', (r) => r.abort());
   const mt = metricsTab(page);
   await expect(mt.locator('.mt-state')).toHaveText(/^METRICS · STALE SINCE \d\d:\d\d:\d\d · EVERY 5S · LAST 15 MIN$/, { timeout: 15_000 });
-  await expect.poll(async () => (await chipFaces(page)).every((c) => c.tones.every((t) => t === 'grey')), { timeout: 15_000 }).toBe(true);
-  const stale = await chipFaces(page);
-  expect(stale.map((c) => [c.step, c.text]), 'stale chips keep the last values').toEqual(before.map((c) => [c.step, c.text]));
+  const stale = await mt.locator('.mt-raw-lines').innerText();
+  expect(stale, 'stale: the last values are kept').toBe(before);
   await expect(mt.locator('.mt-dot[aria-label="problem"]')).toHaveCount(0);
   await expect(mt.locator('.mt-concl .cb-btn')).toBeDisabled();
   await page.unroute('**/prom/api/v1/query?**');
   await expect(mt.locator('.mt-state')).toHaveText(/^METRICS · LIVE /, { timeout: 15_000 });
-  await expect.poll(async () => (await chipFaces(page)).some((c) => c.tones.some((t) => t !== 'grey')), { timeout: 15_000 }).toBe(true);
   evidence.m4stale = { step, before, stale };
 
   // no data: an empty answer gives – / – everywhere and no model call
@@ -243,12 +209,6 @@ test('30 · M4 stale, no data and no Prometheus', async ({ page }) => {
   await waitLoaded(page);
   const calls = countModelCalls(page);
   await nextBoardPoll(page);
-  const empties = await chipFaces(page);
-  expect(empties.length, 'the chips are there with no data, not gone').toBe(before.length);
-  for (const c of empties) {
-    expect(c.text, `no data on ${c.step}`).toBe('––');
-    expect(c.tones).toEqual(['grey', 'grey']);
-  }
   await openMetricsTab(page, step);
   await expect(mt.locator('.mt-big .mt-sub').first()).toHaveText('no reading for this processor');
   await expect(mt.locator('.mt-rank')).toHaveCount(0);
@@ -272,7 +232,7 @@ test('30 · M4 stale, no data and no Prometheus', async ({ page }) => {
   await waitLoaded(page);
   await expect(layersButton(page)).toHaveAccessibleName('Layers');
   await page.waitForTimeout(6_000);
-  await expect(chips(page)).toHaveCount(0);
+  expect(await hasMetricsChild(page, step), 'no Prometheus: no Metrics tab').toBe(false);
   await openLayers(page);
   await expect(metricsTick(page)).toBeEnabled();
   await closeLayers(page);

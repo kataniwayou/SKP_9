@@ -148,18 +148,17 @@ export function App(props: AppProps) {
   // what the board shows [spec rules 1-3, 8]: remembered per browser; refs for the key handlers and the chat
   const [shown, setShownState] = useState<Shown>(() => readShown(storage));
   const [layers, setLayersState] = useState<Layers>(() => readLayers(storage));
-  // the steps with an entrance chip [spec §2.2]: from the saved board (the store's base) and the live status; one rule feeds
-  // the chips and the board poll's ids. tick: the base changes with the store, not always with `state`
+  // the steps the Metrics overlay reads [spec §2.2]: from the saved board (the store's base) and the live status; one rule feeds
+  // the Metrics tab and the board poll's ids. tick: the base changes with the store, not always with `state`
   const chipSteps = useMemo(() => (layers.metrics ? chipStepsOf(store.base(), (wf) => statusOf(liveState, wf)) : NO_CHIPS),
     [layers.metrics, store, liveState, tick]);
   const chipIdsKey = chipProcessorIds(chipSteps).join('\n');
   const chipIds = useMemo(() => (chipIdsKey === '' ? NO_IDS : chipIdsKey.split('\n')), [chipIdsKey]);
   const metrics = useMetrics(layers.metrics, layers.intervalS, chipIds);
-  // Metrics on in effect [spec §2.3]: switched on and Prometheus known to be ready. Unready (or not yet known), the board
-  // shows no chips, the Inspector no Metrics tab and the chat no readings; useMetrics itself polls only when ready.
+  // Metrics on in effect [spec §2.3]: switched on and Prometheus known to be ready. Unready (or not yet known), the
+  // Inspector shows no Metrics tab and the chat no readings; useMetrics itself polls only when ready.
   const metricsOn = layers.metrics && metrics.available === true;
-  const boardMetrics = useMemo(() => (metricsOn ? { state: metrics, steps: chipSteps } : null), [metricsOn, metrics, chipSteps]);
-  // the Inspector's Metrics tab [spec §6]: the same chips, plus each running workflow's chip steps for rank and usage
+  // the Inspector's Metrics tab [spec §6]: the same steps, plus each running workflow's chip steps for rank and usage
   const inspectorMetrics = useMemo(() => (metricsOn
     ? { state: metrics, steps: chipSteps, intervalS: layers.intervalS, workflows: chipWorkflowsOf(store.base(), (wf) => statusOf(liveState, wf), chipSteps) }
     : null), [metricsOn, layers.intervalS, metrics, chipSteps, store, liveState, tick]);
@@ -309,12 +308,6 @@ export function App(props: AppProps) {
   const onKeyChip = useCallback((stepId: Id, workflowId: Id) => {
     const picks: Pick[] = [...synced(selRef.current).picks.filter((p) => p.kind === 'workflow'), { kind: 'step', id: stepId }];
     if (inspectorOpen.current) inspectorOpen.current(picks, { tab: 'step', child: `assignment:${workflowId}` });
-    else setSelection(withPicks(selRef.current, picks));
-  }, [setSelection]);
-  /** A step's entrance chip (burst-trend design, chip link): picked as the key label does, and the Inspector opens Processor › Metrics. */
-  const onMetricsChip = useCallback((stepId: Id) => {
-    const picks: Pick[] = [...synced(selRef.current).picks.filter((p) => p.kind === 'workflow'), { kind: 'step', id: stepId }];
-    if (inspectorOpen.current) inspectorOpen.current(picks, { tab: 'processor', child: 'metrics' });
     else setSelection(withPicks(selRef.current, picks));
   }, [setSelection]);
   const onPick = useCallback((p: Pick | null, additive: boolean) => setSelection(selectPick(selRef.current, p, additive)), [setSelection]);
@@ -604,7 +597,6 @@ export function App(props: AppProps) {
               ? <div className="board-wait">Loading the board…</div>
               : <Board state={state} view={view} onPick={onPick} onBoxPick={onBoxPick} onMove={onMove} onBend={onBend} onCacheBend={onCacheBend} onMoveGhosts={onMoveGhosts} onConnect={onConnect} onDropData={onDropData}
                   onKeyChip={onKeyChip} toolbar={toolbar} bar={barView} settled={loaded} focusRef={boardFocus} centerRef={boardCenter} stateNow={stateNow} onViewChange={onViewChange}
-                  {...(boardMetrics ? { metrics: boardMetrics, onMetricsChip } : {})}
                   {...(saved ? { initialView: { x: saved.x, y: saved.y, zoom: saved.zoom } } : {})} />}
             inspector={<InspectorPanel store={store} selection={sel} ghosts={ghostStore} onPicks={onInspectorPicks} onCenter={center} api={api} openRef={inspectorOpen} metrics={inspectorMetrics} />}
             output={<OutputPanel onAsk={askChat} askBlocked={!loaded ? 'The board is still loading' : chatBusy ? 'The chat is busy: answer or stop it first' : null} />}

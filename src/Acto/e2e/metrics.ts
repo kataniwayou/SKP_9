@@ -1,44 +1,34 @@
-import { expect, type Locator, type Page, type Response } from '@playwright/test';
-import { childTab, inspector, pickStep, stNode, tab } from './helpers';
+import { expect, type Page, type Response } from '@playwright/test';
+import { childLabels, childTab, inspector, pickStep, stNode, tab } from './helpers';
 import { getJson, type Row } from './stack';
 import type { Oracle } from './prom';
-import { chipNumber, rate } from '../src/metrics/format';
+import { exactNumber, rate } from '../src/metrics/format';
 
-// The Metrics overlay as the specs see it (spec docs/superpowers/specs/2026-12-14-acto-metrics-overlay-design.md):
-// entrance chips on the board, the Metrics tab under Processor, and the moment of the app's own board poll.
+// The Metrics overlay as the specs see it (spec docs/superpowers/specs/2026-12-14-acto-metrics-overlay-design.md): the
+// Metrics tab under Processor and the moment of the app's own board poll. No chip on the board [user, 2026-12-17]: the
+// Layers › Metrics tick only decides whether the tab is there.
 
-export const chips = (page: Page) => page.locator('[data-testid="entrance-chip"]');
-export const chipOf = (page: Page, stepId: string) => page.locator(`[data-testid="entrance-chip"][data-step="${stepId}"]`);
+/** Anything the old entrance chips drew: must never be on the board. */
+export const anyChip = (page: Page) => page.locator('[data-testid="entrance-chip"], .chip-leader');
 
-export interface ChipText { waiting: string; handled: string; waitingTone: string; handledTone: string; raised: boolean }
-
-const toneOf = (cls: string | null) => /tone-(\w+)/.exec(cls ?? '')?.[1] ?? '';
-export async function chipText(chip: Locator): Promise<ChipText> {
-  const w = chip.locator('.chip-waiting'), h = chip.locator('.chip-handled');
-  return {
-    waiting: (await w.innerText()).trim(), handled: (await h.innerText()).trim(),
-    waitingTone: toneOf(await w.getAttribute('class')), handledTone: toneOf(await h.getAttribute('class')),
-    raised: (await chip.getAttribute('data-raised')) === 'true',
-  };
+/** Whether Processor shows a Metrics child for the step: picks it and opens Processor. */
+export async function hasMetricsChild(page: Page, stepId: string): Promise<boolean> {
+  if (await stNode(page, stepId).locator('.node.sel').count() === 0) await pickStep(page, stepId);
+  await expect(stNode(page, stepId).locator('.node.sel')).toHaveCount(1);
+  await tab(page, 'Processor').click();
+  return (await childLabels(page, 'Processor').allInnerTexts()).map((t) => t.trim()).includes('Metrics');
 }
 
-/** What a chip must say for the oracle's readings (spec §5.2-5.5): the app's own formatters, Prometheus's numbers. */
+/** The Metrics tab's two raw lines for the oracle's readings (spec §6.3). */
+export const rawFor = (o: Oracle): [string, string] => [
+  `waiting ${exactNumber(o.waiting)}${arrowFor(o)} · consumers ${exactNumber(o.consumers)}`,
+  `in ${rate(o.handled, false)} · out ${rate(o.out, false)}`,
+];
+
 /** The waiting count's arrow for the oracle's readings: ↑ growing; ↓ the steeper of the two slopes falls; else none. */
 export function arrowFor(o: Oracle): string {
   const growing = o.waiting > 0 && o.trend > 0 && (o.rise === null || o.rise > 0);
   return o.waiting > 0 ? (growing ? ' ↑' : Math.min(o.trend, o.fast) < 0 ? ' ↓' : '') : '';
-}
-
-export function chipFor(o: Oracle): Omit<ChipText, 'raised'> {
-  const growing = o.waiting > 0 && o.trend > 0 && (o.rise === null || o.rise > 0);
-  const arrow = arrowFor(o);
-  const idle = o.waiting <= 0 && o.handled <= 0;
-  return {
-    waiting: `${chipNumber(o.waiting)}${arrow}`,
-    handled: rate(o.handled, true),
-    waitingTone: idle ? 'grey' : growing ? 'red' : 'green',
-    handledTone: idle ? 'grey' : o.handled <= 0 && o.waiting > 0 ? 'red' : 'green',
-  };
 }
 
 /** Whether a request is the board poll's waiting query (one per poll, src/metrics/prom.ts fetchReadings). */
@@ -53,7 +43,7 @@ const isBoardPoll = (url: string) => url.includes('/prom/api/v1/query?')
 export async function nextBoardPoll(page: Page, timeoutMs = 70_000): Promise<number> {
   const res: Response = await page.waitForResponse((r) => isBoardPoll(r.url()), { timeout: timeoutMs });
   const t = res.request().timing().startTime;
-  // the poll's other queries answer within moments of this one; the chips re-render once they all have
+  // the poll's other queries answer within moments of this one; the tab re-renders once they all have
   await page.waitForTimeout(1_000);
   return t / 1000;
 }
@@ -72,9 +62,9 @@ export async function openMetricsTab(page: Page, stepId: string) {
 const NEVER = 5;
 /**
  * Step id → processor id of every step a live workflow reaches from its entry steps through nextStepIds (a wire into a
- * Never step does not lead on), read from BaseAPI. A superset of the chip steps: it ignores entry arrows that never fire.
+ * Never step does not lead on), read from BaseAPI. A superset of the steps the overlay reads: it ignores entry arrows that never fire.
  */
-export async function expectedChipSteps(): Promise<Map<string, string>> {
+export async function expectedMetricSteps(): Promise<Map<string, string>> {
   const [live, workflows, steps] = await Promise.all([
     getJson<string[]>('/orchestration/live'), getJson<Row[]>('/workflows'), getJson<Row[]>('/steps'),
   ]);

@@ -18,7 +18,7 @@ const REPO = resolve(ACTO, '..', '..');
 const API = `${process.env.SKP_API ?? 'http://localhost:18080'}/api/v1`;
 const PROM = process.env.SKP_PROM ?? 'http://localhost:19090';
 const CHAIN = '8cfdbcdb-a7e0-4a7d-9b4d-e4120ccacf02';
-const SPECS = ['e2e/regression/30-metrics-live.spec.ts', 'e2e/regression/31-metrics-design-live.spec.ts'];
+const SPECS = ['e2e/regression/30-metrics-live.spec.ts', 'e2e/regression/31-metrics-design-live.spec.ts', 'e2e/regression/32-metrics-drag-live.spec.ts'];
 
 const args = process.argv.slice(2);
 const flag = (f) => { const i = args.indexOf(f); if (i < 0) return false; args.splice(i, 1); return true; };
