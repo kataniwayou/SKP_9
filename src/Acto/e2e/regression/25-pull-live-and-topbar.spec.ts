@@ -159,7 +159,8 @@ async function expectOneSize(page: Page, push: string, conflicts = false) {
   for (const h of groups) expect(h, 'groups one height').toBe(groups[0]);
   const bar = await page.locator('.topbar').boundingBox();
   const theme = await page.locator('.theme-toggle').boundingBox();
-  expect(theme!.height, 'theme icon 30px').toBe(30);
+  // to a hundredth: the layout can land a hair under (29.999998)
+  expect(theme!.height, 'theme icon 30px').toBeCloseTo(30, 2);
   expect(Math.round(bar!.x + bar!.width - (theme!.x + theme!.width)), 'flush right').toBeLessThanOrEqual(1);
 }
 
