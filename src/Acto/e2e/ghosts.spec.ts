@@ -35,7 +35,7 @@ test('a deleted step stays as a ghost; Restore makes it real again, unchanged', 
   await g.locator('.sn').click();
   await expect(tabLabels(page)).toHaveText(['Deleted']);
   await expect(inspector(page).locator('.kind')).toHaveText('deleted · step');
-  await expect(toolbar(page, 'ghost').getByRole('button')).toHaveText(['Restore', 'Remove']);
+  await expect(toolbar(page, 'ghost').getByRole('button')).toHaveText(['Restore', 'Dismiss']);
   await toolbar(page, 'ghost').getByRole('button', { name: 'Restore' }).click();
   await expect(stNode(page, id.s!)).toBeVisible();
   await expect(g).toHaveCount(0);
@@ -63,7 +63,7 @@ test('a ghost outlives a Save; Restore after it makes the step anew, created by 
   const back = page.locator('.react-flow__node-step:not(.ghost)').filter({ hasText: 'e2e-gh-saved' });
   await expect(back).toHaveCount(1);
   await expect(back.locator('.unsaved-mark')).toBeVisible();
-  await expect(saveButton(page)).toContainText('Push ·');
+  await expect(saveButton(page)).toHaveAccessibleName(/^Push · \d+$/);
   await save(page);
   await expect(outLine(page, /^Pushed \d+ changes?$/)).toHaveCount(1);
   const made = await steps();
@@ -89,7 +89,7 @@ test('Remove drops a ghost; Ctrl+click of two ghosts shows the bar Restore · Re
 
   // Remove: the ghost is gone for this session, the step stays deleted
   await ghost(page, 'e2e-gh-a').locator('.sn').click();
-  await toolbar(page, 'ghost').getByRole('button', { name: 'Remove' }).click();
+  await toolbar(page, 'ghost').getByRole('button', { name: 'Dismiss' }).click();
   await expect(ghost(page, 'e2e-gh-a')).toHaveCount(0);
   await expect(stNode(page, id.a!)).toHaveCount(0);
 
@@ -97,7 +97,7 @@ test('Remove drops a ghost; Ctrl+click of two ghosts shows the bar Restore · Re
   await ghost(page, 'e2e-gh-b').locator('.sn').click();
   await ghost(page, 'e2e-gh-c').locator('.sn').click({ modifiers: ['Control'] });
   await expect(selbar(page).locator('.selbar-pill')).toHaveText('2 SELECTED');
-  await expect(selbar(page).getByRole('button')).toHaveText(['Restore', 'Remove']);
+  await expect(selbar(page).getByRole('button')).toHaveText(['Restore', 'Dismiss']);
   await expect(inspector(page).locator('.in-picks li')).toHaveText(['e2e-gh-b', 'e2e-gh-c']);
   await selbar(page).getByRole('button', { name: 'Restore' }).click();
   await expect(stNode(page, id.b!)).toBeVisible();
@@ -115,7 +115,7 @@ test('Remove drops a ghost; Ctrl+click of two ghosts shows the bar Restore · Re
   await expect(stNode(page, id.c!)).toBeVisible();
   await expect(stNode(page, id.a!)).toHaveCount(0);
   await expect(stNode(page, id.b!)).toHaveCount(0);
-  await expect(saveButton(page)).toContainText('Push ·');
+  await expect(saveButton(page)).toHaveAccessibleName(/^Push · \d+$/);
   expect((await steps()).map((s) => s.name).sort()).toEqual(['e2e-gh-a', 'e2e-gh-b', 'e2e-gh-c']);
 });
 
@@ -146,6 +146,6 @@ test('a ghost drags like a step: it keeps the new place across a reload, Restore
   const g2 = ghost(page, 'e2e-gh-drag2');
   await dragBy(page, g2, 40, 40, { x: 100, y: 25 });
   await g2.locator('.sn').click();
-  await toolbar(page, 'ghost').getByRole('button', { name: 'Remove' }).click();
+  await toolbar(page, 'ghost').getByRole('button', { name: 'Dismiss' }).click();
   await expect(g2).toHaveCount(0);
 });

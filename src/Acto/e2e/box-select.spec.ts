@@ -54,7 +54,7 @@ test('a right-drag box around a triangle, three steps and a cache picks all five
   await expect(stNode(page, id.s3!).locator('.pick-no')).toHaveText('4');
   await expect(stNode(page, id.s2!).locator('.pick-no')).toHaveText('5');
   // a triangle with steps and a cache share Copy and Delete (every delete is a ghost) [user, 2026-11-23]
-  await expect(selbar(page).getByRole('button')).toHaveText(['Copy', 'Delete']);
+  await expect(selbar(page).getByRole('button')).toHaveText(['Copy', 'Delete', 'Remove']);
   await expect(inspector(page)).toContainText('5 things are selected');
 });
 
@@ -64,13 +64,13 @@ test('a box over only part of an item picks it; one pick shows its own toolbar; 
   const s1 = await boxOf(stNode(page, id.s1!)), s2 = await boxOf(stNode(page, id.s2!));
   // a corner of the first step only
   await rightDrag(page, { x: s1.x + s1.width - 10, y: s1.y - 30 }, { x: s1.x + s1.width + 40, y: s1.y + 10 });
-  await expect(toolbar(page, 'step').getByRole('button')).toHaveText(['Copy', 'Delete']);
+  await expect(toolbar(page, 'step').getByRole('button')).toHaveText(['Copy', 'Delete', 'Remove']);
   await expect(selbar(page)).toHaveCount(0);
   await expect(tabLabels(page)).toHaveText(['Step', 'Processor']);
   // a box from under the middle of one step to the middle of the next (a drag started on a toolbar is not a box)
   await rightDrag(page, { x: s1.x + s1.width / 2, y: s1.y + s1.height + 20 }, { x: s2.x + s2.width / 2, y: s2.y + s2.height / 2 });
   await expect(pills(page)).toHaveText('2 SELECTED');
-  await expect(selbar(page).getByRole('button')).toHaveText(['Copy', 'Delete']);
+  await expect(selbar(page).getByRole('button')).toHaveText(['Copy', 'Delete', 'Remove']);
 });
 
 test('a box around a workflow and the step it enters shows that step with the workflow\'s assignment, as a click and Ctrl+click do', async ({ page }) => {
@@ -119,7 +119,7 @@ test('a box also picks ghosts; a selected ghost wears the accent frame like a se
   const gb = (await g.boundingBox())!, s2 = await boxOf(stNode(page, id.s2!));
   // a box over the ghost alone picks it: toolbar Restore · Remove
   await rightDrag(page, { x: gb.x - 20, y: gb.y - 20 }, { x: gb.x + 40, y: gb.y + 30 });
-  await expect(toolbar(page, 'ghost').getByRole('button')).toHaveText(['Restore', 'Remove']);
+  await expect(toolbar(page, 'ghost').getByRole('button')).toHaveText(['Restore', 'Dismiss']);
   // the selected frame: class, accent border (dashed kept), ring, readable opacity, still struck through
   const inner = g.locator('.node');
   await expect(inner).toHaveClass(/(^| )sel( |$)/);

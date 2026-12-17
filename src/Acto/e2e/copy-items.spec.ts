@@ -24,7 +24,7 @@ test('a workflow\'s toolbar has Copy; copied alone it pastes like a step alone: 
   const id = await seed(SEED);
   await openAt(page);
   await pickWorkflow(page, id.w!);
-  await expect(toolbar(page, 'workflow').getByRole('button')).toHaveText(['▶ Start', 'Copy', 'Delete']);
+  await expect(toolbar(page, 'workflow').getByRole('button')).toHaveText(['▶ Start', 'Copy', 'Delete', 'Remove']);
   await toolbar(page, 'workflow').getByRole('button', { name: 'Copy' }).click();
   await expect(outLine(page, 'Copied 1 workflow')).toHaveCount(1);
   const n0 = await allWorkflows(page).count();
@@ -65,7 +65,7 @@ test('a cache\'s toolbar has Copy; the paste is a new cache with every field but
   const id = await seed(SEED);
   await openAt(page);
   await pickCache(page, id.c!);
-  await expect(toolbar(page, 'cache').getByRole('button')).toHaveText(['Copy', 'Delete']);
+  await expect(toolbar(page, 'cache').getByRole('button')).toHaveText(['Copy', 'Delete', 'Remove']);
   await toolbar(page, 'cache').getByRole('button', { name: 'Copy' }).click();
   await expect(outLine(page, 'Copied 1 cache')).toHaveCount(1);
   const n0 = await allCaches(page).count();
@@ -94,11 +94,11 @@ test('the bar: Copy for any mix of triangles, steps and caches; pasted together,
   // a step and a cache: Copy · Delete
   await pickStep(page, id.s!);
   await pickCache(page, id.c!, true);
-  await expect(selbar(page).getByRole('button')).toHaveText(['Copy', 'Delete']);
+  await expect(selbar(page).getByRole('button')).toHaveText(['Copy', 'Delete', 'Remove']);
   // with the triangle too: still Copy · Delete (every delete is a ghost) [user, 2026-11-23]
   await wfNode(page, id.w!).locator('.tri-nm').click({ modifiers: ['Control'] });
   await expect(selbar(page).locator('.selbar-pill')).toHaveText('3 SELECTED');
-  await expect(selbar(page).getByRole('button')).toHaveText(['Copy', 'Delete']);
+  await expect(selbar(page).getByRole('button')).toHaveText(['Copy', 'Delete', 'Remove']);
   await selbar(page).getByRole('button', { name: 'Copy' }).click();
   await expect(outLine(page, 'Copied 1 workflow, 1 step and 1 cache')).toHaveCount(1);
 

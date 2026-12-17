@@ -261,7 +261,7 @@ test('4 · toolbar and bar: Delete on orphans only; any other mix has no action 
   await modeOn(page);
 
   await pickSchema(page, id.O1!);
-  await expect(schemaToolbar(page).getByRole('button')).toHaveText(['Delete']);
+  await expect(schemaToolbar(page).getByRole('button')).toHaveText(['Delete', 'Remove']);
   for (const [what, pickIt] of [
     ['wired', () => pickSchema(page, id.IN!)], ['held', () => pickSchema(page, id.HELD!)], ['processor', () => pickProcessor(page, id.PB!)],
   ] as const) {
@@ -276,12 +276,14 @@ test('4 · toolbar and bar: Delete on orphans only; any other mix has no action 
   await pickSchema(page, id.O1!);
   await pickSchema(page, id.O2!, true);
   await expect(selbar(page).locator('.selbar-pill')).toHaveText('2 SELECTED');
-  await expect(selbar(page).getByRole('button')).toHaveText(['Delete']);
+  await expect(selbar(page).getByRole('button')).toHaveText(['Delete', 'Remove']);
   // orphan + wired, orphan + step: nothing in common
-  for (const [what, addIt] of [['wired', () => pickSchema(page, id.IN!, true)], ['step', () => pickStep(page, id.S1!, true)]] as const) {
+  // the other card first, then the orphan with Ctrl: a lone orphan's toolbar (Delete · Remove since 2026-12-17) can sit over
+  // the next card's name, a lone wired card has none
+  for (const [what, first] of [['wired', () => pickSchema(page, id.IN!)], ['step', () => pickStep(page, id.S1!)]] as const) {
     await clickEmptyBoard(page);
-    await pickSchema(page, id.O1!);
-    await addIt();
+    await first();
+    await pickSchema(page, id.O1!, true);
     await expect(selbar(page).locator('.selbar-pill'), `orphan + ${what}`).toHaveText('2 SELECTED');
     await expect(selbar(page).locator('.selbar-text'), `orphan + ${what}`).toHaveText('no action in common');
     await expect(selbar(page).getByRole('button'), `orphan + ${what}`).toHaveCount(0);
@@ -339,7 +341,7 @@ test('5 · delete an orphan: a ghost that drags and restores; undone it leaves n
   await expect(orphanBadge(page)).toHaveText(String(n0 - 1));
   await expect(G.locator('.schema-card.ghost')).toHaveCount(1);
   await G.locator('.card-nm').click();
-  await expect(ghostToolbar(page).getByRole('button')).toHaveText(['Restore', 'Remove']);
+  await expect(ghostToolbar(page).getByRole('button')).toHaveText(['Restore', 'Dismiss']);
 
   // the ghost drags 120 px; Restore puts the card back where the ghost was put
   await clickEmptyBoard(page);

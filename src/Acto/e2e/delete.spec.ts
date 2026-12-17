@@ -37,7 +37,7 @@ test('deleting a triangle makes it a ghost and sends nothing; Save pushes the de
   await stopped(page, id.a!);
   await selectWorkflowAlone(page, id.a!);
   const tb = toolbar(page, 'workflow');
-  await expect(tb.getByRole('button')).toHaveText(['▶ Start', 'Copy', 'Delete']);
+  await expect(tb.getByRole('button')).toHaveText(['▶ Start', 'Copy', 'Delete', 'Remove']);
 
   const writes: string[] = [];
   page.on('request', (r) => { if (r.method() !== 'GET' && r.url().includes('/api/')) writes.push(`${r.method()} ${new URL(r.url()).pathname}`); });
@@ -101,7 +101,7 @@ test('deleting a triangle drops its own unsaved edits and keeps the unsaved edit
   await expect(stNode(page, id.s1!).locator('.sn')).toHaveText('e2e-del-first-edited');
   await expect(stNode(page, id.s1!).locator('.unsaved-mark')).toBeVisible();
   await expect(wfNode(page, id.b!).locator('.unsaved-mark')).toHaveCount(0);
-  await expect(saveButton(page)).toContainText('Push ·');
+  await expect(saveButton(page)).toHaveAccessibleName(/^Push · \d+$/);
   await expect(saveButton(page)).not.toContainText('Push · 0');
   // and it saves
   await save(page);

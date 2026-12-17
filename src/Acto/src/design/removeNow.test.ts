@@ -5,14 +5,30 @@ import { createOutputStore } from '../output/outputStore';
 import { board } from './boardFixtures';
 import { createBoardStore } from './boardStore';
 import { createGhostStore } from './ghosts';
-import { heldByBase, removedLine, removeQuestion } from '../board/picks';
+import { deletePicks, heldByBase, removedLine, removeQuestion, type Pick } from '../board/picks';
 import { removeNow } from './removeNow';
+import type { BoardState } from './board';
+
+vi.mock('../board/loadBoard', () => ({ loadBoard: vi.fn() }));
+import { loadBoard } from '../board/loadBoard';
+const T2 = '2026-12-17T00:00:00Z';
+/** BaseAPI after the remove: the base without the picks, every row the delete updated stamped T2. */
+function readBack(base: BoardState, picks: readonly Pick[]): BoardState {
+  const after = deletePicks(base, picks);
+  const out = structuredClone(after);
+  for (const t of ['workflows', 'steps', 'caches', 'assignments', 'schemas'] as const) {
+    for (const [id, row] of Object.entries(after[t])) if (JSON.stringify(row) !== JSON.stringify((base[t] as Record<string, unknown>)[id])) (out[t] as Record<string, { updatedAt: string | null }>)[id]!.updatedAt = T2;
+  }
+  return out;
+}
 
 function setup(status: LiveStatus = 'stopped') {
   const output = createOutputStore(null, () => '00:00:00');
   const store = createBoardStore(output, null);
   store.load(board());
   const ghosts = createGhostStore(store);
+  vi.mocked(loadBoard).mockReset();
+  vi.mocked(loadBoard).mockImplementation(async () => ({ ok: true, value: readBack(board(), (vi.mocked(loadBoard) as unknown as { picks: Pick[] }).picks ?? []) }));
   const api = {
     applyModel: vi.fn(async () => ({ ok: true as const, value: { ok: true, applied: true, results: [], made: {} } })),
     publishDiagram: vi.fn(async () => ({ ok: true as const, value: null })),
@@ -29,7 +45,9 @@ describe('removeNow [user, 2026-12-17]: one stage, no ghost, no Push', () => {
   it('sends only the step delete (and the wire into it), takes it off base and board, keeps another unsaved edit, leaves no ghost', async () => {
     const t = setup();
     rename(t, 'hourly', 'hourly-2');
+    (vi.mocked(loadBoard) as unknown as { picks?: Pick[] }).picks = [{ kind: 'step', id: 'expand' }];
     expect(await removeNow(t.acto, t.store, t.output, t.ghosts, [{ kind: 'step', id: 'expand' }], t.status)).toBe('removed');
+    (vi.mocked(loadBoard) as unknown as { picks?: Pick[] }).picks = undefined;
     expect(sent(t.api)).toEqual(['update steps fetch', 'delete steps expand']);
     expect(t.store.base().steps.expand).toBeUndefined();
     expect(t.store.state().steps.expand).toBeUndefined();
@@ -87,6 +105,21 @@ describe('removeNow [user, 2026-12-17]: one stage, no ghost, no Push', () => {
     expect(await removeNow(t.acto, t.store, t.output, t.ghosts, [{ kind: 'wire', from: 'fetch', to: 'expand' }], t.status)).toBe('removed');
     expect(sent(t.api)).toEqual(['update steps fetch']);
     expect(t.api.publishDiagram.mock.calls.map((c) => (c as unknown[])[0]).sort()).toEqual(['daily', 'hourly']);
+  });
+
+  it('takes BaseAPI\'s new stamp of every row the remove updated, keeping the unsaved edit on it, so the next Push is not stale', async () => {
+    const t = setup();
+    rename(t, 'daily', 'daily-2');
+    const picks: Pick[] = [{ kind: 'entry', workflowId: 'daily', stepId: 'fetch' }];
+    (vi.mocked(loadBoard) as unknown as { picks: Pick[] }).picks = picks;
+    expect(await removeNow(t.acto, t.store, t.output, t.ghosts, picks, t.status)).toBe('removed');
+    expect(sent(t.api)).toEqual(['update workflows daily']);
+    expect(t.store.base().workflows.daily).toMatchObject({ updatedAt: T2, entryStepIds: [], name: 'daily' });
+    expect(t.store.state().workflows.daily).toMatchObject({ updatedAt: T2, entryStepIds: [], name: 'daily-2' });
+    expect([...t.store.unsaved()]).toEqual(['workflow:daily']);
+    t.store.undo();
+    expect(t.store.state().workflows.daily).toMatchObject({ updatedAt: T2, entryStepIds: [], name: 'daily' });
+    (vi.mocked(loadBoard) as unknown as { picks?: Pick[] }).picks = undefined;
   });
 
   it('refused while a Push runs', async () => {

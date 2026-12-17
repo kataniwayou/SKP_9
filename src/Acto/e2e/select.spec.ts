@@ -58,7 +58,7 @@ test('a triangle selects with its hue: its key chips show on the steps holding i
   expect(await strokeOf(wfNode(page, id.wa!).locator('.tri-body'))).toBe(PINK);
   await expect(field(page, 'Name')).toHaveValue('e2e-sel-a');
   await expect(tabLabels(page)).toHaveText(['Workflow']);
-  await expect(toolbar(page, 'workflow').getByRole('button')).toHaveText(['▶ Start', 'Copy', 'Delete']);
+  await expect(toolbar(page, 'workflow').getByRole('button')).toHaveText(['▶ Start', 'Copy', 'Delete', 'Remove']);
   // A's entry arrow carries the hue; B's does not
   await expect(entryEdge(page, id.wa!, id.s1!).locator('g.entry-edge')).toHaveClass(/\bon\b/);
   await expect(entryEdge(page, id.wb!, id.s1!).locator('g.entry-edge')).not.toHaveClass(/\bon\b/);
@@ -130,12 +130,12 @@ test('a step alone shows Step and Processor; a triangle with the step shows that
 
   // an entry arrow or a cache line is selected alone: no triangle, no step
   await pickEdge(page, entryEdge(page, id.wb!, id.s1!));
-  await expect(toolbar(page, 'entry').getByRole('button')).toHaveText(['Delete']);
+  await expect(toolbar(page, 'entry').getByRole('button')).toHaveText(['Delete', 'Remove']);
   await expect(allWorkflows(page).locator('.tri.sel')).toHaveCount(0);
   await expect(page.locator('.react-flow__node-step .node.sel')).toHaveCount(0);
   await expect(tabLabels(page)).toHaveText(['Link']);
   await pickEdge(page, cacheEdge(page, id.wa!, id.c1!));
-  await expect(toolbar(page, 'cacheLink').getByRole('button')).toHaveText(['Delete']);
+  await expect(toolbar(page, 'cacheLink').getByRole('button')).toHaveText(['Delete', 'Remove']);
   await expect(allWorkflows(page).locator('.tri.sel')).toHaveCount(0);
 });
 
@@ -220,13 +220,13 @@ test('Ctrl+click multi-selects steps, caches and wires with the light bar and nu
   await openAt(page);
   await pickStep(page, id.s1!);
   // one pick: its own toolbar, no bar, no badge
-  await expect(toolbar(page, 'step').getByRole('button')).toHaveText(['Copy', 'Delete']);
+  await expect(toolbar(page, 'step').getByRole('button')).toHaveText(['Copy', 'Delete', 'Remove']);
   await expect(selbar(page)).toHaveCount(0);
   await expect(page.locator('.pick-no')).toHaveCount(0);
 
   await pickStep(page, id.s2!, true);
   await expect(selbar(page).locator('.selbar-pill')).toHaveText('2 SELECTED');
-  await expect(selbar(page).getByRole('button')).toHaveText(['Copy', 'Delete']);
+  await expect(selbar(page).getByRole('button')).toHaveText(['Copy', 'Delete', 'Remove']);
   await expect(toolbar(page, 'step')).toHaveCount(0);
   await expect(stNode(page, id.s1!).locator('.pick-no')).toHaveText('1');
   await expect(stNode(page, id.s2!).locator('.pick-no')).toHaveText('2');
@@ -236,7 +236,7 @@ test('Ctrl+click multi-selects steps, caches and wires with the light bar and nu
   // a cache: Copy and Delete stay [user, 2026-11-19: caches copy too]; a wire joins, and Copy goes
   await pickCache(page, id.c1!, true);
   await expect(selbar(page).locator('.selbar-pill')).toHaveText('3 SELECTED');
-  await expect(selbar(page).getByRole('button')).toHaveText(['Copy', 'Delete']);
+  await expect(selbar(page).getByRole('button')).toHaveText(['Copy', 'Delete', 'Remove']);
   await expect(caNode(page, id.c1!).locator('.pick-no')).toHaveText('3');
   await pickEdge(page, wireEdge(page, id.s1!, id.s2!), true);
   await expect(selbar(page).locator('.selbar-pill')).toHaveText('4 SELECTED');
@@ -260,7 +260,7 @@ test('Ctrl+click multi-selects steps, caches and wires with the light bar and nu
   await wfNode(page, id.wb!).locator('.tri-nm').click({ modifiers: ['Control'] });
   await expect(allWorkflows(page).locator('.tri.sel')).toHaveCount(2);
   await expect(selbar(page).locator('.selbar-pill')).toHaveText('2 SELECTED');
-  await expect(selbar(page).getByRole('button')).toHaveText(['▶ Start', '■ Stop', 'Copy', 'Delete']);
+  await expect(selbar(page).getByRole('button')).toHaveText(['▶ Start', '■ Stop', 'Copy', 'Delete', 'Remove']);
 });
 
 test('Esc clears the picks and the triangle; the Delete key does nothing', async ({ page }) => {
