@@ -3,7 +3,7 @@
 .chat-log { display: flex; flex-direction: column; gap: 8px; }
 .chat-e { font-size: 13px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
 .msg { max-width: 88%; padding: 7px 10px; border-radius: 10px; }
-.msg.me { align-self: flex-end; background: var(--accent); color: var(--on-colour); border-bottom-right-radius: 3px; }
+.msg.me { align-self: flex-end; background: var(--accent-solid); color: var(--on-colour); border-bottom-right-radius: 3px; }
 .msg.ai { align-self: flex-start; background: var(--card-2); color: var(--ink); border: 1px solid var(--line); border-bottom-left-radius: 3px; }
 .chat-action, .chat-output, .chat-problems { font: 12px/1.5 var(--mono); color: var(--muted); }
 .chat-note { color: var(--muted); font-style: italic; font-size: 12.5px; }

@@ -34,7 +34,7 @@ export function ToolboxPanel({ processors }: { processors: Processor[] }) {
       <div className="tools-body">
       <h2>Create</h2>
       <button type="button" className="tool big" draggable onDragStart={dragOf({ kind: 'workflow' })}>
-        <span className="ti" aria-hidden="true" style={{ background: ACCENT }}>W</span>
+        <span className="ti" aria-hidden="true" style={{ background: ACCENT, color: 'var(--on-accent)' }}>W</span>
         <span className="tx">Workflow<small>drop on the board</small></span>
       </button>
       <button type="button" className="tool big" draggable onDragStart={dragOf({ kind: 'cache' })}>

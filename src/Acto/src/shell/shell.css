@@ -80,7 +80,8 @@
 .show-it .where { max-width: 9em; overflow: hidden; text-overflow: ellipsis; }
 .show-it.blocked .nm, .show-it.blocked .sw { opacity: .5; }
 .show-it.blocked .where { font-style: italic; }
-.show-pop input[type=checkbox] { accent-color: var(--accent); margin: 0; width: 14px; height: 14px; flex: none; }
+input[type=checkbox] { accent-color: var(--accent); }
+.show-pop input[type=checkbox] { margin: 0; width: 14px; height: 14px; flex: none; }
 .show-pop .sw { width: 12px; height: 12px; flex: none; color: var(--muted); }
 .show-pop .dotrun { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); flex: none; }
 .show-pop .sq { width: 10px; height: 10px; border-radius: 2px; flex: none; background: var(--schema-bg); border: 1px solid var(--schema-line); }

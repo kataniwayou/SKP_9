@@ -309,7 +309,7 @@ test('Rule 2 [user, 2026-11-19]: several workflows + one step all their streams 
   await showsStep(page, T, [C, B]);
 });
 
-test("Rule 2 [user, 2026-11-19]: one selected workflow off the step's stream turns the whole selection into the list; taking it off brings the tabs back", async ({ page }) => {
+test("Rule 2 [user, 2026-12-13]: no picked workflow reaching the step is the list; one that reaches it shows the step, and a workflow off its stream stays picked with no tab", async ({ page }) => {
   const id = await open(page);
   // U is in no stream: A + B + U is the list
   await pickWorkflow(page, id.a!);
@@ -336,8 +336,10 @@ test("Rule 2 [user, 2026-11-19]: one selected workflow off the step's stream tur
   await pickWorkflow(page, id.a!);
   await ctrlWf(page, id.b!);
   await pickStep(page, id.u!);
-  await expect(list(page)).toHaveText([A, B, U]);
-  // B taken off by Ctrl+click: A alone with U → U with A's tab
+  // since 2026-12-13 (6c5548a8) an off-stream workflow no longer makes the list: B stays picked, U shows A's tab only
+  await showsStep(page, U, [A]);
+  await expect(wfNode(page, id.b!).locator('.tri.sel'), 'B stays picked').toHaveCount(1);
+  // B taken off by Ctrl+click: the same, A's tab
   await ctrlWf(page, id.b!);
   await showsStep(page, U, [A]);
 });

@@ -148,7 +148,7 @@ body.wire-grabbing, body.wire-grabbing * { cursor: grabbing !important; }
 .toolbar button:disabled { opacity: .35; cursor: default; background: none; }
 .toolbar button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .toolbar button.danger { color: var(--bar-danger); }
-.toolbar button.primary { background: var(--accent); color: var(--on-colour); }
+.toolbar button.primary { background: var(--accent); color: var(--on-accent); }
 .toolbar button.go { background: var(--go); color: var(--on-colour); } .toolbar button.go:hover:not(:disabled) { background: var(--go-hover); }
 .toolbar button.stop { background: var(--stop); color: var(--on-colour); } .toolbar button.stop:hover:not(:disabled) { background: var(--stop-hover); }
 .toolbar .spin, .selbar .spin, .cb-btn .spin { display: inline-block; animation: spin 1s linear infinite; }
@@ -160,18 +160,18 @@ body.wire-grabbing, body.wire-grabbing * { cursor: grabbing !important; }
 /* selection bar (several picks): the light bar pinned top-centre, with the pink "n SELECTED" pill */
 .board .react-flow__panel.selbar-panel { margin: 12px 0 0; }
 .selbar { display: flex; align-items: stretch; gap: 2px; padding: 4px; background: var(--card); border: 2px solid var(--accent); border-radius: 9px; box-shadow: var(--sh-multi); white-space: nowrap; }
-.selbar-pill { align-self: center; font: 600 10px var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--on-colour); background: var(--accent); border-radius: 999px; padding: 5px 10px; margin: 2px 4px 2px 2px; }
+.selbar-pill { align-self: center; font: 600 10px var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--on-accent); background: var(--accent); border-radius: 999px; padding: 5px 10px; margin: 2px 4px 2px 2px; }
 .selbar-text { color: var(--muted); font-size: 12.5px; padding: 6px 8px; align-self: center; }
 .selbar button { font: 500 12.5px var(--sans); color: var(--ink); background: none; border: 0; border-radius: 6px; padding: 6px 10px; cursor: pointer; }
 .selbar button:hover { background: var(--accent-soft); }
 .selbar button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .selbar button.danger { color: var(--multi-danger); }
-.selbar button.primary { background: var(--accent); color: var(--on-colour); }
+.selbar button.primary { background: var(--accent); color: var(--on-accent); }
 .selbar button.go { background: var(--go); color: var(--on-colour); } .selbar button.go:hover { background: var(--go-hover); }
 .selbar button.stop { background: var(--stop); color: var(--on-colour); } .selbar button.stop:hover { background: var(--stop-hover); }
 
 /* pick badges: pink, numbered in pick order, one size at any zoom (scaled by 1/zoom in the component) */
-.pick-no { position: absolute; z-index: 6; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: var(--accent); color: var(--on-colour);
+.pick-no { position: absolute; z-index: 6; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: var(--accent); color: var(--on-accent);
   font: 600 11px/20px var(--mono); text-align: center; box-shadow: 0 0 0 2px var(--b-node); pointer-events: none; transform-origin: center; }
 .node .pick-no { right: -9px; top: -9px; }
 .tri > .pick-no { left: -10px; top: -10px; }

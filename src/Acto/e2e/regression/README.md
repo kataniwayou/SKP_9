@@ -306,3 +306,23 @@ workflow's disabled Remove ("Stop the workflow first") stays unit-tested.
 ### Last run, 2026-12-17
 
 Headed: 34, 33, ghosts, delete, select, 13-schemas — 30/30; teardown clean.
+
+## The accent follows the environment, 2026-12-17
+
+Mock: https://claude.ai/artifact/JDHkxyDwDu77xWSRzw6He5 (approved). `/env/config` is faked per test (dev, prod, none), in both
+themes. Each combination checks the real items of every pane, and saves a screenshot next to its result.
+
+| # | What | Pinned by |
+|---|---|---|
+| EA1 | Page tint and DEV / PROD tag (stronger dark tints); the o in Acto | 35 · each |
+| EA2 | Show ▾ and Layers ▾ checkboxes and links; Show ▾ tinted while something is hidden | 35 · each |
+| EA3 | Toolbox Workflow icon; picked step; pick badges; selection bar and pill (dark words on the bright dark accents); first workflow's hue | 35 · each |
+| EA4 | Inspector sub-tab, link, field focus ring; Push (solid accent); the Changes list's changed row | 35 · each |
+| EA5 | Chat bubble (solid accent, white words) and input focus ring (probed: no chat model on the e2e stack); splitter hover | 35 · each |
+
+`rules.spec.ts`'s rule-2 test followed the 12-13 change (6c5548a8): a picked workflow off the step's stream stays picked with
+no tab instead of turning the selection into the list.
+
+### Last run, 2026-12-17
+
+35 (6) headed and headless; rules, select, tabs, shell, 8-board-look, 25 headed: all pass.

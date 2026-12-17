@@ -53,7 +53,7 @@ describe('selectPick (rule 1)', () => {
   it('workflows are always the picked triangles, in pick order (their hues)', () => {
     const s = ctrl(ctrl(click(none, wf('b')), st('s')), wf('a'));
     expect(s.workflows).toEqual(['b', 'a']);
-    expect(hueOf(s, 'b')).toBe('#FF0072');
+    expect(hueOf(s, 'b')).toBe('var(--accent)');
     expect(hueOf(s, 'a')).toBe('#7C3AED');
     expect(hueOf(s, 'z')).toBeNull();
   });

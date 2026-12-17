@@ -32,7 +32,7 @@ describe('tabsOf and listOf (rule 2)', () => {
     expect(ids(s)).toEqual(['step', 'processor']);
     expect(focusKey(s, b)).toBe('st:fetch');
     expect(listOf(s, b)).toBeNull();
-    expect(stepTabsOf(s, b, 'fetch').map((t) => [t.id, t.label, t.hue])).toEqual([['assignment:daily', 'daily', '#FF0072']]);
+    expect(stepTabsOf(s, b, 'fetch').map((t) => [t.id, t.label, t.hue])).toEqual([['assignment:daily', 'daily', 'var(--accent)']]);
     expect(stepTabsOf(sel(step('fetch'), wfPick('hourly')), b, 'fetch').map((t) => t.id)).toEqual(['assignment:hourly']);
   });
   it('exactly one other item: its own tab', () => {
@@ -50,7 +50,7 @@ describe('tabsOf and listOf (rule 2)', () => {
     expect(focusKey(s, b)).toBe('st:fetch');
     expect(listOf(s, b)).toBeNull();
     expect(stepTabsOf(s, b, 'fetch').map((t) => [t.id, t.label, t.hue])).toEqual([
-      ['assignment:hourly', 'hourly', '#FF0072'], ['assignment:daily', 'daily', '#7C3AED']]);
+      ['assignment:hourly', 'hourly', 'var(--accent)'], ['assignment:daily', 'daily', '#7C3AED']]);
     // expand is reached by both through fetch's wire
     expect(stepTabsOf(sel(wfPick('daily'), wfPick('hourly'), step('expand')), b, 'expand').map((t) => t.id)).toEqual(['assignment:daily', 'assignment:hourly']);
   });

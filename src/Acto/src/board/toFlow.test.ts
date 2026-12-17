@@ -60,9 +60,9 @@ describe('toFlow', () => {
     const c = twoKeys();
     const chips = (v: BoardView) => (toFlow(c, v).nodes.find((n) => n.id === 'st:fetch')!.data as { chips: unknown }).chips;
     expect(chips(view())).toEqual([]);
-    expect(chips(view({ workflows: ['daily'] }))).toEqual([{ text: '◆ 2 keys', hue: '#FF0072', workflowId: 'daily' }]);
+    expect(chips(view({ workflows: ['daily'] }))).toEqual([{ text: '◆ 2 keys', hue: 'var(--accent)', workflowId: 'daily' }]);
     expect(chips(view({ workflows: ['daily', 'hourly'] }))).toEqual([
-      { text: '◆ 2 keys · daily', hue: '#FF0072', workflowId: 'daily' }, { text: '◆ payload · hourly', hue: '#7C3AED', workflowId: 'hourly' }]);
+      { text: '◆ 2 keys · daily', hue: 'var(--accent)', workflowId: 'daily' }, { text: '◆ payload · hourly', hue: '#7C3AED', workflowId: 'hourly' }]);
     // the full workflow name, dashes and all (R10)
     const dashed = { ...c, workflows: { ...c.workflows, daily: { ...c.workflows.daily!, name: 'daily-orders-run' } } };
     expect((toFlow(dashed, view({ workflows: ['daily', 'hourly'] })).nodes.find((n) => n.id === 'st:fetch')!.data as { chips: { text: string }[] }).chips[0]!.text)
@@ -135,7 +135,7 @@ describe('toFlow', () => {
   it('selected triangles carry their hue; entry arrows and cache lines of a selected workflow carry it', () => {
     const { nodes, edges } = toFlow(b, view({ workflows: ['hourly', 'daily'] }));
     const hue = (x: { id: string; data?: unknown }) => (x.data as { hue: string | null }).hue;
-    expect(hue(nodes.find((n) => n.id === 'wf:hourly')!)).toBe('#FF0072');
+    expect(hue(nodes.find((n) => n.id === 'wf:hourly')!)).toBe('var(--accent)');
     expect(hue(nodes.find((n) => n.id === 'wf:daily')!)).toBe('#7C3AED');
     expect(hue(edges.find((e) => e.id === 'entry:daily:fetch')!)).toBe('#7C3AED');
     expect(hue(edges.find((e) => e.id === 'cache:daily:c1')!)).toBe('#7C3AED');

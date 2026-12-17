@@ -63,7 +63,7 @@ describe('InspectorPanel', () => {
       expect(tabNames()).toEqual(['Step', 'Processor']);
       expect(childNames('Step')).toEqual(['daily']);
       expect(selectedChild('Step')).toBeNull();
-      expect([...document.querySelectorAll('.ins-subtab .dot')].map((d) => (d as HTMLElement).style.background)).toEqual(['rgb(255, 0, 114)']);
+      expect([...document.querySelectorAll('.ins-subtab .dot')].map((d) => (d as HTMLElement).style.background)).toEqual(['var(--accent)']);
       expect(screen.getByLabelText('Name')).toHaveValue('fetch-orders'); // the step's own fields
       rerender({ workflows: ['daily'], picks: [wfP('daily'), step('lonely')] }); // not in daily's stream: the list [user, 2026-11-19]
       expect(tabNames()).toEqual([]);
@@ -74,7 +74,7 @@ describe('InspectorPanel', () => {
       expect(tabNames()).toEqual(['Step', 'Processor']);
       expect(childNames('Step')).toEqual(['hourly', 'daily']);
       expect(selectedChild('Step')).toBeNull();
-      expect([...document.querySelectorAll('.ins-subtab .dot')].map((d) => (d as HTMLElement).style.background)).toEqual(['rgb(255, 0, 114)', 'rgb(124, 58, 237)']);
+      expect([...document.querySelectorAll('.ins-subtab .dot')].map((d) => (d as HTMLElement).style.background)).toEqual(['var(--accent)', 'rgb(124, 58, 237)']);
       openTab('daily');
       expect(screen.getByText('assignment · belongs to daily')).toBeInTheDocument();
       openTab('hourly');
