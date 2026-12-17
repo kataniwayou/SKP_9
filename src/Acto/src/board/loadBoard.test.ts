@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { ApiResult, StudioApi } from '../api/client';
+import type { ApiResult, ActoApi } from '../api/client';
 import { assignmentDto, cacheDto, processorDto, schemaDto, stepDto, workflowDto } from '../api/fixtures';
 import { loadBoard } from './loadBoard';
 
 const ok = <T,>(value: T): ApiResult<T> => ({ ok: true, value });
 
-function api(over: Partial<Record<'listWorkflows' | 'listSteps' | 'listCaches' | 'listAssignments' | 'listProcessors' | 'listSchemas', ApiResult<unknown[]>>> = {}): StudioApi {
+function api(over: Partial<Record<'listWorkflows' | 'listSteps' | 'listCaches' | 'listAssignments' | 'listProcessors' | 'listSchemas', ApiResult<unknown[]>>> = {}): ActoApi {
   const lists = {
     listWorkflows: ok([workflowDto({ id: 'w1', entryStepIds: ['s1'], cacheIds: ['c1'], assignmentIds: ['a1'], boardX: 10, boardY: 20, updatedAt: '2026-11-01T10:00:00.1234567Z' } as never)]),
     listSteps: ok([stepDto('s1', { boardX: 5, boardY: null } as never), stepDto('orphan')]),
@@ -15,7 +15,7 @@ function api(over: Partial<Record<'listWorkflows' | 'listSteps' | 'listCaches' |
     listSchemas: ok([schemaDto('sc1')]),
     ...over,
   };
-  return Object.fromEntries(Object.entries(lists).map(([k, v]) => [k, vi.fn().mockResolvedValue(v)])) as unknown as StudioApi;
+  return Object.fromEntries(Object.entries(lists).map(([k, v]) => [k, vi.fn().mockResolvedValue(v)])) as unknown as ActoApi;
 }
 
 describe('loadBoard', () => {

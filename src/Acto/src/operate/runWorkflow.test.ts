@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { ApiResult, StudioApi } from '../api/client';
+import type { ApiResult, ActoApi } from '../api/client';
 import type { BoardState } from '../design/board';
 import { board } from '../design/boardFixtures';
 import type { BoardStore } from '../design/boardStore';
@@ -19,7 +19,7 @@ const storeOf = (e: { saved: BoardState; now: BoardState }) => ({ base: () => e.
 const apiOf = (answer: ApiResult<null>) => {
   const call = vi.fn(async () => answer);
   const validateWorkflow = vi.fn(async () => ({ ok: true, value: { valid: true, problems: [] } }));
-  return { api: { startWorkflow: call, stopWorkflow: call, validateWorkflow } as unknown as StudioApi, call };
+  return { api: { startWorkflow: call, stopWorkflow: call, validateWorkflow } as unknown as ActoApi, call };
 };
 const ok: ApiResult<null> = { ok: true, value: null };
 const texts = (o: ReturnType<typeof createOutputStore>) => o.lines().map((l) => [l.level, l.text]);
@@ -31,7 +31,7 @@ describe('runWorkflow', () => {
     const validateWorkflow = vi.fn(async () => (problems === null
       ? { ok: false, error: { kind: 'network', status: 0, message: 'down' } }
       : { ok: true, value: { valid: false, problems } }));
-    return { api: { startWorkflow, validateWorkflow } as unknown as StudioApi, validateWorkflow };
+    return { api: { startWorkflow, validateWorkflow } as unknown as ActoApi, validateWorkflow };
   };
   it('a refused Start lists every problem from the workflow check and sets the count', async () => {
     const { api, validateWorkflow } = refusedWith([
@@ -52,7 +52,7 @@ describe('runWorkflow', () => {
   const startRefused = (problem: object, validateProblems: object[] = []) => {
     const startWorkflow = vi.fn(async () => ({ ok: false, error: { kind: 'unprocessable', status: 422, detail: 'refused', problem } }));
     const validateWorkflow = vi.fn(async () => ({ ok: true, value: { valid: validateProblems.length === 0, problems: validateProblems } }));
-    return { startWorkflow, validateWorkflow } as unknown as StudioApi;
+    return { startWorkflow, validateWorkflow } as unknown as ActoApi;
   };
   it("the start's own cacheUpload refusal logs one Start problem per cache, plus Validate's, and counts them all", async () => {
     const c = (cacheId: string) => ({ cacheId, root: 'r', expected: 10, written: 4, reason: 'connection reset' });
@@ -212,7 +212,7 @@ describe('runPending', () => {
     let release: (a: ApiResult<null>) => void = () => undefined;
     const answer = new Promise<ApiResult<null>>((r) => { release = r; });
     const call = vi.fn(() => answer);
-    return { api: { startWorkflow: call, stopWorkflow: call, validateWorkflow: vi.fn(async () => ({ ok: true, value: { valid: true, problems: [] } })) } as unknown as StudioApi, release };
+    return { api: { startWorkflow: call, stopWorkflow: call, validateWorkflow: vi.fn(async () => ({ ok: true, value: { valid: true, problems: [] } })) } as unknown as ActoApi, release };
   };
   const flush = () => new Promise((r) => setTimeout(r, 0));
   it('a start is pending during the request and until the live store reports running', async () => {
@@ -238,7 +238,7 @@ describe('runPending', () => {
     expect(runPending.get('w1')).toBeNull();
   });
   it('clears on a 422', async () => {
-    const api = { startWorkflow: vi.fn(async () => ({ ok: false, error: { kind: 'unprocessable', status: 422, detail: 'no', problem: null } })), validateWorkflow: vi.fn(async () => ({ ok: false, error: { kind: 'network', status: 0, message: 'x' } })) } as unknown as StudioApi;
+    const api = { startWorkflow: vi.fn(async () => ({ ok: false, error: { kind: 'unprocessable', status: 422, detail: 'no', problem: null } })), validateWorkflow: vi.fn(async () => ({ ok: false, error: { kind: 'network', status: 0, message: 'x' } })) } as unknown as ActoApi;
     await runWorkflow(api, storeOf(entry('orders', {})), createOutputStore(null), liveStub(), 'w1', 'start', () => undefined);
     expect(runPending.get('w1')).toBeNull();
   });
@@ -270,7 +270,7 @@ describe('runPending', () => {
     expect(subs.size).toBe(0);
   });
   it('aRejectedRequestClearsThePendingEntry', async () => {
-    const api = { startWorkflow: vi.fn(async () => { throw new Error('socket closed'); }), validateWorkflow: vi.fn() } as unknown as StudioApi;
+    const api = { startWorkflow: vi.fn(async () => { throw new Error('socket closed'); }), validateWorkflow: vi.fn() } as unknown as ActoApi;
     await expect(runWorkflow(api, storeOf(entry('orders', {})), createOutputStore(null), liveStub(), 'w1', 'start', () => undefined)).rejects.toThrow('socket closed');
     expect(runPending.get('w1')).toBeNull();
   });

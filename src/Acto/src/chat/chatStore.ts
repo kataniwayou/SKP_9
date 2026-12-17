@@ -102,7 +102,7 @@ const read = (s: Storage | null): string | null => { try { return s?.getItem(CHA
 const write = (s: Storage | null, text: string): boolean => { try { s?.setItem(CHAT_KEY, text); return !!s; } catch { return false; } };
 
 /**
- * The chat's store: getState, dispatch, subscribe, as the studio's. It is written to `tab` (and mirrored to `mirror`)
+ * The chat's store: getState, dispatch, subscribe, as WorkflowStudio's was. It is written to `tab` (and mirrored to `mirror`)
  * 300 ms after the last change and read back by the next store: the tab's own entry when it has one (a refresh), else
  * the mirror (a new tab). A request cannot outlive the page, so `busy` is never restored: a chat stored busy comes back
  * idle with a note saying so. Never throws.

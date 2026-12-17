@@ -3,15 +3,15 @@ import { NO_VERDICT, type Health, type HealthOf } from '../api/liveness';
 import type { LiveStatus } from '../api/liveStatus';
 
 /**
- * The studio's one view of the running system (2026-10-10): which workflows run, how every processor is, and how the
- * studio hears about it. Fed by BaseApi's liveness hub (SignalR) and, while that is not connected, by one app-wide poll
+ * Acto's one view of the running system (2026-10-10): which workflows run, how every processor is, and how the
+ * Acto hears about it. Fed by BaseApi's liveness hub (SignalR) and, while that is not connected, by one app-wide poll
  * of the two GET endpoints. Not kept across a refresh: it is read afresh.
  */
 
-/** How live updates reach the studio: connected to the hub, reconnecting after losing it, not connected yet / given up for now. */
+/** How live updates reach Acto: connected to the hub, reconnecting after losing it, not connected yet / given up for now. */
 export type Connection = 'connecting' | 'connected' | 'reconnecting' | 'offline';
 
-/** What the studio knows of one half of the state: nothing yet, an answer, or the last answer failed (unknown). */
+/** What Acto knows of one half of the state: nothing yet, an answer, or the last answer failed (unknown). */
 export type Knowledge = 'checking' | 'known' | 'unknown';
 
 /** One processor as the hub or `GET /processors/liveness` reports it (judged as the start gate judges). */
@@ -185,5 +185,5 @@ export function healthFn(state: LiveState): HealthOf {
   return (processorId) => healthIn(state, processorId);
 }
 
-/** Live updates are not reaching the studio from the hub: the status area says so, and the fallback poll runs. */
+/** Live updates are not reaching Acto from the hub: the status area says so, and the fallback poll runs. */
 export const pushDown = (state: LiveState): boolean => state.connection !== 'connected';

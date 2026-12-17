@@ -1,14 +1,14 @@
 import { act, createEvent, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { App } from './App';
-import type { StudioApi } from './api/client';
+import type { ActoApi } from './api/client';
 import { boardApi, boardLists, fakeApi } from './board/testApi';
 import { processorDto, schemaDto, stepDto, workflowDto } from './api/fixtures';
 import { liveStub } from './test/liveStub';
 import { memoryStorage } from './test/memoryStorage';
 
 const view = () => memoryStorage({ 'acto.view': JSON.stringify({ x: 0, y: 0, zoom: 1, selection: null }) });
-function renderApp(api: StudioApi = boardApi(), o: { storage?: Storage; session?: Storage; live?: ReturnType<typeof liveStub> } = {}) {
+function renderApp(api: ActoApi = boardApi(), o: { storage?: Storage; session?: Storage; live?: ReturnType<typeof liveStub> } = {}) {
   return render(<App api={api} live={o.live ?? liveStub()} storage={o.storage ?? view()} session={o.session ?? memoryStorage()} />);
 }
 const inspector = () => within(document.querySelector('[data-panel="inspector"]') as HTMLElement);

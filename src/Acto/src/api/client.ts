@@ -17,7 +17,7 @@ export type ApiError =
 
 export type ApiResult<T> = { ok: true; value: T } | { ok: false; error: ApiError };
 
-export interface StudioApi {
+export interface ActoApi {
   listWorkflows(): Promise<ApiResult<WorkflowReadDto[]>>;
   getStep(stepId: string): Promise<ApiResult<StepReadDto>>;
   getProcessor(processorId: string): Promise<ApiResult<ProcessorReadDto>>;
@@ -124,8 +124,8 @@ async function toError(response: Response): Promise<ApiError> {
   }
 }
 
-/** Relative URLs only: the studio is served from the same origin as BaseApi. */
-export function createApi(base = '/api/v1', fetchImpl: typeof fetch = globalThis.fetch.bind(globalThis)): StudioApi {
+/** Relative URLs only: Acto is served from the same origin as BaseApi. */
+export function createApi(base = '/api/v1', fetchImpl: typeof fetch = globalThis.fetch.bind(globalThis)): ActoApi {
   async function request<T>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown): Promise<ApiResult<T>> {
     const init: RequestInit = body === undefined
       ? { method, headers: { Accept: 'application/json' } }

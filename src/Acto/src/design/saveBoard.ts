@@ -1,4 +1,4 @@
-import type { ApiError, StudioApi } from '../api/client';
+import type { ApiError, ActoApi } from '../api/client';
 import { describeError } from '../api/describeError';
 import type { ModelApplyResultDto, ModelChangeResultDto } from '../api/types';
 import { loadBoard } from '../board/loadBoard';
@@ -181,7 +181,7 @@ const outcomeUnknown = (e: ApiError) => e.kind === 'network' || e.status === 0 |
  * the unsaved changes through POST /model/validate (rolled back: nothing stored) and names every row a push would refuse.
  * Answers 'clean' (a push may go), 'nothing' (no unsaved change), 'conflicts', 'refused' (the dry run) or 'failed'.
  */
-export async function pullBoard(api: StudioApi, store: BoardStore, output: OutputStore): Promise<Pulled> {
+export async function pullBoard(api: ActoApi, store: BoardStore, output: OutputStore): Promise<Pulled> {
   if (store.saving()) { output.log(SAVING_REFUSAL, 'warn'); return 'failed'; }
   // busy for the whole pull: the fetch, the merge and the dry run are one operation
   store.setSaving(true);
@@ -206,7 +206,7 @@ export function liveReadLine(state: ReturnType<LiveStore['getState']>, read: { w
  * workflows run, how every processor is), so the board's run states and health hearts are what BaseAPI says now rather
  * than the hub's last broadcast. A half BaseAPI does not answer keeps what was known and is reported.
  */
-export async function pullAll(api: StudioApi, store: BoardStore, output: OutputStore, live: Pick<LiveStore, 'refresh' | 'getState'>): Promise<Pulled> {
+export async function pullAll(api: ActoApi, store: BoardStore, output: OutputStore, live: Pick<LiveStore, 'refresh' | 'getState'>): Promise<Pulled> {
   const [pulled, read] = await Promise.all([pullBoard(api, store, output), live.refresh()]);
   if (read.workflows || read.processors) output.log(liveReadLine(live.getState(), read), 'ok');
   if (!read.workflows || !read.processors) {
@@ -218,7 +218,7 @@ export async function pullAll(api: StudioApi, store: BoardStore, output: OutputS
 }
 
 /** The pull, with the board already held busy (Pull's own, or Push's). */
-async function pullHeld(api: StudioApi, store: BoardStore, output: OutputStore): Promise<Pulled> {
+async function pullHeld(api: ActoApi, store: BoardStore, output: OutputStore): Promise<Pulled> {
   const fetched = await loadBoard(api);
   if (!fetched.ok) {
     output.log(failLine({ what: 'Pull failed', reason: `BaseAPI could not be read: ${transport(fetched.error)}`, fix: 'pull again once BaseAPI answers', by: 'user' }), 'error');
@@ -258,7 +258,7 @@ async function pullHeld(api: StudioApi, store: BoardStore, output: OutputStore):
  * affected workflows' new ids once the apply went through (the chat's save reports them).
  */
 export async function saveBoard(
-  api: StudioApi, store: BoardStore, output: OutputStore, ghosts?: GhostStore,
+  api: ActoApi, store: BoardStore, output: OutputStore, ghosts?: GhostStore,
   onApplied?: (made: Readonly<Record<string, string>>, affected: readonly string[]) => void,
 ): Promise<'nothing' | 'refused' | 'saved'> {
   if (store.saving()) { output.log(SAVING_REFUSAL, 'warn'); return 'refused'; }
@@ -278,7 +278,7 @@ export async function saveBoard(
 
 /** The apply, once the pull came back clean; the board is held busy by the caller. */
 async function pushHeld(
-  api: StudioApi, store: BoardStore, output: OutputStore, ghosts?: GhostStore,
+  api: ActoApi, store: BoardStore, output: OutputStore, ghosts?: GhostStore,
   onApplied?: (made: Readonly<Record<string, string>>, affected: readonly string[]) => void,
 ): Promise<'nothing' | 'refused' | 'saved'> {
   const base = store.base();
@@ -351,7 +351,7 @@ async function pushHeld(
 }
 
 /** Drops the designer's change to every row Save found stale: reads the board and takes BaseAPI's version of those rows. */
-export async function takeStored(api: StudioApi, store: BoardStore, output: OutputStore, ids?: readonly Id[]): Promise<void> {
+export async function takeStored(api: ActoApi, store: BoardStore, output: OutputStore, ids?: readonly Id[]): Promise<void> {
   const rows = ids ? store.stale().filter((r) => ids.includes(r.id)) : store.stale();
   if (rows.length === 0 || store.saving()) return;
   store.setSaving(true);
@@ -373,7 +373,7 @@ export async function takeStored(api: StudioApi, store: BoardStore, output: Outp
  * Keeps the designer's version of every row in conflict (or those `ids`) [user, 2026-12-01]: reads BaseAPI, so the next Save
  * pushes mine over what is stored now. A row gone from BaseAPI cannot be kept: it stays, said in Output.
  */
-export async function keepMine(api: StudioApi, store: BoardStore, output: OutputStore, ids?: readonly Id[]): Promise<void> {
+export async function keepMine(api: ActoApi, store: BoardStore, output: OutputStore, ids?: readonly Id[]): Promise<void> {
   const rows = ids ? store.stale().filter((r) => ids.includes(r.id)) : store.stale();
   if (rows.length === 0 || store.saving()) return;
   store.setSaving(true);

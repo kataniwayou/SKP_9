@@ -11,7 +11,7 @@ vi.mock('@xyflow/react', async (orig) => {
 });
 
 import { App } from './App';
-import type { StudioApi } from './api/client';
+import type { ActoApi } from './api/client';
 import { boardApi } from './board/testApi';
 import { liveStub } from './test/liveStub';
 import { memoryStorage } from './test/memoryStorage';
@@ -27,7 +27,7 @@ const OLD = ['rf__node-wf:daily', 'rf__node-wf:hourly'];
 /** The triangles the chat made. */
 const made = () => [...document.querySelectorAll<HTMLElement>('[data-testid^="rf__node-wf:"]')].filter((f) => !OLD.includes(f.dataset.testid!));
 
-function renderApp(api: StudioApi, aiFetch: ReturnType<typeof scriptedAi>) {
+function renderApp(api: ActoApi, aiFetch: ReturnType<typeof scriptedAi>) {
   render(<App api={api} live={liveStub()} storage={memoryStorage()} session={memoryStorage()} aiFetch={aiFetch as unknown as typeof fetch} />);
 }
 

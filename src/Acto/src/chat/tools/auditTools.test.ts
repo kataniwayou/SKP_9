@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { boardApi } from '../../board/testApi';
-import type { StudioApi } from '../../api/client';
+import type { ActoApi } from '../../api/client';
 import { createGhostStore } from '../../design/ghosts';
 import { shared } from '../../design/boardFixtures';
 import { setCacheField, setWorkflowField } from '../../design/edits';
@@ -203,7 +203,7 @@ describe('G5 take_stored', () => {
 
   it('asks first naming the rows; Cancel keeps the change; Take stored takes BaseAPI\'s version through the button\'s path', async () => {
     const { ctx, store } = setup();
-    ctx.api = boardApi() as StudioApi;
+    ctx.api = boardApi() as ActoApi;
     store.edit((b) => setWorkflowField(b, 'daily', 'name', 'daily-2'));
     store.setStale([{ table: 'workflows', id: 'daily' }]);
     expect(await call(ctx, 'take_stored')).toMatchObject({ kind: 'ask', question: { choices: ['Take stored', 'Cancel'], text: expect.stringContaining('daily') } });

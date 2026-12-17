@@ -9,7 +9,7 @@ const SERVER_PING_MS = 15_000;
 
 /**
  * A SignalR connection to the liveness hub: WebSockets only, no negotiate round trip (one BaseApi, no sticky sessions
- * needed, and nothing but GETs and the socket leave the studio), automatic reconnect with backoff that never gives up.
+ * needed, and nothing but GETs and the socket leave Acto), automatic reconnect with backoff that never gives up.
  * Keep-alive: a ping every 15 s; the server is given up after 60 s of silence (BaseApi pings every 15 s and waits
  * 3 min for the client, so a background tab whose timers Chrome throttles to once a minute stays connected).
  */

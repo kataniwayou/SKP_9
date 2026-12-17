@@ -1,4 +1,4 @@
-import type { StudioApi } from '../api/client';
+import type { ActoApi } from '../api/client';
 import { describeError } from '../api/describeError';
 import type { BoardState } from '../design/board';
 import type { BoardStore } from '../design/boardStore';
@@ -52,7 +52,7 @@ function refusedFix(op: RunOp, problem: StartProblem | null | undefined, boards:
  * agreed with after RUN_TIMEOUT_MS is reported in red, unless a later Start/Stop of that workflow was pressed by then;
  * a live set that is still checking or unknown cannot confirm either way, and says that instead.
  */
-export async function runWorkflow(api: StudioApi, store: BoardStore, output: OutputStore, live: LiveStore,
+export async function runWorkflow(api: ActoApi, store: BoardStore, output: OutputStore, live: LiveStore,
   workflowId: Id, op: RunOp, later: (run: () => void, ms: number) => void = (run, ms) => { setTimeout(run, ms); },
 ): Promise<'requested' | 'refused' | 'failed'> {
   const base = store.base();

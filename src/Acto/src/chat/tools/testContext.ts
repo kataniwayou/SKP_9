@@ -1,5 +1,5 @@
 import { vi } from 'vitest';
-import type { StudioApi } from '../../api/client';
+import type { ActoApi } from '../../api/client';
 import type { Pick } from '../../board/selection';
 import { fakeApi } from '../../board/testApi';
 import { board } from '../../design/boardFixtures';
@@ -30,7 +30,7 @@ export function setup(live: ReturnType<typeof liveStub> = liveStub()) {
   const focus = vi.fn();
   const reveals = vi.fn();
   const ctx: ToolContext = {
-    store, api: api as StudioApi, output, live,
+    store, api: api as ActoApi, output, live,
     commands: {
       focus, setPicks: (p) => { picked = p; }, picks: () => picked, newWorkflowAt: () => ({ x: 700, y: 40 }),
       shown: () => shown,

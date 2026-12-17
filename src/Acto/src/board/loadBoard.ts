@@ -1,4 +1,4 @@
-import type { ApiResult, StudioApi } from '../api/client';
+import type { ApiResult, ActoApi } from '../api/client';
 import {
   assignmentRowFromDto, cacheRowFromDto, processorRowFromDto, schemaRowFromDto, stepRowFromDto, workflowRowFromDto,
 } from '../api/toModel';
@@ -11,7 +11,7 @@ const byId = <T extends { id: Id }>(rows: T[]): Record<Id, T> => Object.fromEntr
  * The whole board from BaseAPI's six CRUD lists, fetched in parallel. Orphan steps and unlinked assignments are kept; any
  * failed list returns its error (the first, in list order). Never rejects.
  */
-export async function loadBoard(api: StudioApi): Promise<ApiResult<BoardState>> {
+export async function loadBoard(api: ActoApi): Promise<ApiResult<BoardState>> {
   try {
     const [workflows, steps, caches, assignments, processors, schemas] = await Promise.all([
       api.listWorkflows(), api.listSteps(), api.listCaches!(), api.listAssignments(), api.listProcessors!(), api.listSchemas!(),

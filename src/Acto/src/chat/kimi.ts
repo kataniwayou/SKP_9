@@ -28,10 +28,10 @@ export const AI_EFFORT = 'low';
  */
 export const AI_SILENCE_MS = 60_000;
 
-export const NOT_CONFIGURED = 'The chat is not configured: the studio has no model (env KIMI_API_KEY, KIMI_BASE_URL, KIMI_MODEL_ID)';
+export const NOT_CONFIGURED = 'The chat is not configured: Acto has no model (env KIMI_API_KEY, KIMI_BASE_URL, KIMI_MODEL_ID)';
 
 /**
- * The model the chat talks to (2026-10-12): KIMI_MODEL_ID in the studio's environment (k8s/47-acto.yaml in
+ * The model the chat talks to (2026-10-12): KIMI_MODEL_ID in Acto's environment (k8s/47-acto.yaml in
  * the cluster, the dev server's environment in dev), which /ai/config reports; the key and the base URL never leave nginx.
  */
 export async function modelOf(signal: AbortSignal, fetchFn: typeof fetch = fetch): Promise<string> {

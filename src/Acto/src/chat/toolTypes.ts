@@ -1,4 +1,4 @@
-import type { StudioApi } from '../api/client';
+import type { ActoApi } from '../api/client';
 import type { Pick } from '../board/picks';
 import type { BoardStore } from '../design/boardStore';
 import type { GhostStore } from '../design/ghosts';
@@ -37,7 +37,7 @@ export interface ActoCommands {
  * What a tool may use: the board's store (the same histories the user edits), the API, Output, the live state, the
  * page's commands, the processor and cache lists as last read, the tab's session storage (the clipboard) and new ids.
  */
-export interface ToolContext { store: BoardStore; api: StudioApi; output: OutputStore; live: LiveStore;
+export interface ToolContext { store: BoardStore; api: ActoApi; output: OutputStore; live: LiveStore;
   commands: ActoCommands; processors(): Processor[]; caches(): CacheRow[]; session: Storage | null; newId: () => Id;
   /** The page's ghosts, for the chat's Save to remap their ids (saveBoard's `ghosts`). */
   ghosts?: GhostStore;

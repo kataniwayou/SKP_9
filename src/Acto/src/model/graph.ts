@@ -1,5 +1,5 @@
 /**
- * The graph as the studio reasons about it. Plain data: no React, no I/O.
+ * The graph as Acto reasons about it. Plain data: no React, no I/O.
  *
  * Steps belong to no workflow (spec §2): a workflow names its entry steps, and its step set is
  * whatever is reachable over `nextStepIds`. A wire is a `nextStepIds` entry on its source step.

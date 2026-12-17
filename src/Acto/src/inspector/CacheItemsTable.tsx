@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import type { StudioApi } from '../api/client';
+import type { ActoApi } from '../api/client';
 import { describeError } from '../api/describeError';
 import type { CacheRow, ItemEdits } from '../design/board';
 import { removeCacheItem, revertCacheItem, setCacheItem } from '../design/edits';
@@ -44,7 +44,7 @@ function noteOf(text: string, match: string | null | undefined): string | null {
  * the list and an add-key row in one frame, then Prev / Next with the position and a summary of the unsaved changes on screen only. Each commit is its own
  * board undo step; Save is the board's. A new cache (not saved yet), or no `api`, has nothing stored to read: only its added rows.
  */
-export function CacheItemsTable({ cache, isNew, api, edit }: { cache: CacheRow; isNew: boolean; api?: StudioApi | undefined; edit: Edit }) {
+export function CacheItemsTable({ cache, isNew, api, edit }: { cache: CacheRow; isNew: boolean; api?: ActoApi | undefined; edit: Edit }) {
   const { id, updatedAt, itemCount, itemEdits } = cache;
   const fitRef = useRef<HTMLDivElement>(null);
   const size = useFitRows(fitRef);

@@ -10,13 +10,13 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const studio = path.resolve(here, '..');
-const repo = path.resolve(studio, '..', '..');
+const acto = path.resolve(here, '..');
+const repo = path.resolve(acto, '..', '..');
 const project = path.join(repo, 'src', 'BaseApi.Service', 'BaseApi.Service.csproj');
 const projectDir = path.dirname(project);
 const dll = path.join(projectDir, 'bin', 'Debug', 'net8.0', 'BaseApi.Service.dll');
-const doc = path.join(studio, 'openapi', 'baseapi.v1.json');
-const types = path.join(studio, 'src', 'api', 'schema.d.ts');
+const doc = path.join(acto, 'openapi', 'baseapi.v1.json');
+const types = path.join(acto, 'src', 'api', 'schema.d.ts');
 
 const run = (cmd, args, cwd) => execFileSync(cmd, args, { cwd, stdio: 'inherit', shell: process.platform === 'win32' });
 
@@ -27,4 +27,4 @@ run('dotnet', ['build', project, '-c', 'Debug', '--nologo'], repo);
 // swallows that and falls back to a legacy Startup lookup, reporting "A type named 'Startup' could
 // not be found", which hides the real cause.
 run('dotnet', ['swagger', 'tofile', '--output', doc, dll, 'v1'], projectDir);
-run('npx', ['openapi-typescript', doc, '-o', types], studio);
+run('npx', ['openapi-typescript', doc, '-o', types], acto);

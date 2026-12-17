@@ -2,7 +2,7 @@ import type { Assignment, Id } from './graph';
 
 /**
  * At most one assignment applies per (workflow, step) (spec §2). Legacy data can hold more; the
- * graph saver keeps the smallest id, so the studio shows that one. Postgres orders uuids by their
+ * graph saver keeps the smallest id, so Acto shows that one. Postgres orders uuids by their
  * bytes, which is the order of their lower-case hex text.
  */
 export function assignmentByStep(assignments: Assignment[]): Map<Id, Assignment> {

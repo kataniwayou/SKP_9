@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from 'react';
-import { createApi, type StudioApi } from './api/client';
+import { createApi, type ActoApi } from './api/client';
 import { describeError } from './api/describeError';
 import { Board, type BoardCenter, type BoardFocus } from './board/Board';
 import type { ConnectionKind } from './board/connect';
@@ -63,7 +63,7 @@ import { dropOnBoard, parseToolboxDrag } from './toolbox/drag';
 import { ToolboxPanel } from './toolbox/ToolboxPanel';
 import './app.css';
 
-export interface AppProps { api?: StudioApi; live?: LiveStore; storage?: Storage | null; session?: Storage | null;
+export interface AppProps { api?: ActoApi; live?: LiveStore; storage?: Storage | null; session?: Storage | null;
   /** The chat's fetch for /ai (tests); the browser's by default. */
   aiFetch?: typeof fetch }
 
@@ -104,7 +104,7 @@ function unplacedCards(b: BoardState): boolean {
 }
 
 export function App(props: AppProps) {
-  const [api] = useState<StudioApi>(() => props.api ?? createApi());
+  const [api] = useState<ActoApi>(() => props.api ?? createApi());
   const [live] = useState<LiveStore>(() => props.live ?? createLiveStore({ api, hub: signalRHub() }));
   const [storage] = useState<Storage | null>(() => (props.storage === undefined ? browserStorage() : props.storage));
   const [output] = useState<OutputStore>(() => createOutputStore(storage));

@@ -1,5 +1,5 @@
 import { vi } from 'vitest';
-import type { ApiResult, StudioApi } from '../api/client';
+import type { ApiResult, ActoApi } from '../api/client';
 import { assignmentDto, cacheDto, processorDto, stepDto, workflowDto } from '../api/fixtures';
 import type { AssignmentReadDto, CacheReadDto, ProcessorReadDto, SchemaReadDto, StepReadDto, WorkflowReadDto } from '../api/types';
 
@@ -15,7 +15,7 @@ export interface FakeLists {
  * A BaseAPI whose six lists answer what is given (empty otherwise); the dry runs and applies answer ok with nothing
  * applied; publishDiagram answers ok; every other call notFound.
  */
-export function fakeApi(o: FakeLists = {}): StudioApi {
+export function fakeApi(o: FakeLists = {}): ActoApi {
   const notFoundFn = vi.fn().mockResolvedValue(notFound);
   return {
     listWorkflows: vi.fn().mockResolvedValue(ok(o.workflows ?? [])),
@@ -40,7 +40,7 @@ export function fakeApi(o: FakeLists = {}): StudioApi {
     stopWorkflow: notFoundFn,
     publishDiagram: vi.fn().mockResolvedValue(ok(null)),
     cacheItemsPage: vi.fn().mockResolvedValue(ok({ items: [], next: null })),
-  } as unknown as StudioApi;
+  } as unknown as ActoApi;
 }
 
 const at = (x: number, y: number) => ({ boardX: x, boardY: y }) as object;
@@ -67,6 +67,6 @@ export function boardLists(): Required<Pick<FakeLists, 'workflows' | 'steps' | '
 }
 
 /** A BaseAPI listing `boardLists()`, with any list replaced by `over`. */
-export function boardApi(over: FakeLists = {}): StudioApi {
+export function boardApi(over: FakeLists = {}): ActoApi {
   return fakeApi({ ...boardLists(), ...over });
 }

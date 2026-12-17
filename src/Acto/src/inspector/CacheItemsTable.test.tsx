@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useSyncExternalStore } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { StudioApi } from '../api/client';
+import type { ActoApi } from '../api/client';
 import type { CacheItemsPage, ItemsAt } from '../api/types';
 import type { BoardState, CacheRow } from '../design/board';
 import { board } from '../design/boardFixtures';
@@ -52,11 +52,11 @@ function serve(all: Item[], at: ItemsAt | undefined, limit: number, cap = Infini
 
 function apiOf(fn: (at: ItemsAt | undefined, limit: number) => Promise<unknown>) {
   const cacheItemsPage = vi.fn((_id: string, at?: ItemsAt, limit?: number) => fn(at, limit ?? 500));
-  return { api: { cacheItemsPage } as unknown as StudioApi, cacheItemsPage };
+  return { api: { cacheItemsPage } as unknown as ActoApi, cacheItemsPage };
 }
 const over = (all: Item[], cap = Infinity) => apiOf((at, limit) => Promise.resolve({ ok: true, value: serve(all, at, limit, cap) }));
 
-function setup(api: StudioApi, opts: { isNew?: boolean; cache?: Partial<CacheRow> } = {}) {
+function setup(api: ActoApi, opts: { isNew?: boolean; cache?: Partial<CacheRow> } = {}) {
   const store = createBoardStore(createOutputStore(null, () => '00:00:00'), null);
   const b0 = board();
   const b: BoardState = { ...b0, caches: { c1: { ...b0.caches.c1!, itemCount: 10, ...opts.cache } } };

@@ -1,7 +1,7 @@
 /**
  * The entity-name rule, mirrored from `Messaging.Contracts.EntityNames.Format`:
  * `{name}_{version}-{suffix}`, where the suffix is the id's last two groups ("D" format, lower case).
- * It is the name the logs and the processors use, so the studio shows the same one. An id that is
+ * It is the name the logs and the processors use, so Acto shows the same one. An id that is
  * not a GUID is used whole.
  */
 export function entityName(name: string, version: string, id: string): string {

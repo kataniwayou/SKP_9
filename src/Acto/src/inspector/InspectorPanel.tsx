@@ -1,5 +1,5 @@
 import { useState, useSyncExternalStore, type MutableRefObject } from 'react';
-import type { StudioApi } from '../api/client';
+import type { ActoApi } from '../api/client';
 import { pickKey } from '../board/picks';
 import { synced, type Pick } from '../board/selection';
 import type { BoardState, ItemRef, Slot } from '../design/board';
@@ -168,7 +168,7 @@ function ParentTab({ tab, ctx, sel, stepId, child, choose, metrics }: {
 
 function TabBody({ tab, focus, state, base, edit, ghosts, sel, child, choose, go, api, metrics }: {
   tab: TabId; focus: Pick; state: BoardState; base: BoardState; edit: Edit; ghosts: Ghosts;
-  sel: InspectorSelection; child: ChildId | null; choose: (c: ChildId) => void; go?: Go; api?: StudioApi;
+  sel: InspectorSelection; child: ChildId | null; choose: (c: ChildId) => void; go?: Go; api?: ActoApi;
   metrics?: InspectorMetrics | null;
 }) {
   const ctx = { state, base, edit, ...(go ? { go } : {}) };
@@ -197,7 +197,7 @@ export function InspectorPanel({ store, selection: given, ghosts, onPicks, onCen
   /** Centres an item on the board: a chip's link centres the step (or cache) it opens [user, 2026-11-19]. */
   onCenter?: (ref: ItemRef) => void;
   /** Reads a cache's stored items page by page; absent, the Cache tab shows only the unsaved ones. */
-  api?: StudioApi;
+  api?: ActoApi;
   /**
    * Filled by the Inspector: moves the selection to `picks` and opens the tab (and Step's child) named, as a chip's link
    * does but without centring the board (a step's key label is clicked where it is) [user, 2026-12-13].

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { StudioApi } from '../api/client';
+import type { ActoApi } from '../api/client';
 import { createOutputStore } from '../output/outputStore';
 import { board } from './boardFixtures';
 import { createBoardStore } from './boardStore';
@@ -25,7 +25,7 @@ function setup(start = board()) {
     validateWorkflow: vi.fn(async () => ({ ok: true as const, value: { problems: [] } })),
     publishDiagram: vi.fn(async () => ({ ok: true as const, value: null })),
   };
-  return { output, store, api, studio: api as unknown as StudioApi };
+  return { output, store, api, acto: api as unknown as ActoApi };
 }
 const setItem = (b: ReturnType<typeof board>, id: string, k: string, v: string) => { const e = setCacheItem(b, id, k, v); if (!('state' in e)) throw new Error('refused'); return e.state; };
 const texts = (o: ReturnType<typeof createOutputStore>) => o.lines().map((l) => l.text);
@@ -44,14 +44,14 @@ describe('saveBoard', () => {
     t.api.applyModel.mockResolvedValue({ ok: true, value: { ok: true, applied: true, results: [], made: { tmp1: 'real1' } } } as never);
     const b = board();
     vi.mocked(loadBoard).mockResolvedValue({ ok: true, value: { ...b, steps: { ...b.steps, real1: { ...t.store.state().steps.tmp1!, id: 'real1', updatedAt: T2 } } } });
-    expect(await saveBoard(t.studio, t.store, t.output, ghosts)).toBe('saved');
+    expect(await saveBoard(t.acto, t.store, t.output, ghosts)).toBe('saved');
     expect(ghosts.ghosts()).toEqual([]);
     expect(seen).toEqual([]);
   });
 
   it('with nothing changed says "Nothing to push" and sends nothing', async () => {
     const t = setup();
-    expect(await saveBoard(t.studio, t.store, t.output)).toBe('nothing');
+    expect(await saveBoard(t.acto, t.store, t.output)).toBe('nothing');
     expect(texts(t.output)).toEqual(['Nothing to push']);
     expect(t.api.applyModel).not.toHaveBeenCalled();
   });
@@ -62,7 +62,7 @@ describe('saveBoard', () => {
     const b = board();
     const fresh = { ...b, workflows: { ...b.workflows, daily: { ...b.workflows.daily!, name: 'daily-2', updatedAt: T2 } } };
     vi.mocked(loadBoard).mockResolvedValue({ ok: true, value: fresh });
-    expect(await saveBoard(t.studio, t.store, t.output)).toBe('saved');
+    expect(await saveBoard(t.acto, t.store, t.output)).toBe('saved');
     const sent = (t.api.applyModel.mock.calls as unknown as unknown[][])[0]![0] as { op: string; table: string; id: string }[];
     expect(sent.map((c) => `${c.op} ${c.table} ${c.id}`)).toEqual(['update workflows daily']);
     expect(t.store.base()).toBe(fresh);
@@ -76,7 +76,7 @@ describe('saveBoard', () => {
     const before = t.store.state();
     t.api.applyModel.mockResolvedValue({ ok: true, value: { ok: false, applied: false, made: {},
       results: [{ index: 0, op: 'update', table: 'steps', id: 'fetch', ok: false, status: 422, problem: { title: 'Invalid', errors: { Name: ['too long', 'odd'] } } }] } } as never);
-    expect(await saveBoard(t.studio, t.store, t.output)).toBe('refused');
+    expect(await saveBoard(t.acto, t.store, t.output)).toBe('refused');
     expect(t.store.state()).toBe(before);
     expect(t.store.failures().get('step:fetch')).toBe('step fetch-2: too long; odd');
     // the board keeps the short text; Output names the row by kind, name, version and id, with the fix, for the chat [user, 2026-12-01]
@@ -91,7 +91,7 @@ describe('saveBoard', () => {
     t.api.applyModel.mockResolvedValue({ ok: true, value: { ok: false, applied: false, made: {}, results: [
       { index: 0, op: 'update', table: 'caches', id: 'c1', ok: false, status: 409, problem: { title: 'Conflict', detail: 'Unique constraint violation: root already exists.' } },
     ] } } as never);
-    await saveBoard(t.studio, t.store, t.output);
+    await saveBoard(t.acto, t.store, t.output);
     expect(texts(t.output)).toContain('Push refused · cache c1 1.0.0 [id c1] — Unique constraint violation: root already exists. Fix: correct what the reason names, then push');
     expect(texts(t.output).some((x) => x.includes('changed elsewhere'))).toBe(false);
     expect(t.store.failures().has('cache:c1')).toBe(true);
@@ -104,7 +104,7 @@ describe('saveBoard', () => {
     t.api.applyModel.mockResolvedValue({ ok: true, value: { ok: false, applied: false, made: {}, results: [
       { index: 0, op: 'update', table: 'workflows', id: 'daily', ok: false, status: 409, problem: { detail: 'stale', code: 'stale' } },
     ] } } as never);
-    await saveBoard(t.studio, t.store, t.output);
+    await saveBoard(t.acto, t.store, t.output);
     expect(texts(t.output)).toContain('Push refused · workflow daily-2 1.0.0 [id daily] — changed elsewhere since the board read it. Fix: take the stored version (your change to it is dropped), then push');
     expect(t.store.failures().get('workflow:daily')).toBe('daily-2 changed elsewhere — Take stored drops your change to it');
     expect(t.store.failures().has('workflow:daily')).toBe(true);
@@ -115,7 +115,7 @@ describe('saveBoard', () => {
     rename(t.store, 'daily', 'daily-2');
     t.store.edit((b) => ({ ...b, steps: { ...b.steps, expand: { ...b.steps.expand!, nextStepIds: ['fetch'] } } }));
     vi.mocked(loadBoard).mockResolvedValue({ ok: true, value: board() });
-    expect(await saveBoard(t.studio, t.store, t.output)).toBe('saved');
+    expect(await saveBoard(t.acto, t.store, t.output)).toBe('saved');
     expect(t.api.applyModel).toHaveBeenCalledTimes(1);
     expect(t.api.validateWorkflow).not.toHaveBeenCalled();
     const pub = t.api.publishDiagram.mock.calls as unknown as [string, string][];
@@ -127,7 +127,7 @@ describe('saveBoard', () => {
     const t = setup();
     t.store.edit((b) => ({ ...b, steps: { ...b.steps, fetch: { ...b.steps.fetch!, name: 'fetch-2' } } }));
     vi.mocked(loadBoard).mockResolvedValue({ ok: true, value: board() });
-    await saveBoard(t.studio, t.store, t.output);
+    await saveBoard(t.acto, t.store, t.output);
     expect(t.api.publishDiagram.mock.calls.map((c) => (c as unknown[])[0]).sort()).toEqual(['daily', 'hourly']);
   });
 
@@ -137,7 +137,7 @@ describe('saveBoard', () => {
       workflows: { ...b.workflows, daily: { ...b.workflows.daily!, entryStepIds: ['fetch', 'new1'] } } }));
     t.api.applyModel.mockResolvedValue({ ok: true, value: { ok: true, applied: true, results: [], made: { new1: 'g-1' } } });
     vi.mocked(loadBoard).mockResolvedValue({ ok: false, error: { kind: 'network', message: 'down' } });
-    expect(await saveBoard(t.studio, t.store, t.output)).toBe('saved');
+    expect(await saveBoard(t.acto, t.store, t.output)).toBe('saved');
     const s = t.store.state();
     expect(s.steps['g-1']?.name).toBe('new-step');
     expect(s.steps.new1).toBeUndefined();
@@ -153,7 +153,7 @@ describe('saveBoard', () => {
     t.store.edit((b) => setEntryCron(b, 'daily', 'tmp-1', '*/10 * * * * *'));
     t.api.applyModel.mockResolvedValue({ ok: true, value: { ok: true, applied: true, results: [], made: { 'tmp-1': 'real-1' } } });
     vi.mocked(loadBoard).mockResolvedValue({ ok: false, error: { kind: 'network', message: 'down' } });
-    expect(await saveBoard(t.studio, t.store, t.output)).toBe('saved');
+    expect(await saveBoard(t.acto, t.store, t.output)).toBe('saved');
     expect(t.store.state().workflows.daily!.entryCrons).toEqual({ 'real-1': '*/10 * * * * *' });
     const sent = (t.api.applyModel.mock.calls as unknown as unknown[][])[0]![0] as { table: string; id: string; row: { entryCrons?: unknown } }[];
     expect(sent.find((c) => c.table === 'workflows' && c.id === 'daily')!.row.entryCrons).toEqual({ 'tmp-1': '*/10 * * * * *' });
@@ -163,7 +163,7 @@ describe('saveBoard', () => {
     const t = setup();
     rename(t.store, 'daily', 'daily-2');
     t.api.applyModel.mockRejectedValue(new Error('boom'));
-    await expect(saveBoard(t.studio, t.store, t.output)).rejects.toThrow('boom');
+    await expect(saveBoard(t.acto, t.store, t.output)).rejects.toThrow('boom');
     expect(t.store.saving()).toBe(false);
   });
 
@@ -176,7 +176,7 @@ describe('saveBoard', () => {
       vi.mocked(loadBoard).mockResolvedValueOnce({ ok: true, value: board() });
       store.edit((b) => ({ ...b, caches: { ...b.caches, n1: { ...b.caches.c1!, id: 'n1', name: 'new-cache-1', root: 'n', updatedAt: null } } }));
       const applyModel = vi.fn(async () => ({ ok: false as const, error }));
-      const api = { applyModel, validateModel: vi.fn(async () => ({ ok: true as const, value: { ok: true, results: [] } })) } as unknown as StudioApi;
+      const api = { applyModel, validateModel: vi.fn(async () => ({ ok: true as const, value: { ok: true, results: [] } })) } as unknown as ActoApi;
       const first = await saveBoard(api, store, output);
       return { output, session, store, api, applyModel, first };
     };
@@ -216,7 +216,7 @@ describe('saveBoard', () => {
     it('over 30,000,000 bytes: nothing is sent, the exact refusal is logged, the edits stay and Save is not blocked', async () => {
       const t = withItems(31);
       const before = t.store.state();
-      expect(await saveBoard(t.studio, t.store, t.output)).toBe('refused');
+      expect(await saveBoard(t.acto, t.store, t.output)).toBe('refused');
       expect(t.api.applyModel).not.toHaveBeenCalled();
       const line = t.output.lines().at(-1)!;
       expect(line.level).toBe('error');
@@ -229,7 +229,7 @@ describe('saveBoard', () => {
     it('just under the limit: the apply is made', async () => {
       const t = withItems(29);
       vi.mocked(loadBoard).mockResolvedValue({ ok: true, value: board() });
-      await saveBoard(t.studio, t.store, t.output);
+      await saveBoard(t.acto, t.store, t.output);
       expect(t.api.applyModel).toHaveBeenCalledTimes(1);
     });
   });
@@ -238,7 +238,7 @@ describe('saveBoard', () => {
     const t = setup();
     rename(t.store, 'daily', 'daily-2');
     t.store.setSaving(true);
-    expect(await saveBoard(t.studio, t.store, t.output)).toBe('refused');
+    expect(await saveBoard(t.acto, t.store, t.output)).toBe('refused');
     expect(t.api.applyModel).not.toHaveBeenCalled();
     expect(t.output.lines().at(-1)).toMatchObject({ level: 'warn', text: 'Saving — wait for it to finish' });
   });
@@ -249,10 +249,10 @@ describe('takeStored after a refusal on stale rows', () => {
     const t = setup();
     t.store.edit((b) => ({ ...b, caches: { ...b.caches, c1: { ...b.caches.c1!, root: 'mine' } } }));
     t.api.applyModel.mockResolvedValue({ ok: true, value: { ok: false, applied: false, made: {}, results: [{ index: 0, op: 'update', table: 'caches', id: 'c1', ok: false, status: 409, problem: { code: 'stale' } }] } } as never);
-    await saveBoard(t.studio, t.store, t.output);
+    await saveBoard(t.acto, t.store, t.output);
     const b = board();
     vi.mocked(loadBoard).mockResolvedValue({ ok: true, value: { ...b, caches: { ...b.caches, c1: { ...b.caches.c1!, root: 'theirs', updatedAt: T2 } } } });
-    await takeStored(t.studio, t.store, t.output);
+    await takeStored(t.acto, t.store, t.output);
     expect(texts(t.output).at(-1)).toBe('Took the stored c1 — your changes to it are dropped (Undo brings them back)');
   });
 
@@ -261,11 +261,11 @@ describe('takeStored after a refusal on stale rows', () => {
     t.store.edit((b) => ({ ...b, caches: { ...b.caches, c1: { ...b.caches.c1!, root: 'mine' } } }));
     t.store.edit((b) => setItem(b, 'c1', 'k1', 'v'));
     t.api.applyModel.mockResolvedValue({ ok: true, value: { ok: false, applied: false, made: {}, results: [{ index: 0, op: 'update', table: 'caches', id: 'c1', ok: false, status: 409, problem: { code: 'stale' } }] } } as never);
-    await saveBoard(t.studio, t.store, t.output);
+    await saveBoard(t.acto, t.store, t.output);
     const b = board();
     const stored = { ...b.caches.c1!, root: 'theirs', updatedAt: T2 };
     vi.mocked(loadBoard).mockResolvedValue({ ok: true, value: { ...b, caches: { ...b.caches, c1: stored } } });
-    await takeStored(t.studio, t.store, t.output);
+    await takeStored(t.acto, t.store, t.output);
     expect(t.store.base().caches.c1).toEqual(stored);
     expect(t.store.state().caches.c1).toEqual({ ...stored, itemEdits: { set: { k1: 'v' }, removed: [] } });
     expect(texts(t.output).at(-1)).toBe('Took the stored c1 — your field changes are dropped, your item edits are kept (Undo brings them back)');
@@ -279,13 +279,13 @@ describe('takeStored after a refusal on stale rows', () => {
     rename(t.store, 'daily', 'daily-2');
     rename(t.store, 'hourly', 'hourly-2');
     refuse(t, [{ index: 0, op: 'update', table: 'workflows', id: 'daily', ok: false, status: 409, problem: { detail: 'stale', code: 'stale' } }]);
-    await saveBoard(t.studio, t.store, t.output);
+    await saveBoard(t.acto, t.store, t.output);
     expect(t.store.stale()).toEqual([{ table: 'workflows', id: 'daily' }]);
 
     const b = board();
     const stored = { ...b.workflows.daily!, name: 'daily-elsewhere', updatedAt: T2 };
     vi.mocked(loadBoard).mockResolvedValue({ ok: true, value: { ...b, workflows: { ...b.workflows, daily: stored } } });
-    await takeStored(t.studio, t.store, t.output);
+    await takeStored(t.acto, t.store, t.output);
 
     expect(t.store.base().workflows.daily).toEqual(stored);
     expect(t.store.state().workflows.daily).toEqual(stored);
@@ -304,13 +304,13 @@ describe('takeStored after a refusal on stale rows', () => {
     const t = setup();
     t.store.edit((b) => ({ ...b, steps: { ...b.steps, fetch: { ...b.steps.fetch!, name: 'fetch-2' } } }));
     refuse(t, [{ index: 0, op: 'update', table: 'steps', id: 'fetch', ok: false, status: 404, problem: { title: 'Not Found' } }]);
-    await saveBoard(t.studio, t.store, t.output);
+    await saveBoard(t.acto, t.store, t.output);
     expect(texts(t.output)).toContain('Push refused · step fetch-2 1.0.0 [id fetch] — it is gone from BaseAPI. Fix: take the stored version (your change to it is dropped), then push');
     const b = board();
     const steps = { ...b.steps };
     delete steps.fetch;
     vi.mocked(loadBoard).mockResolvedValue({ ok: true, value: { ...b, steps } });
-    await takeStored(t.studio, t.store, t.output);
+    await takeStored(t.acto, t.store, t.output);
     expect(t.store.base().steps.fetch).toBeUndefined();
     expect(t.store.state().steps.fetch).toBeUndefined();
   });
@@ -319,15 +319,15 @@ describe('takeStored after a refusal on stale rows', () => {
     const t = setup();
     rename(t.store, 'daily', 'daily-2');
     refuse(t, [{ index: 0, op: 'update', table: 'workflows', id: 'daily', ok: false, status: 422, problem: { detail: 'bad' } }]);
-    await saveBoard(t.studio, t.store, t.output);
+    await saveBoard(t.acto, t.store, t.output);
     expect(t.store.stale()).toEqual([]);
 
     refuse(t, [{ index: 0, op: 'update', table: 'workflows', id: 'daily', ok: false, status: 409, problem: { detail: 'stale', code: 'stale' } }]);
     vi.mocked(loadBoard).mockResolvedValueOnce({ ok: true, value: board() });
-    await saveBoard(t.studio, t.store, t.output);
+    await saveBoard(t.acto, t.store, t.output);
     const before = t.store.state();
     vi.mocked(loadBoard).mockResolvedValue({ ok: false, error: { kind: 'network', status: 0 } } as never);
-    await takeStored(t.studio, t.store, t.output);
+    await takeStored(t.acto, t.store, t.output);
     expect(t.store.state()).toBe(before);
     expect(t.store.stale()).toHaveLength(1);
     expect(t.store.saving()).toBe(false);
@@ -354,7 +354,7 @@ describe('item reports and warnings', () => {
       { index: 0, op: 'append', table: 'cache_items', id: 'c1', ok: true, status: 200, report: { ...rep, added: 1, overwritten: 1, repeatedInBatch: 1 } },
       { index: 1, op: 'remove', table: 'cache_items', id: 'c1', ok: true, status: 200, report: { ...rem, removed: 1, repeatedInBatch: 1 } },
     ]);
-    await saveBoard(t.studio, t.store, t.output);
+    await saveBoard(t.acto, t.store, t.output);
     expect(t.output.lines().filter((l) => l.level === 'ok').map((l) => l.text)).toContain('c1: 1 added, 1 overwritten, 1 removed, 2 repeated');
   });
 
@@ -362,7 +362,7 @@ describe('item reports and warnings', () => {
     const t = setup();
     t.store.edit((b) => setItem(b, 'c1', 'k1', 'v'));
     applied(t, {}, [{ index: 0, op: 'append', table: 'cache_items', id: 'c1', ok: true, status: 200, report: { ...rep, added: 1 } }]);
-    await saveBoard(t.studio, t.store, t.output);
+    await saveBoard(t.acto, t.store, t.output);
     expect(texts(t.output)).toContain('c1: 1 added, 0 overwritten, 0 removed');
   });
 
@@ -370,7 +370,7 @@ describe('item reports and warnings', () => {
     const t = setup();
     rename(t.store, 'daily', 'daily-2');
     applied(t, { warnings: ['could not refresh workflow daily'] });
-    await saveBoard(t.studio, t.store, t.output);
+    await saveBoard(t.acto, t.store, t.output);
     expect(t.output.lines()).toContainEqual(expect.objectContaining({ level: 'warn', text: 'could not refresh workflow daily' }));
   });
 
@@ -383,7 +383,7 @@ describe('item reports and warnings', () => {
     t.api.applyModel.mockResolvedValue({ ok: true, value: { ok: false, applied: false, made: {}, results: [
       { index: 0, op: 'append', table: 'cache_items', id: 'c1', ok: false, status, problem },
     ] } } as never);
-    await saveBoard(t.studio, t.store, t.output);
+    await saveBoard(t.acto, t.store, t.output);
     expect([...t.store.failures().keys()]).toEqual(['cache:c1']);
     expect(texts(t.output)).toContain(text);
     expect(t.store.stale()).toEqual([]);
@@ -395,7 +395,7 @@ describe('item reports and warnings', () => {
     t.store.edit((b) => setItem(b, 'tmp1', 'k', 'v'));
     const name = t.store.state().caches.tmp1!.name;
     applied(t, { made: { tmp1: 'real1' } }, [{ index: 1, op: 'append', table: 'cache_items', id: 'tmp1', ok: true, status: 200, report: { ...rep, added: 1 } }]);
-    await saveBoard(t.studio, t.store, t.output);
+    await saveBoard(t.acto, t.store, t.output);
     expect(texts(t.output)).toContain(`${name}: 1 added, 0 overwritten, 0 removed`);
   });
 });
@@ -413,7 +413,7 @@ describe('Pull and Push: fetch, merge, dry run, apply [user, 2026-12-01: the git
   it('push brings in what changed elsewhere first and sends only my change, against the fresh stamp', async () => {
     const t = elsewhere((b) => { b.workflows.daily = { ...b.workflows.daily!, description: 'theirs', updatedAt: T2 }; });
     rename(t.store, 'daily', 'mine');
-    expect(await saveBoard(t.studio, t.store, t.output)).toBe('saved');
+    expect(await saveBoard(t.acto, t.store, t.output)).toBe('saved');
     const sent = (t.api.applyModel.mock.calls as unknown as unknown[][])[0]![0] as { id: string; row: { name: string; description: string }; updatedAt: string }[];
     expect(sent).toHaveLength(1);
     expect(sent[0]).toMatchObject({ id: 'daily', updatedAt: T2, row: { name: 'mine', description: 'theirs' } });
@@ -423,7 +423,7 @@ describe('Pull and Push: fetch, merge, dry run, apply [user, 2026-12-01: the git
   it('a conflict stops the push before anything is sent, names the field theirs and mine, and offers both ways out', async () => {
     const t = elsewhere((b) => { b.workflows.daily = { ...b.workflows.daily!, name: 'theirs', updatedAt: T2 }; });
     rename(t.store, 'daily', 'mine');
-    expect(await saveBoard(t.studio, t.store, t.output)).toBe('refused');
+    expect(await saveBoard(t.acto, t.store, t.output)).toBe('refused');
     expect(t.api.applyModel).not.toHaveBeenCalled();
     expect(t.api.validateModel).not.toHaveBeenCalled();
     expect(texts(t.output)).toContain('Push refused · workflow mine 1.0.0 [id daily] — changed elsewhere in the same field: name is "theirs" there, "mine" here. Fix: take the stored version of those fields, or keep yours (it overwrites theirs), then push');
@@ -433,10 +433,10 @@ describe('Pull and Push: fetch, merge, dry run, apply [user, 2026-12-01: the git
   it('Keep mine, then push: mine overwrites theirs with the fresh stamp', async () => {
     const t = elsewhere((b) => { b.workflows.daily = { ...b.workflows.daily!, name: 'theirs', updatedAt: T2 }; });
     rename(t.store, 'daily', 'mine');
-    await saveBoard(t.studio, t.store, t.output);
-    await keepMine(t.studio, t.store, t.output);
+    await saveBoard(t.acto, t.store, t.output);
+    await keepMine(t.acto, t.store, t.output);
     expect(t.store.stale()).toEqual([]);
-    expect(await saveBoard(t.studio, t.store, t.output)).toBe('saved');
+    expect(await saveBoard(t.acto, t.store, t.output)).toBe('saved');
     const sent = (t.api.applyModel.mock.calls as unknown as unknown[][])[0]![0] as { row: { name: string }; updatedAt: string }[];
     expect(sent[0]).toMatchObject({ updatedAt: T2, row: { name: 'mine' } });
   });
@@ -444,8 +444,8 @@ describe('Pull and Push: fetch, merge, dry run, apply [user, 2026-12-01: the git
   it('Take stored on a field conflict takes theirs on that field only; my other change to the row stays', async () => {
     const t = elsewhere((b) => { b.workflows.daily = { ...b.workflows.daily!, name: 'theirs', updatedAt: T2 }; });
     t.store.edit((b) => ({ ...b, workflows: { ...b.workflows, daily: { ...b.workflows.daily!, name: 'mine', description: 'my note' } } }));
-    await saveBoard(t.studio, t.store, t.output);
-    await takeStored(t.studio, t.store, t.output);
+    await saveBoard(t.acto, t.store, t.output);
+    await takeStored(t.acto, t.store, t.output);
     expect(t.store.state().workflows.daily).toMatchObject({ name: 'theirs', description: 'my note' });
     expect(t.store.stale()).toEqual([]);
   });
@@ -454,7 +454,7 @@ describe('Pull and Push: fetch, merge, dry run, apply [user, 2026-12-01: the git
     const t = setup();
     rename(t.store, 'daily', 'dup');
     t.api.validateModel.mockResolvedValue({ ok: true, value: { ok: false, results: [{ index: 0, op: 'update', table: 'workflows', id: 'daily', ok: false, status: 409, problem: { detail: 'a workflow named dup 1.0.0 exists' } }] } } as never);
-    expect(await saveBoard(t.studio, t.store, t.output)).toBe('refused');
+    expect(await saveBoard(t.acto, t.store, t.output)).toBe('refused');
     expect(t.api.applyModel).not.toHaveBeenCalled();
     expect(texts(t.output)).toContain('Push would be refused · workflow dup 1.0.0 [id daily] — a workflow named dup 1.0.0 exists. Fix: correct what the reason names, then push');
     expect([...t.store.failures().keys()]).toEqual(['workflow:daily']);
@@ -462,10 +462,10 @@ describe('Pull and Push: fetch, merge, dry run, apply [user, 2026-12-01: the git
 
   it('pull stores nothing: clean, nothing to push, or the dry run refusals', async () => {
     const t = setup();
-    expect(await pullBoard(t.studio, t.store, t.output)).toBe('nothing');
+    expect(await pullBoard(t.acto, t.store, t.output)).toBe('nothing');
     vi.mocked(loadBoard).mockResolvedValue({ ok: true, value: board() });
     rename(t.store, 'daily', 'mine');
-    expect(await pullBoard(t.studio, t.store, t.output)).toBe('clean');
+    expect(await pullBoard(t.acto, t.store, t.output)).toBe('clean');
     expect(t.api.validateModel).toHaveBeenCalledTimes(1);
     expect(t.api.applyModel).not.toHaveBeenCalled();
   });

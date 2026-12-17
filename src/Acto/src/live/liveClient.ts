@@ -1,4 +1,4 @@
-import type { ApiResult, StudioApi } from '../api/client';
+import type { ApiResult, ActoApi } from '../api/client';
 import { INITIAL_LIVE, liveReduce, processorsOf, runningOf, type Connection, type HubSnapshot, type LiveEvent, type LiveState, type WorkflowChange } from './liveState';
 
 /** The part of a SignalR `HubConnection` the client uses (tests pass a fake). */
@@ -95,8 +95,8 @@ const network = (e: unknown): ApiResult<unknown> => ({ ok: false, error: { kind:
  * poll answer that lands once connected is dropped, and the next snapshot replaces what polls said.
  */
 export function createLiveStore({ api, hub, timers = BROWSER_TIMERS, pollMs = POLL_MS }: {
-  api: Pick<StudioApi, 'listLive' | 'listLiveness'>;
-  /** Null: no hub (the studio polls only). */
+  api: Pick<ActoApi, 'listLive' | 'listLiveness'>;
+  /** Null: no hub (Acto polls only). */
   hub: HubFactory | null;
   timers?: Timers;
   pollMs?: number;
