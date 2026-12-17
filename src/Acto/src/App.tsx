@@ -5,7 +5,8 @@ import { Board, type BoardCenter, type BoardFocus } from './board/Board';
 import type { ConnectionKind } from './board/connect';
 import { loadBoard } from './board/loadBoard';
 import type { ToolbarActions } from './board/nodes/boardContext';
-import { deletePicks, deleteRefusal, livePicks } from './board/picks';
+import { deletePicks, deleteRefusal, heldByBase, livePicks, pickKey, removeQuestion } from './board/picks';
+import { removeNow } from './design/removeNow';
 import { placeMissing, settledPlaces } from './board/placement';
 import { nudgeBlocked, occupied, rectAt } from './board/occupied';
 import { pushAside } from './board/overlap';
@@ -412,8 +413,21 @@ export function App(props: AppProps) {
     if (items.length === 0) return;
     store.editOrRefuse((b) => restoreGhosts(b, store.base(), withTheirWires(b, items, ghostStore.ghosts()), ghostStore.get));
   }, [store, ghostStore]);
-  /** Remove: the ghosts leave the board for this page session; BaseAPI is not touched and it is no undo step. */
+  /** Dismiss (was Remove): the ghosts leave the board for this page session; BaseAPI is not touched and it is no undo step. */
   const removeGhosts = useCallback((keys: string[]) => ghostStore.remove(keys), [ghostStore]);
+
+  /**
+   * Remove [user, 2026-12-17]: the toolbar's (a pick's key) or the selection bar's (`bar`) question, waiting for its confirm.
+   * Any change of the picks takes it away.
+   */
+  const [confirmKey, setConfirmKey] = useState<string | null>(null);
+  const picksKey = sel.picks.map(pickKey).join('|');
+  useEffect(() => { setConfirmKey(null); }, [picksKey]);
+  const removePicksNow = useCallback(async (picks: readonly Pick[]) => {
+    setConfirmKey(null);
+    const done = await removeNow(api, store, output, ghostStore, picks, (wf) => statusOf(live.getState(), wf));
+    if (done === 'removed') setSelection({ workflows: selRef.current.workflows, picks: [] });
+  }, [api, store, output, ghostStore, live, setSelection]);
 
   const run = useCallback((wf: Id, op: 'start' | 'stop') => { void runWorkflow(api, store, output, live, wf, op); }, [api, store, output, live]);
   const toolbar = useMemo<ToolbarActions>(() => (p) => toolbarFor(p, {
@@ -427,18 +441,26 @@ export function App(props: AppProps) {
     remove: (x) => removePicks([x]),
     restore, removeGhosts,
     schemaState: (id) => schemaStates(store.state())[id] ?? 'orphan',
-  }), [sel.picks, live, run, copyItems, removePicks, restore, removeGhosts, store, pendingRuns]);
+    held: (x) => heldByBase(x, store.base()),
+    question: (x) => (confirmKey === pickKey(x) ? removeQuestion([x], store.base()) : null),
+    askRemove: (x) => setConfirmKey(pickKey(x)),
+    removeNow: (x) => { void removePicksNow([x]); },
+    cancelRemove: () => setConfirmKey(null),
+  }), [sel.picks, live, run, copyItems, removePicks, restore, removeGhosts, store, pendingRuns, confirmKey, removePicksNow]);
 
-  const bar = barOf(sel.picks, store.state());
+  const bar = barOf(sel.picks, store.state(), store.base());
   const ghostKeys = () => selRef.current.picks.flatMap((p) => (p.kind === 'ghost' ? [p.key] : []));
   const triangleIds = () => selRef.current.picks.flatMap((p) => (p.kind === 'workflow' ? [p.id] : []));
   const barView = bar && (
     <SelectionBar bar={bar} startDisabled={bar.run && triangleIds().some((id) => !store.base().workflows[id])}
-      pending={triangleIds().map((id) => runPending.get(id)).find((op) => op !== null) ?? null} actions={{
+      pending={triangleIds().map((id) => runPending.get(id)).find((op) => op !== null) ?? null}
+      confirm={confirmKey === 'bar' ? { text: removeQuestion(sel.picks, store.base()), yes: () => { void removePicksNow(selRef.current.picks); }, no: () => setConfirmKey(null) } : null}
+      actions={{
       copy: () => copyItems(selRef.current.picks.flatMap((p) => (p.kind === 'step' || p.kind === 'cache' || p.kind === 'workflow' ? [{ kind: p.kind, id: p.id }] : []))),
       del: () => removePicks(selRef.current.picks),
+      removeNow: () => setConfirmKey('bar'),
       restore: () => restore(ghostKeys()),
-      remove: () => removeGhosts(ghostKeys()),
+      dismiss: () => removeGhosts(ghostKeys()),
       start: () => { for (const wf of triangleIds()) run(wf, 'start'); },
       stop: () => { for (const wf of triangleIds()) run(wf, 'stop'); },
     }} />

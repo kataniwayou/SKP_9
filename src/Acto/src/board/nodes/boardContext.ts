@@ -14,6 +14,8 @@ export interface ToolbarItem {
   busy?: boolean;
   /** A line of text in the bar (a confirm's question), not a button. */
   note?: boolean;
+  /** The button's tooltip (why a Remove is disabled, say). */
+  title?: string;
 }
 
 /**

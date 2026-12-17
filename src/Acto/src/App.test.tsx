@@ -94,7 +94,7 @@ describe('App', () => {
       expect(saveButton()).toHaveAccessibleName('Push');
       expect(saveButton()).toBeDisabled();
       fireEvent.click(card('lonely'));
-      await waitFor(() => expect(toolbarLabels()).toEqual(['Copy', 'Delete']));
+      await waitFor(() => expect(toolbarLabels()).toEqual(['Copy', 'Delete', 'Remove']));
       fireEvent.click(inToolbar().getByRole('button', { name: 'Delete' }));
       await waitFor(() => expect(saveButton()).toHaveAccessibleName('Push · 1'));
       expect(saveButton()).toBeEnabled();
@@ -129,7 +129,7 @@ describe('App', () => {
       renderApp();
       await loaded();
       fireEvent.click(card('expand'));
-      await waitFor(() => expect(toolbarLabels()).toEqual(['Copy', 'Delete']));
+      await waitFor(() => expect(toolbarLabels()).toEqual(['Copy', 'Delete', 'Remove']));
       fireEvent.click(inToolbar().getByRole('button', { name: 'Delete' }));
       await waitFor(() => expect(steps()).toBe(2));
       expect(document.querySelector('[data-id="wire:fetch:expand"]')).toBeNull();
@@ -143,9 +143,9 @@ describe('App', () => {
       renderApp();
       await loaded();
       fireEvent.click(screen.getByText('c1', { selector: '.cache-nm' }));
-      await waitFor(() => expect(toolbarLabels()).toEqual(['Copy', 'Delete']));
+      await waitFor(() => expect(toolbarLabels()).toEqual(['Copy', 'Delete', 'Remove']));
       fireEvent.click(triangle('daily'));
-      await waitFor(() => expect(toolbarLabels()).toEqual(['▶ Start', 'Copy', 'Delete']));
+      await waitFor(() => expect(toolbarLabels()).toEqual(['▶ Start', 'Copy', 'Delete', 'Remove']));
     });
 
     it('a triangle Delete makes it a ghost: nothing is sent, Save counts it, Undo brings it back [user, 2026-11-23]', async () => {
@@ -187,7 +187,7 @@ describe('App', () => {
       const first = renderApp(boardApi(), { storage });
       await loaded();
       fireEvent.click(card('lonely'));
-      await waitFor(() => expect(toolbarLabels()).toEqual(['Copy', 'Delete']));
+      await waitFor(() => expect(toolbarLabels()).toEqual(['Copy', 'Delete', 'Remove']));
       fireEvent.click(inToolbar().getByRole('button', { name: 'Delete' }));
       await waitFor(() => expect(ghost('step:lonely')).not.toBeNull());
       first.unmount();
@@ -207,7 +207,7 @@ describe('App', () => {
       fireEvent.click(screen.getByText('c1', { selector: '.cache-nm' }), { ctrlKey: true });
       const bar = await screen.findByRole('toolbar', { name: 'selection actions' });
       expect(within(bar).getByText('2 SELECTED')).toBeInTheDocument();
-      expect(within(bar).getAllByRole('button').map((b) => b.textContent)).toEqual(['Copy', 'Delete']);
+      expect(within(bar).getAllByRole('button').map((b) => b.textContent)).toEqual(['Copy', 'Delete', 'Remove']);
       fireEvent.click(within(bar).getByText('Delete'));
       await waitFor(() => expect(steps()).toBe(2));
       expect(screen.queryByTestId('rf__node-ca:c1')).toBeNull();
@@ -236,12 +236,12 @@ describe('App', () => {
       renderApp();
       await loaded();
       fireEvent.click(card('lonely'));
-      await waitFor(() => expect(toolbarLabels()).toEqual(['Copy', 'Delete']));
+      await waitFor(() => expect(toolbarLabels()).toEqual(['Copy', 'Delete', 'Remove']));
       fireEvent.click(inToolbar().getByRole('button', { name: 'Delete' }));
       await waitFor(() => expect(ghost('step:lonely')).not.toBeNull());
       expect(saveButton()).toHaveAccessibleName('Push · 1');
       fireEvent.click(ghost('step:lonely')!);
-      await waitFor(() => expect(toolbarLabels()).toEqual(['Restore', 'Remove']));
+      await waitFor(() => expect(toolbarLabels()).toEqual(['Restore', 'Dismiss']));
       fireEvent.click(inToolbar().getByRole('button', { name: 'Restore' }));
       await waitFor(() => expect(screen.getByTestId('rf__node-st:lonely')).toBeInTheDocument());
       expect(ghost('step:lonely')).toBeNull();
@@ -257,12 +257,12 @@ describe('App', () => {
       renderApp();
       await loaded();
       fireEvent.click(card('lonely'));
-      await waitFor(() => expect(toolbarLabels()).toEqual(['Copy', 'Delete']));
+      await waitFor(() => expect(toolbarLabels()).toEqual(['Copy', 'Delete', 'Remove']));
       fireEvent.click(inToolbar().getByRole('button', { name: 'Delete' }));
       await waitFor(() => expect(ghost('step:lonely')).not.toBeNull());
       fireEvent.click(ghost('step:lonely')!);
-      await waitFor(() => expect(toolbarLabels()).toEqual(['Restore', 'Remove']));
-      fireEvent.click(inToolbar().getByRole('button', { name: 'Remove' }));
+      await waitFor(() => expect(toolbarLabels()).toEqual(['Restore', 'Dismiss']));
+      fireEvent.click(inToolbar().getByRole('button', { name: 'Dismiss' }));
       await waitFor(() => expect(ghost('step:lonely')).toBeNull());
       expect(document.querySelector('.toolbar')).toBeNull();
       expect(saveButton()).toHaveAccessibleName('Push · 1');
@@ -276,13 +276,13 @@ describe('App', () => {
       renderApp();
       await loaded();
       fireEvent.click(card('expand'));
-      await waitFor(() => expect(toolbarLabels()).toEqual(['Copy', 'Delete']));
+      await waitFor(() => expect(toolbarLabels()).toEqual(['Copy', 'Delete', 'Remove']));
       fireEvent.click(inToolbar().getByRole('button', { name: 'Delete' }));
       await waitFor(() => expect(ghost('step:expand')).not.toBeNull());
       const wire = document.querySelector('[data-id="ghost:wire:fetch:expand"]') as HTMLElement;
       expect(wire).not.toBeNull();
       fireEvent.click(wire);
-      await waitFor(() => expect(toolbarLabels()).toEqual(['Restore', 'Remove']));
+      await waitFor(() => expect(toolbarLabels()).toEqual(['Restore', 'Dismiss']));
       fireEvent.click(inToolbar().getByRole('button', { name: 'Restore' }));
       expect(await screen.findByText('restore expand first')).toBeInTheDocument();
       expect(document.querySelector('[data-id="wire:fetch:expand"]')).toBeNull();
@@ -299,7 +299,7 @@ describe('App', () => {
       fireEvent.click(ghost('step:lonely')!);
       fireEvent.click(ghost('cache:c1')!, { ctrlKey: true });
       const bar2 = await screen.findByRole('toolbar', { name: 'selection actions' });
-      expect(within(bar2).getAllByRole('button').map((b) => b.textContent)).toEqual(['Restore', 'Remove']);
+      expect(within(bar2).getAllByRole('button').map((b) => b.textContent)).toEqual(['Restore', 'Dismiss']);
       fireEvent.click(within(bar2).getByText('Restore'));
       await waitFor(() => expect(screen.getByTestId('rf__node-st:lonely')).toBeInTheDocument());
       expect(screen.getByTestId('rf__node-ca:c1')).toBeInTheDocument();
@@ -336,7 +336,7 @@ describe('App', () => {
       await loaded();
       act(() => live.known([]));
       const bar = await pickBoth();
-      expect(within(bar).getAllByRole('button').map((b) => b.textContent)).toEqual(['▶ Start', '■ Stop', 'Copy', 'Delete']);
+      expect(within(bar).getAllByRole('button').map((b) => b.textContent)).toEqual(['▶ Start', '■ Stop', 'Copy', 'Delete', 'Remove']);
       fireEvent.click(within(bar).getByText('▶ Start'));
       await waitFor(() => expect(api.startWorkflow).toHaveBeenCalledTimes(2));
       expect(api.startWorkflow).toHaveBeenCalledWith('daily');
@@ -376,7 +376,7 @@ describe('App', () => {
       fireEvent.click(triangle('daily'));
       fireEvent.click(card('lonely'), { ctrlKey: true });
       const bar = await screen.findByRole('toolbar', { name: 'selection actions' });
-      expect(within(bar).getAllByRole('button').map((b) => b.textContent)).toEqual(['Copy', 'Delete']);
+      expect(within(bar).getAllByRole('button').map((b) => b.textContent)).toEqual(['Copy', 'Delete', 'Remove']);
       fireEvent.click(within(bar).getByText('Delete'));
       expect(await screen.findByText('daily is running — stop it first')).toBeInTheDocument();
       expect(screen.getByTestId('rf__node-st:lonely')).toBeInTheDocument();
@@ -409,7 +409,7 @@ describe('App', () => {
       renderApp(boardApi(), { session });
       await loaded();
       fireEvent.click(card('fetch-orders'));
-      await waitFor(() => expect(toolbarLabels()).toEqual(['Copy', 'Delete']));
+      await waitFor(() => expect(toolbarLabels()).toEqual(['Copy', 'Delete', 'Remove']));
       fireEvent.click(inToolbar().getByRole('button', { name: 'Copy' }));
       expect(await screen.findByText('Copied 1 step')).toBeInTheDocument();
       fireEvent.keyDown(document.body, { key: 'v', ctrlKey: true });
@@ -721,7 +721,7 @@ describe('the list behind Push\'s count [user, 2026-12-13]', () => {
     expect(caret()).toBeDisabled();
     // a delete: one row, shown struck through and not clickable
     fireEvent.click(card('lonely'));
-    await waitFor(() => expect(toolbarLabels()).toEqual(['Copy', 'Delete']));
+    await waitFor(() => expect(toolbarLabels()).toEqual(['Copy', 'Delete', 'Remove']));
     fireEvent.click(inToolbar().getByRole('button', { name: 'Delete' }));
     await waitFor(() => expect(saveButton()).toHaveAccessibleName('Push · 1'));
     fireEvent.click(caret());

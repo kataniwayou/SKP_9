@@ -17,7 +17,7 @@ const st = (id: string): Pick => ({ kind: 'step', id });
 const ca = (id: string): Pick => ({ kind: 'cache', id });
 const gh = (key: string): Pick => ({ kind: 'ghost', key });
 const wf = (id: string): Pick => ({ kind: 'workflow', id });
-const bar = (count: number, over: Partial<Bar> = {}): Bar => ({ count, copy: false, del: false, restore: false, remove: false, run: false, ...over });
+const bar = (count: number, over: Partial<Bar> = {}): Bar => ({ count, copy: false, del: false, removeNow: false, restore: false, dismiss: false, run: false, ...over });
 
 describe('barOf', () => {
   it('is null for fewer than two picks', () => {
@@ -35,7 +35,7 @@ describe('barOf', () => {
     expect(barOf(picks, sb)).toEqual(bar(3, { del: true }));
   });
   it('ghosts alone: Restore and Remove, no Delete', () => {
-    expect(barOf([gh('step:a'), gh('wire:a:b')], sb)).toEqual(bar(2, { restore: true, remove: true }));
+    expect(barOf([gh('step:a'), gh('wire:a:b')], sb)).toEqual(bar(2, { restore: true, dismiss: true }));
   });
   it('a ghost and a step: nothing common', () => {
     expect(barOf([gh('step:a'), st('b')], sb)).toEqual(bar(2));
@@ -51,7 +51,10 @@ describe('barOf', () => {
     expect(barOf([wf('w'), gh('step:a')], sb)).toEqual(bar(2));
   });
   it('two orphans give Delete 2; an orphan and a wired schema give no action; a schema and a step give no action', () => {
-    expect(barOf([sc('o1'), sc('o2')], sb)).toEqual(bar(2, { del: true }));
+    expect(barOf([sc('o1'), sc('o2')], sb)).toEqual(bar(2, { del: true, removeNow: true }));
+    // Remove only when BaseAPI holds every pick [user, 2026-12-17]: against a base without o2, Delete alone
+    const base = { ...sb, schemas: Object.fromEntries(Object.entries(sb.schemas).filter(([id]) => id !== 'o2')) };
+    expect(barOf([sc('o1'), sc('o2')], sb, base)).toEqual(bar(2, { del: true }));
     expect(barOf([sc('o1'), sc('w')], sb)).toEqual(bar(2));
     expect(barOf([sc('o1'), sc('h')], sb)).toEqual(bar(2));
     expect(barOf([sc('o1'), st('s1')], sb)).toEqual(bar(2));

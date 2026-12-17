@@ -68,7 +68,7 @@ describe('LayersMenu', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.getByRole('button', { name: /^Layers/ })).toHaveFocus();
     fireEvent.click(screen.getByRole('button', { name: /^Layers/ }));
-    fireEvent.mouseDown(document.body);
+    fireEvent.pointerDown(document.body);
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
@@ -78,5 +78,15 @@ describe('LayersMenu', () => {
     fireEvent.keyDown(f, { key: 'Escape' });
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     f.remove();
+  });
+
+  it('closes on a press anywhere outside, the board too, whose pane stops the press from bubbling [user, 2026-12-17]', () => {
+    open();
+    const pane = document.createElement('div');
+    document.body.appendChild(pane);
+    for (const t of ['pointerdown', 'mousedown']) pane.addEventListener(t, (e) => e.stopPropagation());
+    fireEvent.pointerDown(pane);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    pane.remove();
   });
 });

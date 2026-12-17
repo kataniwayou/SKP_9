@@ -20,15 +20,17 @@ export function LayersMenu({ layers, available, onChange }: LayersMenuProps) {
 
   useEffect(() => {
     if (!open) return;
-    const down = (e: MouseEvent) => { if (root.current && !root.current.contains(e.target as Node)) setOpen(false); };
+    // a press anywhere outside closes it, caught on the way down as Changes ▾ does: the board's pane stops a bubbling
+    // mousedown, which left the menu open over a board click [user, 2026-12-17]
+    const down = (e: PointerEvent) => { if (root.current && !root.current.contains(e.target as Node)) setOpen(false); };
     // as ShowMenu: Esc closes the open menu and goes no further, unless it belongs to a field or popup outside it
     const key = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || escapeBelongsElsewhere(e.target, root.current)) return;
       e.stopPropagation(); setOpen(false); btn.current?.focus();
     };
-    document.addEventListener('mousedown', down);
+    document.addEventListener('pointerdown', down, true);
     document.addEventListener('keydown', key, true);
-    return () => { document.removeEventListener('mousedown', down); document.removeEventListener('keydown', key, true); };
+    return () => { document.removeEventListener('pointerdown', down, true); document.removeEventListener('keydown', key, true); };
   }, [open]);
 
   // Metrics counts only while it is on in effect: switched on and Prometheus known to be ready [spec §2.3]. The tick is

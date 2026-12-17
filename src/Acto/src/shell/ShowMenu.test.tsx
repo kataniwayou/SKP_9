@@ -61,7 +61,7 @@ describe('ShowMenu', () => {
     expect(screen.getByRole('button', { name: /^Show/ })).toHaveFocus();
     fireEvent.click(screen.getByRole('button', { name: /^Show/ }));
     expect(screen.getByRole('dialog')).toBeInTheDocument();
-    fireEvent.mouseDown(document.body);
+    fireEvent.pointerDown(document.body);
     expect(screen.queryByRole('dialog')).toBeNull();
     // Esc closes it with the focus anywhere, and goes no further
     fireEvent.click(screen.getByRole('button', { name: /^Show/ }));
@@ -205,5 +205,15 @@ describe('ShowMenu', () => {
     document.removeEventListener('keydown', after);
     expect(screen.getByRole('dialog', { name: 'What the board shows' })).toBeInTheDocument();
     expect(after).toHaveBeenCalledTimes(1);
+  });
+
+  it('closes on a press anywhere outside, the board too, whose pane stops the press from bubbling [user, 2026-12-17]', () => {
+    open();
+    const pane = document.createElement('div');
+    document.body.appendChild(pane);
+    for (const t of ['pointerdown', 'mousedown']) pane.addEventListener(t, (e) => e.stopPropagation());
+    fireEvent.pointerDown(pane);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    pane.remove();
   });
 });
