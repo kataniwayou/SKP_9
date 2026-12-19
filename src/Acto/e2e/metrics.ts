@@ -2,7 +2,7 @@ import { expect, type Page, type Response } from '@playwright/test';
 import { childLabels, childTab, inspector, pickStep, stNode, tab } from './helpers';
 import { getJson, type Row } from './stack';
 import type { Oracle } from './prom';
-import { exactNumber, rate } from '../src/metrics/format';
+import { chipNumber, exactNumber, rate } from '../src/metrics/format';
 
 // The Metrics overlay as the specs see it (spec docs/superpowers/specs/2026-12-14-acto-metrics-overlay-design.md): the
 // Metrics tab under Processor and the moment of the app's own board poll. No chip on the board [user, 2026-12-17]: the
@@ -30,6 +30,29 @@ export function arrowFor(o: Oracle): string {
   const growing = o.waiting > 0 && o.trend > 0 && (o.rise === null || o.rise > 0);
   return o.waiting > 0 ? (growing ? ' ↑' : Math.min(o.trend, o.fast) < 0 ? ' ↓' : '') : '';
 }
+
+/** The top bar's sticky metrics [user, 2026-12-17]: the box, one processor's entry, and the entries' order. */
+export const stickyBar = (page: Page) => page.locator('[data-testid="sticky-metrics"]');
+export const stickyOf = (page: Page, pid: string) => stickyBar(page).locator(`button.sk[data-processor="${pid}"]`);
+export const stickyOrder = (page: Page) => stickyBar(page).locator('button.sk').evaluateAll((bs) => bs.map((b) => b.getAttribute('data-processor') ?? ''));
+
+/** What a sticky entry shows and in which tones: the old entrance chip's rules, from Prometheus's numbers. */
+export function stickyFor(o: Oracle): { waiting: string; handled: string; waitingTone: string; handledTone: string } {
+  const growing = o.waiting > 0 && o.trend > 0 && (o.rise === null || o.rise > 0);
+  const idle = o.waiting <= 0 && o.handled <= 0;
+  return {
+    waiting: `${chipNumber(o.waiting)}${arrowFor(o)}`,
+    handled: rate(o.handled, true),
+    waitingTone: idle ? 'grey' : growing ? 'red' : 'green',
+    handledTone: idle ? 'grey' : o.handled <= 0 && o.waiting > 0 ? 'red' : 'green',
+  };
+}
+/** What a sticky entry shows now, read in one go. */
+export const stickyText = (page: Page, pid: string) => stickyOf(page, pid).evaluate((b) => {
+  const tone = (e: Element | null) => /tone-(\w+)/.exec(e?.className ?? '')?.[1] ?? '';
+  const w = b.querySelector('.sk-waiting'), h = b.querySelector('.sk-handled');
+  return { waiting: (w?.textContent ?? '').trim(), handled: (h?.textContent ?? '').trim(), waitingTone: tone(w), handledTone: tone(h) };
+});
 
 /** Whether a request is the board poll's waiting query (one per poll, src/metrics/prom.ts fetchReadings). */
 const isBoardPoll = (url: string) => url.includes('/prom/api/v1/query?')

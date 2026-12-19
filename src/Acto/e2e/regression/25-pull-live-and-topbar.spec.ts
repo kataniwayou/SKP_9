@@ -152,7 +152,7 @@ async function expectOneSize(page: Page, push: string, conflicts = false) {
     return { cls: e.className, top: r.top, height: r.height, font: cs.fontSize, padding: cs.paddingLeft };
   }));
   for (const b of boxes) {
-    expect(b, `${b.cls}: one size`).toMatchObject({ height: 28, font: '12.5px', padding: b.cls.includes('changes-menu') ? '6px' : '10px' });
+    expect(b, `${b.cls}: one size`).toMatchObject({ height: 28, font: '12.5px', padding: b.cls.includes('changes-menu') ? '5px' : '7px' }); // narrower [user, 2026-12-17]
     expect(Math.abs(b.top - boxes[0]!.top), `${b.cls}: same line`).toBeLessThan(0.5);
   }
   const groups = await page.locator('.topbar .tb-grp').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height));

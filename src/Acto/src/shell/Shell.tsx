@@ -18,6 +18,8 @@ export interface ShellProps {
   show?: ShowMenuProps;
   /** The Layers menu, before Show. */
   layers?: LayersMenuProps;
+  /** The sticky metrics, between the View group and the actions [user, 2026-12-17]. */
+  sticky?: ReactNode;
   /** The top bar's brand, left. */
   brand?: ReactNode;
   /** The page's own top-bar buttons (Discard, Pull, Push, ...), after Show and Board only. */
@@ -43,7 +45,7 @@ const ICON_RESTORE = 'M6 2.5V6H2.5M13.5 6H10V2.5M10 13.5V10h3.5M2.5 10H6v3.5';
  * edge; the tab shows it again at its old size. "Board only" hides them all, then "Restore layout" puts back the layout
  * from before [user, 2026-11-23]. Layers, Show and Board only are the top bar's View group, left after the logo; the page's actions sit right [user, 2026-12-15].
  */
-export function Shell({ toolbox, board, inspector, output, chat, storage, marks, inspectorNote, show, layers, brand, actions, revealRef }: ShellProps) {
+export function Shell({ toolbox, board, inspector, output, chat, storage, marks, inspectorNote, show, layers, brand, sticky, actions, revealRef }: ShellProps) {
   const store = useRef<Storage | null>(storage === undefined ? browserStorage() : storage).current;
   const [sizes, setSizes] = useState<PanelSizes>(() => readSizes(store));
   const [layout, setLayout] = useState<PanelLayout>(() => readLayout(store));
@@ -140,6 +142,7 @@ export function Shell({ toolbox, board, inspector, output, chat, storage, marks,
           {layout.saved ? 'Restore layout' : 'Board only'}
         </button>
       </div>
+      {sticky}
       <div className="topbar-actions">{actions}</div>
     </header>
     <div className="app" data-testid="shell" style={vars}>

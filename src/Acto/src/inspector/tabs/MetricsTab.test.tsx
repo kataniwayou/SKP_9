@@ -204,6 +204,27 @@ describe('Metrics under Processor in the Inspector (spec §6.1)', () => {
     expect(childNames('Processor')).toEqual([]);
     expect(screen.queryByText(/^METRICS · /)).toBeNull();
   });
+  it('the tick puts the processor on the top bar and takes it off [user, 2026-12-17]', () => {
+    const set = vi.fn();
+    const m = on([['fetch', 'p1']]);
+    const ui = inspector({ ...m, sticky: { ids: [], set } });
+    fireEvent.click(topTab('Processor'));
+    fireEvent.click(childTab('Processor', 'Metrics'));
+    const tick = screen.getByRole('checkbox', { name: 'Sticky on the top bar' });
+    expect(tick).not.toBeChecked();
+    fireEvent.click(tick);
+    expect(set).toHaveBeenLastCalledWith('p1', true);
+    ui.rerender({ ...m, sticky: { ids: ['p1'], set } });
+    expect(screen.getByRole('checkbox', { name: 'Sticky on the top bar' })).toBeChecked();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Sticky on the top bar' }));
+    expect(set).toHaveBeenLastCalledWith('p1', false);
+  });
+  it('no sticky support given: no tick', () => {
+    inspector(on([['fetch', 'p1']]));
+    fireEvent.click(topTab('Processor'));
+    fireEvent.click(childTab('Processor', 'Metrics'));
+    expect(screen.queryByRole('checkbox', { name: 'Sticky on the top bar' })).toBeNull();
+  });
   it('before the first poll answers: no data, no live time', () => {
     const m = on([['fetch', 'p1']]);
     inspector({ ...m, state: { available: true, byProcessor: new Map() } });

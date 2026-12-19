@@ -22,6 +22,7 @@ import { menuRows, pickVisible, revealFor, showCounts, visibleOf } from './board
 import { hueOf } from './board/hues';
 import { dropLoneGhostTicks, isDefault, readShown, reconcile, setCaches, setSchemas, setWorkflows, withGroups, writeShown, type Shown } from './shell/shown';
 import { readLayers, writeLayers, type Layers } from './metrics/layers';
+import { readSticky, setSticky, writeSticky } from './metrics/sticky';
 import { useMetrics } from './metrics/useMetrics';
 import { ChatHost } from './chat/ChatHost';
 import { sendToChat } from './chat/useChat';
@@ -61,6 +62,7 @@ import { applyTheme, saveTheme, savedTheme, type Theme } from './shell/theme';
 import { applyEnvironment, fetchEnvironment, type Environment } from './shell/environment';
 import { dropOnBoard, parseToolboxDrag } from './toolbox/drag';
 import { ToolboxPanel } from './toolbox/ToolboxPanel';
+import { StickyMetrics } from './shell/StickyMetrics';
 import './app.css';
 
 export interface AppProps { api?: ActoApi; live?: LiveStore; storage?: Storage | null; session?: Storage | null;
@@ -148,6 +150,10 @@ export function App(props: AppProps) {
   // what the board shows [spec rules 1-3, 8]: remembered per browser; refs for the key handlers and the chat
   const [shown, setShownState] = useState<Shown>(() => readShown(storage));
   const [layers, setLayersState] = useState<Layers>(() => readLayers(storage));
+  // the processors whose numbers stay on the top bar, in the user's order [user, 2026-12-17]: remembered per browser
+  const [stuck, setStuckState] = useState<string[]>(() => readSticky(storage));
+  const changeStuck = useCallback((ids: string[]) => { setStuckState(ids); writeSticky(storage, ids); }, [storage]);
+  const stickOne = useCallback((id: string, on: boolean) => setStuckState((cur) => { const ids = setSticky(cur, id, on); writeSticky(storage, ids); return ids; }), [storage]);
   // the steps the Metrics overlay reads [spec §2.2]: from the saved board (the store's base) and the live status; one rule feeds
   // the Metrics tab and the board poll's ids. tick: the base changes with the store, not always with `state`
   const chipSteps = useMemo(() => (layers.metrics ? chipStepsOf(store.base(), (wf) => statusOf(liveState, wf)) : NO_CHIPS),
@@ -160,8 +166,9 @@ export function App(props: AppProps) {
   const metricsOn = layers.metrics && metrics.available === true;
   // the Inspector's Metrics tab [spec §6]: the same steps, plus each running workflow's chip steps for rank and usage
   const inspectorMetrics = useMemo(() => (metricsOn
-    ? { state: metrics, steps: chipSteps, intervalS: layers.intervalS, workflows: chipWorkflowsOf(store.base(), (wf) => statusOf(liveState, wf), chipSteps) }
-    : null), [metricsOn, layers.intervalS, metrics, chipSteps, store, liveState, tick]);
+    ? { state: metrics, steps: chipSteps, intervalS: layers.intervalS, workflows: chipWorkflowsOf(store.base(), (wf) => statusOf(liveState, wf), chipSteps),
+      sticky: { ids: stuck, set: stickOne } }
+    : null), [metricsOn, layers.intervalS, metrics, chipSteps, store, liveState, tick, stuck, stickOne]);
   // the chat's read_selection asks the Inspector's own rule (Metrics under Processor) of the steps shown now
   const chipStepsRef = useRef<ReadonlyMap<string, string> | null>(null);
   chipStepsRef.current = inspectorMetrics ? inspectorMetrics.steps : null;
@@ -310,6 +317,19 @@ export function App(props: AppProps) {
     if (inspectorOpen.current) inspectorOpen.current(picks, { tab: 'step', child: `assignment:${workflowId}` });
     else setSelection(withPicks(selRef.current, picks));
   }, [setSelection]);
+  /**
+   * A sticky entry on the top bar [user, 2026-12-17]: a running step that uses the processor is picked (the one already
+   * picked if it does, else the first), as the key label picks, and the Inspector opens Processor › Metrics.
+   */
+  const onStickyOpen = useCallback((processorId: string) => {
+    const uses = [...chipSteps].filter(([, p]) => p === processorId).map(([s]) => s);
+    if (uses.length === 0) return;
+    const cur = synced(selRef.current).picks.flatMap((p) => (p.kind === 'step' && uses.includes(p.id) ? [p.id] : []))[0];
+    const stepId = cur ?? uses[0]!;
+    const picks: Pick[] = [...synced(selRef.current).picks.filter((p) => p.kind === 'workflow'), { kind: 'step', id: stepId }];
+    if (inspectorOpen.current) inspectorOpen.current(picks, { tab: 'processor', child: 'metrics' });
+    else setSelection(withPicks(selRef.current, picks));
+  }, [chipSteps, setSelection]);
   const onPick = useCallback((p: Pick | null, additive: boolean) => setSelection(selectPick(selRef.current, p, additive)), [setSelection]);
   /** A right-button box: its picks replace the selection, or (Ctrl) join it; an empty box clears it (with Ctrl, changes nothing). */
   const onBoxPick = useCallback((picks: Pick[], additive: boolean) =>
@@ -570,6 +590,10 @@ export function App(props: AppProps) {
         <div className="acto">
           <Shell
             brand={<><span className="brand">Act<span>o</span></span>{env && <span className="env-tag">{env.toUpperCase()}</span>}</>}
+            sticky={metricsOn && stuck.length > 0
+              ? <StickyMetrics ids={stuck} metrics={metrics} nameOf={(id) => state.processors[id]?.name ?? 'unknown processor'}
+                  canOpen={(id) => hasChip(chipSteps, id)} onOpen={onStickyOpen} onMove={changeStuck} />
+              : null}
             actions={<>
               <ConflictGroup count={store.stale().length} saving={store.saving()}
                 onTake={() => { void takeStored(api, store, output); }} onKeep={() => { void keepMine(api, store, output); }} />

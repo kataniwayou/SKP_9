@@ -42,7 +42,7 @@
 /* The top bar strip [user, 2026-12-15, proposal B]: groups of borderless buttons in a white box, one size and one look.
    On = the accent's soft fill; only Push is ever solid; counts are pills, red only for a problem (orphan schemas). */
 .tb-grp { display: inline-flex; align-items: center; gap: 2px; padding: 3px; background: var(--card); border: 1px solid var(--line); border-radius: 9px; }
-.tb-b { box-sizing: border-box; height: 28px; display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; border: 0; border-radius: 6px;
+.tb-b { box-sizing: border-box; height: 28px; display: inline-flex; align-items: center; gap: 4px; padding: 0 7px; border: 0; border-radius: 6px;
   background: transparent; color: var(--ink); font: 500 12.5px/1 var(--sans); white-space: nowrap; cursor: pointer; }
 .tb-b:hover:not(:disabled) { background: var(--card-2); }
 .tb-b:focus-visible, .tb-ico:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
@@ -129,7 +129,7 @@ input[type=checkbox] { accent-color: var(--accent); }
    two sections, what changes the workflows and what is layout only (muted) */
 .push-split { display: inline-flex; }
 .push-split > .save-board { border-radius: 6px 0 0 6px; }
-.push-split > .tb-b.changes-menu { border-radius: 0 6px 6px 0; padding: 0 6px; border-left: 1px solid color-mix(in srgb, currentColor 30%, transparent); }
+.push-split > .tb-b.changes-menu { border-radius: 0 6px 6px 0; padding: 0 5px; border-left: 1px solid color-mix(in srgb, currentColor 30%, transparent); }
 .changes-pop { width: 480px; }
 .chg-head { font: 500 11.5px var(--mono); color: var(--muted); padding: 2px 6px 4px; }
 .chg-sec .show-sec .note { font: 400 11px var(--sans); color: var(--muted); }
@@ -143,3 +143,20 @@ input[type=checkbox] { accent-color: var(--accent); }
 .chg-sec.layout .chg-it .nm, .chg-sec.layout .chg-it .what { color: var(--muted); }
 .chg-op { width: 12px; flex: none; text-align: center; font: 600 12px var(--mono); }
 .chg-op.new { color: var(--ok); } .chg-op.changed { color: var(--accent); } .chg-op.deleted { color: var(--danger); } .chg-op.layout { color: var(--muted); }
+
+/* sticky metrics on the top bar [user, 2026-12-17]: the button groups' rectangle; each entry a column, name above its
+   numbers (the old entrance chip's colours); drag along the box or Alt+arrows to reorder */
+.sticky-metrics { gap: 0; }
+.sk { box-sizing: border-box; height: 28px; display: inline-flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 3px;
+  padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font: 500 10px/1 var(--sans); white-space: nowrap;
+  cursor: grab; touch-action: none; user-select: none; }
+.sk.link { cursor: pointer; }
+.sk:hover { background: var(--card-2); }
+.sk:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.sk.from { opacity: .35; }
+.sk.lift { position: fixed; z-index: 3000; pointer-events: none; background: var(--card); border: 1px solid var(--accent); box-shadow: var(--sh-lift); cursor: grabbing; }
+.sk-ns { display: inline-flex; align-items: center; gap: 6px; font: 600 12.5px/1 var(--sans); font-variant-numeric: tabular-nums; }
+.sk-bar { width: 1px; height: 10px; background: var(--line); }
+.sk-sep { width: 1px; height: 18px; background: var(--line); flex: none; }
+.sk-drop { width: 2px; height: 24px; border-radius: 1px; background: var(--accent); flex: none; }
+.sk .tone-green { color: var(--chip-green); } .sk .tone-red { color: var(--chip-red); } .sk .tone-grey { color: var(--chip-grey); }

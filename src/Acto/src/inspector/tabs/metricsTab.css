@@ -10,6 +10,9 @@
 
 .mt-head { padding: 0 0 8px; }
 .mt-name { font-size: 13px; font-weight: 600; }
+.mt-title { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.mt-sticky { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--ink); white-space: nowrap; cursor: pointer; }
+.mt-sticky input { accent-color: var(--accent); width: 14px; height: 14px; margin: 0; }
 .mt-head .mt-state { margin-top: 2px; }
 .mt-rank { margin-top: 6px; font-weight: 600; color: var(--muted); }
 

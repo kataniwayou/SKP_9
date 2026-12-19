@@ -5,7 +5,7 @@ import { test, expect } from '../fixtures';
 import { childLabels, childTab, openFitted, pickStep, tab, waitLoaded } from '../helpers';
 import { getJson, type Row } from '../stack';
 import { closeLayers, intervalSelect, layersButton, layersPop, metricsTick, openLayers, setMetrics, storedLayers } from '../layersMenu';
-import { anyChip, expectedMetricSteps, hasMetricsChild, metricsTab, nextBoardPoll, openMetricsTab, rawFor } from '../metrics';
+import { anyChip, expectedMetricSteps, hasMetricsChild, metricsTab, nextBoardPoll, openMetricsTab, rawFor, stickyBar, stickyFor, stickyOf, stickyOrder, stickyText } from '../metrics';
 import { oracle, promAt, type Oracle } from '../prom';
 
 // Regression 30 (user, 2026-12-14): "plan ui inhead e2e regression tests with real workflows and verify by prometheus and
@@ -42,10 +42,10 @@ test('30 · M0 the /prom/ route answers as nginx does', async ({ baseURL }) => {
   writeEvidence();
 });
 
-/** Opens the board fitted to everything, with no Layers setting stored (Metrics off, 15 s). */
+/** Opens the board fitted to everything, with no Layers setting stored (Metrics off, 15 s) and nothing sticky. */
 async function freshBoard(page: Page) {
   await openFitted(page);
-  await page.evaluate(() => localStorage.removeItem('acto.layers'));
+  await page.evaluate(() => { localStorage.removeItem('acto.layers'); localStorage.removeItem('acto.sticky'); });
   await page.reload();
   await waitLoaded(page);
 }
@@ -294,4 +294,102 @@ test('30 · M5 the conclusion: once on opening, again only on Refresh', async ({
   await expect.poll(() => calls.length, { timeout: 30_000 }).toBe(3);
   evidence.m5 = { configured, step, processor: pid, calls: calls.length, texts: [first, second] };
   writeEvidence();
+});
+
+// Sticky metrics [user, 2026-12-17]: the Metrics tab's tick puts a processor's numbers on the top bar, between the View
+// group and Changes; Prometheus's numbers in the chip's colours; reorder by drag and Alt+arrows; kept across a reload; a
+// click opens Processor › Metrics; unticking takes it off.
+test('30 · M6 sticky metrics on the top bar', async ({ page }) => {
+  test.setTimeout(4 * 60_000);
+  await metricsBoard(page);
+  const steps = await metricSteps(page);
+  const byProc = new Map<string, string>();
+  for (const [s, p] of steps) if (!byProc.has(p)) byProc.set(p, s);
+  expect(byProc.size, 'two running processors (the real chain)').toBeGreaterThanOrEqual(2);
+  const [[p1, s1], [p2, s2]] = [...byProc].slice(0, 2) as [[string, string], [string, string]];
+  await expect(stickyBar(page), 'nothing sticky yet').toHaveCount(0);
+  const tick = () => metricsTab(page).getByRole('checkbox', { name: 'Sticky on the top bar' });
+
+  await openMetricsTab(page, s1);
+  await tick().check();
+  await openMetricsTab(page, s2);
+  await tick().check();
+  await expect.poll(() => stickyOrder(page)).toEqual([p1, p2]);
+  expect(JSON.parse((await page.evaluate(() => localStorage.getItem('acto.sticky'))) ?? '[]')).toEqual([p1, p2]);
+
+  // where it sits: after the View group, before Changes, one height with the groups
+  const kids = await page.locator('.topbar > *').evaluateAll((els) => els.map((e) => e.className.split(' ').slice(0, 2).join(' ')));
+  const vi = kids.indexOf('tb-grp view'), si = kids.indexOf('tb-grp sticky-metrics'), ai = kids.indexOf('topbar-actions');
+  expect(vi < si && si < ai, `View, sticky, actions: ${JSON.stringify(kids)}`).toBe(true);
+  const heights = await page.locator('.topbar .tb-grp').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height));
+  for (const h of heights) expect(h, 'groups one height').toBe(heights[0]);
+  // a column: the name above the numbers
+  const [nm, ns] = await Promise.all([stickyOf(page, p1).locator('.sk-nm').boundingBox(), stickyOf(page, p1).locator('.sk-ns').boundingBox()]);
+  expect(nm!.y + nm!.height <= ns!.y + 0.5, 'name above numbers').toBe(true);
+
+  // Prometheus's numbers at the poll's moment
+  const tries: unknown[] = [];
+  const pending = new Set([p1, p2]);
+  for (let poll = 1; poll <= 3 && pending.size > 0; poll++) {
+    const t = await nextBoardPoll(page);
+    for (const pid of [...pending]) {
+      const [got, o] = await Promise.all([stickyText(page, pid), oracle(pid, t)]);
+      const want = stickyFor(o);
+      tries.push({ pid, t, got, want });
+      if (JSON.stringify(got) === JSON.stringify(want)) pending.delete(pid);
+    }
+  }
+  evidence.m6 = { p1, p2, tries };
+  writeEvidence();
+  expect([...pending], `entries that matched Prometheus on none of 3 polls: ${JSON.stringify(tries)}`).toEqual([]);
+
+  // drag p2 before p1: it lifts, its place fades, and it lands there; no Metrics opened by the drag
+  const a = (await stickyOf(page, p1).boundingBox())!, b = (await stickyOf(page, p2).boundingBox())!;
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(b.x + b.width / 2 - 20, b.y + b.height / 2, { steps: 4 });
+  await page.mouse.move(a.x + 4, a.y + a.height / 2, { steps: 8 });
+  await expect(page.getByTestId('sticky-lift')).toBeVisible();
+  await expect(stickyOf(page, p2)).toHaveClass(/\bfrom\b/);
+  await expect(page.getByTestId('sticky-drop')).toHaveCount(1);
+  await page.mouse.up();
+  await expect.poll(() => stickyOrder(page)).toEqual([p2, p1]);
+  await expect(page.getByTestId('sticky-lift')).toHaveCount(0);
+
+  // the keyboard: Alt+→ moves it back
+  await stickyOf(page, p2).focus();
+  await page.keyboard.press('Alt+ArrowRight');
+  await expect.poll(() => stickyOrder(page)).toEqual([p1, p2]);
+  await expect(stickyOf(page, p2)).toBeFocused();
+
+  // kept across a reload, in order
+  await page.reload();
+  await waitLoaded(page);
+  await expect.poll(() => stickyOrder(page), { timeout: 30_000 }).toEqual([p1, p2]);
+
+  // a click opens Processor › Metrics on a step that uses the processor
+  await stickyOf(page, p2).click();
+  await expect(tab(page, 'Processor')).toHaveAttribute('aria-selected', 'true');
+  await expect(childTab(page, 'Processor', 'Metrics')).toHaveAttribute('aria-selected', 'true');
+  const picked = stepIdOf(await page.locator('.react-flow__node-step:has(.node.sel)').first().getAttribute('data-id'));
+  expect(steps.get(picked), `the picked step ${picked} runs ${p2}`).toBe(p2);
+  await expect(tick()).toBeChecked();
+
+  // unticking takes each off; none left: no box
+  await tick().uncheck();
+  await expect.poll(() => stickyOrder(page)).toEqual([p1]);
+  await stickyOf(page, p1).click();
+  await expect(tick()).toBeChecked();
+  await tick().uncheck();
+  await expect(stickyBar(page)).toHaveCount(0);
+  expect(await page.evaluate(() => localStorage.getItem('acto.sticky'))).toBe('[]');
+
+  // Metrics unticked hides the box though processors are sticky
+  await page.evaluate((ids) => localStorage.setItem('acto.sticky', JSON.stringify(ids)), [p1]);
+  await page.reload();
+  await waitLoaded(page);
+  await expect(stickyBar(page)).toHaveCount(1, { timeout: 30_000 });
+  await setMetrics(page, false);
+  await expect(stickyBar(page)).toHaveCount(0);
+  await page.evaluate(() => localStorage.removeItem('acto.sticky'));
 });

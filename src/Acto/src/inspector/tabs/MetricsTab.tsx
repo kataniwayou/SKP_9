@@ -74,11 +74,13 @@ export function waitSeries(s: Series): number[] {
   return s.waiting.map(([t, w]) => { const h = handled.get(t) ?? 0; return w <= 0 ? 0 : h > 0 ? w / h : Infinity; });
 }
 
-export function MetricsTab({ processorId, processorName, version, metrics, usage, rank, conclusion, intervalS, series: seriesFetch = fetchSeries }: {
+export function MetricsTab({ processorId, processorName, version, metrics, usage, rank, conclusion, intervalS, series: seriesFetch = fetchSeries, sticky }: {
   processorId: string; processorName: string; version: string; metrics: ProcessorMetrics; usage: Usage[]; rank: Rank | null;
   conclusion: ReactNode; intervalS: number;
   /** Reads the 15-minute series for the sparklines; Prometheus by default (tests inject one). */
   series?: SeriesFetch;
+  /** The processor's numbers on the top bar [user, 2026-12-17]: ticked, and how to change it. Absent: no tick. */
+  sticky?: { on: boolean; set: (on: boolean) => void };
 }) {
   const { state, readings: r, at, staleSince } = metrics;
   const live = state === 'live';
@@ -124,7 +126,15 @@ export function MetricsTab({ processorId, processorName, version, metrics, usage
   return (
     <div className="metrics-tab">
       <div className="mt-head">
-        <div className="mt-name">{`${processorName} ${version}`}</div>
+        <div className="mt-title">
+          <div className="mt-name">{`${processorName} ${version}`}</div>
+          {sticky && (
+            <label className="mt-sticky">
+              <input type="checkbox" checked={sticky.on} onChange={(e) => sticky.set(e.currentTarget.checked)} />
+              Sticky on the top bar
+            </label>
+          )}
+        </div>
         <div className="mt-cap mt-state">{head}</div>
         <div className="mt-sub">{used ? `${copies} · ${used}` : copies}</div>
         {r && rank && <div className={`mt-rank${toneCls(grey ? 'grey' : rank.worst && problems.length > 0 ? 'red' : null)}`}>{rank.text}</div>}

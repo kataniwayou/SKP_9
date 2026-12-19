@@ -41,6 +41,8 @@ export interface InspectorMetrics {
   state: MetricsState; steps: ReadonlyMap<string, string>; workflows: readonly RankWorkflow[]; intervalS: number; series?: SeriesFetch;
   /** The chat model's fetch and the clock for the conclusion (tests inject them). */
   ai?: typeof fetch; now?: () => number;
+  /** The sticky processors and how to stick or unstick one (the tab's tick) [user, 2026-12-17]. */
+  sticky?: { ids: readonly string[]; set: (processorId: string, on: boolean) => void };
 }
 
 /** Metrics shows under Processor while the overlay is on and the processor has a chip (spec §6.1). */
@@ -65,7 +67,8 @@ function MetricsChild({ state, processorId, stepId, m }: { state: BoardState; pr
     <MetricsTab processorId={processorId} processorName={p.name} version={p.version} metrics={cur}
       usage={usage} rank={rank} intervalS={m.intervalS}
       conclusion={<ConclusionBlock key={processorId} state={cur.state} readingsKey={JSON.stringify(cur.readings)} now={m.now ?? Date.now}
-        build={build} {...(m.ai ? { fetchFn: m.ai } : {})} />} {...(m.series ? { series: m.series } : {})} />
+        build={build} {...(m.ai ? { fetchFn: m.ai } : {})} />} {...(m.series ? { series: m.series } : {})}
+      {...(m.sticky ? { sticky: { on: m.sticky.ids.includes(processorId), set: (on: boolean) => m.sticky!.set(processorId, on) } } : {})} />
   );
 }
 
