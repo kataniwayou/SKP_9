@@ -92,10 +92,18 @@ function goesWith(p: Pick, b: BoardState): string[] {
   return parts;
 }
 
-/** The toolbar's question before a Remove [user, 2026-12-17]. */
+/** How many picks the selection bar's Remove question names; the rest are counted, the Inspector lists them all. */
+export const QUESTION_NAMES = 3;
+
+/**
+ * The toolbar's question before a Remove [user, 2026-12-17]. Several picks name the first 3 and count the rest: a question
+ * naming every pick ran the selection bar off the board, Remove · Cancel with it [user, 2026-12-20].
+ */
 export function removeQuestion(picks: readonly Pick[], b: BoardState): string {
   if (picks.length > 1) {
-    return `Remove these ${picks.length} items from BaseAPI now (${picks.map((p) => pickLabel(p, b)).join(', ')})? What goes with them goes too. This cannot be undone.`;
+    const named = picks.slice(0, QUESTION_NAMES).map((p) => pickLabel(p, b)).join(', ');
+    const more = picks.length > QUESTION_NAMES ? ` and ${picks.length - QUESTION_NAMES} more` : '';
+    return `Remove these ${picks.length} items from BaseAPI now (${named}${more})? What goes with them goes too. This cannot be undone.`;
   }
   const p = picks[0]!;
   const parts = goesWith(p, b);

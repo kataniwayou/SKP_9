@@ -325,3 +325,19 @@ no tab instead of turning the selection into the list.
 ### Last run, 2026-12-17
 
 35 (6) headed and headless; rules, select, tabs, shell, 8-board-look, 25 headed: all pass.
+
+## Remove with many picks, 2026-12-20
+
+With 12 picks the selection bar's Remove question named every pick on one unwrapped line: the bar was 2246 px wide (left
+-388 px) and Remove · Cancel sat ~500 px past the board's right edge. The question now names the first 3 picks and counts the
+rest ("and 9 more"; the Inspector lists them all) and wraps at 420 px; the Output's "Removed …" line still names every one.
+Other selection-built messages were checked and already fit: the lone toolbar's question wraps at 340 px, chat questions count
+by kind and wrap in the pane, Output lines wrap.
+
+| # | What | Pinned by |
+|---|---|---|
+| RM5 | 12 picks at 1600 px and at 1100 px: the question names 3 and counts 9, wraps; the bar, Remove and Cancel are inside the board; Cancel keeps all; Remove removes all 12 | 37 · both |
+
+### Last run, 2026-12-20
+
+37 (2) pass; 34: 3 of 4 pass. 34 · 1 fails with or without this fix (pre-existing): its cache-line pick lands on the line to e2e-rm-cache-3, not e2e-rm-cache. Teardown clean.

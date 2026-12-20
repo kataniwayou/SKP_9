@@ -145,6 +145,15 @@ describe('removeQuestion and removedLine', () => {
     expect(removeQuestion([{ kind: 'step', id: 'lonely' }, { kind: 'cache', id: 'c1' }], b))
       .toBe('Remove these 2 items from BaseAPI now (step lonely, cache c1)? What goes with them goes too. This cannot be undone.');
   });
+  it('several picks: names the first 3, then counts the rest, so the selection bar stays on the board [user, 2026-12-20]', () => {
+    const three: Pick[] = [{ kind: 'step', id: 'lonely' }, { kind: 'cache', id: 'c1' }, { kind: 'step', id: 'fetch' }];
+    expect(removeQuestion(three, b))
+      .toBe('Remove these 3 items from BaseAPI now (step lonely, cache c1, step fetch-orders)? What goes with them goes too. This cannot be undone.');
+    expect(removeQuestion([...three, { kind: 'step', id: 'expand' }], b))
+      .toBe('Remove these 4 items from BaseAPI now (step lonely, cache c1, step fetch-orders and 1 more)? What goes with them goes too. This cannot be undone.');
+    expect(removeQuestion([...three, { kind: 'step', id: 'expand' }, { kind: 'workflow', id: 'daily' }], b))
+      .toBe('Remove these 5 items from BaseAPI now (step lonely, cache c1, step fetch-orders and 2 more)? What goes with them goes too. This cannot be undone.');
+  });
   it('the Output line after it', () => {
     expect(removedLine([{ kind: 'step', id: 'fetch' }], b)).toBe('Removed step fetch-orders from BaseAPI, with its wire, 2 entry arrows and 2 payloads');
     expect(removedLine([{ kind: 'step', id: 'lonely' }, { kind: 'cache', id: 'c1' }], b)).toBe('Removed step lonely, cache c1 from BaseAPI');
