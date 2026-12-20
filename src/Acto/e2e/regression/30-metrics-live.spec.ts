@@ -351,10 +351,23 @@ test('30 · M6 sticky metrics on the top bar', async ({ page }) => {
   await page.mouse.move(a.x + 4, a.y + a.height / 2, { steps: 8 });
   await expect(page.getByTestId('sticky-lift')).toBeVisible();
   await expect(stickyOf(page, p2)).toHaveClass(/\bfrom\b/);
-  await expect(page.getByTestId('sticky-drop')).toHaveCount(1);
+  await expect(page.getByTestId('sticky-metrics')).toHaveAttribute('data-drag', 'inside');
+  await expect(stickyOf(page, p1), 'p1 steps aside').toHaveCSS('transform', /matrix\(1, 0, 0, 1, [1-9]/);
   await page.mouse.up();
   await expect.poll(() => stickyOrder(page)).toEqual([p2, p1]);
   await expect(page.getByTestId('sticky-lift')).toHaveCount(0);
+
+  // dragged off the top bar it follows the pointer, but a release there glides it back and nothing moves
+  const c = (await stickyOf(page, p1).boundingBox())!;
+  await page.mouse.move(c.x + c.width / 2, c.y + c.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(c.x - 60, c.y + 220, { steps: 8 });
+  await expect(page.getByTestId('sticky-metrics')).toHaveAttribute('data-drag', 'outside');
+  const lifted = (await page.getByTestId('sticky-lift').boundingBox())!;
+  expect(lifted.y, 'the lifted entry follows the pointer down').toBeGreaterThan(c.y + 150);
+  await page.mouse.up();
+  await expect(page.getByTestId('sticky-lift')).toHaveCount(0);
+  expect(await stickyOrder(page)).toEqual([p2, p1]);
 
   // the keyboard: Alt+→ moves it back
   await stickyOf(page, p2).focus();
@@ -367,12 +380,12 @@ test('30 · M6 sticky metrics on the top bar', async ({ page }) => {
   await waitLoaded(page);
   await expect.poll(() => stickyOrder(page), { timeout: 30_000 }).toEqual([p1, p2]);
 
-  // a click opens Processor › Metrics on a step that uses the processor
+  // a click opens Processor › Metrics of the processor; no step card lights up [user, 2026-12-20]
   await stickyOf(page, p2).click();
   await expect(tab(page, 'Processor')).toHaveAttribute('aria-selected', 'true');
   await expect(childTab(page, 'Processor', 'Metrics')).toHaveAttribute('aria-selected', 'true');
-  const picked = stepIdOf(await page.locator('.react-flow__node-step:has(.node.sel)').first().getAttribute('data-id'));
-  expect(steps.get(picked), `the picked step ${picked} runs ${p2}`).toBe(p2);
+  await expect(tab(page, 'Step'), 'the processor alone, no step').toHaveCount(0);
+  await expect(page.locator('.react-flow__node.selected, .node.sel'), 'no card lights up').toHaveCount(0);
   await expect(tick()).toBeChecked();
 
   // unticking takes each off; none left: no box

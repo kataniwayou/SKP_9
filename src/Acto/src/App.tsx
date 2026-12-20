@@ -322,12 +322,10 @@ export function App(props: AppProps) {
    * picked if it does, else the first), as the key label picks, and the Inspector opens Processor › Metrics.
    */
   const onStickyOpen = useCallback((processorId: string) => {
-    const uses = [...chipSteps].filter(([, p]) => p === processorId).map(([s]) => s);
-    if (uses.length === 0) return;
-    const cur = synced(selRef.current).picks.flatMap((p) => (p.kind === 'step' && uses.includes(p.id) ? [p.id] : []))[0];
-    const stepId = cur ?? uses[0]!;
-    const picks: Pick[] = [...synced(selRef.current).picks.filter((p) => p.kind === 'workflow'), { kind: 'step', id: stepId }];
-    if (inspectorOpen.current) inspectorOpen.current(picks, { tab: 'processor', child: 'metrics' });
+    if (![...chipSteps.values()].includes(processorId)) return;
+    // the processor itself, not a step of it: no step card lights up on the board [user, 2026-12-20]
+    const picks: Pick[] = [{ kind: 'processor', id: processorId }];
+    if (inspectorOpen.current) inspectorOpen.current(picks, { tab: 'stepless', child: 'metrics' });
     else setSelection(withPicks(selRef.current, picks));
   }, [chipSteps, setSelection]);
   const onPick = useCallback((p: Pick | null, additive: boolean) => setSelection(selectPick(selRef.current, p, additive)), [setSelection]);

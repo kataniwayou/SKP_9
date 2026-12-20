@@ -63,13 +63,15 @@ describe('App with sticky metrics [user, 2026-12-17]', () => {
     expect(st.getItem('acto.sticky')).toBe('[]');
   });
 
-  it('a click on an entry picks a step of the processor and opens Processor › Metrics', async () => {
+  it('a click on an entry opens Processor › Metrics of the processor, with no step card picked', async () => {
     await start(storage(true, ['p1']));
     await waitFor(() => expect(bar()).toHaveTextContent('41 ↑'));
     fireEvent.click(bar()!.querySelector('button.sk') as HTMLElement);
     await waitFor(() => expect(screen.getByRole('tab', { name: 'Processor' })).toHaveAttribute('aria-selected', 'true'));
     expect(screen.getByRole('tab', { name: 'Metrics' })).toHaveAttribute('aria-selected', 'true');
-    expect(document.querySelector('.react-flow__node.selected')?.textContent).toMatch(/fetch|expand/);
+    expect(screen.getByRole('tabpanel', { name: 'Metrics' })).toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: 'Step' }), 'the processor alone, no step').toBeNull();
+    expect(document.querySelector('.react-flow__node.selected, .node.sel'), 'no card lights up').toBeNull();
   });
 
   it('Metrics unticked: no box, though processors are sticky', async () => {

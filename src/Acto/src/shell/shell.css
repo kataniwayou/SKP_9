@@ -146,17 +146,23 @@ input[type=checkbox] { accent-color: var(--accent); }
 
 /* sticky metrics on the top bar [user, 2026-12-17]: the button groups' rectangle; each entry a column, name above its
    numbers (the old entrance chip's colours); drag along the box or Alt+arrows to reorder */
-.sticky-metrics { gap: 0; }
+.sticky-metrics { gap: 4px; position: relative; }
 .sk { box-sizing: border-box; height: 28px; display: inline-flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 3px;
-  padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font: 500 10px/1 var(--sans); white-space: nowrap;
-  cursor: grab; touch-action: none; user-select: none; }
-.sk.link { cursor: pointer; }
-.sk:hover { background: var(--card-2); }
+  padding: 0 8px; border: 1px solid color-mix(in srgb, var(--muted) 55%, var(--line)); border-radius: 6px; background: var(--card-2);
+  color: var(--muted); font: 500 10px/1 var(--sans); white-space: nowrap; cursor: grab; touch-action: none; user-select: none; }
+.sk.sk-open { cursor: pointer; }
+.sk:hover { border-color: var(--muted); }
 .sk:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.sk.from { opacity: .35; }
-.sk.lift { position: fixed; z-index: 3000; pointer-events: none; background: var(--card); border: 1px solid var(--accent); box-shadow: var(--sh-lift); cursor: grabbing; }
+/* while one is held: the others step aside smoothly; its place is an empty dashed slot */
+.sticky-metrics.dragging .sk:not(.lift) { transition: transform .16s cubic-bezier(.2, .7, .3, 1); cursor: grabbing; }
+.sk.from { border: 1px dashed var(--accent); background: transparent; }
+.sk.from > * { visibility: hidden; }
+.sticky-metrics[data-drag="outside"] .sk.from { border-color: color-mix(in srgb, var(--muted) 55%, var(--line)); }
+.sk.lift { position: fixed; z-index: 3000; pointer-events: none; background: var(--card); border: 1px solid var(--accent);
+  box-shadow: var(--sh-lift); cursor: grabbing; transform: scale(1.04); transition: opacity .12s, transform .12s; }
+/* off the top bar: a release there will not drop it */
+.sk.lift.away { opacity: .55; transform: scale(1); border-style: dashed; }
+.sk.lift.back { transition: left .16s ease-out, top .16s ease-out, transform .16s; transform: scale(1); box-shadow: none; }
 .sk-ns { display: inline-flex; align-items: center; gap: 6px; font: 600 12.5px/1 var(--sans); font-variant-numeric: tabular-nums; }
 .sk-bar { width: 1px; height: 10px; background: var(--line); }
-.sk-sep { width: 1px; height: 18px; background: var(--line); flex: none; }
-.sk-drop { width: 2px; height: 24px; border-radius: 1px; background: var(--accent); flex: none; }
 .sk .tone-green { color: var(--chip-green); } .sk .tone-red { color: var(--chip-red); } .sk .tone-grey { color: var(--chip-grey); }
