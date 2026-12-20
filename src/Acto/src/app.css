@@ -5,7 +5,7 @@
 .brand { font-weight: 700; font-size: 20px; letter-spacing: -.01em; color: var(--ink); }
 .brand span { color: var(--accent); }
 /* the deployment beside the logo (ACTO_ENV, shell/environment.ts) [user, 2026-12-14] */
-.env-tag { margin-left: -6px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--env-tag-line); background: var(--card); color: var(--env-tag-ink); font: 600 11px var(--mono); letter-spacing: .08em; }
+.env-tag { margin-left: -6px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--env-tag-line); background: var(--env-tag-bg); color: var(--env-tag-ink); font: 600 11px var(--mono); letter-spacing: .08em; }
 /* the right side of the top bar: [Conflicts] · Changes · theme [user, 2026-12-15]; the View group sits left after the logo */
 .topbar-actions { margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .board-wait { display: grid; place-items: center; height: 100%; color: var(--muted); font-size: 13px; background: var(--paper); }

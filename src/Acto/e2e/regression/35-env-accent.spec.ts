@@ -25,12 +25,13 @@ const WHITE = 'rgb(255, 255, 255)';
 const INK = 'rgb(11, 13, 18)';
 type Env = 'dev' | 'prod' | null;
 type Theme = 'light' | 'dark';
-interface Look { page: string; accent: string; solid: string; soft: string; onAccent: string; tag: string | null }
+interface Look { page: string; accent: string; solid: string; soft: string; onAccent: string; tag: string | null; tagBg?: string }
 const LOOKS: Record<string, Look> = {
   'dev light': { page: 'rgb(227, 239, 233)', accent: 'rgb(5, 135, 95)', solid: 'rgb(4, 104, 74)', soft: 'rgba(5, 135, 95, 0.14)', onAccent: WHITE, tag: 'rgb(30, 107, 79)' },
-  'dev dark': { page: 'rgb(15, 36, 25)', accent: 'rgb(52, 211, 153)', solid: 'rgb(4, 120, 87)', soft: 'rgba(52, 211, 153, 0.2)', onAccent: INK, tag: 'rgb(110, 231, 183)' },
+  // dark: stronger tints, the tag filled with the accent under dark letters [user, 2026-12-20, option A]
+  'dev dark': { page: 'rgb(18, 63, 44)', accent: 'rgb(62, 224, 166)', solid: 'rgb(4, 120, 87)', soft: 'rgba(62, 224, 166, 0.24)', onAccent: INK, tag: 'rgb(6, 40, 27)', tagBg: 'rgb(62, 224, 166)' },
   'prod light': { page: 'rgb(246, 226, 228)', accent: 'rgb(255, 0, 114)', solid: 'rgb(229, 0, 106)', soft: 'rgba(255, 0, 114, 0.14)', onAccent: WHITE, tag: 'rgb(163, 24, 46)' },
-  'prod dark': { page: 'rgb(42, 17, 25)', accent: 'rgb(255, 95, 162)', solid: 'rgb(214, 0, 95)', soft: 'rgba(255, 95, 162, 0.22)', onAccent: INK, tag: 'rgb(255, 143, 184)' },
+  'prod dark': { page: 'rgb(74, 21, 48)', accent: 'rgb(255, 111, 174)', solid: 'rgb(214, 0, 95)', soft: 'rgba(255, 111, 174, 0.26)', onAccent: INK, tag: 'rgb(42, 7, 22)', tagBg: 'rgb(255, 111, 174)' },
   'none light': { page: 'rgb(243, 244, 247)', accent: 'rgb(255, 0, 114)', solid: 'rgb(229, 0, 106)', soft: 'rgba(255, 0, 114, 0.14)', onAccent: WHITE, tag: null },
   'none dark': { page: 'rgb(17, 19, 24)', accent: 'rgb(255, 77, 154)', solid: 'rgb(214, 0, 95)', soft: 'rgba(255, 77, 154, 0.18)', onAccent: WHITE, tag: null },
 };
@@ -60,6 +61,7 @@ for (const env of ['dev', 'prod', null] as const) {
       expect(await style(page.locator('body'), 'background-color'), 'page tint').toBe(look.page);
       if (look.tag) expect(await style(page.locator('.env-tag'), 'color'), 'environment tag').toBe(look.tag);
       else await expect(page.locator('.env-tag')).toHaveCount(0);
+      if (look.tagBg) expect(await style(page.locator('.env-tag'), 'background-color'), 'environment tag fill').toBe(look.tagBg);
       expect(await style(page.locator('.brand span'), 'color'), 'the o in Acto').toBe(look.accent);
 
       // menus: Show ▾ and Layers ▾ checkboxes and links; Show ▾ tinted once something is hidden

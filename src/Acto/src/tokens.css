@@ -11,7 +11,7 @@
   --accent-solid: #E5006A; /* a solid accent fill under white words (Push): #FF0072 is too light for 12.5px white text */
   --on-accent: #FFFFFF; /* words on a plain --accent fill (pick badges, the selection pill): dark on the bright dark-theme env accents */
   --ok: #16A34A; --warn: #D97706; --idle: #94A3B8; --danger: #DC2626; --warn-ink: #B45309;
-  --paper: #FAFAFB; --dot: #C9CCD6; --env-page: #F3F4F7; --env-tag-ink: #1A1D29; --env-tag-line: #DCDFE7; /* no ACTO_ENV: the page as before */
+  --paper: #FAFAFB; --dot: #C9CCD6; --env-page: #F3F4F7; --env-tag-ink: #1A1D29; --env-tag-line: #DCDFE7; --env-tag-bg: var(--card); /* no ACTO_ENV: the page as before */
   /* toolbars */
   --bar: #1A1D29; --bar-ink: #FFFFFF; --bar-danger: #FF8A8A; --bar-hover: rgba(127, 127, 127, .22);
   --sh-bar: 0 8px 22px -8px rgba(0, 0, 0, .45);
@@ -60,7 +60,7 @@
   --accent-solid: #D6005F;
   --on-accent: #FFFFFF;
   --ok: #22C55E; --warn: #F5B841; --idle: #94A3B8; --danger: #F87171; --warn-ink: #F5B841;
-  --paper: #15181F; --dot: #2E3340; --env-page: #111318; --env-tag-ink: #ECEEF4; --env-tag-line: #2A2E3A;
+  --paper: #15181F; --dot: #2E3340; --env-page: #111318; --env-tag-ink: #ECEEF4; --env-tag-line: #2A2E3A; --env-tag-bg: var(--card);
   --bar: #ECEEF4; --bar-ink: #111318; --bar-danger: #C81E1E; --bar-hover: rgba(127, 127, 127, .22);
   --sh-bar: 0 8px 22px -8px rgba(0, 0, 0, .45);
   --sh-multi: 0 10px 28px -10px rgba(255, 0, 114, .45);
@@ -97,14 +97,15 @@
 
 /* The deployment's tint behind the panels and its accent (ACTO_ENV via /env/config, shell/environment.ts): dev sage page with
    an emerald accent, prod blush page with the pink accent [user, 2026-12-14; accent and clearer dark tints 2026-12-17, mock
-   https://claude.ai/artifact/JDHkxyDwDu77xWSRzw6He5]; none keeps --page and the pink. --page itself is untouched (it is also
+   https://claude.ai/artifact/JDHkxyDwDu77xWSRzw6He5; dark: stronger tints, a filled tag and a brighter accent 2026-12-20, option A of
+   https://claude.ai/artifact/9VNhmwqVUGydNHjZV1ytDP]; none keeps --page and the pink. --page itself is untouched (it is also
    text on ink buttons). The dark rules are more specific, so they win in the dark theme whatever the order. */
 [data-env="dev"] { --env-page: #E3EFE9; --env-tag-ink: #1E6B4F; --env-tag-line: #9CC7B4;
   --accent: #05875F; --accent-soft: rgba(5, 135, 95, .14); --accent-solid: #04684A; --sh-multi: 0 10px 28px -10px rgba(5, 135, 95, .45); }
 [data-env="prod"] { --env-page: #F6E2E4; --env-tag-ink: #A3182E; --env-tag-line: #E3A3AD; }
-[data-theme="dark"][data-env="dev"] { --env-page: #0F2419; --env-tag-ink: #6EE7B7; --env-tag-line: #2F7A5A;
-  --accent: #34D399; --accent-soft: rgba(52, 211, 153, .20); --accent-solid: #047857; --on-accent: #0B0D12; --sh-multi: 0 10px 28px -10px rgba(52, 211, 153, .40); }
-[data-theme="dark"][data-env="prod"] { --env-page: #2A1119; --env-tag-ink: #FF8FB8; --env-tag-line: #8A2A48;
-  --accent: #FF5FA2; --accent-soft: rgba(255, 95, 162, .22); --accent-solid: #D6005F; --on-accent: #0B0D12; }
+[data-theme="dark"][data-env="dev"] { --env-page: #123F2C; --env-tag-ink: #06281B; --env-tag-line: #3EE0A6; --env-tag-bg: #3EE0A6;
+  --accent: #3EE0A6; --accent-soft: rgba(62, 224, 166, .24); --accent-solid: #047857; --on-accent: #0B0D12; --sh-multi: 0 10px 28px -10px rgba(62, 224, 166, .40); }
+[data-theme="dark"][data-env="prod"] { --env-page: #4A1530; --env-tag-ink: #2A0716; --env-tag-line: #FF6FAE; --env-tag-bg: #FF6FAE;
+  --accent: #FF6FAE; --accent-soft: rgba(255, 111, 174, .26); --accent-solid: #D6005F; --on-accent: #0B0D12; }
 html, body { height: 100%; margin: 0; background: var(--env-page); color: var(--ink); font-family: var(--sans); font-size: 14px; }
 * { box-sizing: border-box; }
