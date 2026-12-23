@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
-import { inspector, openAt, save, wireEdge } from './helpers';
+import { clickEmptyBoard, inspector, openAt, save, wireEdge } from './helpers';
 import { seed } from './seed';
 import { getJson, type Row } from './stack';
 
@@ -50,6 +50,8 @@ test('a wire bends by dragging it: the hand, the grabbed spot under the cursor, 
   await page.mouse.click(mid.x, mid.y);
   await expect(page.locator('.toolbar').getByRole('button', { name: 'Delete', exact: true })).toBeVisible();
   expect(await wirePath(page, a, b).getAttribute('d')).toBe(straight);
+  // unpicked again: a picked wire's toolbar (Delete · Remove, wider since 12-17) sits over its middle and would take the press
+  await clickEmptyBoard(page);
 
   // grab at 30 % and pull: the dashed guide while dragging, and the grabbed spot stays under the cursor
   const p = await along(page, a, b, 0.3);
@@ -81,6 +83,7 @@ test('a wire bends by dragging it: the hand, the grabbed spot under the cursor, 
   await page.reload();
   await expect(wireEdge(page, a, b)).toHaveCount(1);
   expect(await wirePath(page, a, b).getAttribute('d')).toBe(bent);
+  await clickEmptyBoard(page);
 
   // grabbed by its middle (the bent dot) and dropped on the straight wire's middle, it snaps straight; Save clears the bend
   const dot = await wireEdge(page, a, b).locator('.wire-bent').boundingBox();
