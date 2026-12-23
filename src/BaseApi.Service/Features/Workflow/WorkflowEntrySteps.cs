@@ -20,4 +20,10 @@ public sealed class WorkflowEntrySteps
     /// This entry step's schedule; null means it is not scheduled. A workflow has no cron of its own: its entry steps carry the whole schedule.
     /// </summary>
     public string? CronExpression { get; set; }
+
+    /// <summary>How far Acto's user pulled the entry arrow's middle (triangle to this step) from its natural curve (board units); null is straight. Layout only.</summary>
+    public double? BendX { get; set; }
+
+    /// <summary>See <see cref="BendX"/>.</summary>
+    public double? BendY { get; set; }
 }

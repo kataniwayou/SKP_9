@@ -46,3 +46,8 @@ export const useKeyChipOpen = () => useContext(KeyChipContext);
 export type CacheBend = (workflowId: Id, cacheId: Id, bend: Point | null) => void;
 export const CacheBendContext = createContext<CacheBend | null>(null);
 export const useCacheBend = () => useContext(CacheBendContext);
+
+/** Bends (or with null straightens) a workflow's entry arrow into a step; null context: a read-only board, nothing bends. */
+export type EntryBend = (workflowId: Id, stepId: Id, bend: Point | null) => void;
+export const EntryBendContext = createContext<EntryBend | null>(null);
+export const useEntryBend = () => useContext(EntryBendContext);

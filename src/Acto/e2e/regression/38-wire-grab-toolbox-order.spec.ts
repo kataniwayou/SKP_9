@@ -29,10 +29,12 @@ async function offLine(path: Locator, f: number, off: number) {
 const edgeAt = (page: Page, p: { x: number; y: number }) => page.evaluate(({ x, y }) =>
   document.elementFromPoint(x, y)?.closest('.react-flow__edge')?.getAttribute('data-id') ?? null, p);
 const halo = (hit: Locator) => hit.evaluate((el) => { const s = getComputedStyle(el); return { stroke: s.stroke, opacity: Number(s.strokeOpacity) }; });
+/** The drawn line's glow (its CSS filter), once the hover's ease-in has run. */
+const glow = async (line: Locator) => { await line.page().waitForTimeout(260); return line.evaluate((el) => getComputedStyle(el).filter); };
 const transparent = (c: string) => c === 'transparent' || c === 'rgba(0, 0, 0, 0)';
 
 test.describe('38 · wire grab band and hover', () => {
-  test('zoomed out, every kind of line is hit 5 px off it, shows a halo on hover, and a wire or cache line bends from there', async ({ page }, info) => {
+  test('zoomed out, every kind of line is hit 5 px off it, shows a soft glow on hover, and a wire or cache line bends from there', async ({ page }, info) => {
     const id = await seed({
       caches: [{ key: 'k', name: `${P}-cache`, at: { x: 0, y: 700 } }],
       steps: [
@@ -71,10 +73,11 @@ test.describe('38 · wire grab band and hover', () => {
       // its band is 14 screen px: 14 / zoom board units
       expect(Number.parseFloat(await hit.evaluate((el) => getComputedStyle(el).strokeWidth)), `${what}: band width`).toBeCloseTo(14 / ZOOM, 0);
       await page.mouse.move(10, 10);
-      expect(transparent((await halo(hit)).stroke), `${what}: no halo before hover`).toBe(true);
+      expect(await glow(edge.locator(drawn)), `${what}: no glow before hover`).toBe('none');
       await page.mouse.move(p.x, p.y);
-      const h = await halo(hit);
-      expect(transparent(h.stroke) || h.opacity === 0, `${what}: a halo on hover (${h.stroke} @ ${h.opacity})`).toBe(false);
+      // gentle [user, 2026-12-23: "the feedback wire isn't gentle"]: a soft glow hugging the line eases in; the band stays invisible
+      expect(await glow(edge.locator(drawn)), `${what}: a soft glow on hover`).toMatch(/drop-shadow/);
+      expect(transparent((await halo(hit)).stroke), `${what}: no stripe on hover`).toBe(true);
       await page.screenshot({ path: info.outputPath(`hover-${what.replace(/\s+/g, '-')}.png`) });
     }
 

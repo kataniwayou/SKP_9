@@ -2950,6 +2950,14 @@ export interface components {
             /** Format: double */
             y?: number;
         };
+        EntryBendDto: {
+            /** Format: uuid */
+            stepId?: string;
+            /** Format: double */
+            x?: number;
+            /** Format: double */
+            y?: number;
+        };
         CacheCreateDto: {
             name?: string | null;
             version?: string | null;
@@ -3530,6 +3538,7 @@ export interface components {
             assignmentIds?: string[] | null;
             cacheIds?: string[] | null;
             cacheBends?: components["schemas"]["CacheBendDto"][] | null;
+            entryBends?: components["schemas"]["EntryBendDto"][] | null;
             /** Format: double */
             boardX?: number | null;
             /** Format: double */
@@ -3580,6 +3589,7 @@ export interface components {
             assignmentIds?: string[] | null;
             cacheIds?: string[] | null;
             cacheBends?: components["schemas"]["CacheBendDto"][] | null;
+            entryBends?: components["schemas"]["EntryBendDto"][] | null;
             /** Format: date-time */
             createdAt?: string;
             /** Format: date-time */
@@ -3604,6 +3614,7 @@ export interface components {
             assignmentIds?: string[] | null;
             cacheIds?: string[] | null;
             cacheBends?: components["schemas"]["CacheBendDto"][] | null;
+            entryBends?: components["schemas"]["EntryBendDto"][] | null;
             /** Format: double */
             boardX?: number | null;
             /** Format: double */

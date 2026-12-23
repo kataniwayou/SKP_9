@@ -51,6 +51,7 @@ const workflowBody = (w: WorkflowRow): WorkflowCreateDto & WorkflowUpdateDto => 
   entryStepIds: [...w.entryStepIds], entryCrons: trimCrons(w.entryCrons), assignmentIds: [...w.assignmentIds], cacheIds: [...w.cacheIds], ...loc(w.at), rotation: w.rotation ?? 0,
   // the bends of exactly its cache lines, as the whole set; a row that never had bends sends none, so the stored ones stay
   ...(w.cacheBends ? { cacheBends: w.cacheIds.filter((c) => w.cacheBends![c]).map((c) => ({ cacheId: c, x: w.cacheBends![c]!.x, y: w.cacheBends![c]!.y })) } : {}),
+  ...(w.entryBends ? { entryBends: w.entryStepIds.filter((s) => w.entryBends![s]).map((s) => ({ stepId: s, x: w.entryBends![s]!.x, y: w.entryBends![s]!.y })) } : {}),
 });
 /**
  * A step's row as BaseAPI takes it, with the wires `next` (its own by default). The bends of exactly those wires go with
@@ -181,7 +182,7 @@ export function affectedWorkflows(base: BoardState, cur: BoardState, opts: { ign
   });
   const laidOut = (b: BoardState): BoardState => ({
     ...b,
-    workflows: Object.fromEntries(Object.entries(b.workflows).map(([k, { cacheBends: _, rotation: _t, ...r }]) => [k, { ...r, at: null }])),
+    workflows: Object.fromEntries(Object.entries(b.workflows).map(([k, { cacheBends: _, entryBends: _e, rotation: _t, ...r }]) => [k, { ...r, at: null }])),
     steps: Object.fromEntries(Object.entries(b.steps).map(([k, { bends: _, rotation: _t, ...r }]) => [k, { ...r, at: null }])),
     caches: Object.fromEntries(Object.entries(b.caches).map(([k, { rotation: _t, ...r }]) => [k, { ...r, at: null }])),
   });

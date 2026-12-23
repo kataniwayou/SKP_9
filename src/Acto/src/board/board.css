@@ -100,24 +100,27 @@
 /* wires: the colour of the target step's entry condition (the g's color), no letter: the step's pill shows it [user, 2026-11-25] */
 .link-wire .wire-hit { fill: none; stroke: transparent; cursor: pointer; pointer-events: stroke; }
 /* every line's grab band is 14 SCREEN px at any zoom [user, 2026-12-23: "very difficult to drag the wire"]: in board units
-   it shrank to 3 px when zoomed out (sized from the board's --zoom: Chromium hit-tests no non-scaling-stroke). Hovering any line (coloured, Never, dashed cache, not scheduled, ghost) shows that band
-   as a soft halo in the line's ink, and the line thickens. */
+   it shrank to 3 px when zoomed out (sized from the board's --zoom: Chromium hit-tests no non-scaling-stroke). The band
+   stays invisible. Hovering any line (coloured, Never, dashed cache, not scheduled, ghost) eases in a soft glow hugging the
+   line in its own ink, and the line grows a little [user, 2026-12-23: "the feedback wire isn't gentle" — the band halo was
+   a hard 14 px stripe]. */
 .link-wire .wire-hit, .entry-edge .edge-hit, .cache-edge .edge-hit { stroke-width: calc(14px / var(--zoom, 1)); }
-.link-wire:hover .wire-hit { stroke: currentColor; stroke-opacity: .2; }
-.link-wire.ghost:hover .wire-hit { stroke: var(--ghost-wire); stroke-opacity: .3; }
-.entry-edge:hover .edge-hit, .cache-edge:hover .edge-hit { stroke: var(--hue, var(--on-paper)); stroke-opacity: .18; }
-.entry-edge.ghost:hover .edge-hit, .cache-edge.ghost:hover .edge-hit { stroke: var(--ghost-wire); stroke-opacity: .3; }
-.link-wire.bending .wire-hit, .cache-edge.bending .edge-hit { stroke: transparent; }
+.link-wire .wire, .entry-line, .cache-line { transition: stroke-width .18s ease, filter .18s ease; }
+.link-wire:hover .wire { filter: drop-shadow(0 0 calc(2.5px / var(--zoom, 1)) currentColor); }
+.entry-edge:hover .entry-line, .cache-edge:hover .cache-line { filter: drop-shadow(0 0 calc(2.5px / var(--zoom, 1)) var(--on-paper-2)); }
+.entry-edge.on:hover .entry-line, .cache-edge.on:hover .cache-line { filter: drop-shadow(0 0 calc(2.5px / var(--zoom, 1)) var(--hue, var(--accent))); }
+.link-wire.ghost:hover .wire, .entry-edge.ghost:hover .entry-line, .cache-edge.ghost:hover .cache-line { filter: drop-shadow(0 0 calc(2.5px / var(--zoom, 1)) var(--ghost-wire)); }
+.link-wire.bending .wire, .cache-edge.bending .cache-line, .entry-edge.bending .entry-line { filter: none; }
 .react-flow__edge.ghost:hover { opacity: .7; }
 .link-wire.never:hover .wire, .link-wire.never:hover .wire-head.hollow, .entry-edge.idle:hover .entry-line, .entry-edge.idle:hover .entry-head.hollow { opacity: .8; }
-.entry-edge:hover .entry-line { stroke-width: 2.4; }
-.cache-edge:hover .cache-line { stroke-width: 2.2; }
-.entry-edge.on:hover .entry-line { stroke-width: 3.2; }
-.cache-edge.on:hover .cache-line { stroke-width: 3; }
+.entry-edge:hover .entry-line { stroke-width: 2; }
+.cache-edge:hover .cache-line { stroke-width: 2; }
+.entry-edge.on:hover .entry-line { stroke-width: 3; }
+.cache-edge.on:hover .cache-line { stroke-width: 2.8; }
 /* a wire you can bend: an open hand over it, a closed one while dragging (anywhere, the drag listens on the window) */
 .link-wire.bendable .wire-hit { cursor: grab; }
 body.wire-grabbing, body.wire-grabbing * { cursor: grabbing !important; }
-.link-wire:hover .wire { stroke-width: 3; }
+.link-wire:hover .wire { stroke-width: 2.7; }
 .link-wire.bending .wire { stroke-width: 3.2; animation: none; stroke-dasharray: none; }
 /* the natural curve while bending: a wire brought back onto it straightens */
 .link-wire .wire-guide { fill: none; stroke: var(--ghost-wire); stroke-width: 1.4; stroke-dasharray: 3 4; pointer-events: none; }
@@ -130,6 +133,16 @@ body.wire-grabbing, body.wire-grabbing * { cursor: grabbing !important; }
 /* a cache line bends as a wire does [user, 2026-11-30]: the same hand, guide, grip and middle dot, in the line's own ink */
 .cache-edge.bendable .edge-hit { cursor: grab; }
 .cache-edge.bending .cache-line { stroke-width: 2.6; }
+.entry-edge.bendable .edge-hit { cursor: grab; }
+.entry-edge.bending .entry-line { stroke-width: 2.6; animation: none; }
+.entry-edge .wire-guide { fill: none; stroke: var(--ghost-wire); stroke-width: 1.4; stroke-dasharray: 3 4; pointer-events: none; }
+.entry-edge .wire-guide.near { stroke: var(--accent); stroke-dasharray: none; stroke-width: 2; opacity: .7; }
+.entry-edge .wire-grip { fill: var(--b-node); stroke: var(--on-paper); stroke-width: 2; pointer-events: none; }
+.entry-edge .wire-bent { fill: var(--on-paper); pointer-events: none; }
+.entry-edge.on .wire-grip { stroke: var(--hue, var(--accent)); }
+.entry-edge.on .wire-bent { fill: var(--hue, var(--accent)); }
+.entry-edge.idle .wire-bent { opacity: .45; }
+.entry-edge.ghost .wire-bent { fill: var(--ghost-wire); }
 .cache-edge .wire-guide { fill: none; stroke: var(--ghost-wire); stroke-width: 1.4; stroke-dasharray: 3 4; pointer-events: none; }
 .cache-edge .wire-guide.near { stroke: var(--accent); stroke-dasharray: none; stroke-width: 2; opacity: .7; }
 .cache-edge .wire-grip { fill: var(--b-node); stroke: var(--on-paper); stroke-width: 2; pointer-events: none; }

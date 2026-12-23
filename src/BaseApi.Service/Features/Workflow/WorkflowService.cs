@@ -52,7 +52,8 @@ public sealed class WorkflowService :
             createDto?.CacheIds ?? updateDto?.CacheIds,
             createDto is not null ? createDto.CacheBends : updateDto?.CacheBends,
             replaceExisting: updateDto is not null,
-            ct);
+            ct,
+            createDto is not null ? createDto.EntryBends : updateDto?.EntryBends);
 
     /// <summary>
     /// Populates <see cref="WorkflowReadDto.EntryStepIds"/>, <see cref="WorkflowReadDto.AssignmentIds"/>
@@ -83,6 +84,8 @@ public sealed class WorkflowService :
             .ToDictionary(g => g.Key, g => g.Select(j => j.StepId).ToList());
         var cronLookup = entryRows.Where(j => j.CronExpression is not null).GroupBy(j => j.WorkflowId)
             .ToDictionary(g => g.Key, g => g.ToDictionary(j => j.StepId, j => j.CronExpression!));
+        var entryBendLookup = entryRows.Where(j => j.BendX is not null && j.BendY is not null).GroupBy(j => j.WorkflowId)
+            .ToDictionary(g => g.Key, g => g.Select(j => new EntryBendDto(j.StepId, j.BendX!.Value, j.BendY!.Value)).ToList());
 
         var assignmentRows = await DbContext.Set<WorkflowAssignments>().AsNoTracking()
             .Where(j => ids.Contains(j.WorkflowId))
@@ -107,6 +110,7 @@ public sealed class WorkflowService :
                 CacheIds = cacheLookup.GetValueOrDefault(d.Id) ?? new List<Guid>(),
                 EntryCrons = cronLookup.GetValueOrDefault(d.Id) ?? new Dictionary<Guid, string>(),
                 CacheBends = bendLookup.GetValueOrDefault(d.Id) ?? new List<CacheBendDto>(),
+                EntryBends = entryBendLookup.GetValueOrDefault(d.Id) ?? new List<EntryBendDto>(),
             })
             .ToList();
     }

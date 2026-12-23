@@ -571,6 +571,14 @@ namespace BaseApi.Service.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("step_id");
 
+                    b.Property<double?>("BendX")
+                        .HasColumnType("double precision")
+                        .HasColumnName("bend_x");
+
+                    b.Property<double?>("BendY")
+                        .HasColumnType("double precision")
+                        .HasColumnName("bend_y");
+
                     b.Property<string>("CronExpression")
                         .HasMaxLength(120)
                         .HasColumnType("character varying(120)")

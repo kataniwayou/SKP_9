@@ -111,7 +111,9 @@ export function addEntry(b: BoardState, wf: Id, step: Id): Edit {
   const w = b.workflows[wf];
   if (!w) return { state: b };
   if (w.entryStepIds.includes(step)) return { refused: `${w.name} already starts at ${stepName(b, step)}` };
-  return { state: { ...b, workflows: { ...b.workflows, [wf]: { ...w, entryStepIds: [...w.entryStepIds, step] } } } };
+  // an arrow drawn anew starts straight, even where a deleted one to the same step was bent
+  const { [step]: _old, ...entryBends } = w.entryBends ?? {};
+  return { state: { ...b, workflows: { ...b.workflows, [wf]: { ...w, entryStepIds: [...w.entryStepIds, step], ...(w.entryBends ? { entryBends } : {}) } } } };
 }
 
 export function removeEntries(b: BoardState, pairs: [Id, Id][]): BoardState {
@@ -121,6 +123,14 @@ export function removeEntries(b: BoardState, pairs: [Id, Id][]): BoardState {
     if (w) workflows[wf] = { ...w, entryStepIds: w.entryStepIds.filter((x) => x !== step), entryCrons: without(w.entryCrons, [step]) };
   }
   return { ...b, workflows };
+}
+
+/** Bends the workflow's entry arrow into `step` by `bend` (its middle's pull from the natural curve); null straightens it. */
+export function bendEntry(b: BoardState, wf: Id, step: Id, bend: Point | null): BoardState {
+  const w = b.workflows[wf];
+  if (!w || !w.entryStepIds.includes(step)) return b;
+  const { [step]: _old, ...rest } = w.entryBends ?? {};
+  return { ...b, workflows: { ...b.workflows, [wf]: { ...w, entryBends: bend ? { ...rest, [step]: { x: bend.x, y: bend.y } } : rest } } };
 }
 
 /** The cron of one entry arrow, exactly as typed; null or an all-blank text clears it. A step that is not an entry of the workflow changes nothing. */
@@ -289,7 +299,9 @@ export function rotateItems(b: BoardState, refs: readonly ItemRef[]): BoardState
     const turned = wfs.has(id);
     const cb = w.cacheBends ? Object.fromEntries(Object.entries(w.cacheBends).filter(([c]) => !turned && !caches.has(c))) : undefined;
     const gone = w.cacheBends && Object.keys(cb!).length !== Object.keys(w.cacheBends).length;
-    if (turned || gone) out.workflows[id] = { ...w, ...(w.cacheBends ? { cacheBends: cb! } : {}), };
+    const eb = w.entryBends ? Object.fromEntries(Object.entries(w.entryBends).filter(([s]) => !turned && !steps.has(s))) : undefined;
+    const eGone = w.entryBends && Object.keys(eb!).length !== Object.keys(w.entryBends).length;
+    if (turned || gone || eGone) out.workflows[id] = { ...w, ...(w.cacheBends ? { cacheBends: cb! } : {}), ...(w.entryBends ? { entryBends: eb! } : {}) };
     if (turned) out.workflows[id] = turned_(out.workflows[id]!);
   }
   for (const id of caches) out.caches[id] = turned_(b.caches[id]!);

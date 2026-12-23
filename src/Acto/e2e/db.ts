@@ -30,3 +30,9 @@ export function storedCacheLinks(workflowId: string): Record<string, { x: number
   const rows = query(`select cache_id, coalesce(bend_x::text, ''), coalesce(bend_y::text, '') from workflow_caches where workflow_id = '${uuid(workflowId)}'`);
   return Object.fromEntries(rows.map(([c, x, y]) => [c!, x === '' || y === '' ? null : { x: Number(x), y: Number(y) }]));
 }
+
+/** A workflow's stored entry arrows, by entry step: its bend, or null when the row holds none. */
+export function storedEntryLinks(workflowId: string): Record<string, { x: number; y: number } | null> {
+  const rows = query(`select step_id, coalesce(bend_x::text, ''), coalesce(bend_y::text, '') from workflow_entry_steps where workflow_id = '${uuid(workflowId)}'`);
+  return Object.fromEntries(rows.map(([s, x, y]) => [s!, x === '' || y === '' ? null : { x: Number(x), y: Number(y) }]));
+}

@@ -24,6 +24,7 @@ public sealed class WorkflowCreateDtoValidator : AbstractValidator<WorkflowCreat
         Include(new BaseDtoValidator<WorkflowCreateDto>());
         Include(new RotationValidator<WorkflowCreateDto>(x => x.Rotation));
         Include(new CacheBendsValidator<WorkflowCreateDto>(x => x.CacheBends));
+        Include(new EntryBendsValidator<WorkflowCreateDto>(x => x.EntryBends));
 
         // Cascade.Stop is load-bearing, not tidiness. FluentValidation continues the chain by default,
         // so without it the three predicates below still run after NotNull has already failed — and
@@ -98,6 +99,7 @@ public sealed class WorkflowUpdateDtoValidator : AbstractValidator<WorkflowUpdat
         Include(new BaseDtoValidator<WorkflowUpdateDto>());
         Include(new RotationValidator<WorkflowUpdateDto>(x => x.Rotation));
         Include(new CacheBendsValidator<WorkflowUpdateDto>(x => x.CacheBends));
+        Include(new EntryBendsValidator<WorkflowUpdateDto>(x => x.EntryBends));
 
         // Cascade.Stop is load-bearing, not tidiness. FluentValidation continues the chain by default,
         // so without it the three predicates below still run after NotNull has already failed — and
@@ -176,5 +178,23 @@ internal sealed class CacheBendsValidator<T> : AbstractValidator<T>
             .Must(b => b is null || b.All(c => double.IsFinite(c.X) && double.IsFinite(c.Y)))
             .WithName("CacheBends")
             .WithMessage("CacheBends must carry finite numbers.");
+    }
+}
+
+/// <summary>
+/// The entry-arrow bend rules, the same for create and update: an arrow is bent at most once, by finite numbers. A
+/// bend naming a step that is not an entry step is dropped, not refused (as with cache bends).
+/// </summary>
+internal sealed class EntryBendsValidator<T> : AbstractValidator<T>
+{
+    public EntryBendsValidator(Func<T, List<EntryBendDto>?> entryBends)
+    {
+        RuleFor(x => entryBends(x))
+            .Must(b => b is null || b.Select(e => e.StepId).Distinct().Count() == b.Count)
+            .WithName("EntryBends")
+            .WithMessage("EntryBends must name each entry step at most once.")
+            .Must(b => b is null || b.All(e => double.IsFinite(e.X) && double.IsFinite(e.Y)))
+            .WithName("EntryBends")
+            .WithMessage("EntryBends must carry finite numbers.");
     }
 }

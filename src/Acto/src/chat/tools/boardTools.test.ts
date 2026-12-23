@@ -54,6 +54,20 @@ describe('graph edit tools', () => {
     expect(done(await call(ctx, 'bend_wire', { from: 'fetch', to: 'expand', x: 1 })).ok).toBe(false);
   });
 
+  it('bend_entry bends and straightens an entry arrow, one undoable edit each; read_board reports it; it refuses an arrow that is not there', async () => {
+    const { ctx, store } = setup();
+    expect(done(await call(ctx, 'bend_entry', { workflow_id: 'daily', step_id: 'fetch', x: 10, y: 80 })).ok).toBe(true);
+    expect(store.state().workflows.daily!.entryBends).toEqual({ fetch: { x: 10, y: 80 } });
+    const read = JSON.parse(done(await call(ctx, 'read_board')).result) as { workflows: { id: string; entryBends: Record<string, unknown> }[] };
+    expect(read.workflows.find((w) => w.id === 'daily')!.entryBends).toEqual({ fetch: { x: 10, y: 80 } });
+    expect(done(await call(ctx, 'bend_entry', { workflow_id: 'daily', step_id: 'fetch' })).ok).toBe(true);
+    expect(store.state().workflows.daily!.entryBends).toEqual({});
+    store.undo();
+    expect(store.state().workflows.daily!.entryBends).toEqual({ fetch: { x: 10, y: 80 } });
+    expect(done(await call(ctx, 'bend_entry', { workflow_id: 'daily', step_id: 'expand', x: 1, y: 1 }))).toMatchObject({ ok: false });
+    expect(done(await call(ctx, 'bend_entry', { workflow_id: 'daily', step_id: 'fetch', x: 1 })).ok).toBe(false);
+  });
+
   it('rotate_blocks turns a quarter turn or to a rotation as one undoable edit; read_board reports it; bad input fails', async () => {
     const { ctx, store } = setup();
     store.edit((b) => ({ ...b, steps: { ...b.steps, fetch: { ...b.steps.fetch!, bends: { expand: { x: 1, y: 2 } } } } }));

@@ -21,6 +21,11 @@ internal static class WorkflowJunctions
     /// not in it is straight, a bend on a cache not in <paramref name="cacheIds"/> is dropped), and null keeps the bend
     /// of the removed row with the same cache id.
     /// </para>
+    /// <para>
+    /// <paramref name="entryBends"/> is the same for each entry arrow's bend (layout only): a list is the whole set (an entry
+    /// step not in it is straight, a bend on a step not in <paramref name="entryStepIds"/> is dropped), and null keeps the
+    /// bend of the removed row with the same step id. Optional and last so existing callers stay unchanged.
+    /// </para>
     /// </summary>
     internal static async Task SyncAsync(
         BaseDbContext db,
@@ -31,7 +36,8 @@ internal static class WorkflowJunctions
         IReadOnlyCollection<Guid>? cacheIds,
         IReadOnlyCollection<CacheBendDto>? cacheBends,
         bool replaceExisting,
-        CancellationToken ct)
+        CancellationToken ct,
+        IReadOnlyCollection<EntryBendDto>? entryBends = null)
     {
         var entryStepsSet = db.Set<WorkflowEntrySteps>();
         var assignmentsSet = db.Set<WorkflowAssignments>();
@@ -39,6 +45,7 @@ internal static class WorkflowJunctions
 
         Dictionary<Guid, string?> keptCrons = [];
         Dictionary<Guid, (double? X, double? Y)> keptBends = [];
+        Dictionary<Guid, (double? X, double? Y)> keptEntryBends = [];
 
         if (replaceExisting)
         {
@@ -48,6 +55,14 @@ internal static class WorkflowJunctions
                 foreach (var row in existingEntrySteps)
                 {
                     keptCrons[row.StepId] = row.CronExpression;
+                }
+            }
+
+            if (entryBends is null)
+            {
+                foreach (var row in existingEntrySteps)
+                {
+                    keptEntryBends[row.StepId] = (row.BendX, row.BendY);
                 }
             }
 
@@ -76,14 +91,28 @@ internal static class WorkflowJunctions
 
         if (entryStepIds.Count > 0)
         {
+            var givenEntryBends = entryBends?.ToDictionary(b => b.StepId);
             await entryStepsSet.AddRangeAsync(
-                entryStepIds.Select(stepId => new WorkflowEntrySteps
+                entryStepIds.Select(stepId =>
                 {
-                    WorkflowId = workflowId,
-                    StepId = stepId,
-                    CronExpression = entryCrons is null
-                        ? keptCrons.GetValueOrDefault(stepId)
-                        : entryCrons.GetValueOrDefault(stepId),
+                    var row = new WorkflowEntrySteps
+                    {
+                        WorkflowId = workflowId,
+                        StepId = stepId,
+                        CronExpression = entryCrons is null
+                            ? keptCrons.GetValueOrDefault(stepId)
+                            : entryCrons.GetValueOrDefault(stepId),
+                    };
+                    if (givenEntryBends is not null)
+                    {
+                        if (givenEntryBends.TryGetValue(stepId, out var b)) (row.BendX, row.BendY) = (b.X, b.Y);
+                    }
+                    else if (keptEntryBends.TryGetValue(stepId, out var k))
+                    {
+                        (row.BendX, row.BendY) = k;
+                    }
+
+                    return row;
                 }), ct);
         }
 

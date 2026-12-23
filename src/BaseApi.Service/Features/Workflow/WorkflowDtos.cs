@@ -25,7 +25,8 @@ public sealed record WorkflowCreateDto(
     double? BoardY = null,
     Dictionary<Guid, string>? EntryCrons = null,
     List<CacheBendDto>? CacheBends = null,
-    int? Rotation = null) : IBaseDto;
+    int? Rotation = null,
+    List<EntryBendDto>? EntryBends = null) : IBaseDto;
 
 /// <summary>
 /// Update-side DTO. On update the existing rows in <i>all three</i> junctions for this workflow are
@@ -43,7 +44,8 @@ public sealed record WorkflowUpdateDto(
     double? BoardY = null,
     Dictionary<Guid, string>? EntryCrons = null,
     List<CacheBendDto>? CacheBends = null,
-    int? Rotation = null) : IBaseDto;
+    int? Rotation = null,
+    List<EntryBendDto>? EntryBends = null) : IBaseDto;
 
 /// <summary>
 /// Read-side DTO returned to clients, carrying the id and the audit fields.
@@ -73,7 +75,8 @@ public sealed record WorkflowReadDto(
     double? BoardY = null,
     Dictionary<Guid, string>? EntryCrons = null,
     List<CacheBendDto>? CacheBends = null,
-    int? Rotation = null) : IBaseDto, IHasId;
+    int? Rotation = null,
+    List<EntryBendDto>? EntryBends = null) : IBaseDto, IHasId;
 
 /// <summary>
 /// One bent cache line of a workflow (the dashed line from its back to a cache): how far Acto's user pulled the
@@ -86,3 +89,15 @@ public sealed record WorkflowReadDto(
 /// </para>
 /// </summary>
 public sealed record CacheBendDto(Guid CacheId, double X, double Y);
+
+/// <summary>
+/// One bent entry arrow of a workflow (the arrow from its triangle to an entry step): how far Acto's user pulled the
+/// arrow's middle from its natural curve, in board units. Layout only: orchestration never reads it.
+/// <para>
+/// On a write, <c>EntryBends</c> null means "keep the bends stored", so a caller that does not know bends never
+/// straightens an arrow. A list, even an empty one, is the whole set for the workflow: arrows it leaves out are
+/// straight, and a bend naming a step that is not one of the workflow's entry steps is dropped. On a read it lists
+/// only the bent arrows, empty when none is. The same rules as <c>CacheBends</c>.
+/// </para>
+/// </summary>
+public sealed record EntryBendDto(Guid StepId, double X, double Y);

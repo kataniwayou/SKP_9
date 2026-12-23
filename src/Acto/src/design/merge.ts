@@ -17,9 +17,9 @@ const MINE_ONLY = new Set(['itemEdits']);
 /** Id lists merge as sets: theirs, plus what I added, minus what I removed. */
 const ID_LISTS = new Set(['nextStepIds', 'entryStepIds', 'assignmentIds', 'cacheIds']);
 /** Maps merge per key. */
-const MAPS = new Set(['entryCrons', 'bends', 'cacheBends']);
+const MAPS = new Set(['entryCrons', 'bends', 'cacheBends', 'entryBends']);
 /** Layout: when both sides changed it, mine wins (last write wins), no conflict. */
-const LAYOUT = new Set(['at', 'bends', 'cacheBends', 'rotation']);
+const LAYOUT = new Set(['at', 'bends', 'cacheBends', 'entryBends', 'rotation']);
 
 export interface FieldConflict { field: string; mine: unknown; theirs: unknown }
 /**

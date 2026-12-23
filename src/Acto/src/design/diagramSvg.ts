@@ -204,6 +204,14 @@ export function diagramSvg(b: BoardState, workflowId: Id): string {
       : cacheHalves({ x: triAt.x, y: triAt.y + TRI_H / 2 }, { x: c.x + c.w / 2, y: c.y }, bend);
     for (let i = 0; i <= 40; i++) { const q = pointAlong(h, i / 40); curvePoints.push({ x: q.x - 6, y: q.y - 6, w: 12, h: 12 }); }
   }
+  // and a bent entry arrow: from the (turned) tip into the (turned) step's in
+  for (const sid of wf?.entryStepIds ?? []) {
+    const bend = wf?.entryBends?.[sid], s = steps.get(sid);
+    if (!bend || !s) continue;
+    const tri = triangle(triAt, wf?.rotation), is = turnSide(Position.Left, b.steps[sid]?.rotation), tv = sideVector(is), at = sidePoint(s, is);
+    const h = cacheHalves(tri.tip, { x: at.x + tv.x * 2, y: at.y + tv.y * 2 }, bend, { from: tri.out, to: tv });
+    for (let i = 0; i <= 40; i++) { const q = pointAlong(h, i / 40); curvePoints.push({ x: q.x - 6, y: q.y - 6, w: 12, h: 12 }); }
+  }
   const all = [...placed, ...curvePoints];
   const minX = Math.min(...all.map((r) => r.x));
   const minY = Math.min(...all.map((r) => r.y));
@@ -297,7 +305,10 @@ export function diagramSvg(b: BoardState, workflowId: Id): string {
     const y2 = at.y;
     const m = arrow(colour, idle);
     // a turned end: leave square to the turned side, enter square to the turned side (the board's curve)
-    const d = fromOut || toT
+    // a bent entry arrow is the board's: React Flow's bezier (the cache line's shape) from the tip, pulled by its bend
+    const d = kind === 'entry' && bend
+      ? cachePath(from, { x: x2 + tv.x * 2, y: y2 + tv.y * 2 }, bend, { from: fromOut ?? { x: 1, y: 0 }, to: tv }).d
+      : fromOut || toT
       ? wirePath(from, { x: x2 - tv.x * 9, y: y2 - tv.y * 9 }, bend ?? null, { from: fromOut ?? { x: 1, y: 0 }, to: tv }).d
       : bend ? wirePath(from, { x: x2 + 9, y: y2 }, bend).d : curve(from.x, from.y, x2, y2);
     out.push(`<path data-part="${kind}" d="${d}" stroke="${colour}" stroke-width="2.2" fill="none"${idle ? ` opacity="${IDLE_OPACITY}"` : ''} marker-end="url(#${m})"/>`);
@@ -309,9 +320,10 @@ export function diagramSvg(b: BoardState, workflowId: Id): string {
     if (!to) continue;
     const frozen = b.steps[id]!.entryCondition === NEVER;
     const unscheduled = !frozen && (wf!.entryCrons?.[id] ?? '').trim() === '';
+    const eb = wf!.entryBends?.[id];
     const { mx, my } = wf!.rotation || b.steps[id]!.rotation
-      ? line(tri.tip, to, INK, frozen || unscheduled, 'entry', undefined, tri.out, b.steps[id]!.rotation)
-      : line({ x: T.x + T.w, y: T.y + T.h / 2 }, to, INK, frozen || unscheduled, 'entry');
+      ? line(tri.tip, to, INK, frozen || unscheduled, 'entry', eb, tri.out, b.steps[id]!.rotation)
+      : line({ x: T.x + T.w, y: T.y + T.h / 2 }, to, INK, frozen || unscheduled, 'entry', eb);
     // why it never fires, below its middle, as the board says it
     if (frozen) {
       pill(mx - 22, my + 16, never.colour, never.letter);

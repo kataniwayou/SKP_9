@@ -39,6 +39,8 @@ export interface WorkflowRow extends RowAudit {
    * bends of lines that exist.
    */
   cacheBends?: Record<Id, Point>;
+  /** The bent entry arrows, by entry step [user, 2026-12-23: the not-scheduled arrow did not bend]: as cacheBends. */
+  entryBends?: Record<Id, Point>;
   /** How far the card is turned on the board, clockwise [user, 2026-12-23]: absent is 0. Layout only. */
   rotation?: Turn;
 }

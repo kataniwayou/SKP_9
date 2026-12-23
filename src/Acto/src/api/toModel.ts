@@ -99,7 +99,7 @@ export function workflowRowFromDto(dto: WorkflowReadDto): WorkflowRow {
     id: required(dto.id, 'workflow id'), name: text(dto.name), version: text(dto.version), description: optional(dto.description),
     entryStepIds: list(dto.entryStepIds), assignmentIds: list(dto.assignmentIds),
     cacheIds: list(dto.cacheIds), entryCrons: { ...(dto.entryCrons ?? {}) }, at: atOf(dto), updatedAt: stamp(dto), ...rowAudit(dto),
-    cacheBends: cacheBendsOf(dto.cacheBends), ...turned(dto),
+    cacheBends: cacheBendsOf(dto.cacheBends), entryBends: entryBendsOf(dto.entryBends), ...turned(dto),
   };
 }
 
@@ -117,6 +117,15 @@ function cacheBendsOf(list: WorkflowReadDto['cacheBends']): Record<string, Point
   const out: Record<string, Point> = {};
   for (const c of list ?? []) {
     if (c.cacheId && typeof c.x === 'number' && typeof c.y === 'number') out[c.cacheId] = { x: c.x, y: c.y };
+  }
+  return out;
+}
+
+/** A workflow's stored entry-arrow bends, keyed by entry step; a malformed entry is skipped. */
+function entryBendsOf(list: WorkflowReadDto['entryBends']): Record<string, Point> {
+  const out: Record<string, Point> = {};
+  for (const e of list ?? []) {
+    if (e.stepId && typeof e.x === 'number' && typeof e.y === 'number') out[e.stepId] = { x: e.x, y: e.y };
   }
   return out;
 }
