@@ -3,7 +3,7 @@ import { pickKey, livePicks, deletePicks, deleteRefusal } from '../../board/pick
 import { statusOf } from '../../live/liveState';
 import type { Pick } from '../../board/selection';
 import type { BoardState, ItemRef } from '../../design/board';
-import { addCache, addEntry, addStep, addWire, bendCacheLine, bendWire, linkCache, moveItems, removeEntries, removeWires, setCacheField, setEntryCron, unlinkCaches } from '../../design/edits';
+import { addCache, addEntry, addStep, addWire, bendCacheLine, bendWire, linkCache, moveItems, removeEntries, rotateItems, removeWires, setCacheField, setEntryCron, unlinkCaches } from '../../design/edits';
 import { restoreGhosts, withTheirWires, type GhostItem } from '../../design/ghosts';
 import type { Rect } from '../../model/geometry';
 import type { Id } from '../../model/graph';
@@ -232,6 +232,40 @@ const bendCacheLineTool: ToolDef = {
     if (bend && !(Number.isFinite(bend.x) && Number.isFinite(bend.y))) return fail('x and y must be finite numbers', 'bend cache line');
     return applyState(ctx, (b) => bendCacheLine(b, t.wf, t.other, bend), 'bend cache line',
       bend ? `bent ${nameOf(ctx, t.wf)}'s line to ${t.other} by (${bend.x}, ${bend.y})` : `straightened ${nameOf(ctx, t.wf)}'s line to ${t.other}`);
+  },
+};
+
+const rotateBlocks: ToolDef = {
+  name: 'rotate_blocks',
+  description: "Turn steps, caches or triangles, as the toolbar's Rotate does: a quarter turn clockwise each, or to the given rotation (0, 90, 180 or 270). What turns is where lines attach (a step's in and out, a triangle's tip and back, a cache's entry); words stay upright. Turning an item straightens the bent lines on it. Layout only: nothing a workflow runs changes. One undoable edit.",
+  parameters: {
+    type: 'object',
+    properties: { blocks: { type: 'array', items: { type: 'object', properties: { kind: { type: 'string', enum: ['step', 'cache', 'workflow'] }, id: { type: 'string' }, rotation: { type: 'number', enum: [0, 90, 180, 270], description: 'The turn to end at; leave out for one quarter turn clockwise.' } }, required: ['kind', 'id'], additionalProperties: false } } },
+    required: ['blocks'], additionalProperties: false,
+  },
+  async run(ctx, args) {
+    const list = Array.isArray(args.blocks) ? args.blocks : [];
+    const presses: { ref: ItemRef; n: number }[] = [];
+    const b0 = ctx.store.state();
+    for (const raw of list) {
+      const r = (raw ?? {}) as Record<string, unknown>;
+      const kind = r.kind === 'step' || r.kind === 'cache' || r.kind === 'workflow' ? r.kind : null;
+      if (kind === null) return fail('each block needs a kind: step, cache or workflow', 'rotate blocks');
+      const t = onBoard(ctx, kind, text(r, 'id'), 'rotate blocks');
+      if ('out' in t) return t.out;
+      if (r.rotation !== undefined && r.rotation !== 0 && r.rotation !== 90 && r.rotation !== 180 && r.rotation !== 270) return fail('rotation must be 0, 90, 180 or 270', 'rotate blocks');
+      const row = kind === 'step' ? b0.steps[t.id] : kind === 'cache' ? b0.caches[t.id] : b0.workflows[t.id];
+      const now = row?.rotation ?? 0;
+      const n = r.rotation === undefined ? 1 : ((((r.rotation as number) - now) / 90) % 4 + 4) % 4;
+      if (n > 0) presses.push({ ref: { kind, id: t.id }, n });
+    }
+    if (list.length === 0) return fail('no blocks given', 'rotate blocks');
+    if (presses.length === 0) return fail('every block is already at that rotation', 'rotate blocks');
+    return applyState(ctx, (b) => {
+      let out = b;
+      for (const p of presses) for (let i = 0; i < p.n; i++) out = rotateItems(out, [p.ref]);
+      return out;
+    }, 'rotate blocks', `turned ${plural(presses.length, 'block')}`);
   },
 };
 
@@ -586,6 +620,6 @@ const setShownTool: ToolDef = {
 };
 
 export const DESIGN_TOOLS: ToolDef[] = [
-  addStepTool, addCacheTool, connect, disconnect, bendWireTool, setEntry, removeEntry, setEntryCronTool, linkCacheTool, unlinkCacheTool, bendCacheLineTool,
+  addStepTool, addCacheTool, connect, disconnect, bendWireTool, rotateBlocks, setEntry, removeEntry, setEntryCronTool, linkCacheTool, unlinkCacheTool, bendCacheLineTool,
   moveBlocks, pickTool, copy, paste, deletePicked, undo, redo, restoreGhostsTool, removeGhostsTool, setShownTool,
 ];

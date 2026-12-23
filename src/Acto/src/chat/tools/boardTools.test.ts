@@ -54,6 +54,24 @@ describe('graph edit tools', () => {
     expect(done(await call(ctx, 'bend_wire', { from: 'fetch', to: 'expand', x: 1 })).ok).toBe(false);
   });
 
+  it('rotate_blocks turns a quarter turn or to a rotation as one undoable edit; read_board reports it; bad input fails', async () => {
+    const { ctx, store } = setup();
+    store.edit((b) => ({ ...b, steps: { ...b.steps, fetch: { ...b.steps.fetch!, bends: { expand: { x: 1, y: 2 } } } } }));
+    expect(done(await call(ctx, 'rotate_blocks', { blocks: [{ kind: 'step', id: 'expand' }, { kind: 'workflow', id: 'daily', rotation: 270 }] })).ok).toBe(true);
+    expect(store.state().steps.expand!.rotation).toBe(90);
+    expect(store.state().workflows.daily!.rotation).toBe(270);
+    expect(store.state().steps.fetch!.bends).toEqual({});
+    const board = JSON.parse(done(await call(ctx, 'read_board')).result) as { steps: { id: string; rotation: number }[]; workflows: { id: string; rotation: number }[] };
+    expect(board.steps.find((s) => s.id === 'expand')!.rotation).toBe(90);
+    expect(board.workflows.find((w) => w.id === 'daily')!.rotation).toBe(270);
+    store.undo();
+    expect(store.state().steps.expand!.rotation).toBeUndefined();
+    expect(store.state().workflows.daily!.rotation).toBeUndefined();
+    expect(done(await call(ctx, 'rotate_blocks', { blocks: [{ kind: 'cache', id: 'c1', rotation: 45 }] })).ok).toBe(false);
+    expect(done(await call(ctx, 'rotate_blocks', { blocks: [{ kind: 'cache', id: 'c1', rotation: 0 }] })).ok).toBe(false);
+    expect(done(await call(ctx, 'rotate_blocks', { blocks: [{ kind: 'step', id: 'ghost' }] })).ok).toBe(false);
+  });
+
   it('bend_cache_line bends and straightens a cache line as the drag does, one undoable edit each; it refuses a line that is not there', async () => {
     const { ctx, store } = setup();
     expect(done(await call(ctx, 'bend_cache_line', { workflow_id: 'daily', cache_id: 'c1', x: -60, y: 25 })).ok).toBe(true);

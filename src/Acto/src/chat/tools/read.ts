@@ -106,16 +106,16 @@ const readBoard: ToolDef = {
       return {
         id: st.id, name: st.name, version: st.version, shown: drawn.steps.has(st.id),
         processor: st.processorId ? { id: st.processorId, name: p?.name ?? null, version: p?.version ?? null, health: healthOf(live, st.processorId) } : null,
-        description: st.description, entryCondition: conditionInfo(st.entryCondition).name, next: st.nextStepIds, at: st.at,
+        description: st.description, entryCondition: conditionInfo(st.entryCondition).name, next: st.nextStepIds, at: st.at, rotation: st.rotation ?? 0,
         // the bent wires (by the step each leads into): how far each one's middle is pulled; layout only
         bends: Object.fromEntries(st.nextStepIds.filter((to) => st.bends?.[to]).map((to) => [to, st.bends![to]!])),
       };
     });
-    const caches = Object.values(b.caches).map((c) => ({ id: c.id, name: c.name, version: c.version, shown: drawn.caches.has(c.id), description: c.description, root: c.root, item_count: c.itemCount, unsaved_items: { set: c.itemEdits.set, removed: c.itemEdits.removed }, at: c.at }));
+    const caches = Object.values(b.caches).map((c) => ({ id: c.id, name: c.name, version: c.version, shown: drawn.caches.has(c.id), description: c.description, root: c.root, item_count: c.itemCount, unsaved_items: { set: c.itemEdits.set, removed: c.itemEdits.removed }, at: c.at, rotation: c.rotation ?? 0 }));
     const workflows = Object.values(b.workflows).map((w) => ({
       id: w.id, name: w.name, version: w.version, shown: !hidden.has(w.id), description: w.description,
       status: runWord(ctx, w.id), unsaved: touched.has(w.id), saved: !!base.workflows[w.id], problems: ctx.store.problems(w.id),
-      entrySteps: w.entryStepIds.map((id) => ({ id, cron: w.entryCrons[id] ?? null })), steps: [...reachOf(b, w.id)], caches: w.cacheIds, at: w.at,
+      entrySteps: w.entryStepIds.map((id) => ({ id, cron: w.entryCrons[id] ?? null })), steps: [...reachOf(b, w.id)], caches: w.cacheIds, at: w.at, rotation: w.rotation ?? 0,
       cacheBends: Object.fromEntries(w.cacheIds.filter((c) => w.cacheBends?.[c]).map((c) => [c, w.cacheBends![c]!])),
       payloads: assignmentsOf(b, w.id).map((a) => ({
         assignmentId: a.id, name: a.name, version: a.version, description: a.description, stepId: a.stepId, payload: a.payload,

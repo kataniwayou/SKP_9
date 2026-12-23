@@ -5,6 +5,8 @@ import { distinctCrons, scheduleSummary } from '../model/scheduleSummary';
 import { reachOf, type BoardState } from './board';
 import { cacheHalves, cachePath, pointAlong, wireHalves, wirePath } from '../board/wirePath';
 import type { Point } from '../model/geometry';
+import { Position } from '@xyflow/react';
+import { sideVector, turnSide, type Turn } from '../board/turn';
 
 const FONT = "'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
 const MONO = "Consolas, 'Courier New', monospace";
@@ -41,6 +43,25 @@ const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, Math.max(1,
 const num = (n: number) => Math.round(n * 10) / 10;
 
 interface Box { x: number; y: number; w: number; h: number }
+
+/** Where a line meets a box on a side: left and right at the header's middle (as unturned), top and bottom at the middle. */
+function sidePoint(p: Box, side: Position): Point {
+  switch (side) {
+    case Position.Right: return { x: p.x + p.w, y: p.y + HEAD_H / 2 };
+    case Position.Left: return { x: p.x, y: p.y + HEAD_H / 2 };
+    case Position.Top: return { x: p.x + p.w / 2, y: p.y };
+    default: return { x: p.x + p.w / 2, y: p.y + p.h };
+  }
+}
+/** The triangle turned as on the board [cards turn, user 2026-12-23]: its corners, tip and back about its centre. */
+function triangle(T: Box, t: Turn | undefined) {
+  const c = { x: T.x + T.w / 2, y: T.y + T.h / 2 };
+  const v = sideVector(turnSide(Position.Right, t));
+  const turn = (q: Point): Point => ({ x: c.x + (q.x - c.x) * Math.abs(v.x) - (q.y - c.y) * v.y, y: c.y + (q.x - c.x) * v.y + (q.y - c.y) * Math.abs(v.x) });
+  const rot = (q: Point): Point => (v.x === 1 ? q : v.x === -1 ? { x: 2 * c.x - q.x, y: 2 * c.y - q.y } : turn(q));
+  const corners = [{ x: T.x, y: T.y }, { x: T.x, y: T.y + T.h }, { x: T.x + T.w, y: c.y }].map(rot);
+  return { corners, tip: { x: c.x + v.x * T.w / 2, y: c.y + v.y * T.w / 2 }, back: { x: c.x - v.x * T.w / 2, y: c.y - v.y * T.w / 2 }, out: v, backOut: { x: -v.x, y: -v.y } };
+}
 export interface Row { key: string; value: string; masked?: boolean }
 
 /** A setting whose key names a secret is never drawn: the picture goes to Kibana [user, 2026-11-22]. */
@@ -159,14 +180,17 @@ export function diagramSvg(b: BoardState, workflowId: Id): string {
   }
 
   // a bent wire can reach past the boxes: its curve counts toward the picture's bounds (with room for the stroke)
-  const bentAt = (from: Box, to: Box, bend: Point) =>
-    wireHalves({ x: from.x + from.w, y: from.y + HEAD_H / 2 }, { x: to.x + 9, y: to.y + HEAD_H / 2 }, bend);
+  const bentAt = (from: Box, to: Box, bend: Point, fromT?: Turn, toT?: Turn) => {
+    if (!fromT && !toT) return wireHalves({ x: from.x + from.w, y: from.y + HEAD_H / 2 }, { x: to.x + 9, y: to.y + HEAD_H / 2 }, bend);
+    const os = turnSide(Position.Right, fromT), is = turnSide(Position.Left, toT), tv = sideVector(is), at = sidePoint(to, is);
+    return wireHalves(sidePoint(from, os), { x: at.x - tv.x * 9, y: at.y - tv.y * 9 }, bend, { from: sideVector(os), to: tv });
+  };
   const curvePoints: Box[] = [];
   for (const id of stepIds) {
     for (const next of b.steps[id]!.nextStepIds) {
       const bend = b.steps[id]!.bends?.[next], from = steps.get(id), to = steps.get(next);
       if (!bend || !from || !to) continue;
-      const h = bentAt(from, to, bend);
+      const h = bentAt(from, to, bend, b.steps[id]!.rotation, b.steps[next]?.rotation);
       for (let i = 0; i <= 40; i++) { const q = pointAlong(h, i / 40); curvePoints.push({ x: q.x - 6, y: q.y - 6, w: 12, h: 12 }); }
     }
   }
@@ -174,7 +198,10 @@ export function diagramSvg(b: BoardState, workflowId: Id): string {
   for (const id of cacheIds) {
     const bend = wf?.cacheBends?.[id], c = caches.get(id);
     if (!bend || !c) continue;
-    const h = cacheHalves({ x: triAt.x, y: triAt.y + TRI_H / 2 }, { x: c.x + c.w / 2, y: c.y }, bend);
+    const tri = triangle(triAt, wf?.rotation), es = turnSide(Position.Top, b.caches[id]!.rotation);
+    const h = wf?.rotation || b.caches[id]!.rotation
+      ? cacheHalves(tri.back, sidePoint(c, es), bend, { from: tri.backOut, to: sideVector(es) })
+      : cacheHalves({ x: triAt.x, y: triAt.y + TRI_H / 2 }, { x: c.x + c.w / 2, y: c.y }, bend);
     for (let i = 0; i <= 40; i++) { const q = pointAlong(h, i / 40); curvePoints.push({ x: q.x - 6, y: q.y - 6, w: 12, h: 12 }); }
   }
   const all = [...placed, ...curvePoints];
@@ -238,8 +265,16 @@ export function diagramSvg(b: BoardState, workflowId: Id): string {
 
   // cache lines first: from under the cron badge to a cache below, else from the triangle's back; a bent one is the board's
   // bent curve (the same bend, in the same units), from the triangle's back into the cache's top
+  const tri = triangle(T, wf?.rotation);
   for (const [cid, c] of C) {
     const bend = wf?.cacheBends?.[cid];
+    const ct = b.caches[cid]!.rotation;
+    if (wf?.rotation || ct) {
+      // a turned triangle or cache: the board's line from the turned back into the turned entry
+      const es = turnSide(Position.Top, ct);
+      out.push(`<path data-part="cache" d="${cachePath(tri.back, sidePoint(c, es), bend ?? null, { from: tri.backOut, to: sideVector(es) }).d}" stroke="${CACHE_STROKE}" stroke-width="1.6" stroke-dasharray="6 5" fill="none"/>`);
+      continue;
+    }
     if (bend) {
       out.push(`<path data-part="cache" d="${cachePath({ x: T.x, y: T.y + T.h / 2 }, { x: c.x + c.w / 2, y: c.y }, bend).d}" stroke="${CACHE_STROKE}" stroke-width="1.6" stroke-dasharray="6 5" fill="none"/>`);
       continue;
@@ -256,11 +291,15 @@ export function diagramSvg(b: BoardState, workflowId: Id): string {
 
   // entry arrows from the tip, and wires between reached steps, at the middle of the box headers
   // a bent wire is the board's bent curve (the same bend, in the same units); an unbent one is the plain curve
-  const line = (from: { x: number; y: number }, to: Box, colour: string, idle: boolean, kind: 'entry' | 'wire', bend?: Point) => {
-    const x2 = to.x;
-    const y2 = to.y + HEAD_H / 2;
+  const line = (from: { x: number; y: number }, to: Box, colour: string, idle: boolean, kind: 'entry' | 'wire', bend?: Point, fromOut?: Point, toT?: Turn) => {
+    const is = turnSide(Position.Left, toT), tv = sideVector(is), at = sidePoint(to, is);
+    const x2 = at.x;
+    const y2 = at.y;
     const m = arrow(colour, idle);
-    const d = bend ? wirePath(from, { x: x2 + 9, y: y2 }, bend).d : curve(from.x, from.y, x2, y2);
+    // a turned end: leave square to the turned side, enter square to the turned side (the board's curve)
+    const d = fromOut || toT
+      ? wirePath(from, { x: x2 - tv.x * 9, y: y2 - tv.y * 9 }, bend ?? null, { from: fromOut ?? { x: 1, y: 0 }, to: tv }).d
+      : bend ? wirePath(from, { x: x2 + 9, y: y2 }, bend).d : curve(from.x, from.y, x2, y2);
     out.push(`<path data-part="${kind}" d="${d}" stroke="${colour}" stroke-width="2.2" fill="none"${idle ? ` opacity="${IDLE_OPACITY}"` : ''} marker-end="url(#${m})"/>`);
     return { mx: (from.x + x2) / 2, my: (from.y + y2) / 2 };
   };
@@ -270,7 +309,9 @@ export function diagramSvg(b: BoardState, workflowId: Id): string {
     if (!to) continue;
     const frozen = b.steps[id]!.entryCondition === NEVER;
     const unscheduled = !frozen && (wf!.entryCrons?.[id] ?? '').trim() === '';
-    const { mx, my } = line({ x: T.x + T.w, y: T.y + T.h / 2 }, to, INK, frozen || unscheduled, 'entry');
+    const { mx, my } = wf!.rotation || b.steps[id]!.rotation
+      ? line(tri.tip, to, INK, frozen || unscheduled, 'entry', undefined, tri.out, b.steps[id]!.rotation)
+      : line({ x: T.x + T.w, y: T.y + T.h / 2 }, to, INK, frozen || unscheduled, 'entry');
     // why it never fires, below its middle, as the board says it
     if (frozen) {
       pill(mx - 22, my + 16, never.colour, never.letter);
@@ -284,7 +325,11 @@ export function diagramSvg(b: BoardState, workflowId: Id): string {
     for (const next of b.steps[id]!.nextStepIds) {
       const to = S.get(next);
       const cond = b.steps[next]!.entryCondition;
-      if (to) line({ x: from.x + from.w, y: from.y + HEAD_H / 2 }, to, conditionInfo(cond).colour, cond === NEVER, 'wire', b.steps[id]!.bends?.[next]);
+      const ft = b.steps[id]!.rotation, tt = b.steps[next]!.rotation;
+      if (to && (ft || tt)) {
+        const os = turnSide(Position.Right, ft);
+        line(sidePoint(from, os), to, conditionInfo(cond).colour, cond === NEVER, 'wire', b.steps[id]!.bends?.[next], sideVector(os), tt);
+      } else if (to) line({ x: from.x + from.w, y: from.y + HEAD_H / 2 }, to, conditionInfo(cond).colour, cond === NEVER, 'wire', b.steps[id]!.bends?.[next]);
     }
   }
 
@@ -293,7 +338,7 @@ export function diagramSvg(b: BoardState, workflowId: Id): string {
   const crons = wf ? distinctCrons(wf) : [];
   const reading = crons.length === 1 ? cronText(crons[0]!) : null;
   out.push(
-    `<polygon points="${num(T.x)},${num(T.y)} ${num(T.x)},${num(T.y + T.h)} ${num(T.x + T.w)},${num(T.y + T.h / 2)}" fill="#EEF2FF" stroke="${TRI_STROKE}" stroke-width="2" stroke-linejoin="round"/>`,
+    `<polygon points="${tri.corners.map((q) => `${num(q.x)},${num(q.y)}`).join(' ')}" fill="#EEF2FF" stroke="${TRI_STROKE}" stroke-width="2" stroke-linejoin="round"/>`,
     `<g data-part="cron">`,
     `<rect x="${num(B.x)}" y="${num(B.y)}" width="${B.w}" height="${B.h}" rx="8" ry="8" fill="#EEF2FF" stroke="#C7D2FE"/>`,
   );
