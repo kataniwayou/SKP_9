@@ -98,7 +98,22 @@
 .node .react-flow__handle.connectionindicator { pointer-events: all; }
 
 /* wires: the colour of the target step's entry condition (the g's color), no letter: the step's pill shows it [user, 2026-11-25] */
-.link-wire .wire-hit { fill: none; stroke: transparent; stroke-width: 14; cursor: pointer; pointer-events: stroke; }
+.link-wire .wire-hit { fill: none; stroke: transparent; cursor: pointer; pointer-events: stroke; }
+/* every line's grab band is 14 SCREEN px at any zoom [user, 2026-12-23: "very difficult to drag the wire"]: in board units
+   it shrank to 3 px when zoomed out (sized from the board's --zoom: Chromium hit-tests no non-scaling-stroke). Hovering any line (coloured, Never, dashed cache, not scheduled, ghost) shows that band
+   as a soft halo in the line's ink, and the line thickens. */
+.link-wire .wire-hit, .entry-edge .edge-hit, .cache-edge .edge-hit { stroke-width: calc(14px / var(--zoom, 1)); }
+.link-wire:hover .wire-hit { stroke: currentColor; stroke-opacity: .2; }
+.link-wire.ghost:hover .wire-hit { stroke: var(--ghost-wire); stroke-opacity: .3; }
+.entry-edge:hover .edge-hit, .cache-edge:hover .edge-hit { stroke: var(--hue, var(--on-paper)); stroke-opacity: .18; }
+.entry-edge.ghost:hover .edge-hit, .cache-edge.ghost:hover .edge-hit { stroke: var(--ghost-wire); stroke-opacity: .3; }
+.link-wire.bending .wire-hit, .cache-edge.bending .edge-hit { stroke: transparent; }
+.react-flow__edge.ghost:hover { opacity: .7; }
+.link-wire.never:hover .wire, .link-wire.never:hover .wire-head.hollow, .entry-edge.idle:hover .entry-line, .entry-edge.idle:hover .entry-head.hollow { opacity: .8; }
+.entry-edge:hover .entry-line { stroke-width: 2.4; }
+.cache-edge:hover .cache-line { stroke-width: 2.2; }
+.entry-edge.on:hover .entry-line { stroke-width: 3.2; }
+.cache-edge.on:hover .cache-line { stroke-width: 3; }
 /* a wire you can bend: an open hand over it, a closed one while dragging (anywhere, the drag listens on the window) */
 .link-wire.bendable .wire-hit { cursor: grab; }
 body.wire-grabbing, body.wire-grabbing * { cursor: grabbing !important; }
@@ -192,7 +207,7 @@ body.wire-grabbing, body.wire-grabbing * { cursor: grabbing !important; }
 .cache-chip .react-flow__handle { width: 10px; height: 10px; min-width: 0; min-height: 0; border-radius: 50%; background: var(--handle-dark); border: 2px solid var(--b-node); }
 
 /* entry arrows (solid, from the tip), cache lines (dashed, from the back) */
-.entry-edge .edge-hit, .cache-edge .edge-hit { fill: none; stroke: transparent; stroke-width: 14; cursor: pointer; pointer-events: stroke; }
+.entry-edge .edge-hit, .cache-edge .edge-hit { fill: none; stroke: transparent; cursor: pointer; pointer-events: stroke; }
 .entry-line { stroke: var(--on-paper); stroke-width: 1.6; pointer-events: none; }
 .entry-line.running { stroke-dasharray: 7 4; animation: wire-flow .6s linear infinite; }
 .entry-head { fill: var(--on-paper); }

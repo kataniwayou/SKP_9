@@ -173,3 +173,9 @@ pre.json { margin: 0; border: 1px solid var(--line); border-radius: 7px; padding
 .dict-nav { display: flex; align-items: center; gap: 8px; font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; flex-wrap: wrap; }
 .dict-pos { margin-left: auto; }
 .dict-addrow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 6px; }
+/* Steps reorder by drag [user, 2026-12-23, the sticky metrics' way]: the others slide aside, the held step's place is a dashed slot */
+.tool-steps { display: flex; flex-direction: column; gap: 8px; }
+.tool-steps.dragging .tool { transition: transform .16s cubic-bezier(.2, .7, .3, 1); }
+.tool.from { border: 1px dashed var(--accent); background: transparent; }
+.tool.from > * { visibility: hidden; }
+.tool-steps[data-drag="outside"] .tool.from { border-color: color-mix(in srgb, var(--muted) 55%, var(--line)); }

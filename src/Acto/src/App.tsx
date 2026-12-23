@@ -614,7 +614,7 @@ export function App(props: AppProps) {
             show={showMenu}
             inspectorNote={sel.picks.length > 1 ? `${sel.picks.length} selected`
               : sel.picks[0] ? (pickName(sel.picks[0], state, ghostStore) ?? '') : ''}
-            toolbox={<ToolboxPanel processors={processors} />}
+            toolbox={<ToolboxPanel processors={processors} storage={storage} />}
             board={!loaded
               ? <div className="board-wait">Loading the board…</div>
               : <Board state={state} view={view} onPick={onPick} onBoxPick={onBoxPick} onMove={onMove} onBend={onBend} onCacheBend={onCacheBend} onMoveGhosts={onMoveGhosts} onConnect={onConnect} onDropData={onDropData}

@@ -34,6 +34,61 @@ describe('ToolboxPanel', () => {
   });
 });
 
+describe('ToolboxPanel Steps order [user, 2026-12-23]', () => {
+  const mem = (init?: string[]): Storage => {
+    const m = new Map<string, string>(init ? [['acto.toolboxOrder', JSON.stringify(init)]] : []);
+    return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => { m.set(k, v); } } as unknown as Storage;
+  };
+  const names = () => screen.getAllByTestId('toolbox-step').map((el) => el.getAttribute('data-processor'));
+  const ui = (storage: Storage) => render(<LiveStoreProvider value={liveStub()}><ToolboxPanel processors={[proc('p1'), proc('p2'), proc('p3')]} storage={storage} /></LiveStoreProvider>);
+  const dt = () => ({ setData: () => {}, effectAllowed: '', dropEffect: '' });
+  // each item 40 px tall with an 8 px gap, the list around them
+  const lay = () => {
+    screen.getAllByTestId('toolbox-step').forEach((el, i) => {
+      el.getBoundingClientRect = () => ({ left: 0, right: 160, top: i * 48, bottom: i * 48 + 40, width: 160, height: 40, x: 0, y: i * 48, toJSON: () => ({}) });
+    });
+    screen.getByTestId('toolbox-steps').getBoundingClientRect = () => ({ left: 0, right: 160, top: 0, bottom: 136, width: 160, height: 136, x: 0, y: 0, toJSON: () => ({}) });
+  };
+
+  it('shows the saved order, a processor it does not name at the end', () => {
+    ui(mem(['p3', 'p1']));
+    expect(names()).toEqual(['p3', 'p1', 'p2']);
+  });
+  it('a step dropped on the list lands where it was let go, and the order is remembered', () => {
+    const s = mem();
+    ui(s);
+    lay();
+    const [first] = screen.getAllByTestId('toolbox-step');
+    fireEvent.dragStart(first!, { dataTransfer: dt() });
+    fireEvent.dragOver(screen.getByTestId('toolbox-steps'), { dataTransfer: dt(), clientX: 50, clientY: 130 });
+    fireEvent.drop(screen.getByTestId('toolbox-steps'), { dataTransfer: dt(), clientX: 50, clientY: 130 });
+    fireEvent.dragEnd(first!);
+    expect(names()).toEqual(['p2', 'p3', 'p1']);
+    expect(JSON.parse(s.getItem('acto.toolboxOrder')!)).toEqual(['p2', 'p3', 'p1']);
+  });
+  it('a drag that ends anywhere else (the board, a cancel) moves nothing', () => {
+    const s = mem();
+    ui(s);
+    lay();
+    const [first] = screen.getAllByTestId('toolbox-step');
+    fireEvent.dragStart(first!, { dataTransfer: dt() });
+    fireEvent.dragEnd(first!);
+    expect(names()).toEqual(['p1', 'p2', 'p3']);
+    expect(s.getItem('acto.toolboxOrder')).toBeNull();
+  });
+  it('Alt+Up / Alt+Down move the focused step and keep it focused', () => {
+    ui(mem());
+    const p2 = screen.getAllByTestId('toolbox-step')[1]!;
+    p2.focus();
+    fireEvent.keyDown(p2, { key: 'ArrowUp', altKey: true });
+    expect(names()).toEqual(['p2', 'p1', 'p3']);
+    expect(document.activeElement?.getAttribute('data-processor')).toBe('p2');
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown', altKey: true });
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown', altKey: true });
+    expect(names()).toEqual(['p1', 'p3', 'p2']);
+  });
+});
+
 describe('parseToolboxDrag', () => {
   it('reads the three items and nothing else', () => {
     expect(parseToolboxDrag('{"kind":"step","processorId":"p"}')).toEqual({ kind: 'step', processorId: 'p' });
