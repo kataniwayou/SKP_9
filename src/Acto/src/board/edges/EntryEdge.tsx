@@ -2,6 +2,7 @@ import type { CSSProperties } from 'react';
 import { getBezierPath, type EdgeProps } from '@xyflow/react';
 import type { EntryIdle, PickInfo } from '../toFlow';
 import { EdgeExtras } from './EdgeExtras';
+import { sideVector } from '../turn';
 
 /**
  * An entry arrow (edge type `entry`): solid ink from a triangle's tip to an entry step; accent while its workflow is selected or it is picked.
@@ -14,7 +15,7 @@ export function EntryEdge({ id, data, selected, sourceX, sourceY, targetX, targe
   const { workflowId, stepId, hue, running = false, idle = null, ghost = false, ghostKey, pick } = data as {
     workflowId: string; stepId: string; hue: string | null; running?: boolean; idle?: EntryIdle; ghost?: boolean; ghostKey?: string; pick?: PickInfo;
   };
-  const [d, mx, my] = getBezierPath({ sourceX, sourceY, sourcePosition, targetX: targetX - 2, targetY, targetPosition });
+  const [d, mx, my] = getBezierPath({ sourceX, sourceY, sourcePosition, targetX: targetX + sideVector(targetPosition).x * 2, targetY: targetY + sideVector(targetPosition).y * 2, targetPosition });
   const marker = `arrow-${id}`;
   const label = idle === 'frozen' ? 'frozen' : idle === 'unscheduled' ? '⏱ not scheduled' : null;
   // beside the midpoint, on the side the curve leaves empty (below-left of a descending arrow, below-right of a rising one)

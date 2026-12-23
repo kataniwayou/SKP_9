@@ -1,5 +1,6 @@
 import { Handle, NodeToolbar, Position, type NodeProps } from '@xyflow/react';
 import { conditionStyle } from '../wires';
+import { turnSide, type Turn } from '../turn';
 import { HealthDot } from '../live/HealthDot';
 import { ItemToolbar, useHasToolbar } from '../ItemToolbar';
 import { useKeyChipOpen } from './boardContext';
@@ -21,8 +22,8 @@ export function processorColour(name: string): string {
  * workflow reaching it draws the green ring.
  */
 export function StepCard({ data, selected }: NodeProps) {
-  const { stepId, name, processor, processorId, condition = 1, running = false, chips = [], ghost = false, ghostKey, failed = false, unsaved, pick, refs = false } = data as {
-    stepId: string; name: string; processor: string | null; processorId: string | null; condition?: number; running?: boolean; chips?: StepChip[];
+  const { stepId, name, rotation = 0, processor, processorId, condition = 1, running = false, chips = [], ghost = false, ghostKey, failed = false, unsaved, pick, refs = false } = data as {
+    stepId: string; name: string; rotation?: Turn; processor: string | null; processorId: string | null; condition?: number; running?: boolean; chips?: StepChip[];
     ghost?: boolean; ghostKey?: string; failed?: boolean; unsaved?: boolean; pick?: PickInfo;
     /** Schemas mode: the hidden sources its processor's reference wires leave from. */
     refs?: boolean;
@@ -32,14 +33,15 @@ export function StepCard({ data, selected }: NodeProps) {
   const openChip = useKeyChipOpen();
   const cond = conditionStyle(condition);
   return (
-    <div className={`node${selected ? ' sel' : ''}${running ? ' running' : ''}${failed ? ' failed' : ''}${ghost ? ' ghost' : ''}`}>
+    <div data-rotation={rotation || undefined} className={`node${selected ? ' sel' : ''}${running ? ' running' : ''}${failed ? ' failed' : ''}${ghost ? ' ghost' : ''}`}>
       <PickBadge pick={pick} />
       <UnsavedMark on={unsaved} />
       {selected && pick?.solo && toolbar && (
         <NodeToolbar isVisible position={Position.Top} offset={10}><ItemToolbar pick={self} /></NodeToolbar>
       )}
-      <Handle id="in" type="target" position={Position.Left} />
-      <Handle id="out" type="source" position={Position.Right} />
+      {/* a turned card's lines attach on the sides its turn brings them to [user, 2026-12-23]; the words stay upright */}
+      <Handle id="in" type="target" position={turnSide(Position.Left, rotation)} />
+      <Handle id="out" type="source" position={turnSide(Position.Right, rotation)} />
       {refs && (['I', 'O', 'C'] as const).map((l, i) => (
         <Handle key={l} id={`ref-${l}`} type="source" position={Position.Bottom} isConnectable={false} className="ref-handle hidden" style={{ left: `${30 + 20 * i}%` }} />
       ))}

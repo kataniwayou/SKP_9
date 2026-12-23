@@ -32,6 +32,8 @@ public sealed partial class CacheEntityMapper :
     [MapperIgnoreTarget(nameof(CacheEntity.ItemCount))]
     [MapperIgnoreSource(nameof(CacheUpdateDto.BoardX))]
     [MapperIgnoreSource(nameof(CacheUpdateDto.BoardY))]
+    [MapperIgnoreTarget(nameof(CacheEntity.Rotation))]
+    [MapperIgnoreSource(nameof(CacheUpdateDto.Rotation))]
     private partial void UpdateFields(CacheUpdateDto dto, CacheEntity target);
 
     /// <summary>
@@ -44,6 +46,7 @@ public sealed partial class CacheEntityMapper :
         UpdateFields(dto, target);
         if (dto.BoardX is { } x) target.BoardX = x;
         if (dto.BoardY is { } y) target.BoardY = y;
+        if (dto.Rotation is { } r) target.Rotation = r;
     }
 
     [MapperIgnoreSource(nameof(CacheEntity.Items))]

@@ -31,7 +31,7 @@ import type { ToolContext } from './chat/toolTypes';
 import type { BoardState, ItemRef } from './design/board';
 import { NO_AUDIT } from './design/board';
 import { createBoardStore, useBoardState, type BoardStore } from './design/boardStore';
-import { addEntry, addWire, bendCacheLine, bendWire, linkCache, moveItems } from './design/edits';
+import { addEntry, addWire, bendCacheLine, bendWire, linkCache, moveItems, rotateItems } from './design/edits';
 import { newId } from './design/ids';
 import { nudgeKey, pasteKey, undoRedoKey } from './design/keys';
 import { unsavedMarks } from './design/changes';
@@ -449,6 +449,7 @@ export function App(props: AppProps) {
     start: (wf) => run(wf, 'start'),
     stop: (wf) => run(wf, 'stop'),
     copy: (ref) => copyItems([ref]),
+    rotate: (ref) => store.edit((b) => rotateItems(b, [ref])),
     remove: (x) => removePicks([x]),
     restore, removeGhosts,
     schemaState: (id) => schemaStates(store.state())[id] ?? 'orphan',
@@ -468,6 +469,7 @@ export function App(props: AppProps) {
       confirm={confirmKey === 'bar' ? { text: removeQuestion(sel.picks, store.base()), yes: () => { void removePicksNow(selRef.current.picks); }, no: () => setConfirmKey(null) } : null}
       actions={{
       copy: () => copyItems(selRef.current.picks.flatMap((p) => (p.kind === 'step' || p.kind === 'cache' || p.kind === 'workflow' ? [{ kind: p.kind, id: p.id }] : []))),
+      rotate: () => store.edit((b) => rotateItems(b, selRef.current.picks.flatMap((p) => (p.kind === 'step' || p.kind === 'cache' || p.kind === 'workflow' ? [{ kind: p.kind, id: p.id }] : [])))),
       del: () => removePicks(selRef.current.picks),
       removeNow: () => setConfirmKey('bar'),
       restore: () => restore(ghostKeys()),

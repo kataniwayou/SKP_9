@@ -1,4 +1,5 @@
 import type { Audit, Cache, Processor, Schema, Step, Workflow } from '../model/graph';
+import { turnOf, type Turn } from '../board/turn';
 import type { Point } from '../model/geometry';
 import type { AssignmentRow, CacheRow, RowAudit, ProcessorRow, SchemaRow, StepRow, WorkflowRow } from '../design/board';
 import type { AssignmentReadDto, CacheReadDto, ProcessorReadDto, SchemaReadDto, StepReadDto, WorkflowReadDto } from './types';
@@ -84,6 +85,8 @@ export function cacheFromDto(dto: CacheReadDto): Cache {
 function atOf(dto: { boardX?: number | null; boardY?: number | null }): Point | null {
   return typeof dto.boardX === 'number' && typeof dto.boardY === 'number' ? { x: dto.boardX, y: dto.boardY } : null;
 }
+/** A card's turn, only when it is turned (an unturned row carries no key, as before). */
+const turned = (dto: { rotation?: number | null }): { rotation?: Turn } => { const t = turnOf(dto.rotation); return t ? { rotation: t } : {}; };
 /** updatedAt exactly as received: it is the concurrency stamp sent back on Save. */
 const stamp = (dto: { updatedAt?: string }): string => text(dto.updatedAt);
 /** The read-only audit fields a row keeps for "show all" (never sent back). */
@@ -96,7 +99,7 @@ export function workflowRowFromDto(dto: WorkflowReadDto): WorkflowRow {
     id: required(dto.id, 'workflow id'), name: text(dto.name), version: text(dto.version), description: optional(dto.description),
     entryStepIds: list(dto.entryStepIds), assignmentIds: list(dto.assignmentIds),
     cacheIds: list(dto.cacheIds), entryCrons: { ...(dto.entryCrons ?? {}) }, at: atOf(dto), updatedAt: stamp(dto), ...rowAudit(dto),
-    cacheBends: cacheBendsOf(dto.cacheBends),
+    cacheBends: cacheBendsOf(dto.cacheBends), ...turned(dto),
   };
 }
 
@@ -105,7 +108,7 @@ export function stepRowFromDto(dto: StepReadDto): StepRow {
     id: required(dto.id, 'step id'), name: text(dto.name), version: text(dto.version), description: optional(dto.description),
     processorId: dto.processorId ? dto.processorId : null, nextStepIds: list(dto.nextStepIds),
     entryCondition: typeof dto.entryCondition === 'number' ? dto.entryCondition : 0, at: atOf(dto), updatedAt: stamp(dto), ...rowAudit(dto),
-    bends: bendsOf(dto.wireBends),
+    bends: bendsOf(dto.wireBends), ...turned(dto),
   };
 }
 
@@ -130,7 +133,7 @@ function bendsOf(list: StepReadDto['wireBends']): Record<string, Point> {
 export function cacheRowFromDto(dto: CacheReadDto): CacheRow {
   return {
     id: required(dto.id, 'cache id'), name: text(dto.name), version: text(dto.version), description: optional(dto.description),
-    root: text(dto.root), itemCount: dto.itemCount ?? 0, itemEdits: { set: {}, removed: [] }, at: atOf(dto), updatedAt: stamp(dto), ...rowAudit(dto),
+    root: text(dto.root), itemCount: dto.itemCount ?? 0, itemEdits: { set: {}, removed: [] }, at: atOf(dto), updatedAt: stamp(dto), ...rowAudit(dto), ...turned(dto),
   };
 }
 

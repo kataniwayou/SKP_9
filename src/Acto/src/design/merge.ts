@@ -19,7 +19,7 @@ const ID_LISTS = new Set(['nextStepIds', 'entryStepIds', 'assignmentIds', 'cache
 /** Maps merge per key. */
 const MAPS = new Set(['entryCrons', 'bends', 'cacheBends']);
 /** Layout: when both sides changed it, mine wins (last write wins), no conflict. */
-const LAYOUT = new Set(['at', 'bends', 'cacheBends']);
+const LAYOUT = new Set(['at', 'bends', 'cacheBends', 'rotation']);
 
 export interface FieldConflict { field: string; mine: unknown; theirs: unknown }
 /**

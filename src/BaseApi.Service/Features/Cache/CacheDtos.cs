@@ -13,7 +13,8 @@ public sealed record CacheCreateDto(
     string? Description,
     string Root,
     double? BoardX = null,
-    double? BoardY = null) : IBaseDto;
+    double? BoardY = null,
+    int? Rotation = null) : IBaseDto;
 
 /// <summary>
 /// Update-side DTO. Server-controlled fields are absent here, and the mapper's <c>Update</c> method
@@ -25,7 +26,8 @@ public sealed record CacheUpdateDto(
     string? Description,
     string Root,
     double? BoardX = null,
-    double? BoardY = null) : IBaseDto;
+    double? BoardY = null,
+    int? Rotation = null) : IBaseDto;
 
 /// <summary>
 /// Body of <c>PUT /caches/{id}/items</c>: the whole dictionary, which replaces the row's. The root and
@@ -58,7 +60,8 @@ public sealed record CacheReadDto(
     string? CreatedBy,
     string? UpdatedBy,
     double? BoardX = null,
-    double? BoardY = null) : IBaseDto, IHasId;
+    double? BoardY = null,
+    int? Rotation = null) : IBaseDto, IHasId;
 
 /// <summary>Body of <c>POST /caches/{id}/items</c>: pairs to add; a key already stored is overwritten, and a key twice in the batch keeps its last value.</summary>
 public sealed record CacheItemsAppendDto(List<CacheItemDto> Items);

@@ -2,7 +2,7 @@ import type { RunOp } from '../operate/runWorkflow';
 import type { Bar } from './selectionBar';
 
 export interface BarActions {
-  copy(): void; del(): void;
+  copy(): void; rotate(): void; del(): void;
   /** Remove pressed: the caller asks first (confirm). */
   removeNow(): void;
   restore(): void; dismiss(): void;
@@ -15,7 +15,7 @@ export function SelectionBar({ bar, actions, startDisabled = false, pending = nu
   /** A Remove waiting for its confirm [user, 2026-12-17]: the question with Remove · Cancel in place of the actions. */
   confirm?: { text: string; yes(): void; no(): void } | null;
 }) {
-  const any = bar.copy || bar.del || bar.restore || bar.dismiss || bar.run;
+  const any = bar.copy || bar.rotate || bar.del || bar.restore || bar.dismiss || bar.run;
   if (confirm) {
     return (
       <div className="selbar nodrag nopan" role="toolbar" aria-label="selection actions">
@@ -37,6 +37,7 @@ export function SelectionBar({ bar, actions, startDisabled = false, pending = nu
       {bar.run && <button type="button" className="stop" disabled={!!pending} aria-busy={pending === 'stop' ? 'true' : undefined} onClick={actions.stop}>
         {pending === 'stop' ? <><span className="spin" aria-hidden="true">◌</span> Stopping…</> : '■ Stop'}</button>}
       {bar.copy && <button type="button" onClick={actions.copy}>Copy</button>}
+      {bar.rotate && <button type="button" title="Turn each a quarter turn clockwise" onClick={actions.rotate}>Rotate</button>}
       {bar.del && <button type="button" className="danger" onClick={actions.del}>Delete</button>}
       {bar.removeNow && <button type="button" className="danger" title="Delete them in BaseAPI now, in one step" onClick={actions.removeNow}>Remove</button>}
     </div>

@@ -4,6 +4,7 @@ import { NO_AUDIT, SLOT_FIELD } from './board';
 import type { BoardState, CacheRow, Edit, ItemRef, SchemaCopy, SchemaRow, Slot, StepRow, WorkflowRow } from './board';
 import { linkedBy } from './payloads';
 import { keyProblem, valueProblem } from '../model/dict';
+import { nextTurn } from '../board/turn';
 
 const stepName = (b: BoardState, id: Id) => b.steps[id]?.name ?? id;
 
@@ -257,4 +258,31 @@ export function clearSlot(b: BoardState, processorId: Id, slot: Slot): BoardStat
   const field = SLOT_FIELD[slot];
   if (!p || p[field] === null) return b;
   return { ...b, processors: { ...b.processors, [processorId]: { ...p, [field]: null } } };
+}
+
+/**
+ * Turns each step, workflow and cache a quarter turn clockwise [user, 2026-12-23]: what turns is where its lines attach.
+ * The bends of the lines on a turned item go (its wires in and out, its cache lines): a bend made for the old sides would
+ * pull the new curve the wrong way. Processors, schemas and unknown ids are left alone; nothing turned, the same board.
+ */
+export function rotateItems(b: BoardState, refs: readonly ItemRef[]): BoardState {
+  const steps = new Set(refs.filter((r) => r.kind === 'step' && b.steps[r.id]).map((r) => r.id));
+  const wfs = new Set(refs.filter((r) => r.kind === 'workflow' && b.workflows[r.id]).map((r) => r.id));
+  const caches = new Set(refs.filter((r) => r.kind === 'cache' && b.caches[r.id]).map((r) => r.id));
+  if (steps.size + wfs.size + caches.size === 0) return b;
+  const out: BoardState = { ...b, steps: { ...b.steps }, workflows: { ...b.workflows }, caches: { ...b.caches } };
+  for (const [id, s] of Object.entries(b.steps)) {
+    const turned = steps.has(id);
+    const bends = s.bends ? Object.fromEntries(Object.entries(s.bends).filter(([to]) => !turned && !steps.has(to))) : undefined;
+    const bendsGone = s.bends && Object.keys(bends!).length !== Object.keys(s.bends).length;
+    if (turned || bendsGone) out.steps[id] = { ...s, ...(s.bends ? { bends: bends! } : {}), ...(turned ? { rotation: nextTurn(s.rotation) } : {}) };
+  }
+  for (const [id, w] of Object.entries(b.workflows)) {
+    const turned = wfs.has(id);
+    const cb = w.cacheBends ? Object.fromEntries(Object.entries(w.cacheBends).filter(([c]) => !turned && !caches.has(c))) : undefined;
+    const gone = w.cacheBends && Object.keys(cb!).length !== Object.keys(w.cacheBends).length;
+    if (turned || gone) out.workflows[id] = { ...w, ...(w.cacheBends ? { cacheBends: cb! } : {}), ...(turned ? { rotation: nextTurn(w.rotation) } : {}) };
+  }
+  for (const id of caches) out.caches[id] = { ...b.caches[id]!, rotation: nextTurn(b.caches[id]!.rotation) };
+  return out;
 }

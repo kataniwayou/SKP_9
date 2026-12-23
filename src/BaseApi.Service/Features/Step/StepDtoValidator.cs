@@ -1,4 +1,5 @@
 using BaseApi.Core.Validation;
+using BaseApi.Service.Features.Board;
 using FluentValidation;
 
 namespace BaseApi.Service.Features.Step;
@@ -18,6 +19,7 @@ public sealed class StepCreateDtoValidator : AbstractValidator<StepCreateDto>
     public StepCreateDtoValidator()
     {
         Include(new BaseDtoValidator<StepCreateDto>());
+        Include(new RotationValidator<StepCreateDto>(x => x.Rotation));
         Include(new WireBendsValidator<StepCreateDto>(x => x.WireBends));
 
         RuleFor(x => x.ProcessorId)
@@ -53,6 +55,7 @@ public sealed class StepUpdateDtoValidator : AbstractValidator<StepUpdateDto>
     public StepUpdateDtoValidator()
     {
         Include(new BaseDtoValidator<StepUpdateDto>());
+        Include(new RotationValidator<StepUpdateDto>(x => x.Rotation));
         Include(new WireBendsValidator<StepUpdateDto>(x => x.WireBends));
 
         RuleFor(x => x.ProcessorId)

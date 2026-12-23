@@ -57,6 +57,8 @@ public sealed partial class WorkflowEntityMapper :
     [MapperIgnoreTarget(nameof(WorkflowEntity.BoardY))]
     [MapperIgnoreSource(nameof(WorkflowUpdateDto.BoardX))]
     [MapperIgnoreSource(nameof(WorkflowUpdateDto.BoardY))]
+    [MapperIgnoreTarget(nameof(WorkflowEntity.Rotation))]
+    [MapperIgnoreSource(nameof(WorkflowUpdateDto.Rotation))]
     private partial void UpdateFields(WorkflowUpdateDto dto, WorkflowEntity target);
 
     /// <summary>
@@ -68,6 +70,7 @@ public sealed partial class WorkflowEntityMapper :
         UpdateFields(dto, target);
         if (dto.BoardX is { } x) target.BoardX = x;
         if (dto.BoardY is { } y) target.BoardY = y;
+        if (dto.Rotation is { } r) target.Rotation = r;
     }
 
     // All three collections are required constructor parameters on the positional read record, so

@@ -1,4 +1,5 @@
 import { Position, type Edge, type Node } from '@xyflow/react';
+import { sideVector, triangleEnds, turnSide, type Turn } from './turn';
 import type { LiveStatus } from '../api/liveStatus';
 import type { BoardState, Slot } from '../design/board';
 import { schemaRefs, schemaStates, steplessProcessors } from '../design/schemaStates';
@@ -8,7 +9,7 @@ import { assignmentOf } from '../design/payloads';
 import type { Id } from '../model/graph';
 import { payloadKeyCount } from '../model/assignments';
 import { PROCESSOR_H, PROCESSOR_W, SCHEMA_H, SCHEMA_W } from '../model/geometry';
-import { CACHE_H, CACHE_W, STEP_H, STEP_W, TRIANGLE_H, TRIANGLE_W, TRI_SHAPE_H, TRI_SHAPE_W } from './geometry';
+import { CACHE_H, CACHE_W, STEP_H, STEP_W, TRIANGLE_H, TRIANGLE_W } from './geometry';
 import { nodeId } from './connect';
 import { hueOf } from './hues';
 import type { Pick } from './selection';
@@ -67,15 +68,24 @@ export function flowIdOf(p: Pick): string {
 /** Declared up front so edges can be placed before the DOM is measured (and under jsdom, which measures nothing). */
 const handle = (type: 'source' | 'target', id: string, position: Position, x: number, y: number): NonNullable<Node['handles']>[number] =>
   ({ type, id, position, x, y, width: 1, height: 1 });
-const TRIANGLE_HANDLES = [
-  handle('source', 'tip', Position.Right, TRI_SHAPE_W, TRI_SHAPE_H / 2),
-  handle('source', 'back', Position.Left, 0, TRI_SHAPE_H / 2),
-];
-const STEP_HANDLES = [handle('target', 'in', Position.Left, 0, STEP_H / 2), handle('source', 'out', Position.Right, STEP_W, STEP_H / 2)];
-const CACHE_HANDLES = [handle('target', 'in', Position.Top, CACHE_W / 2, 0)];
+/** The middle of a box's side. */
+const sideMiddle = (side: Position, w: number, h: number) => {
+  const v = sideVector(side);
+  return { x: w / 2 + (v.x * w) / 2, y: h / 2 + (v.y * h) / 2 };
+};
+/** A turned card's handles [user, 2026-12-23]: each sits in the middle of the side its turn brings it to. */
+const sideHandle = (type: 'source' | 'target', id: string, base: Position, t: Turn | undefined, w: number, h: number) => {
+  const side = turnSide(base, t), at = sideMiddle(side, w, h);
+  return handle(type, id, side, at.x, at.y);
+};
+const triangleHandles = (t: Turn | undefined) => {
+  const e = triangleEnds(t);
+  return [handle('source', 'tip', e.tip, e.tipAt.x, e.tipAt.y), handle('source', 'back', e.back, e.backAt.x, e.backAt.y)];
+};
+const stepHandles = (t: Turn | undefined) => [sideHandle('target', 'in', Position.Left, t, STEP_W, STEP_H), sideHandle('source', 'out', Position.Right, t, STEP_W, STEP_H)];
+const cacheHandles = (t: Turn | undefined) => [sideHandle('target', 'in', Position.Top, t, CACHE_W, CACHE_H)];
 /** The three reference sources along a block's bottom, at 30 %, 50 % and 70 % of its width: I, O, C. */
 const refSources = (w: number, h: number) => (['I', 'O', 'C'] as const).map((l, i) => handle('source', `ref-${l}`, Position.Bottom, w * (0.3 + 0.2 * i), h));
-const STEP_REF_HANDLES = [...STEP_HANDLES, ...refSources(STEP_W, STEP_H)];
 const SCHEMA_HANDLES = [handle('target', 'ref', Position.Top, SCHEMA_W / 2, 0)];
 const PROCESSOR_HANDLES = refSources(PROCESSOR_W, PROCESSOR_H);
 
@@ -139,9 +149,9 @@ export function toFlow(b: BoardState, view: BoardView): { nodes: Node[]; edges: 
     const pick = pickOf(id);
     nodes.push({
       id, type: 'workflow', position: { ...(w.at ?? { x: 0, y: 0 }) }, width: TRIANGLE_W, height: TRIANGLE_H, style: { width: TRIANGLE_W, height: TRIANGLE_H },
-      handles: TRIANGLE_HANDLES, selected: pick !== undefined,
+      handles: triangleHandles(w.rotation), selected: pick !== undefined,
       data: {
-        workflowId: w.id, name: w.name, status: view.live(w.id), hue: hue(w.id), problems: view.problems?.(w.id) ?? 0,
+        workflowId: w.id, name: w.name, rotation: w.rotation ?? 0, status: view.live(w.id), hue: hue(w.id), problems: view.problems?.(w.id) ?? 0,
         failed: failed(`workflow:${w.id}`), unsaved: unsaved(`workflow:${w.id}`), ...(pick ? { pick } : {}),
       },
     });
@@ -160,9 +170,9 @@ export function toFlow(b: BoardState, view: BoardView): { nodes: Node[]; edges: 
     }
     nodes.push({
       id, type: 'step', position: { ...(s.at ?? { x: 0, y: 0 }) }, width: STEP_W, height: STEP_H, style: { width: STEP_W, height: STEP_H },
-      handles: schemasOn ? STEP_REF_HANDLES : STEP_HANDLES, selected: pick !== undefined,
+      handles: schemasOn ? [...stepHandles(s.rotation), ...refSources(STEP_W, STEP_H)] : stepHandles(s.rotation), selected: pick !== undefined,
       data: {
-        stepId: s.id, name: s.name, processor: s.processorId ? b.processors[s.processorId]?.name ?? null : null, processorId: s.processorId,
+        stepId: s.id, name: s.name, rotation: s.rotation ?? 0, processor: s.processorId ? b.processors[s.processorId]?.name ?? null : null, processorId: s.processorId,
         condition: s.entryCondition, running: stepRuns(s.id), chips, failed: failed(`step:${s.id}`), unsaved: unsaved(`step:${s.id}`), ...(pick ? { pick } : {}),
         ...(schemasOn ? { refs: true } : {}),
       },
@@ -174,8 +184,8 @@ export function toFlow(b: BoardState, view: BoardView): { nodes: Node[]; edges: 
     const pick = pickOf(id);
     nodes.push({
       id, type: 'cache', position: { ...(c.at ?? { x: 0, y: 0 }) }, width: CACHE_W, height: CACHE_H, style: { width: CACHE_W, height: CACHE_H },
-      handles: CACHE_HANDLES, selected: pick !== undefined,
-      data: { cacheId: c.id, name: c.name, failed: failed(`cache:${c.id}`), unsaved: unsaved(`cache:${c.id}`), ...(pick ? { pick } : {}) },
+      handles: cacheHandles(c.rotation), selected: pick !== undefined,
+      data: { cacheId: c.id, name: c.name, rotation: c.rotation ?? 0, failed: failed(`cache:${c.id}`), unsaved: unsaved(`cache:${c.id}`), ...(pick ? { pick } : {}) },
     });
   }
   if (schemasOn) {
@@ -285,22 +295,22 @@ export function toFlow(b: BoardState, view: BoardView): { nodes: Node[]; edges: 
       const s = g.row;
       nodes.push({
         id, type: 'step', position: { ...(s.at ?? { x: 0, y: 0 }) }, width: STEP_W, height: STEP_H, style: { width: STEP_W, height: STEP_H },
-        handles: STEP_HANDLES, ...ghostBase(g.key),
+        handles: stepHandles(s.rotation), ...ghostBase(g.key),
         data: {
-          stepId: s.id, name: s.name, processor: s.processorId ? b.processors[s.processorId]?.name ?? null : null, processorId: s.processorId,
+          stepId: s.id, name: s.name, rotation: s.rotation ?? 0, processor: s.processorId ? b.processors[s.processorId]?.name ?? null : null, processorId: s.processorId,
           condition: s.entryCondition, running: false, chips: [], failed: false, unsaved: false, ...extra,
         },
       });
     } else if (g.kind === 'cache') {
       nodes.push({
         id, type: 'cache', position: { ...(g.row.at ?? { x: 0, y: 0 }) }, width: CACHE_W, height: CACHE_H, style: { width: CACHE_W, height: CACHE_H },
-        handles: CACHE_HANDLES, ...ghostBase(g.key), data: { cacheId: g.row.id, name: g.row.name, failed: false, unsaved: false, ...extra },
+        handles: cacheHandles(g.row.rotation), ...ghostBase(g.key), data: { cacheId: g.row.id, name: g.row.name, rotation: g.row.rotation ?? 0, failed: false, unsaved: false, ...extra },
       });
     } else if (g.kind === 'workflow') {
       nodes.push({
         id, type: 'workflow', position: { ...(g.row.at ?? { x: 0, y: 0 }) }, width: TRIANGLE_W, height: TRIANGLE_H, style: { width: TRIANGLE_W, height: TRIANGLE_H },
-        handles: TRIANGLE_HANDLES, ...ghostBase(g.key),
-        data: { workflowId: g.row.id, name: g.row.name, status: 'stopped', hue: null, problems: 0, failed: false, unsaved: false, ...extra },
+        handles: triangleHandles(g.row.rotation), ...ghostBase(g.key),
+        data: { workflowId: g.row.id, name: g.row.name, rotation: g.row.rotation ?? 0, status: 'stopped', hue: null, problems: 0, failed: false, unsaved: false, ...extra },
       });
     } else if (g.kind === 'schema') {
       nodes.push({

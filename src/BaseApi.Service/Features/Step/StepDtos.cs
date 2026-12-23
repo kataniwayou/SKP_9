@@ -17,7 +17,8 @@ public sealed record StepCreateDto(
     StepEntryCondition EntryCondition,
     double? BoardX = null,
     double? BoardY = null,
-    List<WireBendDto>? WireBends = null) : IBaseDto;
+    List<WireBendDto>? WireBends = null,
+    int? Rotation = null) : IBaseDto;
 
 /// <summary>
 /// Update-side DTO. On update the existing junction rows for this step are removed before the new
@@ -33,7 +34,8 @@ public sealed record StepUpdateDto(
     StepEntryCondition EntryCondition,
     double? BoardX = null,
     double? BoardY = null,
-    List<WireBendDto>? WireBends = null) : IBaseDto;
+    List<WireBendDto>? WireBends = null,
+    int? Rotation = null) : IBaseDto;
 
 /// <summary>
 /// Read-side DTO returned to clients, carrying the id and the audit fields.
@@ -60,7 +62,8 @@ public sealed record StepReadDto(
     string? UpdatedBy,
     double? BoardX = null,
     double? BoardY = null,
-    List<WireBendDto>? WireBends = null) : IBaseDto, IHasId;
+    List<WireBendDto>? WireBends = null,
+    int? Rotation = null) : IBaseDto, IHasId;
 
 /// <summary>
 /// One bent outgoing wire of a step: how far Acto's user pulled the wire's middle from its natural curve,

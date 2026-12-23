@@ -35,37 +35,51 @@ function bent({ c: [p0, p1, p2, p3], leave, enter }: Natural, bend: Point | null
   return [[p0, a, q2, m], [m, r1, d, p3]];
 }
 
-/** A step wire's natural curve: level out to the right, level in from the left, ending 9 px short for the head. */
-function wireNatural(out: Point, inn: Point): Natural {
-  const tx = inn.x - 9;
-  const dx = Math.max(40, Math.abs(tx - out.x) / 2);
-  return { c: [out, { x: out.x + dx, y: out.y }, { x: tx - dx, y: inn.y }, { x: tx, y: inn.y }], leave: { x: 1, y: 0 }, enter: { x: 1, y: 0 } };
+/** Outward unit vectors of the sides a line leaves from and enters by: unturned, a wire leaves right and enters left. */
+export interface Sides { from: Point; to: Point }
+const WIRE_SIDES: Sides = { from: { x: 1, y: 0 }, to: { x: -1, y: 0 } };
+const CACHE_SIDES: Sides = { from: { x: -1, y: 0 }, to: { x: 0, y: -1 } };
+const dot = (a: Point, b: Point) => a.x * b.x + a.y * b.y;
+
+/**
+ * A step wire's natural curve: out square to its side, in square to the target's side, ending 9 px short for the head.
+ * Unturned that is level out to the right and level in from the left, exactly as before [cards turn, user 2026-12-23].
+ */
+function wireNatural(out: Point, inn: Point, s: Sides = WIRE_SIDES): Natural {
+  const end = { x: inn.x + s.to.x * 9, y: inn.y + s.to.y * 9 };
+  const k = Math.max(40, Math.abs(dot({ x: end.x - out.x, y: end.y - out.y }, s.from)) / 2);
+  return {
+    c: [out, { x: out.x + s.from.x * k, y: out.y + s.from.y * k }, { x: end.x + s.to.x * k, y: end.y + s.to.y * k }, end],
+    leave: s.from, enter: { x: -s.to.x, y: -s.to.y },
+  };
 }
 
 /** React Flow's bezier control offset (curvature 0.25): what the cache line always drew. */
 const offset = (distance: number) => (distance >= 0 ? 0.5 * distance : 0.25 * 25 * Math.sqrt(-distance));
 
-/** A cache line's natural curve: React Flow's bezier from the triangle's back (leaving left) into the cache's top (entering down). */
-function cacheNatural(back: Point, top: Point): Natural {
+/** A cache line's natural curve: React Flow's bezier from the triangle's back (unturned: leaving left) into the cache's entry (unturned: its top, entering down). */
+function cacheNatural(back: Point, top: Point, s: Sides = CACHE_SIDES): Natural {
+  const a = offset(dot({ x: top.x - back.x, y: top.y - back.y }, s.from));
+  const b = offset(dot({ x: back.x - top.x, y: back.y - top.y }, s.to));
   return {
-    c: [back, { x: back.x - offset(back.x - top.x), y: back.y }, { x: top.x, y: top.y - offset(top.y - back.y) }, top],
-    leave: { x: -1, y: 0 }, enter: { x: 0, y: 1 },
+    c: [back, { x: back.x + s.from.x * a, y: back.y + s.from.y * a }, { x: top.x + s.to.x * b, y: top.y + s.to.y * b }, top],
+    leave: s.from, enter: { x: -s.to.x, y: -s.to.y },
   };
 }
 
-export function wireHalves(out: Point, inn: Point, bend: Point | null = null): WireHalves {
-  return bent(wireNatural(out, inn), bend);
+export function wireHalves(out: Point, inn: Point, bend: Point | null = null, sides?: Sides): WireHalves {
+  return bent(wireNatural(out, inn, sides), bend);
 }
 
-export function cacheHalves(back: Point, top: Point, bend: Point | null = null): WireHalves {
-  return bent(cacheNatural(back, top), bend);
+export function cacheHalves(back: Point, top: Point, bend: Point | null = null, sides?: Sides): WireHalves {
+  return bent(cacheNatural(back, top, sides), bend);
 }
 
 /** A curve's halves for a bend: one of the two shapes above, its ends fixed. */
 export type Shape = (bend: Point | null) => WireHalves;
 
-export const wireShape = (out: Point, inn: Point): Shape => (bend) => wireHalves(out, inn, bend);
-export const cacheShape = (back: Point, top: Point): Shape => (bend) => cacheHalves(back, top, bend);
+export const wireShape = (out: Point, inn: Point, sides?: Sides): Shape => (bend) => wireHalves(out, inn, bend, sides);
+export const cacheShape = (back: Point, top: Point, sides?: Sides): Shape => (bend) => cacheHalves(back, top, bend, sides);
 
 const cubic = ([p0, p1, p2, p3]: [Point, Point, Point, Point], t: number): Point => {
   const u = 1 - t;
@@ -121,11 +135,11 @@ export function halvesPath([[p0, a, q2, m], [, r1, d, p3]]: WireHalves): { d: st
 }
 
 /** A step wire's SVG path, and its middle. */
-export function wirePath(out: Point, inn: Point, bend: Point | null = null): { d: string; mid: Point } {
-  return halvesPath(wireHalves(out, inn, bend));
+export function wirePath(out: Point, inn: Point, bend: Point | null = null, sides?: Sides): { d: string; mid: Point } {
+  return halvesPath(wireHalves(out, inn, bend, sides));
 }
 
 /** A cache line's SVG path, and its middle. */
-export function cachePath(back: Point, top: Point, bend: Point | null = null): { d: string; mid: Point } {
-  return halvesPath(cacheHalves(back, top, bend));
+export function cachePath(back: Point, top: Point, bend: Point | null = null, sides?: Sides): { d: string; mid: Point } {
+  return halvesPath(cacheHalves(back, top, bend, sides));
 }

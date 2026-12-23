@@ -24,7 +24,8 @@ public sealed record WorkflowCreateDto(
     double? BoardX = null,
     double? BoardY = null,
     Dictionary<Guid, string>? EntryCrons = null,
-    List<CacheBendDto>? CacheBends = null) : IBaseDto;
+    List<CacheBendDto>? CacheBends = null,
+    int? Rotation = null) : IBaseDto;
 
 /// <summary>
 /// Update-side DTO. On update the existing rows in <i>all three</i> junctions for this workflow are
@@ -41,7 +42,8 @@ public sealed record WorkflowUpdateDto(
     double? BoardX = null,
     double? BoardY = null,
     Dictionary<Guid, string>? EntryCrons = null,
-    List<CacheBendDto>? CacheBends = null) : IBaseDto;
+    List<CacheBendDto>? CacheBends = null,
+    int? Rotation = null) : IBaseDto;
 
 /// <summary>
 /// Read-side DTO returned to clients, carrying the id and the audit fields.
@@ -70,7 +72,8 @@ public sealed record WorkflowReadDto(
     double? BoardX = null,
     double? BoardY = null,
     Dictionary<Guid, string>? EntryCrons = null,
-    List<CacheBendDto>? CacheBends = null) : IBaseDto, IHasId;
+    List<CacheBendDto>? CacheBends = null,
+    int? Rotation = null) : IBaseDto, IHasId;
 
 /// <summary>
 /// One bent cache line of a workflow (the dashed line from its back to a cache): how far Acto's user pulled the

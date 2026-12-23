@@ -42,6 +42,13 @@ public sealed class WorkflowEntity : BaseEntity
     public double? BoardY { get; set; }
 
     /// <summary>
+    /// How far Acto turns this row's card on the board, clockwise in degrees: 0, 90, 180 or 270; null is 0. Layout
+    /// only: orchestration never reads it. An update that carries none leaves the stored one.
+    /// </summary>
+    public int? Rotation { get; set; }
+
+
+    /// <summary>
     /// The workflow's diagram as SVG source, or null when none has been published.
     /// <para>
     /// SVG rather than PNG: the committed drawings are 15.8 KB and 5.6 KB against 195 KB and 83 KB

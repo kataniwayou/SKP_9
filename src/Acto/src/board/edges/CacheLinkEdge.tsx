@@ -6,6 +6,7 @@ import { cachePath, cacheShape } from '../wirePath';
 import { useCacheBend } from '../nodes/boardContext';
 import { EdgeExtras } from './EdgeExtras';
 import { useBendDrag } from './useBendDrag';
+import { sideVector } from '../turn';
 
 /**
  * A cache link (edge type `cacheLink`): a dashed line from a triangle's back to one of its caches.
@@ -15,19 +16,20 @@ import { useBendDrag } from './useBendDrag';
  * It always leaves the triangle's back leftward and always enters the cache from above. A ghost and a read-only board
  * do not bend.
  */
-export function CacheLinkEdge({ id, data, selected, sourceX, sourceY, targetX, targetY }: EdgeProps) {
+export function CacheLinkEdge({ id, data, selected, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition }: EdgeProps) {
   const { workflowId, cacheId, hue, ghost = false, ghostKey, pick, bend = null } = data as {
     workflowId: string; cacheId: string; hue: string | null; ghost?: boolean; ghostKey?: string; pick?: PickInfo; bend?: Point | null;
   };
   const onBend = useCacheBend();
   const back = { x: sourceX, y: sourceY }, top = { x: targetX, y: targetY };
-  const { preview, live, onPointerDown, bendable } = useBendDrag(cacheShape(back, top), bend,
+  const sides = { from: sideVector(sourcePosition), to: sideVector(targetPosition) };
+  const { preview, live, onPointerDown, bendable } = useBendDrag(cacheShape(back, top, sides), bend,
     onBend && !ghost ? (b) => onBend(workflowId, cacheId, b) : null);
-  const { d, mid } = cachePath(back, top, live);
+  const { d, mid } = cachePath(back, top, live, sides);
   return (
     <g className={`cache-edge${selected || hue !== null ? ' on' : ''}${ghost ? ' ghost' : ''}${bendable ? ' bendable' : ''}${preview ? ' bending' : ''}`}
       data-bent={live ? 'true' : undefined} style={hue !== null ? ({ '--hue': hue } as CSSProperties) : undefined}>
-      {preview && <path className={`wire-guide${preview.bend ? '' : ' near'}`} d={cachePath(back, top, null).d} />}
+      {preview && <path className={`wire-guide${preview.bend ? '' : ' near'}`} d={cachePath(back, top, null, sides).d} />}
       <path className={`edge-hit${bendable ? ' nopan' : ''}`} d={d} onPointerDown={onPointerDown} />
       <path className="cache-line" d={d} fill="none" />
       {preview

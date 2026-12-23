@@ -322,3 +322,8 @@ body.wire-grabbing, body.wire-grabbing * { cursor: grabbing !important; }
 .schema-ref-end { fill: var(--schema-ref); }
 .schema-ref-pill { fill: var(--card); stroke: var(--schema-ref); }
 .schema-ref-slot { font: 600 9.5px var(--mono); fill: var(--schema-ref); }
+/* turned cards [user, 2026-12-23]: a handle on the top or bottom side grows on hover as the side ones do; a triangle
+   pointing up or down reaches a quarter of its width further down, so its name moves down that far */
+.node:hover .react-flow__handle-top { transform: translate(-50%, -50%) scale(1.3); }
+.node:hover .react-flow__handle-bottom { transform: translate(-50%, 50%) scale(1.3); }
+.tri.upright .tri-nm { margin-top: 24px; }

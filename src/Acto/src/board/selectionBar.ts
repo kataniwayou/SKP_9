@@ -7,7 +7,7 @@ import { heldByBase, type Pick } from './picks';
  * pick is a ghost. `run` (Start · Stop): every pick is a triangle, which then also share Delete. `removeNow`: they share
  * Delete and BaseAPI holds every one [user, 2026-12-17].
  */
-export interface Bar { count: number; copy: boolean; del: boolean; removeNow: boolean; restore: boolean; dismiss: boolean; run: boolean }
+export interface Bar { count: number; copy: boolean; rotate: boolean; del: boolean; removeNow: boolean; restore: boolean; dismiss: boolean; run: boolean }
 
 /**
  * null for fewer than two picks (a toolbar does that). Triangles, steps and caches have Copy [user, 2026-11-19], in any
@@ -22,7 +22,7 @@ export function barOf(picks: readonly Pick[], b: BoardState, base: BoardState = 
 function barOfPicks(picks: readonly Pick[], b: BoardState): Bar | null {
   if (picks.length < 2) return null;
   const count = picks.length;
-  const none: Bar = { count, copy: false, del: false, removeNow: false, restore: false, dismiss: false, run: false };
+  const none: Bar = { count, copy: false, rotate: false, del: false, removeNow: false, restore: false, dismiss: false, run: false };
   if (picks.every((p) => p.kind === 'ghost')) return { ...none, restore: true, dismiss: true };
   if (picks.some((p) => p.kind === 'schema' || p.kind === 'processor')) {
     // only orphan schemas share a Delete; any other mix with a schema or processor has no action in common
@@ -30,7 +30,7 @@ function barOfPicks(picks: readonly Pick[], b: BoardState): Bar | null {
     return picks.every((p) => p.kind === 'schema' && states[p.id] === 'orphan') ? { ...none, del: true } : none;
   }
   const copy = picks.every((p) => p.kind === 'workflow' || p.kind === 'step' || p.kind === 'cache');
-  if (picks.every((p) => p.kind === 'workflow')) return { ...none, run: true, copy, del: true };
+  if (picks.every((p) => p.kind === 'workflow')) return { ...none, run: true, copy, rotate: copy, del: true };
   if (picks.some((p) => p.kind === 'ghost')) return { ...none, copy };
-  return { ...none, copy, del: true };
+  return { ...none, copy, rotate: copy, del: true };
 }

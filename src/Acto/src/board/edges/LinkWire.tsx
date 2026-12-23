@@ -6,6 +6,7 @@ import type { PickInfo } from '../toFlow';
 import { useWireBend } from '../nodes/boardContext';
 import { EdgeExtras } from './EdgeExtras';
 import { useBendDrag } from './useBendDrag';
+import { sideVector } from '../turn';
 
 /** The `Never` entry condition. */
 const NEVER = 5;
@@ -21,17 +22,20 @@ const NEVER = 5;
  * arrowhead never turns: the wire always enters level. A press that does not move is a click (selects, as before). The
  * whole drag is one edit; a ghost wire and a read-only board do not bend.
  */
-export function LinkWire({ id, data, selected, sourceX, sourceY, targetX, targetY }: EdgeProps) {
+export function LinkWire({ id, data, selected, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition }: EdgeProps) {
   const { condition, from, to, running, ghost = false, ghostKey, pick, bend = null } = data as {
     condition: number; from: string; to: string; running: boolean; ghost?: boolean; ghostKey?: string; pick?: PickInfo; bend?: Point | null;
   };
   const onBend = useWireBend();
   const out = { x: sourceX, y: sourceY }, inn = { x: targetX, y: targetY };
-  const { preview, live, onPointerDown, bendable } = useBendDrag(wireShape(out, inn), bend,
+  // a turned card's sides [user, 2026-12-23]; the head points the way the wire enters (rightward, unturned)
+  const sides = { from: sideVector(sourcePosition), to: sideVector(targetPosition) };
+  const headAngle = Math.round(Math.atan2(-sides.to.y, -sides.to.x) * 180 / Math.PI);
+  const { preview, live, onPointerDown, bendable } = useBendDrag(wireShape(out, inn, sides), bend,
     onBend && !ghost ? (b) => onBend(from, to, b) : null);
   const style = conditionStyle(condition);
   const never = condition === NEVER;
-  const { d, mid } = wirePath(out, inn, live);
+  const { d, mid } = wirePath(out, inn, live, sides);
 
   // the curve's middle: where a wire's pick number and toolbar sit
   const marker = `arrow-${id}`;
@@ -40,12 +44,12 @@ export function LinkWire({ id, data, selected, sourceX, sourceY, targetX, target
       data-condition={style.name} data-bent={live ? 'true' : undefined} style={{ color: style.colour }}>
       <defs>
         {/* orient 0: the head always points right, into the step's left side; the wire always arrives level */}
-        <marker id={marker} viewBox="0 0 10 10" refX="1" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="0">
+        <marker id={marker} viewBox="0 0 10 10" refX="1" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient={String(headAngle)}>
           {/* the hollow head is inset a unit so its outline is not clipped by the marker box */}
           <path className={`wire-head${never ? ' hollow' : ''}`} d={never ? 'M 1 1 L 9 5 L 1 9 z' : 'M 0 0 L 10 5 L 0 10 z'} />
         </marker>
       </defs>
-      {preview && <path className={`wire-guide${preview.bend ? '' : ' near'}`} d={wirePath(out, inn, null).d} />}
+      {preview && <path className={`wire-guide${preview.bend ? '' : ' near'}`} d={wirePath(out, inn, null, sides).d} />}
       <path className={`wire-hit${bendable ? ' nopan' : ''}`} d={d} onPointerDown={onPointerDown} />
       <path className={`wire${selected ? ' sel' : ''}${running ? ' running' : ''}`} d={d} fill="none" markerEnd={`url(#${marker})`} />
       {preview

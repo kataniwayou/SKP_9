@@ -1,5 +1,6 @@
 using BaseApi.Core.Validation;
 using Cronos;
+using BaseApi.Service.Features.Board;
 using FluentValidation;
 using Messaging.Contracts.Projections;
 
@@ -21,6 +22,7 @@ public sealed class WorkflowCreateDtoValidator : AbstractValidator<WorkflowCreat
     public WorkflowCreateDtoValidator()
     {
         Include(new BaseDtoValidator<WorkflowCreateDto>());
+        Include(new RotationValidator<WorkflowCreateDto>(x => x.Rotation));
         Include(new CacheBendsValidator<WorkflowCreateDto>(x => x.CacheBends));
 
         // Cascade.Stop is load-bearing, not tidiness. FluentValidation continues the chain by default,
@@ -94,6 +96,7 @@ public sealed class WorkflowUpdateDtoValidator : AbstractValidator<WorkflowUpdat
     public WorkflowUpdateDtoValidator()
     {
         Include(new BaseDtoValidator<WorkflowUpdateDto>());
+        Include(new RotationValidator<WorkflowUpdateDto>(x => x.Rotation));
         Include(new CacheBendsValidator<WorkflowUpdateDto>(x => x.CacheBends));
 
         // Cascade.Stop is load-bearing, not tidiness. FluentValidation continues the chain by default,

@@ -2959,6 +2959,8 @@ export interface components {
             boardX?: number | null;
             /** Format: double */
             boardY?: number | null;
+            /** Format: int32 */
+            rotation?: number | null;
         };
         CacheItemDto: {
             key?: string | null;
@@ -2999,6 +3001,8 @@ export interface components {
             boardX?: number | null;
             /** Format: double */
             boardY?: number | null;
+            /** Format: int32 */
+            rotation?: number | null;
         };
         CacheRemoveReport: {
             /** Format: int32 */
@@ -3020,6 +3024,8 @@ export interface components {
             boardX?: number | null;
             /** Format: double */
             boardY?: number | null;
+            /** Format: int32 */
+            rotation?: number | null;
         };
         DesignAssignmentDto: {
             op?: string | null;
@@ -3443,6 +3449,8 @@ export interface components {
             boardX?: number | null;
             /** Format: double */
             boardY?: number | null;
+            /** Format: int32 */
+            rotation?: number | null;
             wireBends?: components["schemas"]["WireBendDto"][] | null;
         };
         /**
@@ -3470,6 +3478,8 @@ export interface components {
             boardX?: number | null;
             /** Format: double */
             boardY?: number | null;
+            /** Format: int32 */
+            rotation?: number | null;
             wireBends?: components["schemas"]["WireBendDto"][] | null;
         };
         StepUpdateDto: {
@@ -3484,6 +3494,8 @@ export interface components {
             boardX?: number | null;
             /** Format: double */
             boardY?: number | null;
+            /** Format: int32 */
+            rotation?: number | null;
             wireBends?: components["schemas"]["WireBendDto"][] | null;
         };
         ValidationProblemDetails: {
@@ -3522,6 +3534,8 @@ export interface components {
             boardX?: number | null;
             /** Format: double */
             boardY?: number | null;
+            /** Format: int32 */
+            rotation?: number | null;
         };
         WorkflowDeleteOutcomeDto: {
             applied?: boolean;
@@ -3576,6 +3590,8 @@ export interface components {
             boardX?: number | null;
             /** Format: double */
             boardY?: number | null;
+            /** Format: int32 */
+            rotation?: number | null;
         };
         WorkflowUpdateDto: {
             name?: string | null;
@@ -3592,6 +3608,8 @@ export interface components {
             boardX?: number | null;
             /** Format: double */
             boardY?: number | null;
+            /** Format: int32 */
+            rotation?: number | null;
         };
         WorkflowValidationDto: {
             valid?: boolean;

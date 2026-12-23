@@ -54,4 +54,11 @@ public sealed class CacheEntity : BaseEntity
 
     /// <summary>See <see cref="BoardX"/>.</summary>
     public double? BoardY { get; set; }
+
+    /// <summary>
+    /// How far Acto turns this row's card on the board, clockwise in degrees: 0, 90, 180 or 270; null is 0. Layout
+    /// only: orchestration never reads it. An update that carries none leaves the stored one.
+    /// </summary>
+    public int? Rotation { get; set; }
+
 }

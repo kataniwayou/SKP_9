@@ -48,7 +48,7 @@ const loc = (at: { x: number; y: number } | null) => ({ boardX: at ? at.x : null
 
 const workflowBody = (w: WorkflowRow): WorkflowCreateDto & WorkflowUpdateDto => ({
   name: w.name, version: w.version, description: w.description,
-  entryStepIds: [...w.entryStepIds], entryCrons: trimCrons(w.entryCrons), assignmentIds: [...w.assignmentIds], cacheIds: [...w.cacheIds], ...loc(w.at),
+  entryStepIds: [...w.entryStepIds], entryCrons: trimCrons(w.entryCrons), assignmentIds: [...w.assignmentIds], cacheIds: [...w.cacheIds], ...loc(w.at), rotation: w.rotation ?? 0,
   // the bends of exactly its cache lines, as the whole set; a row that never had bends sends none, so the stored ones stay
   ...(w.cacheBends ? { cacheBends: w.cacheIds.filter((c) => w.cacheBends![c]).map((c) => ({ cacheId: c, x: w.cacheBends![c]!.x, y: w.cacheBends![c]!.y })) } : {}),
 });
@@ -58,11 +58,11 @@ const workflowBody = (w: WorkflowRow): WorkflowCreateDto & WorkflowUpdateDto => 
  */
 const stepBody = (s: StepRow, next: Id[] = s.nextStepIds): StepCreateDto & StepUpdateDto => ({
   name: s.name, version: s.version, description: s.description, processorId: s.processorId as string,
-  nextStepIds: [...next], entryCondition: s.entryCondition as StepCreateDto['entryCondition'], ...loc(s.at),
+  nextStepIds: [...next], entryCondition: s.entryCondition as StepCreateDto['entryCondition'], ...loc(s.at), rotation: s.rotation ?? 0,
   ...(s.bends ? { wireBends: next.filter((to) => s.bends![to]).map((to) => ({ nextStepId: to, x: s.bends![to]!.x, y: s.bends![to]!.y })) } : {}),
 });
 const cacheBody = (c: CacheRow): CacheCreateDto & CacheUpdateDto => ({
-  name: c.name, version: c.version, description: c.description, root: c.root, ...loc(c.at),
+  name: c.name, version: c.version, description: c.description, root: c.root, ...loc(c.at), rotation: c.rotation ?? 0,
 });
 const assignmentBody = (a: AssignmentRow) => ({
   name: a.name, version: a.version, description: a.description, stepId: a.stepId, payload: a.payload,
@@ -181,9 +181,9 @@ export function affectedWorkflows(base: BoardState, cur: BoardState, opts: { ign
   });
   const laidOut = (b: BoardState): BoardState => ({
     ...b,
-    workflows: Object.fromEntries(Object.entries(b.workflows).map(([k, { cacheBends: _, ...r }]) => [k, { ...r, at: null }])),
-    steps: Object.fromEntries(Object.entries(b.steps).map(([k, { bends: _, ...r }]) => [k, { ...r, at: null }])),
-    caches: Object.fromEntries(Object.entries(b.caches).map(([k, r]) => [k, { ...r, at: null }])),
+    workflows: Object.fromEntries(Object.entries(b.workflows).map(([k, { cacheBends: _, rotation: _t, ...r }]) => [k, { ...r, at: null }])),
+    steps: Object.fromEntries(Object.entries(b.steps).map(([k, { bends: _, rotation: _t, ...r }]) => [k, { ...r, at: null }])),
+    caches: Object.fromEntries(Object.entries(b.caches).map(([k, { rotation: _t, ...r }]) => [k, { ...r, at: null }])),
   });
   base = unplaced(base); cur = unplaced(cur);
   if (opts.ignoreLayout) { base = laidOut(base); cur = laidOut(cur); }
