@@ -41,7 +41,7 @@ export function EntryEdge({ id, source, target, data, selected, sourceX, sourceY
   const SQ = 18, GAP = 4, FROZEN_W = 36;
   const sqX = descending ? lx - FROZEN_W - GAP - SQ : lx;
   return (
-    <g className={`entry-edge${selected || hue !== null ? ' on' : ''}${idle ? ` idle ${idle}` : ''}${ghost ? ' ghost' : ''}${bendable ? ' bendable' : ''}${preview ? ' bending' : ''}`} data-idle={idle ?? undefined}
+    <g className={`entry-edge${selected || hue !== null ? ' on' : ''}${selected ? ' sel' : ''}${idle ? ` idle ${idle}` : ''}${ghost ? ' ghost' : ''}${bendable ? ' bendable' : ''}${preview ? ' bending' : ''}`} data-idle={idle ?? undefined}
       data-bent={live ? 'true' : undefined}
       style={hue !== null ? ({ '--hue': hue } as CSSProperties) : undefined}>
       {preview && <path className={`wire-guide${preview.bend ? '' : ' near'}`} d={halvesPath(shape(null)).d} />}

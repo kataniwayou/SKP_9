@@ -34,3 +34,39 @@ describe('selected ghost look [user, 2026-11-24]', () => {
     expect(find('.react-flow__node.ghost:has(.sel)').body).toMatch(/opacity: \.85/);
   });
 });
+
+describe('one hover glow and one selected look on every line kind [user, 2026-12-24]', () => {
+  // a rule after a multi-line comment has the comment's last lines glued to its first selector, so match the end
+  const find = (sel: string) => rules.find((r) => r.sels.some((s) => s.endsWith(sel)))!;
+  const glow = /filter: drop-shadow\(0 0 calc\(2\.5px \/ var\(--zoom, 1\)\) ([^)]+)\)\)?/;
+  const kinds = [['.link-wire', '.wire', '.wire-head'], ['.entry-edge', '.entry-line', '.entry-head'], ['.cache-edge', '.cache-line', null]] as const;
+  it('hovering a line, ghost or not, glows in its own ink', () => {
+    expect(find('.link-wire:hover .wire').body).toMatch(glow);
+    expect(find('.link-wire:hover .wire').body).toContain('currentColor');
+    expect(find('.entry-edge:hover .entry-line').body).toContain('var(--on-paper-2)');
+    expect(find('.cache-edge:hover .cache-line').body).toContain('var(--cache-line)');
+    expect(find('.entry-edge.on:hover .entry-line').body).toContain('var(--hue, var(--accent))');
+    const ghost = find('.link-wire.ghost:hover .wire');
+    expect(ghost.sels).toEqual(expect.arrayContaining(['.entry-edge.ghost:hover .entry-line', '.cache-edge.ghost:hover .cache-line']));
+    expect(ghost.body).toContain('var(--ghost-wire)');
+  });
+  it('every grab band is 14 screen px', () => {
+    const band = find('.entry-edge .edge-hit');
+    expect(band.sels.some((s) => s.endsWith('.link-wire .wire-hit'))).toBe(true);
+    expect(band.sels).toContain('.cache-edge .edge-hit');
+    expect(band.body).toContain('calc(14px / var(--zoom, 1))');
+  });
+  it.each(kinds)('a picked %s line, ghost or not, is 3.6 wide in the accent, its head too, outranking hover and hue', (k, line, head) => {
+    for (const g of ['', '.ghost']) {
+      const r = find(`${k}${g}.sel ${line}`);
+      expect(r.body).toContain('stroke: var(--accent)');
+      expect(r.body).toContain('stroke-width: 3.6');
+      if (head && g === '.ghost') expect(find(`${k}.ghost.sel ${head}`).body).toContain('fill: var(--accent)');
+    }
+    const hovered = find(`${k}.sel:hover ${line}`);
+    expect(hovered.body).toContain('stroke-width: 3.6');
+    if (head) expect(find(`${k}.sel ${head}`).body).toContain('fill: var(--accent)');
+    const hover = rules.filter((r) => r.sels.some((s) => s.startsWith(`${k}.on:hover`) && s.endsWith(line)));
+    for (const h of hover) expect(hovered.i).toBeGreaterThan(h.i);
+  });
+});

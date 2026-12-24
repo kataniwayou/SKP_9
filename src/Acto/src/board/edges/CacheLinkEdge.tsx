@@ -27,7 +27,7 @@ export function CacheLinkEdge({ id, source, target, data, selected, sourceX, sou
     onBend && !ghost ? (b) => onBend(workflowId, cacheId, b) : null);
   const { d, mid } = halvesPath(shape(live));
   return (
-    <g className={`cache-edge${selected || hue !== null ? ' on' : ''}${ghost ? ' ghost' : ''}${bendable ? ' bendable' : ''}${preview ? ' bending' : ''}`}
+    <g className={`cache-edge${selected || hue !== null ? ' on' : ''}${selected ? ' sel' : ''}${ghost ? ' ghost' : ''}${bendable ? ' bendable' : ''}${preview ? ' bending' : ''}`}
       data-bent={live ? 'true' : undefined} style={hue !== null ? ({ '--hue': hue } as CSSProperties) : undefined}>
       {preview && <path className={`wire-guide${preview.bend ? '' : ' near'}`} d={halvesPath(shape(null)).d} />}
       <path className={`edge-hit${bendable ? ' nopan' : ''}`} d={d} onPointerDown={onPointerDown} />
