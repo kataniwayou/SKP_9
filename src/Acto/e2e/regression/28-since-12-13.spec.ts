@@ -117,7 +117,7 @@ test('28 · a key label opens Step › assignment; nothing is deselected; the bo
   const id = await seed(SEED28);
   await openAt(page);
   await selectWorkflowAlone(page, id.w1!);
-  await wfNode(page, id.w2!).locator('.tri').click({ modifiers: ['Control'] });
+  await wfNode(page, id.w2!).locator('.tri-nm').click({ modifiers: ['Control'] });   // by its name: the circle's middle is no pick since the 12 points
   await expect(labels(page, id.sh!)).toHaveCount(2);
   const before = await transform(page);
 

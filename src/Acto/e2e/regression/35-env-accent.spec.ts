@@ -73,12 +73,21 @@ for (const env of ['dev', 'prod', null] as const) {
       expect(await style(metricsTick(page), 'accent-color'), 'Layers ▾ checkbox').toBe(look.accent);
       await closeLayers(page);
 
-      // toolbox: the Workflow tool's icon
-      expect(await fill(page.locator('[data-panel="toolbox"] .ti').first()), 'toolbox Workflow icon').toEqual({ bg: look.accent, fg: look.onAccent });
+      // toolbox: the Workflow tool is its circle since 12-24 (be80af28); hovered, the ring turns the accent
+      const wfTool = page.locator('[data-panel="toolbox"] .wf-tool');
+      await wfTool.hover();
+      await expect.poll(() => style(wfTool.locator('.tri-body'), 'stroke'), { message: 'toolbox Workflow circle, hovered' }).toBe(look.accent);
+      await page.mouse.move(5, 5);
 
       // board: a picked step, two picks (badges, the bar and its pill), the first workflow's hue
       await pickStep(page, id.S1!);
-      expect(await style(stNode(page, id.S1!).locator('.node.sel'), 'border-top-color'), 'picked step').toBe(look.accent);
+      // a picked card wears the neutral halo since 12-24 (2252b52e, turbo look), never the accent: the reader can say no
+      const picked = stNode(page, id.S1!).locator('.node.sel');
+      await expect.poll(() => style(picked, 'box-shadow'), { message: 'picked step: a 2 px halo (after the hover transition)' }).toMatch(/0px 0px 0px 2px/);
+      const band = /^(rgba?\([^)]*\)) 0px 0px 0px 2px/.exec(await style(picked, 'box-shadow'))?.[1] ?? '';
+      const rgbOf = (c: string) => c.replace(/^rgba?\(/, '').split(',').slice(0, 3).map((x) => x.trim()).join(',');
+      expect(band, 'picked step: the halo band is read').not.toBe('');
+      expect(rgbOf(band), 'picked step: the halo is not the accent').not.toBe(rgbOf(look.accent));
       await pickStep(page, id.S2!, true);
       await expect(selbar(page)).toBeVisible();
       expect(await style(selbar(page), 'border-top-color'), 'selection bar').toBe(look.accent);

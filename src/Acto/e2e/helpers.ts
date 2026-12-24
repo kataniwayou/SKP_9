@@ -507,7 +507,9 @@ export async function holdOver(page: Page, mover: Locator, target: Locator) {
   const t = (await target.boundingBox())!;
   // a card a third of the way across: the middle of its top edge is its top point, whose catch zone reaches ~16 px in
   const circle = ((await mover.getAttribute('data-id')) ?? '').startsWith('wf:') || ((await mover.getAttribute('class')) ?? '').includes('react-flow__node-workflow');
-  const grab = { x: m.x + m.width / (circle ? 2 : 3), y: m.y + Math.min(14, m.height / 2) };
+  // a circle is held at its middle: 14 px down from its top lies in the 12 o'clock point's catch zone (12 points since 6e4e1456)
+  const shape = circle ? await mover.locator('svg.tri-shape').boundingBox() : null;
+  const grab = shape ? { x: shape.x + shape.width / 2, y: shape.y + shape.height / 2 } : { x: m.x + m.width / 3, y: m.y + Math.min(14, m.height / 2) };
   const to = { x: t.x + t.width / 2, y: t.y + t.height / 2 };
   await page.mouse.move(grab.x, grab.y);
   await page.mouse.down();

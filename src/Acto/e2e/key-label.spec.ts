@@ -46,7 +46,7 @@ test('two triangles: each label opens its own workflow; both triangles stay pick
   const id = await seed(SEED);
   await openAt(page);
   await selectWorkflowAlone(page, id.wa!);
-  await wfNode(page, id.wb!).locator('.tri').click({ modifiers: ['Control'] });
+  await wfNode(page, id.wb!).locator('.tri-nm').click({ modifiers: ['Control'] });
   await label(page, id.s3!).click();
   await expect(childTab(page, 'Step', 'e2e-kl-b')).toHaveAttribute('aria-selected', 'true');
   expect(await picks(page)).toEqual([`workflow:${id.wa}`, `workflow:${id.wb}`, `step:${id.s3}`]);
