@@ -19,7 +19,6 @@ public sealed class StepCreateDtoValidator : AbstractValidator<StepCreateDto>
     public StepCreateDtoValidator()
     {
         Include(new BaseDtoValidator<StepCreateDto>());
-        Include(new WireBendsValidator<StepCreateDto>(x => x.WireBends));
         Include(new WirePointsValidator<StepCreateDto>(x => x.WirePoints));
 
         RuleFor(x => x.ProcessorId)
@@ -55,7 +54,6 @@ public sealed class StepUpdateDtoValidator : AbstractValidator<StepUpdateDto>
     public StepUpdateDtoValidator()
     {
         Include(new BaseDtoValidator<StepUpdateDto>());
-        Include(new WireBendsValidator<StepUpdateDto>(x => x.WireBends));
         Include(new WirePointsValidator<StepUpdateDto>(x => x.WirePoints));
 
         RuleFor(x => x.ProcessorId)
@@ -79,30 +77,9 @@ public sealed class StepUpdateDtoValidator : AbstractValidator<StepUpdateDto>
 }
 
 /// <summary>
-/// The bend rules, the same for create and update: a wire is bent at most once, by finite numbers.
-/// <para>
-/// A bend naming a wire the step does not have is <b>not</b> refused: it is dropped (there is no link row to
-/// hold it). A caller that reads a step, removes a wire and writes the step back carries the read bends along
-/// untouched; refusing that write would break every read-modify-write client over a field it never edited.
-/// </para>
-/// </summary>
-internal sealed class WireBendsValidator<T> : AbstractValidator<T>
-{
-    public WireBendsValidator(Func<T, List<WireBendDto>?> wireBends)
-    {
-        RuleFor(x => wireBends(x))
-            .Must(b => b is null || b.Select(w => w.NextStepId).Distinct().Count() == b.Count)
-            .WithName("WireBends")
-            .WithMessage("WireBends must name each wire at most once.")
-            .Must(b => b is null || b.All(w => double.IsFinite(w.X) && double.IsFinite(w.Y)))
-            .WithName("WireBends")
-            .WithMessage("WireBends must carry finite numbers.");
-    }
-}
-
-/// <summary>
 /// The connection-point rules, the same for create and update: a wire has points at most once, and each end is a card
-/// side, 0-3 (null means Acto picks). A point naming a wire the step does not have is dropped, not refused (as bends).
+/// side, 0-3 (null means Acto picks). A point naming a wire the step does not have is dropped, not refused:
+/// a caller that reads a step, removes a wire and writes the step back carries the read points along untouched.
 /// </summary>
 internal sealed class WirePointsValidator<T> : AbstractValidator<T>
 {

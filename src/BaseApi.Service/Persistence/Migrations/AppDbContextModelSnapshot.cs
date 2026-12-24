@@ -417,14 +417,6 @@ namespace BaseApi.Service.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("next_step_id");
 
-                    b.Property<double?>("BendX")
-                        .HasColumnType("double precision")
-                        .HasColumnName("bend_x");
-
-                    b.Property<double?>("BendY")
-                        .HasColumnType("double precision")
-                        .HasColumnName("bend_y");
-
                     b.Property<short?>("FromPoint")
                         .HasColumnType("smallint")
                         .HasColumnName("from_point");
@@ -470,14 +462,6 @@ namespace BaseApi.Service.Persistence.Migrations
                     b.Property<Guid>("CacheId")
                         .HasColumnType("uuid")
                         .HasColumnName("cache_id");
-
-                    b.Property<double?>("BendX")
-                        .HasColumnType("double precision")
-                        .HasColumnName("bend_x");
-
-                    b.Property<double?>("BendY")
-                        .HasColumnType("double precision")
-                        .HasColumnName("bend_y");
 
                     b.Property<short?>("FromPoint")
                         .HasColumnType("smallint")
@@ -574,14 +558,6 @@ namespace BaseApi.Service.Persistence.Migrations
                     b.Property<Guid>("StepId")
                         .HasColumnType("uuid")
                         .HasColumnName("step_id");
-
-                    b.Property<double?>("BendX")
-                        .HasColumnType("double precision")
-                        .HasColumnName("bend_x");
-
-                    b.Property<double?>("BendY")
-                        .HasColumnType("double precision")
-                        .HasColumnName("bend_y");
 
                     b.Property<string>("CronExpression")
                         .HasMaxLength(120)

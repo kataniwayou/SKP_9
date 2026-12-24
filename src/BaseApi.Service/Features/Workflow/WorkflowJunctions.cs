@@ -17,18 +17,8 @@ internal static class WorkflowJunctions
     /// gets none), and null keeps the cron of the removed row with the same step id, if any.
     /// </para>
     /// <para>
-    /// <paramref name="cacheBends"/> is the same for each cache line's bend (layout only): a list is the whole set (a cache
-    /// not in it is straight, a bend on a cache not in <paramref name="cacheIds"/> is dropped), and null keeps the bend
-    /// of the removed row with the same cache id.
-    /// </para>
-    /// <para>
-    /// <paramref name="entryBends"/> is the same for each entry arrow's bend (layout only): a list is the whole set (an entry
-    /// step not in it is straight, a bend on a step not in <paramref name="entryStepIds"/> is dropped), and null keeps the
-    /// bend of the removed row with the same step id. Optional and last so existing callers stay unchanged.
-    /// </para>
-    /// <para>
-    /// <paramref name="entryPoints"/> and <paramref name="cachePoints"/> are the same for each line's connection points
-    /// (layout only): a list is the whole set (a line not in it has none, a point on a line not in the final set is
+    /// <paramref name="entryPoints"/> and <paramref name="cachePoints"/> hold each line's connection points (layout only,
+    /// optional and last): a list is the whole set (a line not in it has none, a point on a line not in the final set is
     /// dropped), and null keeps the points of the removed row with the same id.
     /// </para>
     /// </summary>
@@ -39,10 +29,8 @@ internal static class WorkflowJunctions
         IReadOnlyDictionary<Guid, string>? entryCrons,
         IReadOnlyCollection<Guid>? assignmentIds,
         IReadOnlyCollection<Guid>? cacheIds,
-        IReadOnlyCollection<CacheBendDto>? cacheBends,
         bool replaceExisting,
         CancellationToken ct,
-        IReadOnlyCollection<EntryBendDto>? entryBends = null,
         IReadOnlyCollection<EntryPointDto>? entryPoints = null,
         IReadOnlyCollection<CachePointDto>? cachePoints = null)
     {
@@ -51,8 +39,6 @@ internal static class WorkflowJunctions
         var cachesSet = db.Set<WorkflowCaches>();
 
         Dictionary<Guid, string?> keptCrons = [];
-        Dictionary<Guid, (double? X, double? Y)> keptBends = [];
-        Dictionary<Guid, (double? X, double? Y)> keptEntryBends = [];
         Dictionary<Guid, (short? From, short? To)> keptEntryPoints = [];
         Dictionary<Guid, (short? From, short? To)> keptCachePoints = [];
 
@@ -64,14 +50,6 @@ internal static class WorkflowJunctions
                 foreach (var row in existingEntrySteps)
                 {
                     keptCrons[row.StepId] = row.CronExpression;
-                }
-            }
-
-            if (entryBends is null)
-            {
-                foreach (var row in existingEntrySteps)
-                {
-                    keptEntryBends[row.StepId] = (row.BendX, row.BendY);
                 }
             }
 
@@ -99,7 +77,6 @@ internal static class WorkflowJunctions
             {
                 foreach (var row in existingCaches)
                 {
-                    keptBends[row.CacheId] = (row.BendX, row.BendY);
                     keptCachePoints[row.CacheId] = (row.FromPoint, row.ToPoint);
                 }
 
@@ -109,7 +86,6 @@ internal static class WorkflowJunctions
 
         if (entryStepIds.Count > 0)
         {
-            var givenEntryBends = entryBends?.ToDictionary(b => b.StepId);
             var givenEntryPoints = entryPoints?.ToDictionary(b => b.StepId);
             await entryStepsSet.AddRangeAsync(
                 entryStepIds.Select(stepId =>
@@ -122,15 +98,6 @@ internal static class WorkflowJunctions
                             ? keptCrons.GetValueOrDefault(stepId)
                             : entryCrons.GetValueOrDefault(stepId),
                     };
-                    if (givenEntryBends is not null)
-                    {
-                        if (givenEntryBends.TryGetValue(stepId, out var b)) (row.BendX, row.BendY) = (b.X, b.Y);
-                    }
-                    else if (keptEntryBends.TryGetValue(stepId, out var k))
-                    {
-                        (row.BendX, row.BendY) = k;
-                    }
-
                     if (givenEntryPoints is not null)
                     {
                         if (givenEntryPoints.TryGetValue(stepId, out var p)) (row.FromPoint, row.ToPoint) = (p.From, p.To);
@@ -152,21 +119,11 @@ internal static class WorkflowJunctions
 
         if (cacheIds is { Count: > 0 })
         {
-            var given = cacheBends?.ToDictionary(b => b.CacheId);
             var givenPoints = cachePoints?.ToDictionary(b => b.CacheId);
             await cachesSet.AddRangeAsync(
                 cacheIds.Select(id =>
                 {
                     var row = new WorkflowCaches { WorkflowId = workflowId, CacheId = id };
-                    if (given is not null)
-                    {
-                        if (given.TryGetValue(id, out var b)) (row.BendX, row.BendY) = (b.X, b.Y);
-                    }
-                    else if (keptBends.TryGetValue(id, out var k))
-                    {
-                        (row.BendX, row.BendY) = k;
-                    }
-
                     if (givenPoints is not null)
                     {
                         if (givenPoints.TryGetValue(id, out var p)) (row.FromPoint, row.ToPoint) = (p.From, p.To);

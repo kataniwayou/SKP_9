@@ -16,15 +16,6 @@ public sealed class StepNextSteps
     public Guid NextStepId { get; set; }
 
     /// <summary>
-    /// How far the wire's middle is pulled from its natural curve on Acto's board, in board units. Null
-    /// (both) means the wire is not bent. Layout only: orchestration never reads it.
-    /// </summary>
-    public double? BendX { get; set; }
-
-    /// <summary>See <see cref="BendX"/>.</summary>
-    public double? BendY { get; set; }
-
-    /// <summary>
     /// Which side of the card (0 right, 1 bottom, 2 left, 3 top) the wire leaves step <c>StepId</c> from on
     /// Acto's board. Null means Acto picks the nearest side. Layout only.
     /// </summary>

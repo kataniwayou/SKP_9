@@ -41,7 +41,6 @@ public sealed class StepService :
             DbContext,
             entity.Id,
             createDto?.NextStepIds ?? updateDto?.NextStepIds,
-            createDto is not null ? createDto.WireBends : updateDto?.WireBends,
             replaceExisting: updateDto is not null,
             ct,
             createDto is not null ? createDto.WirePoints : updateDto?.WirePoints);
@@ -71,9 +70,6 @@ public sealed class StepService :
 
         var lookup = rows.GroupBy(j => j.StepId)
             .ToDictionary(g => g.Key, g => g.Select(j => j.NextStepId).ToList());
-        // only bent wires are listed; a wire with no bend stored is straight
-        var bends = rows.Where(j => j.BendX is not null && j.BendY is not null).GroupBy(j => j.StepId)
-            .ToDictionary(g => g.Key, g => g.Select(j => new WireBendDto(j.NextStepId, j.BendX!.Value, j.BendY!.Value)).ToList());
         // only wires with a point stored are listed
         var points = rows.Where(j => j.FromPoint is not null || j.ToPoint is not null).GroupBy(j => j.StepId)
             .ToDictionary(g => g.Key, g => g.Select(j => new WirePointDto(j.NextStepId, j.FromPoint, j.ToPoint)).ToList());
@@ -82,7 +78,6 @@ public sealed class StepService :
             .Select(d => d with
             {
                 NextStepIds = lookup.GetValueOrDefault(d.Id) ?? new List<Guid>(),
-                WireBends = bends.GetValueOrDefault(d.Id) ?? new List<WireBendDto>(),
                 WirePoints = points.GetValueOrDefault(d.Id) ?? new List<WirePointDto>(),
             })
             .ToList();

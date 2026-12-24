@@ -9,7 +9,7 @@ using Xunit;
 namespace BaseApi.Tests.Board;
 
 /// <summary>
-/// A line's connection points (Acto) live on its link row, by the same rules as bends: a write with a point list sets
+/// A line's connection points (Acto) live on its link row: a write with a point list sets
 /// the whole set; a write without it keeps the stored points of the lines that stay; a point naming a missing line is
 /// dropped; a line is named at most once. A card side is 0-3, a point of a workflow's circle 0-11.
 /// </summary>

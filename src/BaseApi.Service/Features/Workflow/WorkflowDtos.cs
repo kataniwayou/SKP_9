@@ -24,8 +24,6 @@ public sealed record WorkflowCreateDto(
     double? BoardX = null,
     double? BoardY = null,
     Dictionary<Guid, string>? EntryCrons = null,
-    List<CacheBendDto>? CacheBends = null,
-    List<EntryBendDto>? EntryBends = null,
     List<EntryPointDto>? EntryPoints = null,
     List<CachePointDto>? CachePoints = null) : IBaseDto;
 
@@ -44,8 +42,6 @@ public sealed record WorkflowUpdateDto(
     double? BoardX = null,
     double? BoardY = null,
     Dictionary<Guid, string>? EntryCrons = null,
-    List<CacheBendDto>? CacheBends = null,
-    List<EntryBendDto>? EntryBends = null,
     List<EntryPointDto>? EntryPoints = null,
     List<CachePointDto>? CachePoints = null) : IBaseDto;
 
@@ -76,43 +72,17 @@ public sealed record WorkflowReadDto(
     double? BoardX = null,
     double? BoardY = null,
     Dictionary<Guid, string>? EntryCrons = null,
-    List<CacheBendDto>? CacheBends = null,
-    List<EntryBendDto>? EntryBends = null,
     List<EntryPointDto>? EntryPoints = null,
     List<CachePointDto>? CachePoints = null) : IBaseDto, IHasId;
-
-/// <summary>
-/// One bent cache line of a workflow (the dashed line from its back to a cache): how far Acto's user pulled the
-/// line's middle from its natural curve, in board units. Layout only: orchestration never reads it.
-/// <para>
-/// On a write, <c>CacheBends</c> null means "keep the bends stored", so a caller that does not know bends never
-/// straightens a line. A list, even an empty one, is the whole set for the workflow: lines it leaves out are
-/// straight, and a bend naming a cache the workflow does not use is dropped. On a read it lists only the bent
-/// lines, empty when none is. The same rules as a step's <c>WireBends</c>.
-/// </para>
-/// </summary>
-public sealed record CacheBendDto(Guid CacheId, double X, double Y);
-
-/// <summary>
-/// One bent entry arrow of a workflow (the arrow from its triangle to an entry step): how far Acto's user pulled the
-/// arrow's middle from its natural curve, in board units. Layout only: orchestration never reads it.
-/// <para>
-/// On a write, <c>EntryBends</c> null means "keep the bends stored", so a caller that does not know bends never
-/// straightens an arrow. A list, even an empty one, is the whole set for the workflow: arrows it leaves out are
-/// straight, and a bend naming a step that is not one of the workflow's entry steps is dropped. On a read it lists
-/// only the bent arrows, empty when none is. The same rules as <c>CacheBends</c>.
-/// </para>
-/// </summary>
-public sealed record EntryBendDto(Guid StepId, double X, double Y);
 
 /// <summary>
 /// The connection points of one entry arrow of a workflow: the point of the workflow's circle it leaves from (0-11) and
 /// the side of the entry step's card it enters by (0 right, 1 bottom, 2 left, 3 top). Either may be null, meaning Acto
 /// picks. Layout only.
 /// <para>
-/// The same rules as <c>EntryBends</c>: on a write, null <c>EntryPoints</c> keeps the points stored; a list, even an
-/// empty one, is the whole set for the workflow, and a point naming a step that is not an entry step is dropped. On a
-/// read it lists only the arrows with a point, empty when none has.
+/// On a write, null <c>EntryPoints</c> keeps the points stored, so a caller that does not know points never clears them;
+/// a list, even an empty one, is the whole set for the workflow, and a point naming a step that is not an entry step is
+/// dropped. On a read it lists only the arrows with a point, empty when none has.
 /// </para>
 /// </summary>
 public sealed record EntryPointDto(Guid StepId, short? From, short? To);

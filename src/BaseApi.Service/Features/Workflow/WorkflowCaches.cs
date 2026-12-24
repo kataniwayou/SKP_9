@@ -20,11 +20,6 @@ public sealed class WorkflowCaches
 
     public Guid CacheId { get; set; }
 
-    /// <summary>How far Acto's user pulled the cache line's middle from its natural curve (board units); null is straight. Layout only.</summary>
-    public double? BendX { get; set; }
-
-    public double? BendY { get; set; }
-
     /// <summary>Which point of the workflow's circle (0-11) the cache line leaves from; null lets Acto pick. Layout only.</summary>
     public short? FromPoint { get; set; }
 
