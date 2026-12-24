@@ -1,4 +1,4 @@
-import { useInternalNode, type InternalNode } from '@xyflow/react';
+import { useInternalNode, type InternalNode, type ReactFlowState } from '@xyflow/react';
 import type { Point } from '../../model/geometry';
 import { CIRCLE_D, CIRCLE_X } from '../geometry';
 import { cardPoint, circleDir, circlePoint, sideDir } from '../points';
@@ -31,3 +31,8 @@ export function useLineEnds(source: string, target: string, d: LineEnds, fallbac
     end: t ? endOn(t, d.toSide, undefined) : { at: { x: fallback.tx, y: fallback.ty }, dir: sideDir(d.toSide ?? 0) },
   };
 }
+
+/** Screen px a line's pick band stops short of each end, clear of the point's catch zone (24 px, 1.3x on hover): see hitPath. */
+export const HIT_TRIM = 18;
+/** The board's zoom, to turn screen px into board units. */
+export const zoomOf = (s: ReactFlowState) => s.transform[2];

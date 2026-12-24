@@ -48,3 +48,25 @@ export function halvesPath([[p0, a, q2, m], [, r1, d, p3]]: WireHalves): { d: st
 export function linePath(start: Point, out: Point, end: Point, inn: Point): { d: string; mid: Point } {
   return halvesPath(lineHalves(start, out, end, inn));
 }
+
+/**
+ * A line's pick band, `trim` short of each end. Lines are drawn above the cards [user, 2026-12-24: "apply the left column named
+ * now as mock shows"], so a band running right up to a point would sit on that point and catch the press meant for drawing a
+ * new line from it; the band stops short instead. A polyline along the curve: it is only ever hit, never seen. A line too
+ * short to trim keeps a band around its middle.
+ */
+export function hitPath(h: WireHalves, trim: number): string {
+  const N = 64;
+  const pts: Point[] = [];
+  const len: number[] = [0];
+  for (let i = 0; i <= N; i++) {
+    const p = pointAlong(h, i / N);
+    if (i > 0) len.push(len[i - 1]! + Math.hypot(p.x - pts[i - 1]!.x, p.y - pts[i - 1]!.y));
+    pts.push(p);
+  }
+  const total = len[N]!;
+  const cut = Math.min(trim, Math.max(0, total / 2 - 6));
+  const kept = pts.filter((_, i) => len[i]! >= cut && len[i]! <= total - cut);
+  if (kept.length < 2) return '';
+  return kept.map((p, i) => `${i === 0 ? 'M' : 'L'} ${n(p.x)} ${n(p.y)}`).join(' ');
+}

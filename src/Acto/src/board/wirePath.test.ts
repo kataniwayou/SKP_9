@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { lineHalves, linePath, pointAlong } from './wirePath';
+import { hitPath, lineHalves, linePath, pointAlong } from './wirePath';
 
 describe('wirePath', () => {
   const R = { x: 1, y: 0 }, L = { x: -1, y: 0 }, U = { x: 0, y: -1 };
@@ -19,5 +19,20 @@ describe('wirePath', () => {
     const { d, mid } = linePath({ x: 0, y: 0 }, R, { x: 200, y: 0 }, L);
     expect(mid).toEqual({ x: 100, y: 0 });
     expect(d.startsWith('M 0 0 C')).toBe(true);
+  });
+});
+
+describe('hitPath [user, 2026-12-24: lines above the cards]', () => {
+  const R = { x: 1, y: 0 }, L = { x: -1, y: 0 };
+  const ends = (d: string) => { const xs = [...d.matchAll(/[ML] (-?[\d.]+) (-?[\d.]+)/g)].map((m) => [Number(m[1]), Number(m[2])]); return [xs[0]!, xs[xs.length - 1]!]; };
+  it('stops `trim` short of both ends, so a press on a point reaches the point', () => {
+    const [a, b] = ends(hitPath(lineHalves({ x: 0, y: 0 }, R, { x: 300, y: 0 }, L), 18));
+    expect(a[0]).toBeGreaterThanOrEqual(18);
+    expect(a[0]).toBeLessThan(18 + 300 / 64 + 0.01);
+    expect(b[0]).toBeLessThanOrEqual(300 - 18);
+  });
+  it('a line too short to trim keeps a band round its middle', () => {
+    const d = hitPath(lineHalves({ x: 0, y: 0 }, R, { x: 20, y: 0 }, L), 18);
+    expect(d.startsWith('M')).toBe(true);
   });
 });

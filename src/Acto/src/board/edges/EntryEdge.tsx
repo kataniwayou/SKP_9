@@ -1,9 +1,9 @@
 import type { CSSProperties } from 'react';
-import type { EdgeProps } from '@xyflow/react';
+import { useStore, type EdgeProps } from '@xyflow/react';
 import type { EntryIdle, LineEnds, PickInfo } from '../toFlow';
 import { EdgeExtras } from './EdgeExtras';
-import { useLineEnds } from './lineEnds';
-import { halvesPath, lineHalves } from '../wirePath';
+import { HIT_TRIM, useLineEnds, zoomOf } from './lineEnds';
+import { halvesPath, hitPath, lineHalves } from '../wirePath';
 
 /**
  * An entry arrow (edge type `entry`): solid ink from a point of the workflow's circle to a point of an entry step; accent while its workflow is selected or it is picked.
@@ -20,7 +20,9 @@ export function EntryEdge({ id, source, target, data, selected, sourceX, sourceY
     workflowId: string; stepId: string; hue: string | null; running?: boolean; idle?: EntryIdle; ghost?: boolean; ghostKey?: string; pick?: PickInfo;
   };
   const { start, end } = useLineEnds(source, target, data as unknown as LineEnds, { sx: sourceX, sy: sourceY, tx: targetX, ty: targetY });
-  const { d, mid } = halvesPath(lineHalves(start.at, start.dir, end.at, end.dir));
+  const halves = lineHalves(start.at, start.dir, end.at, end.dir);
+  const { d, mid } = halvesPath(halves);
+  const hit = hitPath(halves, HIT_TRIM / useStore(zoomOf));
   const mx = mid.x, my = mid.y;
   const label = idle === 'frozen' ? 'frozen' : idle === 'unscheduled' ? '⏱ not scheduled' : null;
   // beside the midpoint, on the side the curve leaves empty (below-left of a descending arrow, below-right of a rising one)
@@ -34,7 +36,7 @@ export function EntryEdge({ id, source, target, data, selected, sourceX, sourceY
   return (
     <g className={`entry-edge${selected || hue !== null ? ' on' : ''}${selected ? ' sel' : ''}${idle ? ` idle ${idle}` : ''}${ghost ? ' ghost' : ''}`} data-idle={idle ?? undefined}
       style={hue !== null ? ({ '--hue': hue } as CSSProperties) : undefined}>
-      <path className="edge-hit" d={d} />
+      <path className="edge-hit" d={hit} />
       <path className={`entry-line${running ? ' running' : ''}`} d={d} fill="none" />
       {/* below the picked-state toolbar and multi-pick badge */}
       {idle === 'frozen' && (

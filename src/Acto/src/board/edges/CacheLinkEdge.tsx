@@ -1,9 +1,9 @@
 import type { CSSProperties } from 'react';
-import type { EdgeProps } from '@xyflow/react';
+import { useStore, type EdgeProps } from '@xyflow/react';
 import type { LineEnds, PickInfo } from '../toFlow';
-import { halvesPath, lineHalves } from '../wirePath';
+import { halvesPath, hitPath, lineHalves } from '../wirePath';
 import { EdgeExtras } from './EdgeExtras';
-import { useLineEnds } from './lineEnds';
+import { HIT_TRIM, useLineEnds, zoomOf } from './lineEnds';
 
 /**
  * A cache link (edge type `cacheLink`): a dashed line from a point of a workflow's circle to a point of one of its caches.
@@ -15,11 +15,13 @@ export function CacheLinkEdge({ id, source, target, data, selected, sourceX, sou
     workflowId: string; cacheId: string; hue: string | null; ghost?: boolean; ghostKey?: string; pick?: PickInfo;
   };
   const { start, end } = useLineEnds(source, target, data as unknown as LineEnds, { sx: sourceX, sy: sourceY, tx: targetX, ty: targetY });
-  const { d, mid } = halvesPath(lineHalves(start.at, start.dir, end.at, end.dir));
+  const halves = lineHalves(start.at, start.dir, end.at, end.dir);
+  const { d, mid } = halvesPath(halves);
+  const hit = hitPath(halves, HIT_TRIM / useStore(zoomOf));
   return (
     <g className={`cache-edge${selected || hue !== null ? ' on' : ''}${selected ? ' sel' : ''}${ghost ? ' ghost' : ''}`}
       style={hue !== null ? ({ '--hue': hue } as CSSProperties) : undefined}>
-      <path className="edge-hit" d={d} />
+      <path className="edge-hit" d={hit} />
       <path className="cache-line" d={d} fill="none" />
       <EdgeExtras id={id} pick={pick} self={ghostKey ? { kind: 'ghost', key: ghostKey } : { kind: 'cacheLink', workflowId, cacheId }} selected={selected} x={mid.x} y={mid.y - 4} />
     </g>

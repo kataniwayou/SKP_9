@@ -90,6 +90,12 @@ const SCHEMA_HANDLES = [handle('target', 'ref', Position.Top, SCHEMA_W / 2, 0)];
 const PROCESSOR_HANDLES = refSources(PROCESSOR_W, PROCESSOR_H);
 
 const GHOST = { draggable: true, connectable: false, zIndex: -1, className: 'ghost' } as const;
+/**
+ * Wires, entry arrows and cache lines are drawn above the cards [user, 2026-12-24: "apply the left column named now as mock
+ * shows"], so a line that runs across a card (a loop on its own step, a loop back) shows whole instead of hiding under it.
+ * Above picked cards (React Flow lifts those by 1000), below a card being dragged (Board's LIFTED_Z, 3000). Ghosts stay below.
+ */
+export const LINE_Z = 2000;
 
 /** The `Never` entry condition: the step is never entered, by a wire or by a fire. */
 const NEVER = 5;
@@ -222,7 +228,7 @@ export function toFlow(b: BoardState, view: BoardView): { nodes: Node[]; edges: 
       const id = edgeIdOf.wire(s.id, to);
       const pick = pickOf(id);
       edges.push({
-        id, type: 'wire', source: nodeId('step', s.id), target: nodeId('step', to), ...lineEnds(s.points?.[to], CLASSIC.wire),
+        id, type: 'wire', source: nodeId('step', s.id), target: nodeId('step', to), ...lineEnds(s.points?.[to], CLASSIC.wire), zIndex: LINE_Z,
         selected: pick !== undefined,
         // a wire into a Never step never fires, so it never moves [user, 2026-11-23 item 4]
         data: { ...endsOf(s.points?.[to], CLASSIC.wire, false), condition: t.entryCondition, from: s.id, to, running: stepRuns(s.id) && t.entryCondition !== NEVER, ...(pick ? { pick } : {}) },
@@ -236,7 +242,7 @@ export function toFlow(b: BoardState, view: BoardView): { nodes: Node[]; edges: 
       const pick = pickOf(id);
       const idle = idleOf(b, w.id, sid);
       edges.push({
-        id, type: 'entry', source: nodeId('workflow', w.id), target: nodeId('step', sid), ...lineEnds(w.entryPoints?.[sid], CLASSIC.entry),
+        id, type: 'entry', source: nodeId('workflow', w.id), target: nodeId('step', sid), ...lineEnds(w.entryPoints?.[sid], CLASSIC.entry), zIndex: LINE_Z,
         selected: pick !== undefined,
         data: {
           ...endsOf(w.entryPoints?.[sid], CLASSIC.entry, true), workflowId: w.id, stepId: sid, hue: hue(w.id), running: running(w.id) && idle === null, idle,
@@ -251,7 +257,7 @@ export function toFlow(b: BoardState, view: BoardView): { nodes: Node[]; edges: 
       const id = edgeIdOf.cacheLink(w.id, cid);
       const pick = pickOf(id);
       edges.push({
-        id, type: 'cacheLink', source: nodeId('workflow', w.id), target: nodeId('cache', cid), ...lineEnds(w.cachePoints?.[cid], CLASSIC.cache),
+        id, type: 'cacheLink', source: nodeId('workflow', w.id), target: nodeId('cache', cid), ...lineEnds(w.cachePoints?.[cid], CLASSIC.cache), zIndex: LINE_Z,
         selected: pick !== undefined,
         data: { ...endsOf(w.cachePoints?.[cid], CLASSIC.cache, true), workflowId: w.id, cacheId: cid, hue: hue(w.id), ...(pick ? { pick } : {}) },
       });

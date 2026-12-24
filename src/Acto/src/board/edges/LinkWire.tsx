@@ -1,9 +1,9 @@
-import type { EdgeProps } from '@xyflow/react';
+import { useStore, type EdgeProps } from '@xyflow/react';
 import { conditionStyle } from '../wires';
-import { halvesPath, lineHalves } from '../wirePath';
+import { halvesPath, hitPath, lineHalves } from '../wirePath';
 import type { LineEnds, PickInfo } from '../toFlow';
 import { EdgeExtras } from './EdgeExtras';
-import { useLineEnds } from './lineEnds';
+import { HIT_TRIM, useLineEnds, zoomOf } from './lineEnds';
 
 /** The `Never` entry condition. */
 const NEVER = 5;
@@ -23,13 +23,15 @@ export function LinkWire({ id, source, target, data, selected, sourceX, sourceY,
   const { start, end } = useLineEnds(source, target, data as unknown as LineEnds, { sx: sourceX, sy: sourceY, tx: targetX, ty: targetY });
   const style = conditionStyle(condition);
   const never = condition === NEVER;
-  const { d, mid } = halvesPath(lineHalves(start.at, start.dir, end.at, end.dir));
+  const halves = lineHalves(start.at, start.dir, end.at, end.dir);
+  const { d, mid } = halvesPath(halves);
+  const hit = hitPath(halves, HIT_TRIM / useStore(zoomOf));
 
   // the curve's middle: where a wire's pick number and toolbar sit
   return (
     <g className={`link-wire${selected ? ' sel' : ''}${never ? ' never' : ''}${ghost ? ' ghost' : ''}`}
       data-condition={style.name} style={{ color: style.colour }}>
-      <path className="wire-hit" d={d} />
+      <path className="wire-hit" d={hit} />
       <path className={`wire${selected ? ' sel' : ''}${running ? ' running' : ''}`} d={d} fill="none" />
       <EdgeExtras id={id} pick={pick} self={ghostKey ? { kind: 'ghost', key: ghostKey } : { kind: 'wire', from, to }} selected={selected} x={mid.x - 4.5} y={mid.y - 4} />
     </g>

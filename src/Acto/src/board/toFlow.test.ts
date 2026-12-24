@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { board, scheduledBoard, schemaBoard } from '../design/boardFixtures';
 import type { Pick } from './selection';
 import type { GhostItem } from '../design/ghosts';
-import { flowIdOf, toFlow, type BoardView } from './toFlow';
+import { flowIdOf, LINE_Z, toFlow, type BoardView } from './toFlow';
+import { LIFTED_Z } from './Board';
 import { visibleOf } from './visible';
 import { DEFAULT_SHOWN } from '../shell/shown';
 
@@ -166,7 +167,7 @@ describe('toFlow', () => {
     });
     it('a ghost wire between a real and a ghost step is drawn', () => {
       const e = toFlow(b, view({ ghosts: [gstep, wire] })).edges.find((x) => x.id === 'ghost:wire:fetch:gone')!;
-      expect(e).toMatchObject({ type: 'wire', source: 'st:fetch', target: 'ghost:step:gone', connectable: false, className: 'ghost' });
+      expect(e).toMatchObject({ type: 'wire', source: 'st:fetch', target: 'ghost:step:gone', connectable: false, className: 'ghost', zIndex: -1 });
       expect(e.data).toMatchObject({ ghost: true, condition: 2 });
     });
     it('a ghost wire with a removed end is not drawn', () => {
@@ -287,6 +288,12 @@ describe('toFlow: connection points', () => {
   type End = { sourceHandle?: string | null; targetHandle?: string | null; data?: Record<string, unknown> };
   const at = (b: ReturnType<typeof board>, pos: Record<string, { x: number; y: number }>) => ({
     ...b, steps: Object.fromEntries(Object.entries(b.steps).map(([k, s]) => [k, { ...s, at: pos[k] ?? s.at }])),
+  });
+  it('wires, entry arrows and cache lines sit above the cards; ghost lines below [user, 2026-12-24]', () => {
+    const { edges } = toFlow(board(), view());
+    for (const id of ['wire:fetch:expand', 'entry:daily:fetch', 'cache:daily:c1']) expect(edges.find((x) => x.id === id)!.zIndex).toBe(LINE_Z);
+    expect(LINE_Z).toBeGreaterThan(1000); // above a picked card
+    expect(LINE_Z).toBeLessThan(LIFTED_Z); // below a card being dragged
   });
   it('classic lines attach where they did', () => {
     const { nodes, edges } = toFlow(board(), view());
