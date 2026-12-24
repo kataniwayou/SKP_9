@@ -108,10 +108,10 @@ describe('line points', () => {
 
   it('addWire stores the points it is given; a redrawn wire takes the new points', () => {
     const b = board();
-    const first = stateOf(addWire(b, 'fetch', 'lonely', { from: 2, to: 0 }));
-    expect(first.steps.fetch!.points).toEqual({ lonely: { from: 2, to: 0 } });
+    const first = stateOf(addWire(b, 'fetch', 'lonely', { from: 3, to: 0 }));
+    expect(first.steps.fetch!.points).toEqual({ lonely: { from: 3, to: 0 } });
     const cut = removeWires(first, [['fetch', 'lonely']]);
-    expect(cut.steps.fetch!.points).toEqual({ lonely: { from: 2, to: 0 } }); // outlives the wire in the draft
+    expect(cut.steps.fetch!.points).toEqual({ lonely: { from: 3, to: 0 } }); // outlives the wire in the draft
     expect(stateOf(addWire(cut, 'fetch', 'lonely', { from: 1 })).steps.fetch!.points).toEqual({ lonely: { from: 1 } });
     expect(stateOf(addWire(cut, 'fetch', 'lonely')).steps.fetch!.points).toEqual({});
   });

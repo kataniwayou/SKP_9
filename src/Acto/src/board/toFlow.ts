@@ -11,6 +11,7 @@ import { payloadKeyCount } from '../model/assignments';
 import { PROCESSOR_H, PROCESSOR_W, SCHEMA_H, SCHEMA_W } from '../model/geometry';
 import { CACHE_H, CACHE_W, CIRCLE_D, CIRCLE_X, STEP_H, STEP_W, WORKFLOW_H, WORKFLOW_W } from './geometry';
 import { nodeId } from './connect';
+import { stepPointRoles } from '../design/roles';
 import { hueOf } from './hues';
 import type { Pick } from './selection';
 import type { Visible } from './visible';
@@ -340,6 +341,7 @@ export function toFlow(b: BoardState, view: BoardView): { nodes: Node[]; edges: 
     }
   }
   markUsed(nodes, edges);
+  markRoles(nodes, b);
   return { nodes, edges };
 }
 
@@ -371,5 +373,34 @@ function markUsed(nodes: Node[], edges: Edge[]) {
   for (const n of nodes) {
     const u = used.get(n.id);
     if (u && (n.type === 'workflow' || n.type === 'step' || n.type === 'cache')) n.data = { ...n.data, used: [...u].sort((a, b) => a - b) };
+  }
+}
+
+/**
+ * Each step learns its input and output points (`ins`, `outs`; design/roles), each circle the points its entry arrows
+ * leave (`outs`): their marks [user, 2026-12-24]. From the lines on the board only, never a ghost's; a point used both ways
+ * (a board that came so from BaseAPI) gets no mark. A cache line has no direction: it marks neither end.
+ */
+function markRoles(nodes: Node[], b: BoardState) {
+  const roles = stepPointRoles(b);
+  const circles = new Map<string, Set<number>>();
+  for (const w of Object.values(b.workflows)) {
+    for (const step of w.entryStepIds) {
+      if (!b.steps[step]) continue;
+      const set = circles.get(w.id) ?? new Set<number>();
+      circles.set(w.id, set.add(w.entryPoints?.[step]?.from ?? CLASSIC.entry.from));
+    }
+  }
+  const sorted = (xs: Iterable<number>) => [...xs].sort((x, y) => x - y);
+  for (const n of nodes) {
+    if (n.type === 'step' && n.id === nodeId('step', String(n.data.stepId))) {
+      const m = roles.get(String(n.data.stepId));
+      if (!m) continue;
+      const pick = (r: 'in' | 'out') => sorted([...m].filter(([, x]) => x === r).map(([p]) => p));
+      n.data = { ...n.data, ins: pick('in'), outs: pick('out') };
+    } else if (n.type === 'workflow' && n.id === nodeId('workflow', String(n.data.workflowId))) {
+      const o = circles.get(String(n.data.workflowId));
+      if (o) n.data = { ...n.data, outs: sorted(o) };
+    }
   }
 }

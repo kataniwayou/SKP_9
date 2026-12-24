@@ -69,6 +69,17 @@ describe('edits', () => {
   it('allows a wire from a step to itself', () => {
     expect('state' in addWire(board(), 'fetch', 'fetch')).toBe(true);
   });
+  it('addWire and addEntry refuse a line that breaks a point role [user, 2026-12-24]', () => {
+    // fetch: left (2) is an input (entry arrows), right (0) an output (wire to expand)
+    expect(addWire(board(), 'fetch', 'lonely', { from: 2 })).toEqual({ refused: 'Step "fetch-orders": its left point is an input; a line cannot leave from it.' });
+    expect(addWire(board(), 'lonely', 'fetch', { to: 0 })).toEqual({ refused: 'Step "fetch-orders": its right point is an output; a line cannot come into it.' });
+    expect(addWire(board(), 'lonely', 'lonely', { from: 1, to: 1 })).toEqual({ refused: 'Step "lonely": one point cannot be both an input and an output.' });
+    expect('state' in addWire(board(), 'lonely', 'lonely', { from: 1, to: 3 })).toBe(true);
+    expect(addEntry(board(), 'daily', 'expand', { to: 0 })).toEqual({ state: expect.anything() });
+    const w = addWire(board(), 'expand', 'lonely');
+    if (!('state' in w)) throw new Error('refused');
+    expect(addEntry(w.state, 'daily', 'expand', { to: 0 })).toEqual({ refused: 'Step "expand": its right point is an output; a line cannot come into it.' });
+  });
   it('adds an entry arrow once', () => {
     expect(addEntry(board(), 'daily', 'fetch')).toEqual({ refused: 'daily already starts at fetch-orders' });
     const r = addEntry(board(), 'daily', 'lonely');

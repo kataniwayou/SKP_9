@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { board } from '../design/boardFixtures';
-import { connectionEnds, connectionKind } from './connect';
+import { connectionEnds, connectionKind, connectionRefusal } from './connect';
 
 const c = (source: string, sourceHandle: string, target: string, targetHandle: string) => ({ source, sourceHandle, target, targetHandle });
 
@@ -39,5 +39,20 @@ describe('connectionEnds', () => {
   });
   it('a refused drag has no ends', () => {
     expect(connectionEnds(c('st:fetch', 'p0', 'wf:daily', 'p6'), b)).toBeNull();
+  });
+});
+
+describe('connectionRefusal', () => {
+  const b = board(); // fetch: left (p2) an input, right (p0) an output
+  it('refuses out of an input point, into an output point, and a point to itself', () => {
+    expect(connectionRefusal(c('st:fetch', 'p2', 'st:lonely', 'p2'), b)).toBe('Step "fetch-orders": its left point is an input; a line cannot leave from it.');
+    expect(connectionRefusal(c('st:lonely', 'p0', 'st:fetch', 'p0'), b)).toBe('Step "fetch-orders": its right point is an output; a line cannot come into it.');
+    expect(connectionRefusal(c('wf:daily', 'p0', 'st:fetch', 'p0'), b)).toBe('Step "fetch-orders": its right point is an output; a line cannot come into it.');
+    expect(connectionRefusal(c('st:lonely', 'p1', 'st:lonely', 'p1'), b)).toBe('Step "lonely": one point cannot be both an input and an output.');
+  });
+  it('allows loops, shared roles, and any cache line', () => {
+    expect(connectionRefusal(c('st:expand', 'p0', 'st:fetch', 'p2'), b)).toBeNull();
+    expect(connectionRefusal(c('st:lonely', 'p1', 'st:lonely', 'p3'), b)).toBeNull();
+    expect(connectionRefusal(c('ca:c1', 'p2', 'wf:hourly', 'p0'), b)).toBeNull();
   });
 });

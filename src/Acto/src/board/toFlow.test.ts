@@ -309,6 +309,22 @@ describe('toFlow: connection points', () => {
     for (const e of edges) expect(e.data).not.toHaveProperty('toOffset');
     expect(nodes.find((n) => n.id === 'st:fetch')!.data).toMatchObject({ used: [0, 2] });
   });
+  it('marks each step point\'s role and the circle\'s entry points; a cache line and a ghost line mark nothing [user, 2026-12-24]', () => {
+    const b0 = board();
+    const lonely = b0.steps.lonely!;
+    const ghosts: GhostItem[] = [
+      { key: 'step:gone', kind: 'step', row: { ...lonely, id: 'gone', name: 'gone', at: { x: 5, y: 600 } } },
+      { key: 'wire:lonely:gone', kind: 'wire', from: 'lonely', to: 'gone', condition: 1 },
+    ];
+    const { nodes } = toFlow(b0, view({ ghosts }));
+    const data = (id: string) => nodes.find((n) => n.id === id)!.data;
+    expect(data('st:fetch')).toMatchObject({ ins: [2], outs: [0] });
+    expect(data('st:expand')).toMatchObject({ ins: [2], outs: [] });
+    expect(data('st:lonely')).not.toHaveProperty('ins');
+    expect(data('wf:daily')).toMatchObject({ outs: [0] }); // its cache line leaves p6: no mark there
+    expect(data('ca:c1')).not.toHaveProperty('ins');
+    expect(data('ca:c1')).not.toHaveProperty('outs');
+  });
   it('a ghost line carries its points as a live one does', () => {
     const b0 = board();
     const lonely = b0.steps.lonely!;

@@ -482,6 +482,7 @@ export function App(props: AppProps) {
   const onCacheBend = useCallback((wf: Id, cache: Id, bend: Point | null) => store.edit((b) => bendCacheLine(b, wf, cache, bend)), [store]);
   const onEntryBend = useCallback((wf: Id, step: Id, bend: Point | null) => store.edit((b) => bendEntry(b, wf, step, bend)), [store]);
   const onMoveGhosts = useCallback((moved: { key: string; at: Point }[]) => ghostStore.moveGhosts(moved), [ghostStore]);
+  const onRefuse = useCallback((reason: string) => output.log(reason, 'warn'), [output]);
   const onConnect = useCallback((kind: ConnectionKind, a: Id, b: Id, points: LinePoints) => {
     if (kind === 'wire') store.editOrRefuse((s) => addWire(s, a, b, points));
     else if (kind === 'entry') store.editOrRefuse((s) => addEntry(s, a, b, points));
@@ -618,7 +619,7 @@ export function App(props: AppProps) {
             toolbox={<ToolboxPanel processors={processors} storage={storage} />}
             board={!loaded
               ? <div className="board-wait">Loading the board…</div>
-              : <Board state={state} view={view} onPick={onPick} onBoxPick={onBoxPick} onMove={onMove} onBend={onBend} onCacheBend={onCacheBend} onEntryBend={onEntryBend} onMoveGhosts={onMoveGhosts} onConnect={onConnect} onDropData={onDropData}
+              : <Board state={state} view={view} onPick={onPick} onBoxPick={onBoxPick} onMove={onMove} onBend={onBend} onCacheBend={onCacheBend} onEntryBend={onEntryBend} onMoveGhosts={onMoveGhosts} onConnect={onConnect} onRefuse={onRefuse} onDropData={onDropData}
                   onKeyChip={onKeyChip} toolbar={toolbar} bar={barView} settled={loaded} focusRef={boardFocus} centerRef={boardCenter} stateNow={stateNow} onViewChange={onViewChange}
                   {...(saved ? { initialView: { x: saved.x, y: saved.y, zoom: saved.zoom } } : {})} />}
             inspector={<InspectorPanel store={store} selection={sel} ghosts={ghostStore} onPicks={onInspectorPicks} onCenter={center} api={api} openRef={inspectorOpen} metrics={inspectorMetrics} />}

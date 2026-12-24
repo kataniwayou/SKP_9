@@ -9,6 +9,8 @@ import { PickBadge } from './PickBadge';
 import { UnsavedMark } from './UnsavedMark';
 
 const HANDLE = 10;
+/** How far inside the circle's edge a point's mark sits. */
+const MARK_IN = 12;
 const TONE: Record<LiveStatus, 'on' | 'off' | 'wait'> = { running: 'on', stopped: 'off', checking: 'wait', unknown: 'wait' };
 const LABEL: Record<LiveStatus, string> = { running: '● running', stopped: '■ stopped', checking: 'checking…', unknown: 'checking…' };
 const R = CIRCLE_D / 2;
@@ -21,9 +23,9 @@ const R = CIRCLE_D / 2;
  * problems; a failure outline marks a Save BaseAPI refused on it.
  */
 export function CircleNode({ data, selected }: NodeProps) {
-  const { workflowId, name, status, hue, problems = 0, ghost = false, ghostKey, failed = false, unsaved, pick, used = [] } = data as {
+  const { workflowId, name, status, hue, problems = 0, ghost = false, ghostKey, failed = false, unsaved, pick, used = [], outs = [] } = data as {
     workflowId: string; name: string; status: LiveStatus; hue: string | null; problems?: number; ghost?: boolean; ghostKey?: string; failed?: boolean; unsaved?: boolean; pick?: PickInfo;
-    used?: number[];
+    used?: number[]; outs?: number[];
   };
   const tone = TONE[status];
   const run = status === 'running';
@@ -52,6 +54,17 @@ export function CircleNode({ data, selected }: NodeProps) {
         return (
           <Handle key={i} id={handleId(i)} type="source" position={circlePosition(i)} className={`port${used.includes(i) ? ' used' : ''}`}
             style={{ left: CIRCLE_X + at.x - HANDLE / 2, top: at.y - HANDLE / 2, right: 'auto', bottom: 'auto', transform: 'none' }} />
+        );
+      })}
+      {/* an entry arrow's point: a chevron just inside the circle, pointing out [user, 2026-12-24]; a cache line's point has none */}
+      {!ghost && outs.map((i) => {
+        const at = circlePoint(CIRCLE_D - 2 * MARK_IN, i);
+        return (
+          <svg key={`out${i}`} className="pt-mark out" data-role="out" width={10} height={10} viewBox="0 0 10 10" aria-hidden="true"
+            style={{ left: CIRCLE_X + MARK_IN + at.x - 5, top: MARK_IN + at.y - 5, transform: `rotate(${i * 30}deg)` }}>
+            <path className="pt-halo" d="M3 1.5 L7 5 L3 8.5" />
+            <path d="M3 1.5 L7 5 L3 8.5" />
+          </svg>
         );
       })}
       <div className="tri-nm" title={name}>{name}</div>

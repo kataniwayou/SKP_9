@@ -9,7 +9,7 @@ import type { Id } from '../model/graph';
 import type { Point, Rect } from '../model/geometry';
 import { boxPicks, rectOf } from './boxSelect';
 import { BoardMiniMap } from './BoardMiniMap';
-import { connectionEnds, connectionKind, itemOfNode, type ConnectionKind } from './connect';
+import { connectionEnds, connectionKind, connectionRefusal, itemOfNode, type ConnectionKind } from './connect';
 import { focusBounds, itemBounds } from './focus';
 import { CIRCLE_D, CIRCLE_X, CLICK_SLOP } from './geometry';
 import { handleId, nearestCardSide, nearestCirclePoint } from './points';
@@ -20,7 +20,7 @@ import { CacheLinkEdge } from './edges/CacheLinkEdge';
 import { EntryEdge } from './edges/EntryEdge';
 import { LinkWire } from './edges/LinkWire';
 import { SchemaRefEdge } from './edges/SchemaRefEdge';
-import { CacheBendContext, EntryBendContext, KeyChipContext, ToolbarContext, WireBendContext, type CacheBend, type EntryBend, type KeyChipOpen, type ToolbarActions, type WireBend } from './nodes/boardContext';
+import { CacheBendContext, EntryBendContext, KeyChipContext, PointRefuseContext, ToolbarContext, WireBendContext, type CacheBend, type EntryBend, type KeyChipOpen, type ToolbarActions, type WireBend } from './nodes/boardContext';
 import { CacheNode } from './nodes/CacheNode';
 import { ProcessorCard } from './nodes/ProcessorCard';
 import { SchemaCard } from './nodes/SchemaCard';
@@ -56,6 +56,8 @@ export interface BoardProps {
    * (a: workflow, b: cache). The edit may refuse; that goes to Output, not here.
    */
   onConnect?: (kind: ConnectionKind, a: Id, b: Id, points: LinePoints) => void;
+  /** A line the board refused before it reached onConnect (a point's role): the reason, for the Output pane. */
+  onRefuse?: (reason: string) => void;
   /** A click on a step's key label: opens that workflow's assignment on the step. Without it the labels are plain text. */
   onKeyChip?: KeyChipOpen;
   /** What the toolbars hold; without it no toolbar shows. */
@@ -119,7 +121,7 @@ const SETTLE_MS = 280;
 /** Whether a click landed on a node's handle: a connection, not a pick. */
 export const onHandle = (t: EventTarget | null): boolean => t instanceof Element && t.closest('.react-flow__handle') !== null;
 
-export function Board({ state, view, onPick, onBoxPick, onMove, onBend, onCacheBend, onEntryBend, onMoveGhosts, onConnect, onKeyChip, toolbar, initialZoom, initialView, onViewChange, onDropData, bar, settled = true, focusRef, centerRef, stateNow }: BoardProps) {
+export function Board({ state, view, onPick, onBoxPick, onMove, onBend, onCacheBend, onEntryBend, onMoveGhosts, onConnect, onRefuse, onKeyChip, toolbar, initialZoom, initialView, onViewChange, onDropData, bar, settled = true, focusRef, centerRef, stateNow }: BoardProps) {
   const fitAtMount = useRef(settled);
   const flow = useRef<{
     getViewport: () => Viewport; fitBounds: (b: { x: number; y: number; width: number; height: number }, o?: { padding?: number }) => unknown; screenToFlowPosition: (p: { x: number; y: number }) => { x: number; y: number };
@@ -345,17 +347,27 @@ export function Board({ state, view, onPick, onBoxPick, onMove, onBend, onCacheB
   // a line let go on a card's body, not on a point, takes the card's point nearest the pointer [user, 2026-12-24]
   const connectEnd = (e: MouseEvent | TouchEvent, cs: FinalConnectionState) => {
     const rf = flow.current;
-    if (!rf || cs.toHandle || !cs.fromNode || !cs.fromHandle) return;
+    if (!rf || !cs.fromNode || !cs.fromHandle) return;
+    if (cs.toHandle && cs.toNode) {
+      // let go on a point that breaks a role: say why (a point React Flow took was valid and reached onConnect)
+      if (!cs.isValid) {
+        const why = connectionRefusal({ source: cs.fromNode.id, sourceHandle: cs.fromHandle.id ?? null, target: cs.toNode.id, targetHandle: cs.toHandle.id ?? null }, stateRef.current);
+        if (why) onRefuse?.(why);
+      }
+      return;
+    }
     const p = 'changedTouches' in e ? e.changedTouches[0] : e;
     if (!p) return;
     const el = document.elementsFromPoint(p.clientX, p.clientY).find((x) => x.classList.contains('react-flow__node'));
     const node = el ? rf.getInternalNode(el.getAttribute('data-id') ?? '') : undefined;
-    if (!node || node.id === cs.fromNode.id) return;
+    if (!node) return;
     const at = rf.screenToFlowPosition({ x: p.clientX, y: p.clientY });
     const local = { x: at.x - node.internals.positionAbsolute.x, y: at.y - node.internals.positionAbsolute.y };
     const point = node.type === 'workflow'
       ? nearestCirclePoint(CIRCLE_D, { x: local.x - CIRCLE_X, y: local.y })
       : nearestCardSide(node.width ?? node.measured.width ?? 0, node.height ?? node.measured.height ?? 0, local);
+    // back on its own card: a loop to another of its points [user, 2026-12-24: loops allowed]; its own point is a slip, not a line
+    if (node.id === cs.fromNode.id && handleId(point) === cs.fromHandle.id) return;
     connect({ source: cs.fromNode.id, sourceHandle: cs.fromHandle.id ?? null, target: node.id, targetHandle: handleId(point) });
   };
 
@@ -365,6 +377,7 @@ export function Board({ state, view, onPick, onBoxPick, onMove, onBend, onCacheB
     <CacheBendContext.Provider value={editable ? onCacheBend ?? null : null}>
     <EntryBendContext.Provider value={editable ? onEntryBend ?? null : null}>
     <KeyChipContext.Provider value={onKeyChip ?? null}>
+    <PointRefuseContext.Provider value={editable ? onRefuse ?? null : null}>
       <div className="board" ref={wrap}
         onContextMenu={(e) => { if (onBoxPick) e.preventDefault(); }}
         onPointerDown={(e) => {
@@ -412,7 +425,7 @@ export function Board({ state, view, onPick, onBoxPick, onMove, onBend, onCacheB
           nodesDraggable={editable}
           nodesConnectable={editable}
           connectionMode={ConnectionMode.Loose}
-          isValidConnection={(c) => connectionKind(c as Connection, state) !== null}
+          isValidConnection={(c) => connectionKind(c as Connection, state) !== null && connectionRefusal(c as Connection, state) === null}
           // a click whose pointer wobbles a few pixels is still a click: it picks and moves nothing
           nodeDragThreshold={CLICK_SLOP}
           nodeClickDistance={CLICK_SLOP}
@@ -484,6 +497,7 @@ export function Board({ state, view, onPick, onBoxPick, onMove, onBend, onCacheB
           </Controls>
         </ReactFlow>
       </div>
+    </PointRefuseContext.Provider>
     </KeyChipContext.Provider>
     </EntryBendContext.Provider>
     </CacheBendContext.Provider>

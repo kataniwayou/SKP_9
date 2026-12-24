@@ -5,6 +5,7 @@ import type { Pick } from '../../board/selection';
 import type { BoardState, ItemRef, LinePoints } from '../../design/board';
 import { type LineRef, addCache, addEntry, addStep, addWire, bendCacheLine, bendEntry, bendWire, linkCache, moveItems, removeEntries, removeWires, setCacheField, setLinePoints, setEntryCron, unlinkCaches } from '../../design/edits';
 import { restoreGhosts, withTheirWires, type GhostItem } from '../../design/ghosts';
+import { roleClash } from '../../design/roles';
 import type { Rect } from '../../model/geometry';
 import type { Id } from '../../model/graph';
 import { cronText } from '../../model/cronText';
@@ -94,14 +95,35 @@ function ends(ctx: ToolContext, args: Record<string, unknown>, action: string): 
   return 'out' in to ? to : { from: from.id, to: to.id };
 }
 
+const SIDE_POINT = { type: 'integer', minimum: 0, maximum: 3 };
+
+/** The optional card sides a tool was given (`fromPoint`, `toPoint`, 0-3), or a failure naming the bad one. */
+function sidePoints(args: Record<string, unknown>, keys: ('fromPoint' | 'toPoint')[], action: string): LinePoints | { out: ToolOutcome } {
+  const pts: LinePoints = {};
+  for (const key of keys) {
+    const v = args[key];
+    if (v === undefined || v === null) continue;
+    if (typeof v !== 'number' || !Number.isInteger(v) || v < 0 || v > 3) return { out: fail(`${key} must be a card side 0–3`, action) };
+    pts[key === 'fromPoint' ? 'from' : 'to'] = v;
+  }
+  return pts;
+}
+
 const connect: ToolDef = {
-  name: 'connect', description: 'Wire one step to another: the second runs after the first. A wire that already exists is refused. Loops are allowed (back up the chain, or a step to itself); the dry run at Start checks the workflow.',
-  parameters: FROM_TO,
+  name: 'connect',
+  description: "Wire one step to another: the second runs after the first. A wire that already exists is refused. Loops are allowed (back up the chain, or a step to itself between two of its points); the dry run at Start checks the workflow. fromPoint and toPoint (card sides: 0 right, 1 bottom, 2 left, 3 top) say where it leaves and enters; left out, the classic right to left. A point keeps one role: a point a line enters is an input, one a line leaves is an output, so a wire out of an input point or into an output point is refused, with the reason.",
+  parameters: {
+    type: 'object',
+    properties: { ...FROM_TO.properties, fromPoint: { ...SIDE_POINT, description: 'The side of `from` it leaves.' }, toPoint: { ...SIDE_POINT, description: 'The side of `to` it enters.' } },
+    required: ['from', 'to'], additionalProperties: false,
+  },
   async run(ctx, args) {
     const e = ends(ctx, args, 'connect');
     if ('out' in e) return e.out;
+    const pts = sidePoints(args, ['fromPoint', 'toPoint'], 'connect');
+    if ('out' in pts) return pts.out;
     const s = ctx.store.state().steps;
-    return applyEdit(ctx, (b) => addWire(b, e.from, e.to), 'connect', `wired ${s[e.from]!.name} to ${s[e.to]!.name}`);
+    return applyEdit(ctx, (b) => addWire(b, e.from, e.to, Object.keys(pts).length ? pts : undefined), 'connect', `wired ${s[e.from]!.name} to ${s[e.to]!.name}`);
   },
 };
 
@@ -150,12 +172,15 @@ function wfAnd(ctx: ToolContext, args: Record<string, unknown>, what: 'step' | '
 const nameOf = (ctx: ToolContext, wf: Id) => ctx.store.state().workflows[wf]!.name;
 
 const setEntry: ToolDef = {
-  name: 'set_entry', description: "Draw the workflow's entry arrow to a step: the workflow starts there. One arrow per step.",
-  parameters: WF_STEP,
+  name: 'set_entry',
+  description: "Draw the workflow's entry arrow to a step: the workflow starts there. One arrow per step. toPoint (a card side: 0 right, 1 bottom, 2 left, 3 top) says where it enters; left out, the left side. An arrow into one of the step's output points is refused, with the reason.",
+  parameters: { ...WF_STEP, properties: { ...WF_STEP.properties, toPoint: { ...SIDE_POINT, description: 'The side of the step it enters.' } } },
   async run(ctx, args) {
     const t = wfAnd(ctx, args, 'step', 'step_id', 'set entry');
     if ('out' in t) return t.out;
-    const out = applyEdit(ctx, (b) => addEntry(b, t.wf, t.other), 'set entry', `${nameOf(ctx, t.wf)} now starts at ${ctx.store.state().steps[t.other]!.name}`);
+    const pts = sidePoints(args, ['toPoint'], 'set entry');
+    if ('out' in pts) return pts.out;
+    const out = applyEdit(ctx, (b) => addEntry(b, t.wf, t.other, Object.keys(pts).length ? pts : undefined), 'set entry', `${nameOf(ctx, t.wf)} now starts at ${ctx.store.state().steps[t.other]!.name}`);
     if (out.kind === 'done' && out.ok) ctx.commands.focus(t.wf, [t.other]);
     return out;
   },
@@ -327,7 +352,11 @@ const setLinePointsTool: ToolDef = {
       }
       edits.push({ line, patch, label });
     }
-    return applyState(ctx, (b) => edits.reduce((out, e) => setLinePoints(out, e.line, mergedPoints(out, e.line, e.patch)), b), act,
+    const apply = (b: BoardState) => edits.reduce((out, e) => setLinePoints(out, e.line, mergedPoints(out, e.line, e.patch)), b);
+    // one role per point [user, 2026-12-24]: refused when the moved ends leave a step point both entered and left
+    const clash = roleClash(apply(b0));
+    if (clash && !roleClash(b0)) return fail(clash, act);
+    return applyState(ctx, apply, act,
       `set the points of ${edits.length === 1 ? edits[0].label : plural(edits.length, 'line')}`);
   },
 };

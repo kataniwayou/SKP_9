@@ -1,7 +1,8 @@
 import type { Connection } from '@xyflow/react';
 import type { BoardState, LinePoints } from '../design/board';
 import type { Id } from '../model/graph';
-import { pointOfHandle } from './points';
+import { CLASSIC, pointOfHandle } from './points';
+import { entryRefusal, wireRefusal } from '../design/roles';
 
 export type ConnectionKind = 'wire' | 'entry' | 'cacheLink';
 
@@ -45,4 +46,18 @@ export function connectionEnds(c: Pick<Connection, 'source' | 'target' | 'source
   const from = pointOfHandle(c.sourceHandle), to = pointOfHandle(c.targetHandle);
   const pts = (f: number | null, e: number | null): LinePoints => ({ ...(f !== null ? { from: f } : {}), ...(e !== null ? { to: e } : {}) });
   return s.kind === 'cache' ? { kind, a: t.id, b: s.id, points: pts(to, from) } : { kind, a: s.id, b: t.id, points: pts(from, to) };
+}
+
+/**
+ * Why a connection React Flow offers breaks a step point's role (design/roles), or null: a wire out of an input point or
+ * into an output point, an entry arrow into an output point, or a wire from a point to itself. A cache line has no
+ * direction, so it is never refused here. The board's `isValidConnection` (a refused point never lights up) and, when the
+ * line is let go there anyway, the Output line.
+ */
+export function connectionRefusal(c: Pick<Connection, 'source' | 'target' | 'sourceHandle' | 'targetHandle'>, b: BoardState): string | null {
+  const e = connectionEnds(c, b);
+  if (!e) return null;
+  if (e.kind === 'wire') return wireRefusal(b, e.a, e.points.from ?? CLASSIC.wire.from, e.b, e.points.to ?? CLASSIC.wire.to);
+  if (e.kind === 'entry') return entryRefusal(b, e.b, e.points.to ?? CLASSIC.entry.to);
+  return null;
 }

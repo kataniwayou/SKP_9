@@ -86,6 +86,21 @@ describe('graph edit tools', () => {
     expect(store.state().steps.fetch!.points).toBeUndefined();
   });
 
+  it('a point keeps one role: connect, set_entry and set_line_points refuse a clash, with the board\'s words [user, 2026-12-24]', async () => {
+    const { ctx, store } = setup();
+    // board(): fetch's left point (2) is an input (entry arrows), its right point (0) an output; expand's left an input
+    expect(done(await call(ctx, 'connect', { from: 'expand', to: 'lonely', fromPoint: 2 }))).toMatchObject({ ok: false, result: 'Step "expand": its left point is an input; a line cannot leave from it.' });
+    expect(done(await call(ctx, 'connect', { from: 'expand', to: 'expand', fromPoint: 1, toPoint: 3 })).ok).toBe(true);
+    expect(store.state().steps.expand!.points).toEqual({ expand: { from: 1, to: 3 } });
+    expect(done(await call(ctx, 'connect', { from: 'lonely', to: 'expand', fromPoint: 5 })).ok).toBe(false);
+    expect(done(await call(ctx, 'set_entry', { workflow_id: 'daily', step_id: 'expand', toPoint: 1 }))).toMatchObject({ ok: false, result: 'Step "expand": its bottom point is an output; a line cannot come into it.' });
+    expect(done(await call(ctx, 'set_entry', { workflow_id: 'daily', step_id: 'expand', toPoint: 3 })).ok).toBe(true);
+    expect(store.state().workflows.daily!.entryPoints).toEqual({ expand: { to: 3 } });
+    const before = store.state();
+    expect(done(await call(ctx, 'set_line_points', { lines: [{ kind: 'wire', from: 'fetch', to: 'expand', fromPoint: 2 }] }))).toMatchObject({ ok: false, result: 'Step "fetch-orders": its left point would be both an input and an output.' });
+    expect(store.state()).toBe(before);
+  });
+
   it('set_line_points keeps an end left out and resets an end given as null', async () => {
     const { ctx, store } = setup();
     await call(ctx, 'set_line_points', { lines: [{ kind: 'wire', from: 'fetch', to: 'expand', fromPoint: 1 }] });

@@ -22,8 +22,8 @@ export function processorColour(name: string): string {
  * workflow reaching it draws the green ring.
  */
 export function StepCard({ data, selected }: NodeProps) {
-  const { stepId, name, used, processor, processorId, condition = 1, running = false, chips = [], ghost = false, ghostKey, failed = false, unsaved, pick, refs = false } = data as {
-    stepId: string; name: string; used?: number[]; processor: string | null; processorId: string | null; condition?: number; running?: boolean; chips?: StepChip[];
+  const { stepId, name, used, ins, outs, processor, processorId, condition = 1, running = false, chips = [], ghost = false, ghostKey, failed = false, unsaved, pick, refs = false } = data as {
+    stepId: string; name: string; used?: number[]; ins?: number[]; outs?: number[]; processor: string | null; processorId: string | null; condition?: number; running?: boolean; chips?: StepChip[];
     ghost?: boolean; ghostKey?: string; failed?: boolean; unsaved?: boolean; pick?: PickInfo;
     /** Schemas mode: the hidden sources its processor's reference wires leave from. */
     refs?: boolean;
@@ -39,7 +39,7 @@ export function StepCard({ data, selected }: NodeProps) {
       {selected && pick?.solo && toolbar && (
         <NodeToolbar isVisible position={Position.Top} offset={10}><ItemToolbar pick={self} /></NodeToolbar>
       )}
-      <CardHandles used={used} />
+      <CardHandles used={used} ins={ghost ? [] : ins} outs={ghost ? [] : outs} name={name} />
       {refs && (['I', 'O', 'C'] as const).map((l, i) => (
         <Handle key={l} id={`ref-${l}`} type="source" position={Position.Bottom} isConnectable={false} className="ref-handle hidden" style={{ left: `${30 + 20 * i}%` }} />
       ))}

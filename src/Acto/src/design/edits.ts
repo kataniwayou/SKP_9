@@ -4,6 +4,8 @@ import { NO_AUDIT, SLOT_FIELD } from './board';
 import type { BoardState, CacheRow, Edit, LinePoints, ItemRef, SchemaCopy, SchemaRow, Slot, StepRow, WorkflowRow } from './board';
 import { linkedBy } from './payloads';
 import { keyProblem, valueProblem } from '../model/dict';
+import { CLASSIC } from '../board/points';
+import { entryRefusal, wireRefusal } from './roles';
 
 const stepName = (b: BoardState, id: Id) => b.steps[id]?.name ?? id;
 
@@ -115,6 +117,8 @@ export function addWire(b: BoardState, from: Id, to: Id, points?: LinePoints): E
   const s = b.steps[from];
   if (!s) return { state: b };
   if (s.nextStepIds.includes(to)) return { refused: 'That wire already exists' };
+  const role = wireRefusal(b, from, points?.from ?? CLASSIC.wire.from, to, points?.to ?? CLASSIC.wire.to);
+  if (role) return { refused: role };
   // a wire drawn anew starts straight, and with the points it is given, even where a deleted one between the same steps was bent or placed
   const { [to]: _old, ...bends } = s.bends ?? {};
   const pts = withPoints(s.points, to, points);
@@ -142,6 +146,8 @@ export function addEntry(b: BoardState, wf: Id, step: Id, points?: LinePoints): 
   const w = b.workflows[wf];
   if (!w) return { state: b };
   if (w.entryStepIds.includes(step)) return { refused: `${w.name} already starts at ${stepName(b, step)}` };
+  const role = entryRefusal(b, step, points?.to ?? CLASSIC.entry.to);
+  if (role) return { refused: role };
   // an arrow drawn anew starts straight, even where a deleted one to the same step was bent
   const { [step]: _old, ...entryBends } = w.entryBends ?? {};
   const entryPoints = withPoints(w.entryPoints, step, points);

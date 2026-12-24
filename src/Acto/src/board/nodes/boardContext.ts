@@ -51,3 +51,8 @@ export const useCacheBend = () => useContext(CacheBendContext);
 export type EntryBend = (workflowId: Id, stepId: Id, bend: Point | null) => void;
 export const EntryBendContext = createContext<EntryBend | null>(null);
 export const useEntryBend = () => useContext(EntryBendContext);
+
+/** Says why a line was refused before it was drawn (a drag out of an input point): to the Output pane. Read-only board: none. */
+export type PointRefuse = (reason: string) => void;
+export const PointRefuseContext = createContext<PointRefuse | null>(null);
+export const usePointRefuse = () => useContext(PointRefuseContext);

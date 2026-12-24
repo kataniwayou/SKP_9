@@ -66,6 +66,19 @@
 .board .react-flow__handle.port.used { opacity: 1; }
 .board .react-flow__node:hover .react-flow__handle.port, .board.drawing .react-flow__handle.port { opacity: .8; }
 .board .react-flow__handle.port:hover, .board .react-flow__handle.port.used:hover { opacity: 1; }
+/* a step point's role [user, 2026-12-24]: a chevron just inside the card, out of an output point, into an input point; the
+   circle's entry-arrow points point out. The halo keeps it clear over the card's text. A cache shows none. */
+.pt-mark { position: absolute; pointer-events: none; overflow: visible; z-index: 2; }
+.pt-mark path { fill: none; stroke: #52525B; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.pt-mark path.pt-halo { stroke: var(--b-node); stroke-width: 5; }
+.pt-mark.s0 { right: 5px; top: calc(50% - 5px); }
+.pt-mark.s1 { bottom: 5px; left: calc(50% - 5px); }
+.pt-mark.s2 { left: 5px; top: calc(50% - 5px); }
+.pt-mark.s3 { top: 5px; left: calc(50% - 5px); }
+.pt-mark.s0.out, .pt-mark.s2.in { transform: rotate(0deg); }
+.pt-mark.s1.out, .pt-mark.s3.in { transform: rotate(90deg); }
+.pt-mark.s2.out, .pt-mark.s0.in { transform: rotate(180deg); }
+.pt-mark.s3.out, .pt-mark.s1.in { transform: rotate(270deg); }
 
 /* step: React Flow UI's BaseNode: header row over a border, the step's name as the body */
 .node { position: relative; width: 100%; height: 100%; display: flex; flex-direction: column; background: var(--b-node); border: 1px solid var(--card-line); border-radius: 8px; cursor: grab;
