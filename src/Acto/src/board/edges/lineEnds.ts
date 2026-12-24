@@ -31,10 +31,3 @@ export function useLineEnds(source: string, target: string, d: LineEnds, fallbac
     end: t ? endOn(t, d.toSide, undefined) : { at: { x: fallback.tx, y: fallback.ty }, dir: sideDir(d.toSide ?? 0) },
   };
 }
-
-/** An arrowhead as a path: its tip on the end, pointing straight into the side (never turning with the curve). */
-export function headPath({ at: q, dir: d }: LineEnd): string {
-  const b = { x: q.x + d.x * 10, y: q.y + d.y * 10 }, n = { x: -d.y * 5.5, y: d.x * 5.5 };
-  const r = (v: number) => Math.round(v * 100) / 100;
-  return `M ${r(q.x)} ${r(q.y)} L ${r(b.x + n.x)} ${r(b.y + n.y)} L ${r(b.x - n.x)} ${r(b.y - n.y)} Z`;
-}

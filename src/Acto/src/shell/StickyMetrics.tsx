@@ -13,7 +13,7 @@ export interface StickyMetricsProps {
   onMove: (ids: string[]) => void;
 }
 
-/** A press that moves this far (screen px) is a drag, not a click (the wire bend's slop). */
+/** A press that moves this far (screen px) is a drag, not a click. */
 const SLOP = 6;
 
 /** How long a lifted entry takes to glide back to its place (ms; matches .sk.lift.back in shell.css). */

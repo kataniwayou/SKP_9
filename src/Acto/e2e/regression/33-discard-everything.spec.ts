@@ -11,7 +11,7 @@ import { openShow, closeShow, orphanBadge, showPop, showSchemas } from '../showM
 import { getJson, type Row } from '../stack';
 
 // Regression 33 (user, 2026-12-17): Discard on every kind of board item at once, orphans too. Edits of each kind are made through
-// the UI, one Discard click takes them all back: the board is the one loaded (places, names, pills, wires, bends, ghosts), Push and
+// the UI, one Discard click takes them all back: the board is the one loaded (places, names, pills, wires, ghosts), Push and
 // Discard go disabled, the Changes list closes empty, Show ▾'s counts are as they were, BaseAPI is never written, Ctrl+Z brings
 // every change back and Ctrl+Y discards them again, and a reload starts clean.
 
@@ -76,17 +76,6 @@ async function storedRows(id: Seeded) {
     schemas: await pick('schemas', ['IN', 'CFG', 'HELD', 'O1', 'O2']), processors: await pick('processors', ['PA', 'PB']),
   };
 }
-/** A drag at four fifths along the wire (its middle can sit under the toolbox), which bends it. */
-async function bendWire(page: Page, from: string, to: string, dx: number, dy: number) {
-  const mid = await wirePath(page, from, to).evaluate((el) => {
-    const p = el as SVGPathElement, q = p.getPointAtLength(p.getTotalLength() * 0.8), m = p.getScreenCTM()!;
-    return { x: q.x * m.a + q.y * m.c + m.e, y: q.x * m.b + q.y * m.d + m.f };
-  });
-  await page.mouse.move(mid.x, mid.y);
-  await page.mouse.down();
-  await page.mouse.move(mid.x + dx, mid.y + dy, { steps: 10 });
-  await page.mouse.up();
-}
 /** Show ▾'s Workflows and Schemas counts as text, the orphan pill included. */
 async function showCounts(page: Page) {
   await openShow(page);
@@ -111,7 +100,7 @@ async function discardAll(page: Page, writes: string[]) {
   return n;
 }
 
-test('33 · one Discard takes back an edit of every kind: workflows, steps, caches, wires, bends, entries, cache lines, conditions, payloads, creates and deletes, orphans included', async ({ page }) => {
+test('33 · one Discard takes back an edit of every kind: workflows, steps, caches, wires, entries, cache lines, conditions, payloads, creates and deletes, orphans included', async ({ page }) => {
   const id = await seed(SEED);
   // zoom 0.6, the triangle W mid-region: picking a workflow centres the board on it, and every item stays in view
   await openAt(page, { x: 0, y: 0 }, 0.6);
@@ -120,15 +109,11 @@ test('33 · one Discard takes back an edit of every kind: workflows, steps, cach
   await expect(discardButton(page)).toBeDisabled();
 
   const board0 = await boardSnapshot(page);
-  const bend0 = await wirePath(page, id.S1!, id.S2!).getAttribute('d');
+  const wire0 = await wirePath(page, id.S1!, id.S2!).getAttribute('d');
   const ghosts0 = await ghosts(page).count();
   const show0 = await showCounts(page);
   const stored0 = await storedRows(id);
   const writes = watchWrites(page);
-
-  // a bend first, while the view is the one opened (later picks pan the board)
-  await bendWire(page, id.S1!, id.S2!, 0, 90);
-  await expect.poll(() => wirePath(page, id.S1!, id.S2!).getAttribute('d'), 'the wire bent').not.toBe(bend0);
 
   // workflows: rename and move one; delete the other (a ghost)
   await selectWorkflowAlone(page, id.W!);
@@ -188,9 +173,9 @@ test('33 · one Discard takes back an edit of every kind: workflows, steps, cach
   const n = await discardAll(page, writes);
   expect(n).toBe(before);
 
-  // the board is the one loaded: places, names, pills, wires, bend, ghosts, the Inspector, Show ▾
+  // the board is the one loaded: places, names, pills, wires, ghosts, the Inspector, Show ▾
   expect(await boardSnapshot(page), 'the board as loaded').toEqual(board0);
-  expect(await wirePath(page, id.S1!, id.S2!).getAttribute('d'), 'the bend is gone').toBe(bend0);
+  expect(await wirePath(page, id.S1!, id.S2!).getAttribute('d'), 'the wire as loaded').toBe(wire0);
   await expect(ghosts(page), 'deletes back, creates gone: no ghost added').toHaveCount(ghosts0);
   for (const made of [madeW, madeS, madeC]) await expect(page.locator(`.react-flow__node[data-id$="${made}"]`)).toHaveCount(0);
   await expect(page.locator('.react-flow__node .unsaved-mark'), 'no unsaved mark anywhere').toHaveCount(0);

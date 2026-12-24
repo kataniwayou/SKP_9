@@ -3,14 +3,14 @@ import { resolve } from 'node:path';
 import type { Page, Route } from '@playwright/test';
 import { test, expect } from '../fixtures';
 import { chatPanel } from '../chatTurn';
-import { cacheEdge, clickEmptyBoard, entryEdge, escapeRe, field, openAt, out, pickStep, save, selectWorkflowAlone, toolbar, wfNode, NORMALIZER } from '../helpers';
+import { cacheEdge, caNode, clickEmptyBoard, dragBy, entryEdge, escapeRe, field, openAt, out, pickStep, save, selectWorkflowAlone, toolbar, wfNode, NORMALIZER } from '../helpers';
 import { seed } from '../seed';
 import { ENTRY_DISPATCHED, HANDED_OFF, apply, bodyOf, getJson, orchestrate, settledLogs, type LogRecord, type Row } from '../stack';
 
 // Regression 20 (user, 2026-12-01): "gather all the modifications from yesterday up to now and plan ui in head e2e regression tests
 // that include all the modifications. verify by es logs for real workflows and playwright for ui".
 // Plan: docs/superpowers/plans/2026-12-01-acto-regression-since-11-30.md. One real workflow carries every change since 11-30 through
-// the UI — a bent cache line (A) merged with a change made elsewhere by Push (E), a refused Start whose line names the step, the
+// the UI — a moved cache (A) merged with a change made elsewhere by Push (E), a refused Start whose line names the step, the
 // processor, its config schema and the required field with ids (D) sent to the chat with Ask chat (C), whose push waits for the
 // user's button; a real run whose firing entry arrows show no cron (B); a conflict on the running workflow resolved through the
 // chat's Keep mine (E) — and Elasticsearch must show the orchestrator firing both entries on their */10 marks, handing E off to R
@@ -18,7 +18,7 @@ import { ENTRY_DISPATCHED, HANDED_OFF, apply, bodyOf, getJson, orchestrate, sett
 //
 //    W ──▶ E (outcome-recorder, */10) ──▶ R (outcome-recorder)
 //      ──▶ N (sk-normalizer, */10; its config schema requires handler, no payload until the chat adds one)
-//      - - C (cache, the line bent)
+//      - - C (cache, moved)
 
 test.skip(process.env.ACTO_E2E_LIVE !== '1', 'the live run: set ACTO_E2E_LIVE=1');
 test.use({ actionTimeout: 60_000 });
@@ -55,21 +55,7 @@ async function changeElsewhere(table: 'steps' | 'workflows', id: string, patch: 
   expect(r.applied, `the change elsewhere to ${table}/${id} is stored`).toBe(true);
 }
 
-/** Drags the middle of W's dashed line to C by (dx, dy) screen pixels. */
-async function bendCacheLine(page: Page, wf: string, c: string, dx: number, dy: number) {
-  const at = await cacheEdge(page, wf, c).locator('path.cache-line').evaluate((el) => {
-    const p = el as SVGPathElement;
-    const q = p.getPointAtLength(p.getTotalLength() * 0.5);
-    const m = p.getScreenCTM()!;
-    return { x: q.x * m.a + q.y * m.c + m.e, y: q.x * m.b + q.y * m.d + m.f };
-  });
-  await page.mouse.move(at.x, at.y);
-  await page.mouse.down();
-  await page.mouse.move(at.x + dx, at.y + dy, { steps: 12 });
-  await page.mouse.up();
-}
-
-test('every change since 11-30 on one real workflow: bent line merged by Push, a precise Start refusal fixed by the chat, a firing run with no cron labels, a conflict kept as mine through the chat; Elasticsearch shows the fires', async ({ page }) => {
+test('every change since 11-30 on one real workflow: a moved cache merged by Push, a precise Start refusal fixed by the chat, a firing run with no cron labels, a conflict kept as mine through the chat; Elasticsearch shows the fires', async ({ page }) => {
   test.setTimeout(12 * 60_000);
   const id = await seed({
     steps: [
@@ -87,16 +73,18 @@ test('every change since 11-30 on one real workflow: bent line merged by Push, a
     await openAt(page);
     await expect(cacheEdge(page, W, C)).toHaveCount(1);
 
-    // ── A + E: a bent cache line, a description changed elsewhere; Push pulls it in and stores both ─────────────────────────
-    await bendCacheLine(page, W, C, -60, 50);
+    // ── A + E: a moved cache, a description changed elsewhere; Push pulls it in and stores both ─────────────────────────────
+    const cacheBefore = await getJson<Row>(`/caches/${C}`);
+    await dragBy(page, caNode(page, C), -60, 50);
     await clickEmptyBoard(page);
     await changeElsewhere('workflows', W, { description: 'changed elsewhere' });
     expect((await save(page)).applied, 'the push went through').toBe(true);
     await expect(okLine(page, 'Pulled 1 change made elsewhere')).toHaveCount(1);
     const wf1 = await getJson<Row>(`/workflows/${W}`);
     expect(wf1.description, 'theirs, pulled in').toBe('changed elsewhere');
-    expect((wf1.cacheBends as unknown[]).length, 'mine, the bend').toBe(1);
-    evidence.bend = wf1.cacheBends;
+    const cacheAfter = await getJson<Row>(`/caches/${C}`);
+    expect(cacheAfter.updatedAt, 'mine, the moved cache').not.toBe(cacheBefore.updatedAt);
+    evidence.movedCache = cacheAfter;
 
     // ── D: Start is refused; the line names the step, its processor, the config schema and the required field, each with its id ─
     await selectWorkflowAlone(page, W);

@@ -123,12 +123,12 @@ test('item 4: a wire into a Never step stops moving while its workflow runs: it 
   await expect(wire).toHaveAttribute('data-condition', 'Never');
   await expect(wire.locator('.wire')).not.toHaveClass(/\brunning\b/);
   expect(await wire.locator('.wire').evaluate((w) => getComputedStyle(w).animationName)).toBe('none');
-  // [user, 2026-11-25] a wire wears its target's condition colour with no letter; into a Never step: pink, faded, hollow head
+  // [user, 2026-11-25] a wire wears its target's condition colour with no letter; into a Never step: pink, faded (no arrowhead, 2026-12-24)
   await expect(wire).toHaveClass(/\bnever\b/);
   await expect(wire.locator('.pill, .pilltx')).toHaveCount(0);
   expect(await wire.locator('.wire').evaluate((w) => getComputedStyle(w).opacity)).toBe('0.45');
   expect(await wire.locator('.wire').evaluate((w) => getComputedStyle(w).stroke)).toBe('rgb(219, 39, 119)');
-  expect(await wire.locator('.wire-head').evaluate((h) => getComputedStyle(h).fill)).toBe('none');
+  await expect(wire.locator('.wire-head')).toHaveCount(0);
   // Escape the edit: the condition goes back and so does the plain look
   await page.keyboard.press('Control+z');
   await expect(wire).not.toHaveClass(/\bnever\b/);

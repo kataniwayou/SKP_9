@@ -7,7 +7,6 @@ describe('systemPrompt', () => {
   const prompt = systemPrompt();
 
   it('mentions none of WorkflowStudio\'s removed drawing and document notions', () => {
-    // 'bend' is no longer among them: Studio's bend points are gone, but a wire bent by dragging is Acto's own [user, 2026-11-29]
     for (const word of ['junction', 'hub', 'open_workflow', 'activate']) expect(prompt.toLowerCase()).not.toContain(word);
   });
 
@@ -19,14 +18,11 @@ describe('systemPrompt', () => {
     expect(prompt).toMatch(/A fix marked "\(yours: the chat cannot do this\)" is not yours/);
     expect(prompt).toMatch(/9\. Never push, start or stop on your own: only when the user asked for that in this conversation, or sent an Output failure line whose fix ends in it/);
   });
-  it('says a cache line bends the same way, with bend_cache_line, and where read_board shows its bends', () => {
-    expect(prompt).toMatch(/dashed line to a cache bends the same way, with bend_cache_line/);
-    expect(prompt).toMatch(/read_board gives a workflow's bent lines under cacheBends/);
-  });
-  it('says a bend is layout only, that the chat never bends a wire unasked, and where read_board shows bends', () => {
-    expect(prompt).toMatch(/A bend is layout only/);
-    expect(prompt).toMatch(/never bend or straighten a wire the user did not ask about/);
-    expect(prompt).toMatch(/read_board gives each step's bent wires under bends/);
+  it('says lines curve on their own, with no arrowheads, and a point keeps one role [user, 2026-12-24]', () => {
+    expect(prompt).toMatch(/Lines curve on their own; nobody bends them/);
+    expect(prompt).toMatch(/a point keeps one role, so connect, set_entry and set_line_points refuse a line out of an input point or into an output point/);
+    expect(prompt).toMatch(/Lines have no arrowheads\. A cache line has no direction\./);
+    expect(prompt).not.toMatch(/bend_wire|bend_cache_line|bend_entry/);
   });
 
   it('teaches the new Start: cache upload, no restart in one call, and what check_workflow cannot see', () => {
@@ -71,11 +67,11 @@ describe('systemPrompt', () => {
 
   it('names every tool', () => {
     for (const t of TOOL_DEFS) expect(prompt).toContain(t.name);
-    for (const name of ['list_workflows', 'read_board', 'read_entity', 'read_output', 'list_processors', 'list_caches', 'list_schemas', 'new_workflow', 'add_step', 'add_cache', 'connect', 'disconnect', 'set_entry', 'remove_entry', 'set_entry_cron', 'link_cache', 'unlink_cache', 'set_field', 'set_payload', 'remove_assignment', 'set_processor', 'move_blocks', 'pick', 'copy', 'paste', 'delete_picked', 'delete_workflow', 'push', 'pull', 'keep_mine', 'undo', 'redo', 'start', 'stop', 'list_ghosts', 'read_selection', 'restore_ghosts', 'remove_ghosts', 'take_stored', 'check_workflow', 'set_shown', 'read_shown', 'bend_wire', 'bend_cache_line', 'set_line_points', 'bend_entry']) {
+    for (const name of ['list_workflows', 'read_board', 'read_entity', 'read_output', 'list_processors', 'list_caches', 'list_schemas', 'new_workflow', 'add_step', 'add_cache', 'connect', 'disconnect', 'set_entry', 'remove_entry', 'set_entry_cron', 'link_cache', 'unlink_cache', 'set_field', 'set_payload', 'remove_assignment', 'set_processor', 'move_blocks', 'pick', 'copy', 'paste', 'delete_picked', 'delete_workflow', 'push', 'pull', 'keep_mine', 'undo', 'redo', 'start', 'stop', 'list_ghosts', 'read_selection', 'restore_ghosts', 'remove_ghosts', 'take_stored', 'check_workflow', 'set_shown', 'read_shown', 'set_line_points']) {
       expect(TOOL_DEFS.map((t) => t.name)).toContain(name);
       expect(prompt).toContain(name);
     }
-    expect(TOOL_DEFS).toHaveLength(49);
+    expect(TOOL_DEFS).toHaveLength(46);
   });
 
   it('says once that a workflow is scheduled only by its entry arrows, and names no workflow cron', () => {

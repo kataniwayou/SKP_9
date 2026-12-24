@@ -39,7 +39,7 @@ describe('one hover glow and one selected look on every line kind [user, 2026-12
   // a rule after a multi-line comment has the comment's last lines glued to its first selector, so match the end
   const find = (sel: string) => rules.find((r) => r.sels.some((s) => s.endsWith(sel)))!;
   const glow = /filter: drop-shadow\(0 0 calc\(2\.5px \/ var\(--zoom, 1\)\) ([^)]+)\)\)?/;
-  const kinds = [['.link-wire', '.wire', '.wire-head'], ['.entry-edge', '.entry-line', '.entry-head'], ['.cache-edge', '.cache-line', null]] as const;
+  const kinds = [['.link-wire', '.wire'], ['.entry-edge', '.entry-line'], ['.cache-edge', '.cache-line']] as const;
   it('hovering a line, ghost or not, glows in its own ink', () => {
     expect(find('.link-wire:hover .wire').body).toMatch(glow);
     expect(find('.link-wire:hover .wire').body).toContain('currentColor');
@@ -56,16 +56,14 @@ describe('one hover glow and one selected look on every line kind [user, 2026-12
     expect(band.sels).toContain('.cache-edge .edge-hit');
     expect(band.body).toContain('calc(14px / var(--zoom, 1))');
   });
-  it.each(kinds)('a picked %s line, ghost or not, is 3.6 wide in the accent, its head too, outranking hover and hue', (k, line, head) => {
+  it.each(kinds)('a picked %s line, ghost or not, is 3.6 wide in the accent, outranking hover and hue', (k, line) => {
     for (const g of ['', '.ghost']) {
       const r = find(`${k}${g}.sel ${line}`);
       expect(r.body).toContain('stroke: var(--accent)');
       expect(r.body).toContain('stroke-width: 3.6');
-      if (head && g === '.ghost') expect(find(`${k}.ghost.sel ${head}`).body).toContain('fill: var(--accent)');
     }
     const hovered = find(`${k}.sel:hover ${line}`);
     expect(hovered.body).toContain('stroke-width: 3.6');
-    if (head) expect(find(`${k}.sel ${head}`).body).toContain('fill: var(--accent)');
     const hover = rules.filter((r) => r.sels.some((s) => s.startsWith(`${k}.on:hover`) && s.endsWith(line)));
     for (const h of hover) expect(hovered.i).toBeGreaterThan(h.i);
   });

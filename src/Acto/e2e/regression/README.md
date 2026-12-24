@@ -151,7 +151,7 @@ dispatch stamps, step ids and correlation ids from Elasticsearch.
 | C3 | A near miss below a tiny key label at zoom 0.4 still opens it (`70c01a80`) | 28 · zoomed out to 0.4; also `e2e/key-label.spec.ts` |
 | C4 | Push and ▾ are one button: touching, the same colour, ▾ disabled at nothing to push (`5eec7167`) | 28 · Push and ▾ are one button |
 | C5 | One line per unsaved row (= Push · N through undo, redo, Push and Discard); a line opens its row, an assignment line picks its workflow and opens Step › assignment; a deleted row is a struck-through `DIV`; Esc and a press on the board close it (`5eec7167`, fixed in `4aa9e5b6`) | 28 · a line opens its row; 28 · the list follows undo, redo, Push and Discard |
-| C6 | Two sections: workflow changes (new, deleted, item edits, any field but position; `· also moved`) apart from layout only (moved, wire bends, cache line bends) | 28 · the list: one line per unsaved row; 29 · L1, L2 |
+| C6 | Two sections: workflow changes (new, deleted, item edits, any field but position; `· also moved`) apart from layout only (moved, moved line ends) | 28 · the list: one line per unsaved row; 29 · L1, L2 |
 | C7 | A layout-only push changes nothing a workflow runs: the real running workflows dispatch and finish after it, every real row as it was beyond location; an `e2e-` workflow keeps its 10 s rhythm across it (gaps 10 s ± 6 ms) and goes quiet after Stop | 29 · L1 real workflows (ES); 29 · L2 an e2e- workflow (ES) |
 
 ## Failure lines for the chat, 2026-12-01
@@ -168,37 +168,15 @@ asks the real model and runs only with the `KIMI_*` settings in the environment.
 | FL4 | A fix only the user can do says `(yours: the chat cannot do this)`, in red, with Ask chat | 18 · a failure only the user can fix |
 | FL5 | The real model, pasted a changed-elsewhere line, takes the stored step after the user's approval | 18 · the real model |
 
-## Cache-line bends and no cron labels, 2026-11-30
+## No cron labels, 2026-11-30
 
-`17-cache-bends-and-crons.spec.ts`. Reads Postgres directly (`e2e/db.ts` `storedCacheLinks`: `workflow_caches.bend_x/bend_y`).
-The chat test talks to the real model and runs only with the `KIMI_*` settings in the environment.
+`17-cache-bends-and-crons.spec.ts` (name kept). Its cache-line bend tests (CB1-CB6) were removed 2026-12-24: lines curve on
+their own and nobody bends them. `16-wire-bends.spec.ts` (WB1-WB8), `40-entry-bend-gentle-hover.spec.ts` and `e2e/bend.spec.ts`
+were removed with them, and `e2e/db.ts` lost `storedLinks`/`storedCacheLinks`/`storedEntryLinks` (the bend_x/bend_y columns go).
 
 | # | Change | Pinned by |
 |---|---|---|
-| CB1 | A cache line bends by the wire's gesture: the hand, the grabbed spot under the cursor, the guide, snap straight, a still press picks, one undo step; it leaves the triangle leftward, enters the cache from above, stays dashed | 17 · the gesture |
-| CB2 | A moved cache keeps the bend; a deleted line's ghost is drawn bent and Restore brings it back; a line linked anew starts straight | 17 · the bend lives with its line |
-| CB3 | Save stores it on the workflow-cache row (API and Postgres agree), the Kibana diagram draws it bent and dashed, a reload draws it, the stored check is unchanged; straightened and saved, it is null | 17 · Save stores the bend |
-| CB4 | BaseAPI `cacheBends`: null keeps, a list is the whole set, `[]` straightens, `/model/apply` carries it, a removed cache takes its bend with it | 17 · null keeps |
-| CB5 | A cache bent twice or a non-number is refused (4xx, nothing changes); a bend on a cache the workflow no longer uses is dropped | 17 · refused / dropped |
 | CR1 | An entry arrow that fires shows no cron on the board, also while its cron is edited; one that never fires still says `⏱ not scheduled` or `frozen`; the Link tab shows the cron | 17 · no cron on the board |
-| CB6 | The chat: `read_board` cacheBends, `bend_cache_line` bends and straightens, each one undo step, nothing saved | 17 · the chat (real model) |
-
-## Wire bends, 2026-11-29
-
-`16-wire-bends.spec.ts` (commits `0b4f3e8b`, `b00a846f` and the rule fix after them). Besides Playwright, it reads Postgres
-directly (`e2e/db.ts`: `psql` in the `postgres-0` pod, SELECT only) to check what `step_next_steps.bend_x/bend_y` hold.
-The chat test talks to the real model and runs only with the `KIMI_*` settings in the environment.
-
-| # | Change | Pinned by |
-|---|---|---|
-| WB1 | The gesture: an open hand over a wire, a closed one while dragging, the grabbed spot under the cursor, the dashed natural curve, a level head; a still press still picks; a drag picks nothing | 16 · the gesture |
-| WB2 | One drag is one undo step (Ctrl+Z / Ctrl+Y); dropped on the natural curve, the wire snaps straight | 16 · the gesture |
-| WB3 | A moved step keeps its wires' bends; a deleted wire's ghost is drawn bent and Restore brings the bend back; a wire drawn anew starts straight | 16 · the bend lives with its wire |
-| WB4 | Save stores the bend on the link row (API and Postgres agree), the published Kibana diagram draws it, a reload draws it; straightened and saved, the row's bend is null | 16 · Save stores the bend |
-| WB5 | A bend changes nothing a workflow runs: the stored workflow's check is the same bent and straight | 16 · Save stores the bend |
-| WB6 | BaseAPI `wireBends`: null keeps, a list is the whole set, `[]` straightens, `/model/apply` carries it, a removed wire takes its bend with it | 16 · null keeps |
-| WB7 | A wire bent twice or a non-number is refused (4xx, nothing changes); a bend naming a wire the step no longer has is dropped, so a read-modify-write caller removing a wire is not refused | 16 · refused / dropped |
-| WB8 | The chat: `read_board` gives the bend, `bend_wire` bends and straightens, each one undo step, nothing saved | 16 · the chat (real model) |
 
 ## Big cache, 2026-11-27
 
@@ -210,7 +188,7 @@ Plan: `docs/superpowers/plans/2026-12-01-acto-regression-since-11-30.md`.
 
 | # | Change (commit) | Pinned by (UI) | Real workflow (ES) |
 |---|---|---|---|
-| A | Cache lines bend (`221f6e9d`, `515cb138`) | 17 | 20 · the bend survives a merge and a run |
+| A | Cache lines bend (`221f6e9d`, `515cb138`); removed 2026-12-24 | — | 20 · a moved cache survives a merge and a run |
 | B | No cron label on a firing entry arrow (`515cb138`) | 17 | 20 · arrows of the running workflow |
 | C | Red failure lines for the chat, id collapsed, Ask chat (`515cb138`) | 18 | 20 · Ask chat on a Start problem and on a conflict |
 | D | Failure lines name every row with its id and the problem's source (`52adaf65`) | `draft.spec`, `live/run.spec` | 20 · the missing-payload line, fixed by the chat |
@@ -218,7 +196,7 @@ Plan: `docs/superpowers/plans/2026-12-01-acto-regression-since-11-30.md`.
 | F | Output says push, not save | 18, 19, 20 | — |
 
 `20-since-11-30-live.spec.ts` is live only; its Elasticsearch evidence goes to `test-results/regression-20-evidence.json`
-(per-fire dispatch stamps of both entries with their shared correlation id, E → R hand-offs, the stored bend).
+(per-fire dispatch stamps of both entries with their shared correlation id, E → R hand-offs, the moved cache row).
 
 `21-chat-pull-push-real.spec.ts` asks the real model (KIMI_* from the acto pod's environment, never written): it pulls when asked;
 on a conflict line it names theirs and mine and asks which, never picking; told, its Keep mine / Take stored and Push wait for the
@@ -295,7 +273,7 @@ workflow's disabled Remove ("Stop the workflow first") stays unit-tested.
 
 | # | What | Pinned by |
 |---|---|---|
-| DX1 | One Discard takes back an edit of every kind (workflows, steps, caches, wires, bends, entries, cache lines, conditions, payloads, creates, deletes, orphans); writes nothing; Ctrl+Z / Ctrl+Y; a reload starts clean | 33 · 1 |
+| DX1 | One Discard takes back an edit of every kind (workflows, steps, caches, wires, entries, cache lines, conditions, payloads, creates, deletes, orphans); writes nothing; Ctrl+Z / Ctrl+Y; a reload starts clean | 33 · 1 |
 | DX2 | Schemas mode: Discard puts back moved wired, held and orphan schema cards, a processor card and a deleted orphan | 33 · 2 |
 | RM1 | Remove beside Delete on a wire, entry arrow, cache line, cache, step and stopped workflow: the question, Cancel writes nothing, Remove deletes it in BaseAPI (what goes with it too), no ghost, no undo; a separate unsaved rename stays `Push · 1` and then pushes (the restamp) | 34 · 1 |
 | RM2 | Two picks: the bar asks once and removes both; a step never pushed has Copy · Delete only; a ghost is Restore · Dismiss | 34 · 2 |
@@ -355,10 +333,11 @@ stores both (`from_point`/`to_point` on step_next_steps, workflow_entry_steps, w
 | CP2 | Hover glow and the selected look (.sel, accent stroke, 3.6) on a wire, an entry arrow and a cache line, and on each one's ghost after Delete | 41 |
 | CP3 | A step's point dropped on the circle adds nothing | 41 |
 
-8 · published diagram re-pinned: the Kibana picture now has one circle (the workflow) and its heads are paths fixed per side
-(the Never wire's head is a hollow `wire-head` path), not markers. `e2e/helpers.ts` drawWire/drawEntry/drawCacheLink grab
+8 · published diagram re-pinned: the Kibana picture now has one circle (the workflow) and its lines have no
+heads (12-24 late: a point's role mark, `mark-in`/`mark-out`, shows direction). `e2e/helpers.ts` drawWire/drawEntry/drawCacheLink grab
 p0 / circle p0 / circle p6 (the old `source`/`tip`/`back` handles are gone).
 
 ### Last run, 2026-12-24
 
 41 pass headed; 8 (4), 16 (5 + 1 chat skipped), 17 (6 + 1 chat skipped), 38 (2), 40 (2) pass headed. Teardown clean.
+(Before the bend removal: 16 and 40 are gone since, 17 keeps one test, 38 · 1 picks instead of bending.)

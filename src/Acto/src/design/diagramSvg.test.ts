@@ -38,7 +38,7 @@ describe('diagramSvg', () => {
   const nums = (d: string) => d.match(/-?\d+(\.\d+)?/g)!.map(Number);
   const box = (d: Document, name: string) => [...d.querySelectorAll('g[data-part="step"]')].find((g) => g.querySelector('text')!.textContent === name)!.querySelector('rect')!;
 
-  it('a wire with points from 1 to 3 leaves the bottom middle and its head points up into the target top', () => {
+  it('a wire with points from 1 to 3 leaves the bottom middle and ends exactly on the target top middle, with no head', () => {
     const b = board();
     b.steps.fetch!.points = { expand: { from: 1, to: 3 } };
     const d = parse(diagramSvg(b, 'daily'));
@@ -46,12 +46,12 @@ describe('diagramSvg', () => {
     const [x0, y0] = nums(d.querySelector('path[data-part="wire"]')!.getAttribute('d')!);
     expect(x0).toBeCloseTo(Number(f.getAttribute('x')) + Number(f.getAttribute('width')) / 2, 0);
     expect(y0).toBeCloseTo(Number(f.getAttribute('y')) + Number(f.getAttribute('height')), 0);
-    // the head's tip is on the target's top middle, its base 10 px above
-    const [tx, ty, bx, by] = nums(d.querySelector('path[data-part="wire-head"]')!.getAttribute('d')!);
+    // lines have no arrowheads [user, 2026-12-24]: the wire ends on the point itself
+    const all = nums(d.querySelector('path[data-part="wire"]')!.getAttribute('d')!);
+    const [tx, ty] = all.slice(-2);
     expect(tx).toBeCloseTo(Number(e.getAttribute('x')) + Number(e.getAttribute('width')) / 2, 0);
     expect(ty).toBeCloseTo(Number(e.getAttribute('y')), 0);
-    expect(by).toBeCloseTo(ty! - 10, 0);
-    expect(bx).not.toBeNaN();
+    expect(d.querySelector('path[data-part="wire-head"]')).toBeNull();
   });
 
   it('a board without points draws the classic sides: wire right to left, cache line from the circle left (point 6) into the cache top', () => {
@@ -66,6 +66,25 @@ describe('diagramSvg', () => {
     expect(doc.querySelector('path[data-part="cache-head"]')).toBeNull();
   });
 
+  it('a wire fetch > expand marks its points, out on fetch and in on expand; a cache line marks none [user, 2026-12-24]', () => {
+    const count = (d: Document, role: 'in' | 'out') => d.querySelectorAll(`path[data-part="mark-${role}"]`).length;
+    expect(count(doc, 'out')).toBeGreaterThan(0);
+    expect(count(doc, 'in')).toBeGreaterThan(0);
+    const noWire = board();
+    noWire.steps.fetch!.nextStepIds = [];
+    const nw = parse(diagramSvg(noWire, 'daily'));
+    expect(nw.querySelector('path[data-part="wire"]')).toBeNull();
+    // each mark is two paths, a white halo and the ink
+    expect(count(nw, 'out')).toBe(count(doc, 'out') - 2);
+    expect(count(nw, 'in')).toBe(count(doc, 'in') - 2);
+    const noCache = board();
+    noCache.workflows.daily!.cacheIds = [];
+    const nc = parse(diagramSvg(noCache, 'daily'));
+    expect(nc.querySelector('path[data-part="cache"]')).toBeNull();
+    expect(count(nc, 'out')).toBe(count(doc, 'out'));
+    expect(count(nc, 'in')).toBe(count(doc, 'in'));
+  });
+
   it('has the legend below and escapes names', () => {
     expect(text).toContain('Completed');
     const b = board();
@@ -73,32 +92,6 @@ describe('diagramSvg', () => {
     const svg = diagramSvg(b, 'daily');
     expect(parse(svg).querySelector('parsererror')).toBeNull();
     expect(svg).toContain('a&lt;b&gt;&amp;&quot;c');
-  });
-
-  it('draws a bent wire bent, as the board does, and keeps the whole curve inside the picture', () => {
-    const straight = doc.querySelector('path[data-part="wire"]')!.getAttribute('d')!;
-    const b = board();
-    b.steps.fetch!.bends = { expand: { x: -40, y: 900 } };
-    const bentDoc = parse(diagramSvg(b, 'daily'));
-    const bent = bentDoc.querySelector('path[data-part="wire"]')!.getAttribute('d')!;
-    expect(bent).not.toBe(straight);
-    expect(bent.match(/ C /g)).toHaveLength(2);
-    // the picture grew to hold the pulled curve: its viewBox is taller than the straight one's
-    const height = (d: Document) => Number(d.documentElement.getAttribute('viewBox')!.split(' ')[3]);
-    expect(height(bentDoc)).toBeGreaterThan(height(doc) + 300);
-  });
-
-  it('draws a bent cache line bent, as the board does, and keeps the whole curve inside the picture', () => {
-    const straight = doc.querySelector('path[data-part="cache"]')!.getAttribute('d')!;
-    const b = board();
-    b.workflows.daily!.cacheBends = { c1: { x: -700, y: 40 } };
-    const bentDoc = parse(diagramSvg(b, 'daily'));
-    const bent = bentDoc.querySelector('path[data-part="cache"]')!;
-    expect(bent.getAttribute('d')).not.toBe(straight);
-    expect(bent.getAttribute('d')!.match(/ C /g)).toHaveLength(2);
-    expect(bent.getAttribute('stroke-dasharray')).toBe('6 5');
-    const width = (d: Document) => Number(d.documentElement.getAttribute('viewBox')!.split(' ')[2]);
-    expect(width(bentDoc)).toBeGreaterThan(width(doc) + 200);
   });
 
   it('keeps every rect inside the viewBox', () => {
@@ -220,42 +213,39 @@ describe('cronText', () => {
       return b;
     };
 
-    it('a scheduled entry arrow into a live step is plain: no fade, a filled head, no reason', () => {
+    it('a scheduled entry arrow into a live step is plain: no fade, no head, no reason', () => {
       const d = lines(scheduled());
       const entry = d.querySelector('path[data-part="entry"]')!;
       expect(entry.hasAttribute('opacity')).toBe(false);
-      expect(d.querySelector('path[data-part="entry-head"]')!.getAttribute('fill')).toBe('#1A1D29');
+      expect(d.querySelector('path[data-part="entry-head"]')).toBeNull();
       expect(d.querySelectorAll('[data-part="idle"]').length).toBe(0);
     });
 
-    it('an entry arrow with no cron is faded with a hollow head and says it is not scheduled', () => {
+    it('an entry arrow with no cron is faded and says it is not scheduled', () => {
       const d = lines(board());
       const entry = d.querySelector('path[data-part="entry"]')!;
       expect(entry.getAttribute('opacity')).toBe('0.45');
-      expect(d.querySelector('path[data-part="entry-head"]')!.getAttribute('fill')).toBe('none');
       expect(d.querySelector('[data-part="idle"]')!.textContent).toBe('⏱ not scheduled');
     });
 
-    it('an entry arrow into a Never step is frozen: faded, hollow, the pink N square and "frozen"', () => {
+    it('an entry arrow into a Never step is frozen: faded, the pink N square and "frozen"', () => {
       const b = scheduled();
       b.steps.fetch!.entryCondition = 5;
       const d = lines(b);
       const entry = d.querySelector('path[data-part="entry"]')!;
       expect(entry.getAttribute('opacity')).toBe('0.45');
-      expect(d.querySelector('path[data-part="entry-head"]')!.getAttribute('fill')).toBe('none');
       const idle = d.querySelector('[data-part="idle"]')!;
       expect(idle.textContent).toBe('frozen');
       expect(idle.getAttribute('fill')).toBe(conditionInfo(5).colour);
     });
 
-    it('a wire into a Never step is pink, faded, with a hollow head; others are full', () => {
+    it('a wire into a Never step is pink and faded; others are full', () => {
       const b = scheduled();
       expect(lines(b).querySelector('path[data-part="wire"]')!.hasAttribute('opacity')).toBe(false);
       b.steps.expand!.entryCondition = 5;
       const wire = lines(b).querySelector('path[data-part="wire"]')!;
       expect(wire.getAttribute('stroke')).toBe(conditionInfo(5).colour);
       expect(wire.getAttribute('opacity')).toBe('0.45');
-      expect(lines(b).querySelector('path[data-part="wire-head"]')!.getAttribute('fill')).toBe('none');
     });
 
     it('the legend keys each condition with the board\'s square pill', () => {

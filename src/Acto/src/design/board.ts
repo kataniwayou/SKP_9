@@ -14,12 +14,10 @@ export interface StepRow extends RowAudit {
   id: Id; name: string; version: string; description: string | null; processorId: Id | null;
   nextStepIds: Id[]; entryCondition: number; at: Point | null; updatedAt: string | null;
   /**
-   * The bent outgoing wires, by the step each leads into: how far the wire's middle is pulled from its natural curve.
-   * Absent (a step drawn here, an older draft) is the same as none. A bend may outlive its wire in the draft, so
-   * restoring a deleted wire's ghost brings its bend back; Save sends only the bends of wires that exist.
+   * The connection points of the outgoing wires, by the step each leads into. Absent is none (the classic sides). They may
+   * outlive the wire in the draft, so restoring a deleted wire's ghost brings its points back; Save sends only the points
+   * of wires that exist.
    */
-  bends?: Record<Id, Point>;
-  /** The connection points of the outgoing wires, by the step each leads into; kept like `bends` (may outlive the wire in the draft). */
   points?: Record<Id, LinePoints>;
 }
 /** The unsaved item changes of a cache: pairs to set (added or overwritten) and keys to remove. */
@@ -35,15 +33,7 @@ export interface WorkflowRow extends RowAudit {
   entryStepIds: Id[]; assignmentIds: Id[]; cacheIds: Id[]; at: Point | null; updatedAt: string | null;
   /** The cron of an entry arrow, by entry step; only the entries that run on their own cron have a key. */
   entryCrons: Record<Id, string>;
-  /**
-   * The bent cache lines, by cache: how far the line's middle is pulled from its natural curve. As a step's bends:
-   * absent is none, a bend may outlive its line in the draft (a restored ghost gets it back), Save sends only the
-   * bends of lines that exist.
-   */
-  cacheBends?: Record<Id, Point>;
-  /** The bent entry arrows, by entry step [user, 2026-12-23: the not-scheduled arrow did not bend]: as cacheBends. */
-  entryBends?: Record<Id, Point>;
-  /** The connection points of the entry arrows, by entry step, and of the cache lines, by cache; kept like the bends. */
+  /** The connection points of the entry arrows, by entry step, and of the cache lines, by cache; kept as a step's `points`. */
   entryPoints?: Record<Id, LinePoints>;
   cachePoints?: Record<Id, LinePoints>;
 }

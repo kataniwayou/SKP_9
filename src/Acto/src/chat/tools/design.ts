@@ -3,7 +3,7 @@ import { pickKey, livePicks, deletePicks, deleteRefusal } from '../../board/pick
 import { statusOf } from '../../live/liveState';
 import type { Pick } from '../../board/selection';
 import type { BoardState, ItemRef, LinePoints } from '../../design/board';
-import { type LineRef, addCache, addEntry, addStep, addWire, bendCacheLine, bendEntry, bendWire, linkCache, moveItems, removeEntries, removeWires, setCacheField, setLinePoints, setEntryCron, unlinkCaches } from '../../design/edits';
+import { type LineRef, addCache, addEntry, addStep, addWire, linkCache, moveItems, removeEntries, removeWires, setCacheField, setLinePoints, setEntryCron, unlinkCaches } from '../../design/edits';
 import { restoreGhosts, withTheirWires, type GhostItem } from '../../design/ghosts';
 import { roleClash } from '../../design/roles';
 import type { Rect } from '../../model/geometry';
@@ -138,27 +138,6 @@ const disconnect: ToolDef = {
   },
 };
 
-const bendWireTool: ToolDef = {
-  name: 'bend_wire',
-  description: 'Bend a wire, as dragging it on the board does: x and y are how far its middle is pulled from its natural curve, in board units (y grows downward). Leave x and y out to straighten it. Layout only: nothing a workflow runs changes. One undoable edit.',
-  parameters: {
-    type: 'object',
-    properties: { ...FROM_TO.properties, x: { type: 'number', description: 'Pull to the right (negative: left).' }, y: { type: 'number', description: 'Pull downward (negative: up).' } },
-    required: ['from', 'to'], additionalProperties: false,
-  },
-  async run(ctx, args) {
-    const e = ends(ctx, args, 'bend wire');
-    if ('out' in e) return e.out;
-    if (!ctx.store.state().steps[e.from]!.nextStepIds.includes(e.to)) return fail(`no wire ${e.from} > ${e.to} on the board`, 'bend wire');
-    const hasX = typeof args.x === 'number', hasY = typeof args.y === 'number';
-    if (hasX !== hasY) return fail('give both x and y to bend the wire, or neither to straighten it', 'bend wire');
-    const bend = hasX ? { x: args.x as number, y: args.y as number } : null;
-    if (bend && !(Number.isFinite(bend.x) && Number.isFinite(bend.y))) return fail('x and y must be finite numbers', 'bend wire');
-    return applyState(ctx, (b) => bendWire(b, e.from, e.to, bend), 'bend wire',
-      bend ? `bent the wire ${e.from} > ${e.to} by (${bend.x}, ${bend.y})` : `straightened the wire ${e.from} > ${e.to}`);
-  },
-};
-
 const WF_STEP = { type: 'object', properties: { workflow_id: WORKFLOW_ID, step_id: STEP_ID }, required: ['workflow_id', 'step_id'], additionalProperties: false };
 const WF_CACHE = { type: 'object', properties: { workflow_id: WORKFLOW_ID, cache_id: CACHE_ID }, required: ['workflow_id', 'cache_id'], additionalProperties: false };
 
@@ -236,48 +215,6 @@ const unlinkCacheTool: ToolDef = {
     if ('out' in t) return t.out;
     if (!ctx.store.state().workflows[t.wf]!.cacheIds.includes(t.other)) return fail(`${nameOf(ctx, t.wf)} does not use cache ${t.other}`, 'unlink cache');
     return applyState(ctx, (b) => unlinkCaches(b, [[t.wf, t.other]]), 'unlink cache', `${nameOf(ctx, t.wf)} no longer uses ${t.other}`);
-  },
-};
-
-const bendCacheLineTool: ToolDef = {
-  name: 'bend_cache_line',
-  description: "Bend a workflow's dashed line to a cache, as dragging it on the board does: x and y are how far its middle is pulled from its natural curve, in board units (y grows downward). Leave x and y out to straighten it. Layout only: nothing a workflow runs changes. One undoable edit.",
-  parameters: {
-    type: 'object',
-    properties: { ...WF_CACHE.properties, x: { type: 'number', description: 'Pull to the right (negative: left).' }, y: { type: 'number', description: 'Pull downward (negative: up).' } },
-    required: WF_CACHE.required, additionalProperties: false,
-  },
-  async run(ctx, args) {
-    const t = wfAnd(ctx, args, 'cache', 'cache_id', 'bend cache line');
-    if ('out' in t) return t.out;
-    if (!ctx.store.state().workflows[t.wf]!.cacheIds.includes(t.other)) return fail(`${nameOf(ctx, t.wf)} does not use cache ${t.other}`, 'bend cache line');
-    const hasX = typeof args.x === 'number', hasY = typeof args.y === 'number';
-    if (hasX !== hasY) return fail('give both x and y to bend the line, or neither to straighten it', 'bend cache line');
-    const bend = hasX ? { x: args.x as number, y: args.y as number } : null;
-    if (bend && !(Number.isFinite(bend.x) && Number.isFinite(bend.y))) return fail('x and y must be finite numbers', 'bend cache line');
-    return applyState(ctx, (b) => bendCacheLine(b, t.wf, t.other, bend), 'bend cache line',
-      bend ? `bent ${nameOf(ctx, t.wf)}'s line to ${t.other} by (${bend.x}, ${bend.y})` : `straightened ${nameOf(ctx, t.wf)}'s line to ${t.other}`);
-  },
-};
-
-const bendEntryTool: ToolDef = {
-  name: 'bend_entry',
-  description: "Bend a workflow's entry arrow (from a point of its circle into an entry step), as dragging it on the board does: x and y are how far its middle is pulled from its natural curve, in board units (y grows downward). Leave x and y out to straighten it. Layout only: nothing a workflow runs changes. One undoable edit.",
-  parameters: {
-    type: 'object',
-    properties: { ...WF_STEP.properties, x: { type: 'number', description: 'Pull to the right (negative: left).' }, y: { type: 'number', description: 'Pull downward (negative: up).' } },
-    required: WF_STEP.required, additionalProperties: false,
-  },
-  async run(ctx, args) {
-    const t = wfAnd(ctx, args, 'step', 'step_id', 'bend entry');
-    if ('out' in t) return t.out;
-    if (!ctx.store.state().workflows[t.wf]!.entryStepIds.includes(t.other)) return fail(`${nameOf(ctx, t.wf)} does not start at ${t.other}`, 'bend entry');
-    const hasX = typeof args.x === 'number', hasY = typeof args.y === 'number';
-    if (hasX !== hasY) return fail('give both x and y to bend the arrow, or neither to straighten it', 'bend entry');
-    const bend = hasX ? { x: args.x as number, y: args.y as number } : null;
-    if (bend && !(Number.isFinite(bend.x) && Number.isFinite(bend.y))) return fail('x and y must be finite numbers', 'bend entry');
-    return applyState(ctx, (b) => bendEntry(b, t.wf, t.other, bend), 'bend entry',
-      bend ? `bent ${nameOf(ctx, t.wf)}'s entry arrow into ${t.other} by (${bend.x}, ${bend.y})` : `straightened ${nameOf(ctx, t.wf)}'s entry arrow into ${t.other}`);
   },
 };
 
@@ -712,6 +649,6 @@ const setShownTool: ToolDef = {
 };
 
 export const DESIGN_TOOLS: ToolDef[] = [
-  addStepTool, addCacheTool, connect, disconnect, bendWireTool, setLinePointsTool, bendEntryTool, setEntry, removeEntry, setEntryCronTool, linkCacheTool, unlinkCacheTool, bendCacheLineTool,
+  addStepTool, addCacheTool, connect, disconnect, setLinePointsTool, setEntry, removeEntry, setEntryCronTool, linkCacheTool, unlinkCacheTool,
   moveBlocks, pickTool, copy, paste, deletePicked, undo, redo, restoreGhostsTool, removeGhostsTool, setShownTool,
 ];

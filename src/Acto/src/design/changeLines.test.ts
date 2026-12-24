@@ -43,13 +43,13 @@ describe('changeLines', () => {
     const [l] = changeLines(b, cur);
     expect(l).toMatchObject({ op: 'changed', kind: 'assignment', stepId: 'fetch', workflowIds: ['daily'], fields: ['payload'] });
   });
-  it('workflow changes come before layout-only ones; a moved processor and a cache-line bend are layout only', () => {
+  it('workflow changes come before layout-only ones; a moved processor and moved cache line ends are layout only', () => {
     let cur = moveItems(b, [{ ref: { kind: 'step', id: 'lonely' }, at: { x: 5, y: 5 } }, { ref: { kind: 'processor', id: 'p1' }, at: { x: 7, y: 7 } }]);
-    cur = { ...cur, workflows: { ...cur.workflows, daily: { ...cur.workflows.daily!, cacheBends: { c1: { x: 3, y: 4 } } } } };
+    cur = { ...cur, workflows: { ...cur.workflows, daily: { ...cur.workflows.daily!, cachePoints: { c1: { from: 3, to: 1 } } } } };
     cur = setEntryCron(cur, 'hourly', 'fetch', '0 * * * * *');
     expect(short(b, cur)).toEqual([
       'changed workflow hourly — entry cron',
-      '[layout] changed workflow daily — cache line bends',
+      '[layout] changed workflow daily — moved cache line ends',
       '[layout] changed step lonely — moved',
       '[layout] changed processor proc — moved',
     ]);

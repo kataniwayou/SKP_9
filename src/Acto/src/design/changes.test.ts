@@ -3,47 +3,15 @@ import type { BoardState } from './board';
 import { NO_AUDIT } from './board';
 import { board } from './boardFixtures';
 import { affectedWorkflows, boardChanges, changedKeys, unsavedMarks } from './changes';
-import { addCache, addStep, addWire, bendCacheLine, bendWire, deleteCaches, deleteSteps, moveItems, removeCacheItem, revertCacheItem, setCacheField, setCacheItem, setEntryCron } from './edits';
+import { addCache, addStep, addWire, deleteCaches, deleteSteps, moveItems, removeCacheItem, revertCacheItem, setCacheField, setCacheItem, setEntryCron } from './edits';
 
 const b = board();
 const proc = b.processors.p1;
 const names = (cs: ReturnType<typeof boardChanges>) => cs.map((c) => `${c.op} ${c.table} ${c.id}`);
 const withStep = (s: BoardState, id: string) => addStep(s, proc, { x: 1, y: 2 }, id);
 const wire = (s: BoardState, from: string, to: string) => (addWire(s, from, to) as { state: BoardState }).state;
-const setStepFieldName = (s: BoardState): BoardState => ({ ...s, steps: { ...s.steps, fetch: { ...s.steps.fetch!, name: 'renamed' } } });
 
 describe('boardChanges', () => {
-  it('a bend updates its step, and the body carries the bends of exactly its wires as the whole set', () => {
-    const base = { ...b, steps: { ...b.steps, fetch: { ...b.steps.fetch!, bends: {} } } };
-    const cur = bendWire(base, 'fetch', 'expand', { x: 30, y: -40 });
-    const cs = boardChanges(base, cur);
-    expect(names(cs)).toEqual(['update steps fetch']);
-    expect((cs[0]!.row as Record<string, unknown>).wireBends).toEqual([{ nextStepId: 'expand', x: 30, y: -40 }]);
-    // straightened again: the step is back as stored, no change
-    expect(boardChanges(base, bendWire(cur, 'fetch', 'expand', null))).toEqual([]);
-  });
-  it('a bend whose wire was deleted is not sent; a row that never had bends sends none (the stored ones stay)', () => {
-    const base = { ...b, steps: { ...b.steps, fetch: { ...b.steps.fetch!, bends: { expand: { x: 1, y: 2 } } } } };
-    const cut = { ...base, steps: { ...base.steps, fetch: { ...base.steps.fetch!, nextStepIds: [] } } };
-    expect((boardChanges(base, cut)[0]!.row as Record<string, unknown>).wireBends).toEqual([]);
-    const plain = setStepFieldName(b);
-    expect('wireBends' in (boardChanges(b, plain)[0]!.row as Record<string, unknown>)).toBe(false);
-  });
-  it('a cache-line bend updates its workflow, and the body carries the bends of exactly its cache lines as the whole set', () => {
-    const base = { ...b, workflows: { ...b.workflows, daily: { ...b.workflows.daily!, cacheBends: {} } } };
-    const cur = bendCacheLine(base, 'daily', 'c1', { x: -60, y: 25 });
-    const cs = boardChanges(base, cur);
-    expect(names(cs)).toEqual(['update workflows daily']);
-    expect((cs[0]!.row as Record<string, unknown>).cacheBends).toEqual([{ cacheId: 'c1', x: -60, y: 25 }]);
-    expect(boardChanges(base, bendCacheLine(cur, 'daily', 'c1', null))).toEqual([]);
-  });
-  it('a cache-line bend whose line was removed is not sent; a workflow that never had bends sends none (the stored ones stay)', () => {
-    const base = { ...b, workflows: { ...b.workflows, daily: { ...b.workflows.daily!, cacheBends: { c1: { x: 1, y: 2 } } } } };
-    const cut = { ...base, workflows: { ...base.workflows, daily: { ...base.workflows.daily!, cacheIds: [] } } };
-    expect((boardChanges(base, cut)[0]!.row as Record<string, unknown>).cacheBends).toEqual([]);
-    const renamed = { ...b, workflows: { ...b.workflows, daily: { ...b.workflows.daily!, name: 'renamed' } } };
-    expect('cacheBends' in (boardChanges(b, renamed)[0]!.row as Record<string, unknown>)).toBe(false);
-  });
   it('changing only an entry cron updates the workflow, and its body carries entryCrons', () => {
     const cur = setEntryCron(b, 'daily', 'fetch', '*/10 * * * * *');
     const cs = boardChanges(b, cur);
@@ -259,11 +227,11 @@ describe('affectedWorkflows and changedKeys', () => {
   it('every workflow reaching a changed shared step', () => {
     expect(affectedWorkflows(b, editExpand).sort()).toEqual(['daily', 'hourly']);
   });
-  it('layout (moves, wire bends, cache line bends) counts by default, and not with ignoreLayout', () => {
+  it('layout (moves, wire ends, cache line ends) counts by default, and not with ignoreLayout', () => {
     const moved: BoardState = {
       ...b,
-      workflows: { ...b.workflows, daily: { ...b.workflows.daily, at: { x: 80, y: 0 }, cacheBends: { c1: { x: 1, y: 1 } } } },
-      steps: { ...b.steps, fetch: { ...b.steps.fetch, at: { x: 280, y: 200 }, bends: { expand: { x: 5, y: 5 } } } },
+      workflows: { ...b.workflows, daily: { ...b.workflows.daily, at: { x: 80, y: 0 }, cachePoints: { c1: { from: 1 } } } },
+      steps: { ...b.steps, fetch: { ...b.steps.fetch, at: { x: 280, y: 200 }, points: { expand: { from: 1 } } } },
       caches: { ...b.caches, c1: { ...b.caches.c1, at: { x: 9, y: -100 } } },
     };
     expect(affectedWorkflows(b, moved).sort()).toEqual(['daily', 'hourly']);

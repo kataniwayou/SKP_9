@@ -53,13 +53,13 @@ describe('line points', () => {
     expect(JSON.stringify(line)).toContain('moved wire ends');
   });
 
-  it('merge keeps their points and my bend', () => {
+  it('merge keeps their points and my move', () => {
     const b = board();
     const fetch = (extra: object) => ({ ...b, steps: { ...b.steps, fetch: { ...b.steps.fetch!, ...extra } } });
-    const base = fetch({}), mine = fetch({ bends: { expand: { x: 5, y: 0 } } }), theirs = fetch({ points: { expand: { from: 1 } } });
+    const base = fetch({}), mine = fetch({ at: { x: 5, y: 0 } }), theirs = fetch({ points: { expand: { from: 1 } } });
     const m = mergeBoards(base, mine, theirs);
     expect(m.conflicts).toEqual([]);
-    expect(m.present.steps.fetch).toMatchObject({ bends: { expand: { x: 5, y: 0 } }, points: { expand: { from: 1 } } });
+    expect(m.present.steps.fetch).toMatchObject({ at: { x: 5, y: 0 }, points: { expand: { from: 1 } } });
   });
 
   it('both sides placing the same wire differently is mine, no conflict', () => {

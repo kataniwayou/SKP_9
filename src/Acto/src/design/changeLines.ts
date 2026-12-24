@@ -17,7 +17,7 @@ export interface ChangeLine {
   workflowIds?: Id[];
   /** What changed that a workflow runs on, in words: `next steps`, `payload`, `3 items set`, ... */
   fields: string[];
-  /** What changed only on the board, in words: `moved`, `wire bends`, `cache line bends`. */
+  /** What changed only on the board, in words: `moved`, `moved wire ends`. */
   layout: string[];
   /**
    * `workflow`: the row is new, deleted, or has a field a workflow runs on changed. `layout`: only where it sits on the
@@ -33,7 +33,7 @@ const OPS = { new: 0, changed: 1, deleted: 2 } as const;
 
 /** Field words; a field not named here shows by its own name. */
 const WORDS: Record<string, string> = {
-  at: 'moved', bends: 'wire bends', cacheBends: 'cache line bends', entryBends: 'entry arrow bends',
+  at: 'moved',
   points: 'moved wire ends', entryPoints: 'moved entry arrow ends', cachePoints: 'moved cache line ends',
   nextStepIds: 'next steps', processorId: 'processor', entryCondition: 'entry condition',
   entryStepIds: 'entry steps', entryCrons: 'entry cron', assignmentIds: 'assignments', cacheIds: 'caches',
@@ -41,7 +41,7 @@ const WORDS: Record<string, string> = {
   inputSchemaId: 'input schema', outputSchemaId: 'output schema', configSchemaId: 'config schema',
 };
 /** The fields that only place a row on the board. */
-const LAYOUT = new Set(['at', 'bends', 'cacheBends', 'entryBends', 'points', 'entryPoints', 'cachePoints']);
+const LAYOUT = new Set(['at', 'points', 'entryPoints', 'cachePoints']);
 /** Not the row's content: the stamp and audit, and item edits (which get their own words). */
 const SKIP = new Set(['id', 'updatedAt', 'createdAt', 'createdBy', 'updatedBy', 'audit', 'itemEdits']);
 

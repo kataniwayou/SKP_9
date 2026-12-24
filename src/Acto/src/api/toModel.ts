@@ -96,7 +96,6 @@ export function workflowRowFromDto(dto: WorkflowReadDto): WorkflowRow {
     id: required(dto.id, 'workflow id'), name: text(dto.name), version: text(dto.version), description: optional(dto.description),
     entryStepIds: list(dto.entryStepIds), assignmentIds: list(dto.assignmentIds),
     cacheIds: list(dto.cacheIds), entryCrons: { ...(dto.entryCrons ?? {}) }, at: atOf(dto), updatedAt: stamp(dto), ...rowAudit(dto),
-    cacheBends: cacheBendsOf(dto.cacheBends), entryBends: entryBendsOf(dto.entryBends),
     entryPoints: pointsOf(dto.entryPoints, 'stepId', 11, 3), cachePoints: pointsOf(dto.cachePoints, 'cacheId', 11, 3),
   };
 }
@@ -106,7 +105,7 @@ export function stepRowFromDto(dto: StepReadDto): StepRow {
     id: required(dto.id, 'step id'), name: text(dto.name), version: text(dto.version), description: optional(dto.description),
     processorId: dto.processorId ? dto.processorId : null, nextStepIds: list(dto.nextStepIds),
     entryCondition: typeof dto.entryCondition === 'number' ? dto.entryCondition : 0, at: atOf(dto), updatedAt: stamp(dto), ...rowAudit(dto),
-    bends: bendsOf(dto.wireBends), points: pointsOf(dto.wirePoints, 'nextStepId', 3, 3),
+    points: pointsOf(dto.wirePoints, 'nextStepId', 3, 3),
   };
 }
 
@@ -123,33 +122,6 @@ function pointsOf<K extends string>(list: ({ from?: number | null; to?: number |
     const bad = (p.from != null && !end(p.from, maxFrom)) || (p.to != null && !end(p.to, maxTo));
     if (bad || (p.from == null && p.to == null)) continue;
     out[id] = { ...(p.from != null ? { from: p.from } : {}), ...(p.to != null ? { to: p.to } : {}) };
-  }
-  return out;
-}
-
-/** A workflow's stored cache-line bends, keyed by cache; a malformed entry is skipped. */
-function cacheBendsOf(list: WorkflowReadDto['cacheBends']): Record<string, Point> {
-  const out: Record<string, Point> = {};
-  for (const c of list ?? []) {
-    if (c.cacheId && typeof c.x === 'number' && typeof c.y === 'number') out[c.cacheId] = { x: c.x, y: c.y };
-  }
-  return out;
-}
-
-/** A workflow's stored entry-arrow bends, keyed by entry step; a malformed entry is skipped. */
-function entryBendsOf(list: WorkflowReadDto['entryBends']): Record<string, Point> {
-  const out: Record<string, Point> = {};
-  for (const e of list ?? []) {
-    if (e.stepId && typeof e.x === 'number' && typeof e.y === 'number') out[e.stepId] = { x: e.x, y: e.y };
-  }
-  return out;
-}
-
-/** The stored bends, keyed by the step each wire leads into; a malformed entry is skipped. */
-function bendsOf(list: StepReadDto['wireBends']): Record<string, Point> {
-  const out: Record<string, Point> = {};
-  for (const w of list ?? []) {
-    if (w.nextStepId && typeof w.x === 'number' && typeof w.y === 'number') out[w.nextStepId] = { x: w.x, y: w.y };
   }
   return out;
 }

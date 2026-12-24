@@ -119,18 +119,9 @@ export function addWire(b: BoardState, from: Id, to: Id, points?: LinePoints): E
   if (s.nextStepIds.includes(to)) return { refused: 'That wire already exists' };
   const role = wireRefusal(b, from, points?.from ?? CLASSIC.wire.from, to, points?.to ?? CLASSIC.wire.to);
   if (role) return { refused: role };
-  // a wire drawn anew starts straight, and with the points it is given, even where a deleted one between the same steps was bent or placed
-  const { [to]: _old, ...bends } = s.bends ?? {};
+  // a wire drawn anew takes the points it is given, even where a deleted one between the same steps was placed elsewhere
   const pts = withPoints(s.points, to, points);
-  return { state: { ...b, steps: { ...b.steps, [from]: { ...s, nextStepIds: [...s.nextStepIds, to], ...(s.bends ? { bends } : {}), ...(s.points || points ? { points: pts } : {}) } } } };
-}
-
-/** Bends the wire `from` → `to` by `bend` (its middle's pull from the natural curve); null straightens it. */
-export function bendWire(b: BoardState, from: Id, to: Id, bend: Point | null): BoardState {
-  const s = b.steps[from];
-  if (!s || !s.nextStepIds.includes(to)) return b;
-  const { [to]: _old, ...rest } = s.bends ?? {};
-  return { ...b, steps: { ...b.steps, [from]: { ...s, bends: bend ? { ...rest, [to]: { x: bend.x, y: bend.y } } : rest } } };
+  return { state: { ...b, steps: { ...b.steps, [from]: { ...s, nextStepIds: [...s.nextStepIds, to], ...(s.points || points ? { points: pts } : {}) } } } };
 }
 
 export function removeWires(b: BoardState, wires: [Id, Id][]): BoardState {
@@ -148,10 +139,8 @@ export function addEntry(b: BoardState, wf: Id, step: Id, points?: LinePoints): 
   if (w.entryStepIds.includes(step)) return { refused: `${w.name} already starts at ${stepName(b, step)}` };
   const role = entryRefusal(b, step, points?.to ?? CLASSIC.entry.to);
   if (role) return { refused: role };
-  // an arrow drawn anew starts straight, even where a deleted one to the same step was bent
-  const { [step]: _old, ...entryBends } = w.entryBends ?? {};
   const entryPoints = withPoints(w.entryPoints, step, points);
-  return { state: { ...b, workflows: { ...b.workflows, [wf]: { ...w, entryStepIds: [...w.entryStepIds, step], ...(w.entryBends ? { entryBends } : {}), ...(w.entryPoints || points ? { entryPoints } : {}) } } } };
+  return { state: { ...b, workflows: { ...b.workflows, [wf]: { ...w, entryStepIds: [...w.entryStepIds, step], ...(w.entryPoints || points ? { entryPoints } : {}) } } } };
 }
 
 export function removeEntries(b: BoardState, pairs: [Id, Id][]): BoardState {
@@ -161,14 +150,6 @@ export function removeEntries(b: BoardState, pairs: [Id, Id][]): BoardState {
     if (w) workflows[wf] = { ...w, entryStepIds: w.entryStepIds.filter((x) => x !== step), entryCrons: without(w.entryCrons, [step]) };
   }
   return { ...b, workflows };
-}
-
-/** Bends the workflow's entry arrow into `step` by `bend` (its middle's pull from the natural curve); null straightens it. */
-export function bendEntry(b: BoardState, wf: Id, step: Id, bend: Point | null): BoardState {
-  const w = b.workflows[wf];
-  if (!w || !w.entryStepIds.includes(step)) return b;
-  const { [step]: _old, ...rest } = w.entryBends ?? {};
-  return { ...b, workflows: { ...b.workflows, [wf]: { ...w, entryBends: bend ? { ...rest, [step]: { x: bend.x, y: bend.y } } : rest } } };
 }
 
 /** The cron of one entry arrow, exactly as typed; null or an all-blank text clears it. A step that is not an entry of the workflow changes nothing. */
@@ -188,18 +169,8 @@ export function linkCache(b: BoardState, wf: Id, cache: Id, points?: LinePoints)
   const w = b.workflows[wf];
   if (!w) return { state: b };
   if (w.cacheIds.includes(cache)) return { refused: `${w.name} already uses ${b.caches[cache]?.name ?? cache}` };
-  // a line drawn anew starts straight, even where a deleted one to the same cache was bent
-  const { [cache]: _old, ...cacheBends } = w.cacheBends ?? {};
   const cachePoints = withPoints(w.cachePoints, cache, points);
-  return { state: { ...b, workflows: { ...b.workflows, [wf]: { ...w, cacheIds: [...w.cacheIds, cache], ...(w.cacheBends ? { cacheBends } : {}), ...(w.cachePoints || points ? { cachePoints } : {}) } } } };
-}
-
-/** Bends the workflow's line to `cache` by `bend` (its middle's pull from the natural curve); null straightens it. */
-export function bendCacheLine(b: BoardState, wf: Id, cache: Id, bend: Point | null): BoardState {
-  const w = b.workflows[wf];
-  if (!w || !w.cacheIds.includes(cache)) return b;
-  const { [cache]: _old, ...rest } = w.cacheBends ?? {};
-  return { ...b, workflows: { ...b.workflows, [wf]: { ...w, cacheBends: bend ? { ...rest, [cache]: { x: bend.x, y: bend.y } } : rest } } };
+  return { state: { ...b, workflows: { ...b.workflows, [wf]: { ...w, cacheIds: [...w.cacheIds, cache], ...(w.cachePoints || points ? { cachePoints } : {}) } } } };
 }
 
 export function unlinkCaches(b: BoardState, pairs: [Id, Id][]): BoardState {

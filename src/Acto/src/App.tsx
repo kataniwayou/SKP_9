@@ -31,7 +31,7 @@ import type { ToolContext } from './chat/toolTypes';
 import type { BoardState, ItemRef, LinePoints } from './design/board';
 import { NO_AUDIT } from './design/board';
 import { createBoardStore, useBoardState, type BoardStore } from './design/boardStore';
-import { addEntry, addWire, bendCacheLine, bendEntry, bendWire, linkCache, moveItems } from './design/edits';
+import { addEntry, addWire, linkCache, moveItems } from './design/edits';
 import { newId } from './design/ids';
 import { nudgeKey, pasteKey, undoRedoKey } from './design/keys';
 import { unsavedMarks } from './design/changes';
@@ -478,9 +478,6 @@ export function App(props: AppProps) {
   );
 
   const onMove = useCallback((moved: { ref: ItemRef; at: Point }[]) => store.edit((b) => moveItems(b, moved)), [store]);
-  const onBend = useCallback((from: Id, to: Id, bend: Point | null) => store.edit((b) => bendWire(b, from, to, bend)), [store]);
-  const onCacheBend = useCallback((wf: Id, cache: Id, bend: Point | null) => store.edit((b) => bendCacheLine(b, wf, cache, bend)), [store]);
-  const onEntryBend = useCallback((wf: Id, step: Id, bend: Point | null) => store.edit((b) => bendEntry(b, wf, step, bend)), [store]);
   const onMoveGhosts = useCallback((moved: { key: string; at: Point }[]) => ghostStore.moveGhosts(moved), [ghostStore]);
   const onRefuse = useCallback((reason: string) => output.log(reason, 'warn'), [output]);
   const onConnect = useCallback((kind: ConnectionKind, a: Id, b: Id, points: LinePoints) => {
@@ -619,7 +616,7 @@ export function App(props: AppProps) {
             toolbox={<ToolboxPanel processors={processors} storage={storage} />}
             board={!loaded
               ? <div className="board-wait">Loading the board…</div>
-              : <Board state={state} view={view} onPick={onPick} onBoxPick={onBoxPick} onMove={onMove} onBend={onBend} onCacheBend={onCacheBend} onEntryBend={onEntryBend} onMoveGhosts={onMoveGhosts} onConnect={onConnect} onRefuse={onRefuse} onDropData={onDropData}
+              : <Board state={state} view={view} onPick={onPick} onBoxPick={onBoxPick} onMove={onMove} onMoveGhosts={onMoveGhosts} onConnect={onConnect} onRefuse={onRefuse} onDropData={onDropData}
                   onKeyChip={onKeyChip} toolbar={toolbar} bar={barView} settled={loaded} focusRef={boardFocus} centerRef={boardCenter} stateNow={stateNow} onViewChange={onViewChange}
                   {...(saved ? { initialView: { x: saved.x, y: saved.y, zoom: saved.zoom } } : {})} />}
             inspector={<InspectorPanel store={store} selection={sel} ghosts={ghostStore} onPicks={onInspectorPicks} onCenter={center} api={api} openRef={inspectorOpen} metrics={inspectorMetrics} />}

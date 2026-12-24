@@ -6,7 +6,7 @@ import type { BoardTable } from './changes';
  * The git pattern [user, 2026-12-01; spec 2026-12-01-acto-fetch-merge-push-design.md]: the board as edited (`mine`) is
  * merged with BaseAPI now (`theirs`) against the rows Acto last read (`base`, the common ancestor), field by field.
  * A field only one side changed takes that side; both changed it the same way, that value; both changed it differently,
- * a conflict. Layout (a place, a bend) is last-write-wins: mine, never a conflict.
+ * a conflict. Layout (a place, a line's points) is last-write-wins: mine, never a conflict.
  */
 
 const TABLES: readonly BoardTable[] = ['workflows', 'steps', 'caches', 'assignments', 'processors', 'schemas'];
@@ -17,9 +17,9 @@ const MINE_ONLY = new Set(['itemEdits']);
 /** Id lists merge as sets: theirs, plus what I added, minus what I removed. */
 const ID_LISTS = new Set(['nextStepIds', 'entryStepIds', 'assignmentIds', 'cacheIds']);
 /** Maps merge per key. */
-const MAPS = new Set(['entryCrons', 'bends', 'cacheBends', 'entryBends', 'points', 'entryPoints', 'cachePoints']);
+const MAPS = new Set(['entryCrons', 'points', 'entryPoints', 'cachePoints']);
 /** Layout: when both sides changed it, mine wins (last write wins), no conflict. */
-const LAYOUT = new Set(['at', 'bends', 'cacheBends', 'entryBends', 'points', 'entryPoints', 'cachePoints']);
+const LAYOUT = new Set(['at', 'points', 'entryPoints', 'cachePoints']);
 
 export interface FieldConflict { field: string; mine: unknown; theirs: unknown }
 /**

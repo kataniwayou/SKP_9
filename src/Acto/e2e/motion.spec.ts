@@ -145,7 +145,7 @@ test('a running workflow\'s idle entry arrows stay still: frozen (Never step) an
     await expect(line, idle).not.toHaveClass(/\brunning\b/);
     const look = await line.evaluate((e) => { const cs = getComputedStyle(e); return { dash: cs.strokeDasharray, anim: cs.animationName, opacity: cs.opacity }; });
     expect(look, idle).toEqual({ dash: 'none', anim: 'none', opacity: '0.45' });
-    expect(await edge.locator('.entry-head').evaluate((e) => getComputedStyle(e).fill), idle).toBe('none');
+    await expect(edge.locator('.entry-head'), `${idle}: no arrowhead [user, 2026-12-24]`).toHaveCount(0);
     await expect(edge.locator('.entry-cron'), idle).toHaveText(label);
     // the step and what only it leads to do not ring, and the wire between them is still
     await expect(stNode(page, id[key]!).locator('.node'), idle).not.toHaveClass(/\brunning\b/);

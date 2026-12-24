@@ -92,7 +92,7 @@ export function ChangesMenu({ count, lit, children, lines, workflowName, onOpen 
               );
             })}
           </div>
-          <div className="show-foot">The next Push sends them all. Layout only moves cards and bends lines: no workflow runs differently. A line opens its row.</div>
+          <div className="show-foot">The next Push sends them all. Layout only moves cards and line ends: no workflow runs differently. A line opens its row.</div>
         </div>
       )}
     </div>

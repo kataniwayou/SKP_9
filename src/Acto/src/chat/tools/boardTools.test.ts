@@ -42,32 +42,6 @@ describe('graph edit tools', () => {
     expect(done(await call(ctx, 'disconnect', { from: 'expand', to: 'lonely' })).ok).toBe(false);
   });
 
-  it('bend_wire bends and straightens a wire as the drag does, one undoable edit each; it refuses a wire that is not there', async () => {
-    const { ctx, store } = setup();
-    expect(done(await call(ctx, 'bend_wire', { from: 'fetch', to: 'expand', x: 30, y: -40 })).ok).toBe(true);
-    expect(store.state().steps.fetch!.bends).toEqual({ expand: { x: 30, y: -40 } });
-    expect(done(await call(ctx, 'bend_wire', { from: 'fetch', to: 'expand' })).ok).toBe(true);
-    expect(store.state().steps.fetch!.bends).toEqual({});
-    store.undo();
-    expect(store.state().steps.fetch!.bends).toEqual({ expand: { x: 30, y: -40 } });
-    expect(done(await call(ctx, 'bend_wire', { from: 'fetch', to: 'lonely', x: 1, y: 1 }))).toMatchObject({ ok: false, result: 'no wire fetch > lonely on the board' });
-    expect(done(await call(ctx, 'bend_wire', { from: 'fetch', to: 'expand', x: 1 })).ok).toBe(false);
-  });
-
-  it('bend_entry bends and straightens an entry arrow, one undoable edit each; read_board reports it; it refuses an arrow that is not there', async () => {
-    const { ctx, store } = setup();
-    expect(done(await call(ctx, 'bend_entry', { workflow_id: 'daily', step_id: 'fetch', x: 10, y: 80 })).ok).toBe(true);
-    expect(store.state().workflows.daily!.entryBends).toEqual({ fetch: { x: 10, y: 80 } });
-    const read = JSON.parse(done(await call(ctx, 'read_board')).result) as { workflows: { id: string; entryBends: Record<string, unknown> }[] };
-    expect(read.workflows.find((w) => w.id === 'daily')!.entryBends).toEqual({ fetch: { x: 10, y: 80 } });
-    expect(done(await call(ctx, 'bend_entry', { workflow_id: 'daily', step_id: 'fetch' })).ok).toBe(true);
-    expect(store.state().workflows.daily!.entryBends).toEqual({});
-    store.undo();
-    expect(store.state().workflows.daily!.entryBends).toEqual({ fetch: { x: 10, y: 80 } });
-    expect(done(await call(ctx, 'bend_entry', { workflow_id: 'daily', step_id: 'expand', x: 1, y: 1 }))).toMatchObject({ ok: false });
-    expect(done(await call(ctx, 'bend_entry', { workflow_id: 'daily', step_id: 'fetch', x: 1 })).ok).toBe(false);
-  });
-
   it('set_line_points sets a wire, entry and cache line as one undoable edit; read_board reports classic points; bad input fails', async () => {
     const { ctx, store } = setup();
     const board0 = JSON.parse(done(await call(ctx, 'read_board')).result) as { steps: { id: string; wires: { to: string; fromPoint: number; toPoint: number }[] }[] };
@@ -119,18 +93,6 @@ describe('graph edit tools', () => {
     expect(done(await call(ctx, 'set_line_points', { lines: [{ kind: 'wire', from: 'fetch', to: 'ghost', fromPoint: 1 }] })).ok).toBe(false);
     expect(done(await call(ctx, 'set_line_points', { lines: [] })).ok).toBe(false);
     expect(store.state().workflows.daily!.entryPoints).toBeUndefined();
-  });
-
-  it('bend_cache_line bends and straightens a cache line as the drag does, one undoable edit each; it refuses a line that is not there', async () => {
-    const { ctx, store } = setup();
-    expect(done(await call(ctx, 'bend_cache_line', { workflow_id: 'daily', cache_id: 'c1', x: -60, y: 25 })).ok).toBe(true);
-    expect(store.state().workflows.daily!.cacheBends).toEqual({ c1: { x: -60, y: 25 } });
-    expect(done(await call(ctx, 'bend_cache_line', { workflow_id: 'daily', cache_id: 'c1' })).ok).toBe(true);
-    expect(store.state().workflows.daily!.cacheBends).toEqual({});
-    store.undo();
-    expect(store.state().workflows.daily!.cacheBends).toEqual({ c1: { x: -60, y: 25 } });
-    expect(done(await call(ctx, 'bend_cache_line', { workflow_id: 'hourly', cache_id: 'c1', x: 1, y: 1 })).ok).toBe(false);
-    expect(done(await call(ctx, 'bend_cache_line', { workflow_id: 'daily', cache_id: 'c1', y: 1 })).ok).toBe(false);
   });
 
   it('setEntryCronSetsAndClears: one undoable edit per call', async () => {

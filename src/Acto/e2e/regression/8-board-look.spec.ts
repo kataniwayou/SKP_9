@@ -113,7 +113,7 @@ test('wires wear the target\'s condition colour with no letter; a wire into Neve
   await checkColours();
   await expect(page.locator('.link-wire .pill, .link-wire .pilltx')).toHaveCount(0);
   expect(await style(w('N').locator('path.wire'), 'opacity')).toBe('0.45');
-  expect(await style(w('N').locator('.wire-head'), 'fill')).toBe('none');
+  await expect(page.locator('.wire-head, .entry-head'), 'lines have no arrowheads [user, 2026-12-24]').toHaveCount(0);
   for (const to of ['C', 'X']) expect(await style(w(to).locator('path.wire'), 'opacity')).toBe('1');
 
   // the wire follows its target: C made Never turns pink and faded, Ctrl+Z puts it back
@@ -149,7 +149,6 @@ test('idle entry arrows: frozen and unscheduled stay still while running and say
     await expect(arrow(to).locator('.entry-line'), to).not.toHaveClass(/\brunning\b/);
     await expect(arrow(to).locator('.entry-edge'), to).toHaveAttribute('data-idle', why);
     expect(await style(arrow(to).locator('.entry-line'), 'opacity'), to).toBe('0.45');
-    expect(await style(arrow(to).locator('.entry-head'), 'fill'), to).toBe('none');
   }
   // frozen: the step card's pink N square, then "frozen"; unscheduled: a muted italic note
   const sq = arrow('F').locator('.entry-never-sq');
@@ -174,7 +173,8 @@ test('the published diagram draws as the board', async ({ page }) => {
     return {
       circles: all('circle').length,
       wires: all('path[data-part="wire"]').map((p) => ({ stroke: p.getAttribute('stroke'), opacity: p.getAttribute('opacity') })),
-      heads: all('path[data-part="wire-head"]').map((p) => ({ stroke: p.getAttribute('stroke'), fill: p.getAttribute('fill') })),
+      heads: all('path[data-part="wire-head"], path[data-part="entry-head"]').length,
+      marks: all('path[data-part="mark-in"], path[data-part="mark-out"]').length,
       entries: all('path[data-part="entry"]').map((p) => p.getAttribute('stroke')),
       idle: all('[data-part="idle"]').map((t) => t.textContent),
       boxes: all('g[data-part="step"]').map((g) => ({
@@ -188,8 +188,9 @@ test('the published diagram draws as the board', async ({ page }) => {
   expect(d.wires.map((w) => w.stroke).sort()).toEqual(['#0F9488', '#DB2777', '#E0482F']);
   const never = d.wires.find((w) => w.stroke === '#DB2777')!;
   expect(never.opacity).toBe('0.45');
-  // heads are paths fixed per side (connection points, 12-24), not markers: the Never wire's is hollow in its colour
-  expect(d.heads.find((h) => h.stroke === '#DB2777')?.fill).toBe('none');
+  // no arrowheads (12-24): a point's role mark inside the card shows the direction
+  expect(d.heads).toBe(0);
+  expect(d.marks).toBeGreaterThan(0);
   expect(d.entries.length).toBe(3);
   expect(new Set(d.entries)).toEqual(new Set(['#1A1D29']));
   expect(d.idle.sort()).toEqual(['frozen', '⏱ not scheduled'].sort());

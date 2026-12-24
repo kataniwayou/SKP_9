@@ -34,7 +34,7 @@ const glow = async (line: Locator) => { await line.page().waitForTimeout(260); r
 const transparent = (c: string) => c === 'transparent' || c === 'rgba(0, 0, 0, 0)';
 
 test.describe('38 · wire grab band and hover', () => {
-  test('zoomed out, every kind of line is hit 5 px off it, shows a soft glow on hover, and a wire or cache line bends from there', async ({ page }, info) => {
+  test('zoomed out, every kind of line is hit 5 px off it, shows a soft glow on hover, and a wire or cache line is picked from there', async ({ page }, info) => {
     const id = await seed({
       caches: [{ key: 'k', name: `${P}-cache`, at: { x: 0, y: 700 } }],
       steps: [
@@ -81,27 +81,17 @@ test.describe('38 · wire grab band and hover', () => {
       await page.screenshot({ path: info.outputPath(`hover-${what.replace(/\s+/g, '-')}.png`) });
     }
 
-    // the wire bends from 5 px off it, at this zoom; one undo puts it back
+    // a click 5 px off the wire picks it, at this zoom (lines no longer bend [user, 2026-12-24])
     const ab = wireEdge(page, id.a!, id.b!);
     const g = await offLine(ab.locator('path.wire'), 0.5, 5);
-    await page.mouse.move(g.x, g.y);
-    await page.mouse.down();
-    await page.mouse.move(g.x + 30, g.y + 60, { steps: 10 });
-    await page.mouse.up();
-    await expect(ab.locator('g.link-wire')).toHaveAttribute('data-bent', 'true');
-    await page.keyboard.press('Control+z');
-    await expect(ab.locator('g.link-wire')).not.toHaveAttribute('data-bent', 'true');
+    await page.mouse.click(g.x, g.y);
+    await expect(ab.locator('g.link-wire')).toHaveClass(/\bsel\b/);
 
     // so does the dashed cache line
     const ck = cacheEdge(page, id.w!, id.k!);
     const c = await offLine(ck.locator('path.cache-line'), 0.5, 5);
-    await page.mouse.move(c.x, c.y);
-    await page.mouse.down();
-    await page.mouse.move(c.x + 50, c.y - 20, { steps: 10 });
-    await page.mouse.up();
-    await expect(ck.locator('g.cache-edge')).toHaveAttribute('data-bent', 'true');
-    await page.keyboard.press('Control+z');
-    await expect(ck.locator('g.cache-edge')).not.toHaveAttribute('data-bent', 'true');
+    await page.mouse.click(c.x, c.y);
+    await expect(ck.locator('g.cache-edge')).toHaveClass(/\bsel\b/);
   });
 });
 

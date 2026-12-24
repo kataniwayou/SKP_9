@@ -111,8 +111,6 @@ const readBoard: ToolDef = {
         id: st.id, name: st.name, version: st.version, shown: drawn.steps.has(st.id),
         processor: st.processorId ? { id: st.processorId, name: p?.name ?? null, version: p?.version ?? null, health: healthOf(live, st.processorId) } : null,
         description: st.description, entryCondition: conditionInfo(st.entryCondition).name, next: st.nextStepIds, at: st.at,
-        // the bent wires (by the step each leads into): how far each one's middle is pulled; layout only
-        bends: Object.fromEntries(st.nextStepIds.filter((to) => st.bends?.[to]).map((to) => [to, st.bends![to]!])),
         // where each wire leaves (fromPoint) and enters (toPoint), a card side 0-3; the classic side when none is set
         wires: st.nextStepIds.map((to) => ({ to, ...pointsOf(st.points?.[to], CLASSIC.wire) })),
       };
@@ -122,8 +120,6 @@ const readBoard: ToolDef = {
       id: w.id, name: w.name, version: w.version, shown: !hidden.has(w.id), description: w.description,
       status: runWord(ctx, w.id), unsaved: touched.has(w.id), saved: !!base.workflows[w.id], problems: ctx.store.problems(w.id),
       entrySteps: w.entryStepIds.map((id) => ({ id, cron: w.entryCrons[id] ?? null, ...pointsOf(w.entryPoints?.[id], CLASSIC.entry) })), steps: [...reachOf(b, w.id)], caches: w.cacheIds, cacheLines: w.cacheIds.map((c) => ({ cache: c, ...pointsOf(w.cachePoints?.[c], CLASSIC.cache) })), at: w.at,
-      cacheBends: Object.fromEntries(w.cacheIds.filter((c) => w.cacheBends?.[c]).map((c) => [c, w.cacheBends![c]!])),
-      entryBends: Object.fromEntries(w.entryStepIds.filter((s) => w.entryBends?.[s]).map((s) => [s, w.entryBends![s]!])),
       payloads: assignmentsOf(b, w.id).map((a) => ({
         assignmentId: a.id, name: a.name, version: a.version, description: a.description, stepId: a.stepId, payload: a.payload,
         sharedWith: linkedBy(b, a.id).filter((x) => x !== w.id),

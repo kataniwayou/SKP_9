@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 import { test, expect } from '../fixtures';
 import {
   caNode, childTab, clickEmptyBoard, dragBy, field, inspector, openAt, pickCache, pickStep, save, saveButton, selectWorkflowAlone, stNode, tab,
-  toolbar, addItem, wfNode, wireEdge,
+  toolbar, addItem, wfNode,
 } from '../helpers';
 import { allLines, caret, changeLine, changesHead, changesPop, closeChanges, expectListMatchesCount, openChanges, section } from '../changesMenu';
 import { getJson, storedItems, type Row } from '../stack';
@@ -159,24 +159,12 @@ test('28 · zoomed out to 0.4, a click just below a key label still opens it', a
 // ---- the changes list behind Push (5eec7167) --------------------------------------------------------------------------
 
 type Ids = Record<string, string | undefined>;
-/** Grabs the drawn wire at its middle and pulls it by (dx, dy) screen px: a bend. */
-async function bendWire(page: Page, from: string, to: string, dx: number, dy: number) {
-  const p = await wireEdge(page, from, to).locator('path.wire').evaluate((el) => {
-    const path = el as SVGPathElement;
-    const q = path.getPointAtLength(path.getTotalLength() / 2);
-    const m = path.getScreenCTM()!;
-    return { x: q.x * m.a + q.y * m.c + m.e, y: q.x * m.b + q.y * m.d + m.f };
-  });
-  await page.mouse.move(p.x, p.y);
-  await page.mouse.down();
-  await page.mouse.move(p.x + dx, p.y + dy, { steps: 12 });
-  await page.mouse.up();
-}
 const NEW_PAYLOAD = '{"w":11}';
 /** The seven gestures, the rename of b last: 6 unsaved rows, 4 workflow changes and 2 layout only. */
 async function sixRows(page: Page, id: Ids) {
   await dragBy(page, stNode(page, id.solo!), 120, 0);
-  await bendWire(page, id.a!, id.sh!, 0, -60);
+  // a moved step a (once a bent wire a > sh: lines no longer bend, 2026-12-24), layout only
+  await dragBy(page, stNode(page, id.a!), 0, -60);
   await selectWorkflowAlone(page, id.w1!);
   await labels(page, id.sh!).nth(0).click();
   await field(page, 'Payload').fill(NEW_PAYLOAD);
@@ -224,7 +212,7 @@ test('28 · the list: one line per unsaved row, workflow changes apart from layo
   const at = (key: string, effect: 'workflow' | 'layout') => section(page, effect).locator(`.chg-it[data-key="${key}"]`);
   await expect(at(`step:${id.solo}`, 'layout')).toContainText('moved');
   await expect(at(`step:${id.solo}`, 'layout').locator('.chg-op')).toHaveText('↔');
-  await expect(at(`step:${id.a}`, 'layout')).toContainText('wire bends');
+  await expect(at(`step:${id.a}`, 'layout')).toContainText('moved');
   await expect(at(`assignment:${id.psh1}`, 'workflow')).toContainText('payload');
   await expect(at(`assignment:${id.psh1}`, 'workflow')).toContainText(`@ ${N.w1}`);
   await expect(at(`step:${id.b}`, 'workflow')).toContainText(`${P}-b2`);

@@ -5,9 +5,8 @@ import { distinctCrons, scheduleSummary } from '../model/scheduleSummary';
 import { reachOf, type BoardState } from './board';
 import { halvesPath, lineHalves, pointAlong, type WireHalves } from '../board/wirePath';
 import { CIRCLE_D, CIRCLE_X, WORKFLOW_W } from '../board/geometry';
-import { headPath, type LineEnd } from '../board/edges/lineEnds';
+import type { LineEnd } from '../board/edges/lineEnds';
 import { CLASSIC, circleDir, circlePoint, sideDir } from '../board/points';
-import type { Point } from '../model/geometry';
 
 const FONT = "'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
 const MONO = "Consolas, 'Courier New', monospace";
@@ -22,6 +21,8 @@ const BADGE_GAP = 10;
 const BOX_W = 250;
 const CACHE_W = 220;
 const HEAD_H = 34;
+/** How far inside a card or the circle a point's mark sits. */
+const MARK_IN = 10;
 const ROW_H = 20;
 const BOX_PAD = 10;
 const MAX_ROWS = 12;
@@ -63,16 +64,16 @@ interface LineSpec {
   kind: 'entry' | 'wire' | 'cache';
   from: { id: string; box: Box; side?: number; circle?: number };
   to: { id: string; box: Box; side: number };
-  bend: Point | null; colour: string; idle: boolean; head: boolean;
+  colour: string; idle: boolean;
 }
-interface DrawnLine extends LineSpec { halves: WireHalves; end: LineEnd }
+interface DrawnLine extends LineSpec { halves: WireHalves; start: LineEnd; end: LineEnd }
 
 /** Every line's curve from its stored points; ends sharing a card side meet at its one point, as on the board. */
 function drawLines(specs: LineSpec[]): DrawnLine[] {
   return specs.map((l) => {
     const start = l.from.circle !== undefined ? circleEnd(l.from.box, l.from.circle) : cardEnd(l.from.box, l.from.side ?? 0, 0);
     const end = cardEnd(l.to.box, l.to.side, 0);
-    return { ...l, end, halves: lineHalves(start.at, start.dir, end.at, end.dir, l.bend, l.head) };
+    return { ...l, start, end, halves: lineHalves(start.at, start.dir, end.at, end.dir) };
   });
 }
 export interface Row { key: string; value: string; masked?: boolean }
@@ -199,25 +200,25 @@ export function diagramSvg(b: BoardState, workflowId: Id): string {
     const specs: LineSpec[] = [];
     for (const [cid, c] of cbs) {
       const p = wf?.cachePoints?.[cid];
-      specs.push({ kind: 'cache', from: { id: workflowId, box: circ, circle: p?.from ?? CLASSIC.cache.from }, to: { id: cid, box: c, side: p?.to ?? CLASSIC.cache.to }, bend: wf?.cacheBends?.[cid] ?? null, colour: CACHE_STROKE, idle: false, head: false });
+      specs.push({ kind: 'cache', from: { id: workflowId, box: circ, circle: p?.from ?? CLASSIC.cache.from }, to: { id: cid, box: c, side: p?.to ?? CLASSIC.cache.to }, colour: CACHE_STROKE, idle: false });
     }
     for (const id of wf?.entryStepIds ?? []) {
       const s = sb.get(id);
       if (!s) continue;
       const p = wf?.entryPoints?.[id], frozen = b.steps[id]!.entryCondition === NEVER;
-      specs.push({ kind: 'entry', from: { id: workflowId, box: circ, circle: p?.from ?? CLASSIC.entry.from }, to: { id, box: s, side: p?.to ?? CLASSIC.entry.to }, bend: wf?.entryBends?.[id] ?? null, colour: INK, idle: frozen || (wf!.entryCrons?.[id] ?? '').trim() === '', head: true });
+      specs.push({ kind: 'entry', from: { id: workflowId, box: circ, circle: p?.from ?? CLASSIC.entry.from }, to: { id, box: s, side: p?.to ?? CLASSIC.entry.to }, colour: INK, idle: frozen || (wf!.entryCrons?.[id] ?? '').trim() === '' });
     }
     for (const id of stepIds) {
       for (const next of b.steps[id]!.nextStepIds) {
         const f = sb.get(id), t = sb.get(next);
         if (!f || !t) continue;
         const p = b.steps[id]!.points?.[next], cond = b.steps[next]!.entryCondition;
-        specs.push({ kind: 'wire', from: { id, box: f, side: p?.from ?? CLASSIC.wire.from }, to: { id: next, box: t, side: p?.to ?? CLASSIC.wire.to }, bend: b.steps[id]!.bends?.[next] ?? null, colour: conditionInfo(cond).colour, idle: cond === NEVER, head: true });
+        specs.push({ kind: 'wire', from: { id, box: f, side: p?.from ?? CLASSIC.wire.from }, to: { id: next, box: t, side: p?.to ?? CLASSIC.wire.to }, colour: conditionInfo(cond).colour, idle: cond === NEVER });
       }
     }
     return specs;
   };
-  // every curve counts toward the picture's bounds (with room for the stroke): a bent one can reach past the boxes
+  // every curve counts toward the picture's bounds (with room for the stroke): a curve can reach past the boxes
   const curvePoints: Box[] = [];
   for (const l of drawLines(specsOf(steps, caches, cb))) {
     for (let i = 0; i <= 40; i++) { const q = pointAlong(l.halves, i / 40); curvePoints.push({ x: q.x - 6, y: q.y - 6, w: 12, h: 12 }); }
@@ -257,11 +258,6 @@ export function diagramSvg(b: BoardState, workflowId: Id): string {
     `<text x="${num(titleX)}" y="${PAD + 8}" font-size="14" fill="#64748B">${esc(meta)}</text>`,
   );
 
-  /** A head as the board draws it: filled, or (idle) an outline; fixed pointing straight into its side. */
-  const head = (end: LineEnd, colour: string, hollow: boolean, kind: string) =>
-    hollow
-      ? `<path data-part="${kind}-head" d="${headPath(end)}" fill="none" stroke="${colour}" stroke-width="1.4" stroke-linejoin="round" opacity="${IDLE_OPACITY}"/>`
-      : `<path data-part="${kind}-head" d="${headPath(end)}" fill="${colour}"/>`;
   /** The board's condition pill: an 18 px rounded square in the condition's colour, its letter in white, centred on (x, y). */
   const pill = (x: number, y: number, colour: string, letter: string) => {
     out.push(
@@ -270,8 +266,9 @@ export function diagramSvg(b: BoardState, workflowId: Id): string {
     );
   };
 
-  // cache lines first, then entry arrows, then wires between reached steps, each with its own colour and a head unless a cache line
-  for (const l of drawLines(specsOf(S, C, T))) {
+  // cache lines first, then entry arrows, then wires between reached steps, each in its own colour; no heads [user, 2026-12-24]
+  const drawn = drawLines(specsOf(S, C, T));
+  for (const l of drawn) {
     const { d, mid } = halvesPath(l.halves);
     if (l.kind === 'cache') {
       out.push(`<path data-part="cache" d="${d}" stroke="${CACHE_STROKE}" stroke-width="1.6" stroke-dasharray="6 5" fill="none"/>`);
@@ -279,7 +276,6 @@ export function diagramSvg(b: BoardState, workflowId: Id): string {
     }
     out.push(
       `<path data-part="${l.kind}" d="${d}" stroke="${l.colour}" stroke-width="2.2" fill="none"${l.idle ? ` opacity="${IDLE_OPACITY}"` : ''}/>`,
-      head(l.end, l.colour, l.idle, l.kind),
     );
     if (l.kind !== 'entry') continue;
     const id = l.to.id, mx = mid.x, my = mid.y;
@@ -350,6 +346,31 @@ export function diagramSvg(b: BoardState, workflowId: Id): string {
   for (const [id, c] of C) {
     const cache = b.caches[id]!;
     box(c, cache.name, [{ key: 'root', value: cache.root }, { key: 'items', value: String(cache.itemCount) }], '#F8FAFC', CACHE_STROKE, 'cache');
+  }
+
+  // the point marks over the boxes, as the board draws them [user, 2026-12-24]: a step point a line enters points in, one a
+  // line leaves points out, a circle point an entry arrow leaves points out; a cache line marks neither end; a point used
+  // both ways gets none
+  const roles = new Map<string, { end: LineEnd; role: 'in' | 'out' | 'both' }>();
+  const give = (key: string, end: LineEnd, role: 'in' | 'out') => {
+    const had = roles.get(key);
+    roles.set(key, { end, role: !had || had.role === role ? role : 'both' });
+  };
+  for (const l of drawn) {
+    if (l.kind === 'cache') continue;
+    give(l.from.circle !== undefined ? `wf:${l.from.circle}` : `${l.from.id}:${l.from.side ?? 0}`, l.start, 'out');
+    give(`${l.to.id}:${l.to.side}`, l.end, 'in');
+  }
+  for (const { end, role } of roles.values()) {
+    if (role === 'both') continue;
+    const inset = { x: end.at.x - end.dir.x * MARK_IN, y: end.at.y - end.dir.y * MARK_IN };
+    const d = role === 'out' ? end.dir : { x: -end.dir.x, y: -end.dir.y }, n = { x: -d.y, y: d.x };
+    const tip = { x: inset.x + d.x * 3, y: inset.y + d.y * 3 }, base = { x: inset.x - d.x * 3, y: inset.y - d.y * 3 };
+    const path = `M ${num(base.x + n.x * 4.5)} ${num(base.y + n.y * 4.5)} L ${num(tip.x)} ${num(tip.y)} L ${num(base.x - n.x * 4.5)} ${num(base.y - n.y * 4.5)}`;
+    out.push(
+      `<path data-part="mark-${role}" d="${path}" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>`,
+      `<path data-part="mark-${role}" d="${path}" fill="none" stroke="#52525B" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>`,
+    );
   }
 
   // legend below: the five conditions and the cache line

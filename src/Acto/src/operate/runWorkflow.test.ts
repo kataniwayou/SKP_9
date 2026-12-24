@@ -125,12 +125,12 @@ describe('runWorkflow', () => {
     expect(call).not.toHaveBeenCalled();
     expect(o.lines()[0]!.text).toBe('new-workflow-1: not saved yet — BaseAPI has no such workflow');
   });
-  it('a Start after layout-only edits (a move, a wire bend) gives no unsaved-changes warning', async () => {
+  it('a Start after layout-only edits (a move, a moved wire end) gives no unsaved-changes warning', async () => {
     const { api } = apiOf(ok); const o = createOutputStore(null);
     const e = entry('orders', {});
     const fetch = e.now.steps.fetch!;
     const now: BoardState = { ...e.now, workflows: { ...e.now.workflows, w1: { ...e.now.workflows.w1!, at: { x: 80, y: 0 } } },
-      steps: { ...e.now.steps, fetch: { ...fetch, at: { x: 280, y: 200 }, bends: { expand: { x: 5, y: 5 } } } } };
+      steps: { ...e.now.steps, fetch: { ...fetch, at: { x: 280, y: 200 }, points: { expand: { from: 1 } } } } };
     expect(await runWorkflow(api, storeOf({ saved: e.saved, now }), o, liveStub(), 'w1', 'start', () => undefined)).toBe('requested');
     expect(o.lines().map((l) => l.text)).toEqual(['orders: Start requested']);
   });

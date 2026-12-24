@@ -69,7 +69,7 @@
 /* a step point's role [user, 2026-12-24]: a chevron just inside the card, out of an output point, into an input point; the
    circle's entry-arrow points point out. The halo keeps it clear over the card's text. A cache shows none. */
 .pt-mark { position: absolute; pointer-events: none; overflow: visible; z-index: 2; }
-.pt-mark path { fill: none; stroke: #52525B; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.pt-mark path { fill: none; stroke: var(--b-mark); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .pt-mark path.pt-halo { stroke: var(--b-node); stroke-width: 5; }
 .pt-mark.s0 { right: 5px; top: calc(50% - 5px); }
 .pt-mark.s1 { bottom: 5px; left: calc(50% - 5px); }
@@ -130,57 +130,21 @@
 .cache-edge:hover .cache-line { filter: drop-shadow(0 0 calc(2.5px / var(--zoom, 1)) var(--cache-line)); }
 .entry-edge.on:hover .entry-line, .cache-edge.on:hover .cache-line { filter: drop-shadow(0 0 calc(2.5px / var(--zoom, 1)) var(--hue, var(--accent))); }
 .link-wire.ghost:hover .wire, .entry-edge.ghost:hover .entry-line, .cache-edge.ghost:hover .cache-line { filter: drop-shadow(0 0 calc(2.5px / var(--zoom, 1)) var(--ghost-wire)); }
-.link-wire.bending .wire, .cache-edge.bending .cache-line, .entry-edge.bending .entry-line { filter: none; }
 .react-flow__edge.ghost:hover { opacity: .7; }
-.link-wire.never:hover .wire, .link-wire.never:hover .wire-head.hollow, .entry-edge.idle:hover .entry-line, .entry-edge.idle:hover .entry-head.hollow { opacity: .8; }
+.link-wire.never:hover .wire, .entry-edge.idle:hover .entry-line { opacity: .8; }
 .entry-edge:hover .entry-line { stroke-width: 2; }
 .cache-edge:hover .cache-line { stroke-width: 2; }
 .entry-edge.on:hover .entry-line { stroke-width: 3; }
 .cache-edge.on:hover .cache-line { stroke-width: 2.8; }
-/* a wire you can bend: an open hand over it, a closed one while dragging (anywhere, the drag listens on the window) */
-.link-wire.bendable .wire-hit { cursor: grab; }
-body.wire-grabbing, body.wire-grabbing * { cursor: grabbing !important; }
 .link-wire:hover .wire { stroke-width: 2.7; }
-.link-wire.bending .wire { stroke-width: 3.2; animation: none; stroke-dasharray: none; }
-/* the natural curve while bending: a wire brought back onto it straightens */
-.link-wire .wire-guide { fill: none; stroke: var(--ghost-wire); stroke-width: 1.4; stroke-dasharray: 3 4; pointer-events: none; }
-.link-wire .wire-guide.near { stroke: var(--accent); stroke-dasharray: none; stroke-width: 2; opacity: .7; }
-.link-wire .wire-grip { fill: var(--b-node); stroke: currentColor; stroke-width: 2; pointer-events: none; }
-/* a bent wire's middle */
-.link-wire .wire-bent { fill: currentColor; pointer-events: none; }
-.link-wire.never .wire-bent { opacity: .45; }
-.link-wire.ghost .wire-bent { fill: var(--ghost-wire); }
-/* a cache line bends as a wire does [user, 2026-11-30]: the same hand, guide, grip and middle dot, in the line's own ink */
-.cache-edge.bendable .edge-hit { cursor: grab; }
-.cache-edge.bending .cache-line { stroke-width: 2.6; }
-.entry-edge.bendable .edge-hit { cursor: grab; }
-.entry-edge.bending .entry-line { stroke-width: 2.6; animation: none; }
-.entry-edge .wire-guide { fill: none; stroke: var(--ghost-wire); stroke-width: 1.4; stroke-dasharray: 3 4; pointer-events: none; }
-.entry-edge .wire-guide.near { stroke: var(--accent); stroke-dasharray: none; stroke-width: 2; opacity: .7; }
-.entry-edge .wire-grip { fill: var(--b-node); stroke: var(--on-paper); stroke-width: 2; pointer-events: none; }
-.entry-edge .wire-bent { fill: var(--on-paper); pointer-events: none; }
-.entry-edge.on .wire-grip { stroke: var(--hue, var(--accent)); }
-.entry-edge.on .wire-bent { fill: var(--hue, var(--accent)); }
-.entry-edge.idle .wire-bent { opacity: .45; }
-.entry-edge.ghost .wire-bent { fill: var(--ghost-wire); }
-.cache-edge .wire-guide { fill: none; stroke: var(--ghost-wire); stroke-width: 1.4; stroke-dasharray: 3 4; pointer-events: none; }
-.cache-edge .wire-guide.near { stroke: var(--accent); stroke-dasharray: none; stroke-width: 2; opacity: .7; }
-.cache-edge .wire-grip { fill: var(--b-node); stroke: var(--on-paper); stroke-width: 2; pointer-events: none; }
-.cache-edge .wire-bent { fill: var(--on-paper); pointer-events: none; }
-.cache-edge.on .wire-grip { stroke: var(--hue, var(--accent)); }
-.cache-edge.on .wire-bent { fill: var(--hue, var(--accent)); }
-.cache-edge.ghost .wire-bent { fill: var(--ghost-wire); }
 .link-wire .wire { fill: none; stroke: currentColor; stroke-width: 2.2; pointer-events: none; }
-.link-wire .wire-head { fill: currentColor; }
 .link-wire .wire.sel { stroke-width: 3.6; }
 .link-wire .wire.running { stroke-dasharray: 7 4; animation: wire-flow .6s linear infinite; }
 @keyframes wire-flow { to { stroke-dashoffset: -11; } }
-/* a wire into a Never step never fires: faded, hollow head, as a frozen entry arrow */
+/* a wire into a Never step never fires: faded, as a frozen entry arrow */
 .link-wire.never .wire { opacity: .45; animation: none; stroke-dasharray: none; }
-.link-wire .wire-head.hollow { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linejoin: round; opacity: .45; }
 /* an Invalid wire (any stored value outside the five) follows the paper's muted ink so it shows in dark too */
 .link-wire[data-condition="Invalid"] .wire { stroke: var(--on-paper-2); }
-.link-wire[data-condition="Invalid"] .wire-head { fill: var(--on-paper-2); }
 @media (prefers-reduced-motion: reduce) {
   .state.on::before { animation: none; }
   .link-wire .wire.running, .entry-line.running, .tri-ring { animation: none; }
@@ -243,9 +207,7 @@ body.wire-grabbing, body.wire-grabbing * { cursor: grabbing !important; }
 .entry-edge .edge-hit, .cache-edge .edge-hit { fill: none; stroke: transparent; cursor: pointer; pointer-events: stroke; }
 .entry-line { stroke: var(--on-paper); stroke-width: 1.6; pointer-events: none; }
 .entry-line.running { stroke-dasharray: 7 4; animation: wire-flow .6s linear infinite; }
-.entry-head { fill: var(--on-paper); }
 .entry-edge.on .entry-line { stroke: var(--hue, var(--accent)); stroke-width: 2.6; }
-.entry-edge.on .entry-head { fill: var(--hue, var(--accent)); }
 .cache-line { stroke: var(--on-paper); stroke-width: 1.6; stroke-dasharray: 6 4; pointer-events: none; }
 .cache-edge.on .cache-line { stroke: var(--hue, var(--accent)); stroke-width: 2.4; }
 
@@ -260,16 +222,12 @@ body.wire-grabbing, body.wire-grabbing * { cursor: grabbing !important; }
 .ghost .node.sel, .ghost.node.sel, .ghost .cache-chip.sel, .ghost.cache-chip.sel { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft), var(--sh-node-hover); }
 .tri.ghost.sel .tri-body, .tri.ghost.stopped.sel .tri-body { stroke: var(--accent); stroke-width: 3; }
 .link-wire.ghost.sel .wire { stroke: var(--accent); stroke-width: 3.6; }
-.link-wire.ghost.sel .wire-head { fill: var(--accent); }
 .entry-edge.ghost.on .entry-line, .cache-edge.ghost.on .cache-line { stroke: var(--accent); stroke-width: 3; }
-.entry-edge.ghost.on .entry-head { fill: var(--accent); }
 .ghost-tag { position: absolute; right: 6px; bottom: 4px; font: 9px var(--mono); color: var(--ghost-tag-ink); background: var(--ghost-tag-bg); border-radius: 999px; padding: 0 7px; white-space: nowrap; pointer-events: none; }
 .tri .ghost-tag { position: static; display: inline-block; margin-top: 2px; }
 .ghost .tri-st { display: none; }
 .link-wire.ghost .wire { stroke: var(--ghost-wire); stroke-dasharray: 2 4; stroke-linecap: round; animation: none; }
-.link-wire.ghost .wire-head { fill: var(--ghost-wire); }
 .entry-edge.ghost .entry-line, .cache-edge.ghost .cache-line { stroke: var(--ghost-wire); stroke-dasharray: 2 4; stroke-linecap: round; animation: none; }
-.entry-edge.ghost .entry-head { fill: var(--ghost-wire); }
 
 /* The unsaved mark: a dot in the unsaved colours, top-left inside the item */
 .unsaved-mark { position: absolute; left: 6px; top: 6px; width: 8px; height: 8px; border-radius: 50%; background: var(--dirty-ink); box-shadow: 0 0 0 3px var(--dirty-bg); z-index: 2; pointer-events: none; }
@@ -290,11 +248,9 @@ body.wire-grabbing, body.wire-grabbing * { cursor: grabbing !important; }
 .entry-cron { font: 600 10px var(--mono); fill: var(--on-paper-2); paint-order: stroke; stroke: var(--b-node); stroke-width: 3px; pointer-events: none; }
 .entry-edge.ghost .entry-cron { fill: var(--ghost-wire); }
 
-/* an entry arrow that never fires [user, 2026-11-25]: faded line, hollow head, the reason in its cron spot; never dashed (dashes mean
+/* an entry arrow that never fires [user, 2026-11-25]: faded line, the reason in its cron spot; never dashed (dashes mean
    running or ghost). Unscheduled (no cron): muted italic. Frozen (the step is Never): Never's pink, as the step's N pill. */
 .entry-edge.idle .entry-line { opacity: .45; animation: none; stroke-dasharray: none; }
-.entry-head.hollow { fill: none; stroke: var(--on-paper); stroke-width: 1.4; stroke-linejoin: round; opacity: .45; }
-.entry-edge.idle.on .entry-head.hollow { fill: none; stroke: var(--hue, var(--accent)); }
 .entry-cron.idle { font-style: italic; font-weight: 500; }
 .entry-cron.idle.frozen { fill: var(--never); font-style: normal; font-weight: 600; }
 /* the step card's N square, beside "frozen": the cond-pill look in SVG */
@@ -360,12 +316,8 @@ body.wire-grabbing, body.wire-grabbing * { cursor: grabbing !important; }
 .node:hover .react-flow__handle-top { transform: translate(-50%, -50%) scale(1.3); }
 .node:hover .react-flow__handle-bottom { transform: translate(-50%, 50%) scale(1.3); }
 
-/* one picked look on every line kind, ghosts too [user, 2026-12-24]: 3.6 board px, line and head in the accent. After the hover
+/* one picked look on every line kind, ghosts too [user, 2026-12-24]: 3.6 board px, the line in the accent. After the hover
    and workflow-hue (.on) rules and above their weight, so a picked line keeps it under the cursor and over its hue. */
 .link-wire.sel .wire, .link-wire.sel:hover .wire, .link-wire.ghost.sel .wire { stroke: var(--accent); stroke-width: 3.6; }
-.link-wire.sel .wire-head, .link-wire.ghost.sel .wire-head { fill: var(--accent); }
-.link-wire.sel .wire-head.hollow { fill: none; stroke: var(--accent); }
 .entry-edge.sel .entry-line, .entry-edge.sel:hover .entry-line, .entry-edge.ghost.sel .entry-line { stroke: var(--accent); stroke-width: 3.6; }
-.entry-edge.sel .entry-head, .entry-edge.ghost.sel .entry-head { fill: var(--accent); }
-.entry-edge.sel .entry-head.hollow, .entry-edge.idle.on.sel .entry-head.hollow { fill: none; stroke: var(--accent); }
 .cache-edge.sel .cache-line, .cache-edge.sel:hover .cache-line, .cache-edge.ghost.sel .cache-line { stroke: var(--accent); stroke-width: 3.6; }

@@ -225,7 +225,7 @@ export function toFlow(b: BoardState, view: BoardView): { nodes: Node[]; edges: 
         id, type: 'wire', source: nodeId('step', s.id), target: nodeId('step', to), ...lineEnds(s.points?.[to], CLASSIC.wire),
         selected: pick !== undefined,
         // a wire into a Never step never fires, so it never moves [user, 2026-11-23 item 4]
-        data: { ...endsOf(s.points?.[to], CLASSIC.wire, false), condition: t.entryCondition, from: s.id, to, running: stepRuns(s.id) && t.entryCondition !== NEVER, bend: s.bends?.[to] ?? null, ...(pick ? { pick } : {}) },
+        data: { ...endsOf(s.points?.[to], CLASSIC.wire, false), condition: t.entryCondition, from: s.id, to, running: stepRuns(s.id) && t.entryCondition !== NEVER, ...(pick ? { pick } : {}) },
       });
     }
   }
@@ -239,7 +239,7 @@ export function toFlow(b: BoardState, view: BoardView): { nodes: Node[]; edges: 
         id, type: 'entry', source: nodeId('workflow', w.id), target: nodeId('step', sid), ...lineEnds(w.entryPoints?.[sid], CLASSIC.entry),
         selected: pick !== undefined,
         data: {
-          ...endsOf(w.entryPoints?.[sid], CLASSIC.entry, true), workflowId: w.id, stepId: sid, hue: hue(w.id), running: running(w.id) && idle === null, idle, bend: w.entryBends?.[sid] ?? null,
+          ...endsOf(w.entryPoints?.[sid], CLASSIC.entry, true), workflowId: w.id, stepId: sid, hue: hue(w.id), running: running(w.id) && idle === null, idle,
           ...(w.entryCrons?.[sid] ? { cron: w.entryCrons[sid] } : {}), ...(pick ? { pick } : {}),
         },
       });
@@ -253,7 +253,7 @@ export function toFlow(b: BoardState, view: BoardView): { nodes: Node[]; edges: 
       edges.push({
         id, type: 'cacheLink', source: nodeId('workflow', w.id), target: nodeId('cache', cid), ...lineEnds(w.cachePoints?.[cid], CLASSIC.cache),
         selected: pick !== undefined,
-        data: { ...endsOf(w.cachePoints?.[cid], CLASSIC.cache, true), workflowId: w.id, cacheId: cid, hue: hue(w.id), bend: w.cacheBends?.[cid] ?? null, ...(pick ? { pick } : {}) },
+        data: { ...endsOf(w.cachePoints?.[cid], CLASSIC.cache, true), workflowId: w.id, cacheId: cid, hue: hue(w.id), ...(pick ? { pick } : {}) },
       });
     }
   }
@@ -327,17 +327,17 @@ export function toFlow(b: BoardState, view: BoardView): { nodes: Node[]; edges: 
       const source = endOf('step', g.from), target = endOf('step', g.to);
       if (!source || !target) continue;
       const pts = b.steps[g.from]?.points?.[g.to];
-      edges.push({ id, type: 'wire', source, target, ...lineEnds(pts, CLASSIC.wire), ...ghostBase(g.key), data: { ...endsOf(pts, CLASSIC.wire, false), condition: g.condition, from: g.from, to: g.to, running: false, bend: b.steps[g.from]?.bends?.[g.to] ?? null, ...extra } });
+      edges.push({ id, type: 'wire', source, target, ...lineEnds(pts, CLASSIC.wire), ...ghostBase(g.key), data: { ...endsOf(pts, CLASSIC.wire, false), condition: g.condition, from: g.from, to: g.to, running: false, ...extra } });
     } else if (g.kind === 'entry') {
       const source = endOf('workflow', g.workflowId), target = endOf('step', g.stepId);
       if (!source || !target) continue;
       const pts = b.workflows[g.workflowId]?.entryPoints?.[g.stepId];
-      edges.push({ id, type: 'entry', source, target, ...lineEnds(pts, CLASSIC.entry), ...ghostBase(g.key), data: { ...endsOf(pts, CLASSIC.entry, true), workflowId: g.workflowId, stepId: g.stepId, hue: null, running: false, bend: b.workflows[g.workflowId]?.entryBends?.[g.stepId] ?? null, ...(g.cron ? { cron: g.cron } : {}), ...extra } });
+      edges.push({ id, type: 'entry', source, target, ...lineEnds(pts, CLASSIC.entry), ...ghostBase(g.key), data: { ...endsOf(pts, CLASSIC.entry, true), workflowId: g.workflowId, stepId: g.stepId, hue: null, running: false, ...(g.cron ? { cron: g.cron } : {}), ...extra } });
     } else if (g.kind === 'cacheLink') {
       const source = endOf('workflow', g.workflowId), target = endOf('cache', g.cacheId);
       if (!source || !target) continue;
       const pts = b.workflows[g.workflowId]?.cachePoints?.[g.cacheId];
-      edges.push({ id, type: 'cacheLink', source, target, ...lineEnds(pts, CLASSIC.cache), ...ghostBase(g.key), data: { ...endsOf(pts, CLASSIC.cache, true), workflowId: g.workflowId, cacheId: g.cacheId, hue: null, bend: b.workflows[g.workflowId]?.cacheBends?.[g.cacheId] ?? null, ...extra } });
+      edges.push({ id, type: 'cacheLink', source, target, ...lineEnds(pts, CLASSIC.cache), ...ghostBase(g.key), data: { ...endsOf(pts, CLASSIC.cache, true), workflowId: g.workflowId, cacheId: g.cacheId, hue: null, ...extra } });
     }
   }
   markUsed(nodes, edges);
