@@ -51,12 +51,20 @@ async function underDot(page: Page, dot: Locator, from: Locator, offsets: [numbe
 
 async function expectCrosshairs(page: Page, item: Locator, body: Locator, dots: string[], state: string, offsets = ON) {
   for (const sel of dots) {
-    const misses = await underDot(page, item.locator(sel), body, offsets);
-    expect(misses, `${state}, dot ${sel}`).toEqual([]);
+    const all = item.locator(sel);
+    const n = await all.count();
+    expect(n, `${state}: some dot ${sel}`).toBeGreaterThan(0);
+    for (let i = 0; i < n; i++) {
+      const misses = await underDot(page, all.nth(i), body, offsets);
+      expect(misses, `${state}, dot ${sel} #${i} (${await all.nth(i).getAttribute('data-handleid')})`).toEqual([]);
+    }
   }
 }
 
-const TRI_DOTS = ['.react-flow__handle[data-handleid="tip"]', '.react-flow__handle[data-handleid="back"]'];
+// the circle's 3 o'clock point (the entry arrow's) and 9 o'clock point (the cache line's) [connection points, 2026-12-24]
+const TRI_DOTS = ['.react-flow__handle[data-handleid="p0"]', '.react-flow__handle[data-handleid="p6"]'];
+// a card's points a line can start from; an input point says why not (its own cursor), so it is left out [user, 2026-12-24]
+const STEP_DOTS = ['.react-flow__handle.port:not(.input)'];
 
 test('a triangle\'s two dots show the crosshair at every point: with and without lines, unselected, selected, multi-selected', async ({ page }) => {
   const id = await seed(SEED);
@@ -84,9 +92,9 @@ test('a step\'s dots and a cache\'s dot: the crosshair wherever a line can start
   for (const k of ['s1', 's2'] as const) {
     const step = stNode(page, id[k]!);
     await clickEmptyBoard(page);
-    await expectCrosshairs(page, step, step.locator('.sn'), ['.react-flow__handle.source', '.react-flow__handle.target'], `${k} unselected`);
+    await expectCrosshairs(page, step, step.locator('.sn'), STEP_DOTS, `${k} unselected`);
     await pickStep(page, id[k]!);
-    await expectCrosshairs(page, step, step.locator('.sn'), ['.react-flow__handle.source', '.react-flow__handle.target'], `${k} selected`);
+    await expectCrosshairs(page, step, step.locator('.sn'), STEP_DOTS, `${k} selected`);
   }
   const cache = caNode(page, id.c1!);
   await clickEmptyBoard(page);
@@ -104,7 +112,7 @@ for (const zoom of [1, 0.5]) {
     }
     for (const k of ['s1', 's2'] as const) {
       const step = stNode(page, id[k]!);
-      await expectCrosshairs(page, step, step.locator('.sn'), ['.react-flow__handle.source', '.react-flow__handle.target'], `${k} near`, NEAR);
+      await expectCrosshairs(page, step, step.locator('.sn'), STEP_DOTS, `${k} near`, NEAR);
     }
     const cache = caNode(page, id.c1!);
     await expectCrosshairs(page, cache, cache.locator('.cache-nm'), ['.react-flow__handle'], 'cache near', NEAR);
@@ -115,7 +123,7 @@ test("[user, 2026-11-19] a triangle's dots grow on hover like a step's", async (
   const id = await seed(SEED);
   await openAt(page);
   const tri = wfNode(page, id.a!);
-  const tip = tri.locator('.react-flow__handle[data-handleid="tip"]');
+  const tip = tri.locator('.react-flow__handle[data-handleid="p0"]');
   await clickEmptyBoard(page);
   const before = (await tip.boundingBox())!.width;
   const b = (await tri.locator('.tri-shape').boundingBox())!;

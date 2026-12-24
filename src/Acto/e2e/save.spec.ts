@@ -38,7 +38,7 @@ test('Save writes everything the board holds, and a reload shows it back where i
   await pickStep(page, s1);
   await (await payloadOf(page, 'e2e-save-wf')).fill('{"maxDepth": 3}');
   await expect(saveButton(page)).toHaveClass(/primary/);
-  await expect(saveButton(page)).toContainText('Push ·');
+  await expect(saveButton(page)).toHaveAccessibleName(/^Push · \d+$/);
   const before = {
     wf: (await wfNode(page, wf).boundingBox())!, s1: (await stNode(page, s1).boundingBox())!, cache: (await caNode(page, cache).boundingBox())!,
   };

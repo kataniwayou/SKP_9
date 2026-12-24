@@ -38,7 +38,7 @@ test('a workflow\'s toolbar has Copy; copied alone it pastes like a step alone: 
   await expect(copy.locator('.unsaved-mark')).toHaveCount(1);
   const cid = await nodeId(copy);
   // picked alone, with its own toolbar; no entry arrow and no cache line
-  await expect(toolbar(page, 'workflow').getByRole('button')).toHaveText(['▶ Start', 'Copy', 'Delete']);
+  await expect(toolbar(page, 'workflow').getByRole('button')).toHaveText(['▶ Start', 'Copy', 'Delete', 'Remove']);
   await expect(entryEdge(page, cid, id.s!)).toHaveCount(0);
   await expect(cacheEdge(page, cid, id.c!)).toHaveCount(0);
   // not on top of the original
@@ -74,7 +74,7 @@ test('a cache\'s toolbar has Copy; the paste is a new cache with every field but
   await expect(allCaches(page)).toHaveCount(n0 + 1);
   const copy = page.locator('.react-flow__node-cache').filter({ hasText: 'e2e-cp-cache-2' });
   await expect(copy.locator('.unsaved-mark')).toHaveCount(1);
-  await expect(toolbar(page, 'cache').getByRole('button')).toHaveText(['Copy', 'Delete']);
+  await expect(toolbar(page, 'cache').getByRole('button')).toHaveText(['Copy', 'Delete', 'Remove']);
   // the original keeps its one workflow line; the copy is linked by none
   await expect(cacheEdge(page, id.w!, id.c!)).toHaveCount(1);
   await expect(cacheEdge(page, id.w!, await nodeId(copy))).toHaveCount(0);
@@ -121,7 +121,7 @@ test('the bar: Copy for any mix of triangles, steps and caches; pasted together,
   await clickEmptyBoard(page);
   await pickWorkflow(page, id.w!);
   await wfNode(page, wf).locator('.tri-nm').click({ modifiers: ['Control'] });
-  await expect(selbar(page).getByRole('button')).toHaveText(['▶ Start', '■ Stop', 'Copy', 'Delete']);
+  await expect(selbar(page).getByRole('button')).toHaveText(['▶ Start', '■ Stop', 'Copy', 'Delete', 'Remove']);
   // nothing was saved
   expect((await getJson<Row[]>('/workflows')).filter((w) => w.name.startsWith('e2e-cp-')).map((w) => w.name)).toEqual(['e2e-cp-wf']);
 });

@@ -34,7 +34,8 @@ test('an entry arrow keeps its own cron through Save and a reload', async ({ pag
 
   await page.reload();
   await waitLoaded(page);
-  await pickEdge(page, entryEdge(page, id.w!, id.b!));
+  // the pick outlives the reload (the saved view keeps it), and a click on a picked line would take it out (rule 1)
+  await expect(entryEdge(page, id.w!, id.b!).locator('g.entry-edge.sel')).toHaveCount(1);
   await tab(page, 'Link').click();
   await expect(field(page, 'Cron')).toHaveValue(CRON);
   await expect(entryEdge(page, id.w!, id.b!).locator('.entry-cron')).toHaveCount(0);

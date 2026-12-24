@@ -25,7 +25,7 @@ test('the toolbox drops a triangle, a cache and a step where they are dropped, e
   expect(Math.abs(b.x + b.width / 2 - wfAt.x)).toBeLessThan(3);
   expect(Math.abs(b.y + b.height / 2 - wfAt.y)).toBeLessThan(3);
   await expect(wfNode(page, wf).locator('.unsaved-mark')).toBeVisible();
-  await expect(toolbar(page, 'workflow').getByRole('button')).toHaveText(['▶ Start', 'Copy', 'Delete']);
+  await expect(toolbar(page, 'workflow').getByRole('button')).toHaveText(['▶ Start', 'Copy', 'Delete', 'Remove']);
   await expect(field(page, 'Name')).toHaveValue(/^untitled(-\d+)?$/);
   await expect(field(page, 'Version')).toHaveValue('1.0.0');
   // no cron of its own: scheduling is per entry arrow, and a new triangle has none yet
@@ -39,13 +39,13 @@ test('the toolbox drops a triangle, a cache and a step where they are dropped, e
   await expect(caNode(page, cache).locator('.cache-nm')).toHaveText(/^cache(-\d+)?$/);
   await expect(field(page, 'Version')).toHaveValue('1.0.0');
   await expect(caNode(page, cache).locator('.unsaved-mark')).toBeVisible();
-  await expect(toolbar(page, 'cache').getByRole('button')).toHaveText(['Copy', 'Delete']);
+  await expect(toolbar(page, 'cache').getByRole('button')).toHaveText(['Copy', 'Delete', 'Remove']);
   expect(await unsavedCount(page)).toBe(n0 + 2);
 
   const step = await dropTool(page, toolboxStep(page, PROC_A), 'step', await regionPoint(page, { x: 450, y: 120 }));
   await expect(stNode(page, step).locator('.sp2')).toHaveText(PROC_A);
   await expect(stNode(page, step).locator('.unsaved-mark')).toBeVisible();
-  await expect(toolbar(page, 'step').getByRole('button')).toHaveText(['Copy', 'Delete']);
+  await expect(toolbar(page, 'step').getByRole('button')).toHaveText(['Copy', 'Delete', 'Remove']);
   expect(await unsavedCount(page)).toBe(n0 + 3);
 
   // a second triangle takes the next free name: the lowest untitled-N that neither the stack's workflows nor the first triangle hold
@@ -58,7 +58,7 @@ test('the toolbox drops a triangle, a cache and a step where they are dropped, e
   expect(await unsavedCount(page)).toBe(n0 + 4);
 });
 
-test('a wire from a step\'s right handle, an entry arrow from the triangle\'s tip and a cache link from its back', async ({ page }) => {
+test('a wire from a step\'s right point, an entry arrow from the circle\'s 3 o\'clock point and a cache link from its 9 o\'clock point', async ({ page }) => {
   await openAt(page);
   const wf = await dropTool(page, workflowTool(page), 'workflow', await regionPoint(page, { x: 90, y: 130 }));
   const s1 = await dropTool(page, toolboxStep(page, PROC_A), 'step', await regionPoint(page, { x: 400, y: 130 }));
@@ -87,15 +87,12 @@ test('a wire from a step\'s right handle, an entry arrow from the triangle\'s ti
   await expect(cacheEdge(page, wf, cache)).toHaveCount(1);
   await expect(inspector(page)).toContainText(/Caches · 1\s*⛁\s*cache(-\d+)?/);
 
-  // a back handle onto a step, a tip onto a cache, a step's handle onto a cache or a triangle: no connection
-  await drawCacheLink(page, wfNode(page, wf), stNode(page, s2));
-  await drawEntry(page, wfNode(page, wf), caNode(page, cache));
+  // a step's point onto a cache or a circle: no connection (a circle point makes an entry arrow onto a step and a cache line
+  // onto a cache, whichever point it is [user, 2026-12-24], so a circle has no wrong drop left to try)
   await drawWire(page, stNode(page, s2), caNode(page, cache));
   await drawWire(page, stNode(page, s2), wfNode(page, wf));
   await expect(entryEdge(page, wf, s2)).toHaveCount(0);
-  await expect(cacheEdge(page, wf, s2)).toHaveCount(0);
   await expect(wireEdge(page, s2, cache)).toHaveCount(0);
-  await expect(page.locator(`.react-flow__edge[data-id="entry:${wf}:${cache}"]`)).toHaveCount(0);
 
   // three links, each an edit: unsaved count up by the rows they changed (the step with the wire, the triangle with arrow and line)
   const t = (await saveButton(page).getAttribute('aria-label'))!;

@@ -689,7 +689,7 @@ test('9 · a dragged card stays lifted: hovering on and off schema cards mid-dra
   await page.mouse.move(5, 5);
   const S2 = stNode(page, id.S2!);
   const s2 = await box(S2);
-  const from = { x: s2.x + s2.width / 2, y: s2.y + Math.min(14, s2.height / 2) };
+  const from = { x: s2.x + s2.width / 3, y: s2.y + Math.min(14, s2.height / 2) }; // off the top point's catch zone
   const cfg = await centreOf(scNode(page, id.CFG!));
   stop = await watchLift(page, `st:${id.S2}`);
   await wobbleAndCancel(page, from, cfg.x - from.x, cfg.y - from.y + 120);

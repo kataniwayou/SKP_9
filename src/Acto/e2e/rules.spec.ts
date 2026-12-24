@@ -217,15 +217,15 @@ test('Rule 1: "clicking a node\'s handle does nothing" — the step\'s out handl
   await pickWorkflow(page, id.a!);
   await pickStep(page, id.s!, true);
   const sel = [wf(id, 'a'), st(id, 's')];
-  await stNode(page, id.s!).locator('.react-flow__handle[data-handleid="out"]').click();
+  await stNode(page, id.s!).locator('.react-flow__handle[data-handleid="p0"]').click();
   await expectSelected(page, sel);
-  await wfNode(page, id.a!).locator('.react-flow__handle[data-handleid="tip"]').click();
+  await wfNode(page, id.a!).locator('.react-flow__handle[data-handleid="p0"]').click();
   await expectSelected(page, sel);
-  await wfNode(page, id.a!).locator('.react-flow__handle[data-handleid="back"]').click();
+  await wfNode(page, id.a!).locator('.react-flow__handle[data-handleid="p6"]').click();
   await expectSelected(page, sel);
   // unpicked nodes' handles pick nothing either
-  await stNode(page, id.t!).locator('.react-flow__handle[data-handleid="out"]').click();
-  await wfNode(page, id.b!).locator('.react-flow__handle[data-handleid="tip"]').click();
+  await stNode(page, id.t!).locator('.react-flow__handle[data-handleid="p0"]').click();
+  await wfNode(page, id.b!).locator('.react-flow__handle[data-handleid="p0"]').click();
   await expectSelected(page, sel);
   await showsStep(page, S, [A]);
   await page.keyboard.press('Escape');

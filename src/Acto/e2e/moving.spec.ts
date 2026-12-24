@@ -150,8 +150,11 @@ test('Save keeps where things were dragged: BaseAPI holds the new locations and 
   await save(page);
   const w = await getJson<Row>(`/workflows/${id.w}`);
   const s1 = await getJson<Row>(`/steps/${id.s1}`);
-  expect([w.boardX, w.boardY]).toEqual([now.w.x, now.w.y]);
-  expect([s1.boardX, s1.boardY]).toEqual([now.s1.x, now.s1.y]);
+  // flowPos reads the card's style, which Chrome writes to 6 significant digits; BaseAPI keeps the dragged location whole
+  const near = (got: unknown[], want: { x: number; y: number }) =>
+    expect(Math.max(Math.abs(Number(got[0]) - want.x), Math.abs(Number(got[1]) - want.y))).toBeLessThan(0.01);
+  near([w.boardX, w.boardY], now.w);
+  near([s1.boardX, s1.boardY], now.s1);
   travelled(now.w.y - was.w.y, 100);
   await page.reload();
   expect(await flowPos(wfNode(page, id.w!))).toEqual(now.w);

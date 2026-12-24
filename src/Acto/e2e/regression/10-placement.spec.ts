@@ -96,7 +96,7 @@ test('a drop slides clear by the gap; a drop that only comes near stays put', as
   // board's right edge React Flow auto-pans and the card keeps moving)
   const a = await box(A), b = await box(B);
   const want = { x: b.x - a.width - 8, y: b.y };
-  const grab = { x: a.x + a.width / 2, y: a.y + 14 };
+  const grab = { x: a.x + a.width / 3, y: a.y + 14 }; // off the top point's catch zone
   await page.mouse.move(grab.x, grab.y);
   await page.mouse.down();
   let ptr = { x: grab.x + (want.x - a.x), y: grab.y + (want.y - a.y) };

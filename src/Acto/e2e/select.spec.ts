@@ -199,15 +199,15 @@ test('a click on a selected step\'s out handle or a selected triangle\'s tip lea
 
   await pickStep(page, id.s1!);
   await expect(stNode(page, id.s1!).locator('.node')).toHaveClass(/\bsel\b/);
-  await stNode(page, id.s1!).locator('.react-flow__handle[data-handleid="out"]').click();
+  await stNode(page, id.s1!).locator('.react-flow__handle[data-handleid="p0"]').click();
   await expect(stNode(page, id.s1!).locator('.node')).toHaveClass(/\bsel\b/);
   await expect(tabLabels(page)).toHaveText(['Step', 'Processor']);
 
   await selectWorkflowAlone(page, id.wa!);
-  await wfNode(page, id.wa!).locator('.react-flow__handle[data-handleid="tip"]').click();
+  await wfNode(page, id.wa!).locator('.react-flow__handle[data-handleid="p0"]').click();
   await expect(wfNode(page, id.wa!).locator('.tri')).toHaveClass(/\bsel\b/);
   await expect(tabLabels(page)).toHaveText(['Workflow']);
-  await wfNode(page, id.wa!).locator('.react-flow__handle[data-handleid="back"]').click();
+  await wfNode(page, id.wa!).locator('.react-flow__handle[data-handleid="p6"]').click();
   await expect(wfNode(page, id.wa!).locator('.tri')).toHaveClass(/\bsel\b/);
 
   // nothing was connected by those clicks

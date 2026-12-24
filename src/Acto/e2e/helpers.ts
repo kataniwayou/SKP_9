@@ -507,7 +507,9 @@ export const topAt = (page: Page, x: number, y: number) => page.evaluate(([px, p
 export async function holdOver(page: Page, mover: Locator, target: Locator) {
   const m = (await mover.boundingBox())!;
   const t = (await target.boundingBox())!;
-  const grab = { x: m.x + m.width / 2, y: m.y + Math.min(14, m.height / 2) };
+  // a card a third of the way across: the middle of its top edge is its top point, whose catch zone reaches ~16 px in
+  const circle = ((await mover.getAttribute('data-id')) ?? '').startsWith('wf:') || ((await mover.getAttribute('class')) ?? '').includes('react-flow__node-workflow');
+  const grab = { x: m.x + m.width / (circle ? 2 : 3), y: m.y + Math.min(14, m.height / 2) };
   const to = { x: t.x + t.width / 2, y: t.y + t.height / 2 };
   await page.mouse.move(grab.x, grab.y);
   await page.mouse.down();
