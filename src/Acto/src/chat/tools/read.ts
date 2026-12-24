@@ -13,8 +13,12 @@ import type { ToolContext, ToolDef } from '../toolTypes';
 import { ghostName } from './design';
 import { cardsOf, drawnNow, schemasOn, shownRows } from './cards';
 import { done, fail, NO_ARGS } from './common';
+import { CLASSIC } from '../../board/points';
+import type { LinePoints } from '../../design/board';
 
 const json = (value: unknown, action: string) => done(true, JSON.stringify(value), action);
+/** A line's two connection points, the classic one standing in for an end that names none. */
+const pointsOf = (p: LinePoints | undefined, classic: Required<LinePoints>) => ({ fromPoint: p?.from ?? classic.from, toPoint: p?.to ?? classic.to });
 const KINDS: EntityKind[] = ['workflow', 'step', 'processor', 'schema', 'assignment', 'cache'];
 
 const healthOf = (live: LiveState, id: Id | null | undefined): string =>
@@ -106,16 +110,18 @@ const readBoard: ToolDef = {
       return {
         id: st.id, name: st.name, version: st.version, shown: drawn.steps.has(st.id),
         processor: st.processorId ? { id: st.processorId, name: p?.name ?? null, version: p?.version ?? null, health: healthOf(live, st.processorId) } : null,
-        description: st.description, entryCondition: conditionInfo(st.entryCondition).name, next: st.nextStepIds, at: st.at, rotation: st.rotation ?? 0,
+        description: st.description, entryCondition: conditionInfo(st.entryCondition).name, next: st.nextStepIds, at: st.at,
         // the bent wires (by the step each leads into): how far each one's middle is pulled; layout only
         bends: Object.fromEntries(st.nextStepIds.filter((to) => st.bends?.[to]).map((to) => [to, st.bends![to]!])),
+        // where each wire leaves (fromPoint) and enters (toPoint), a card side 0-3; the classic side when none is set
+        wires: st.nextStepIds.map((to) => ({ to, ...pointsOf(st.points?.[to], CLASSIC.wire) })),
       };
     });
-    const caches = Object.values(b.caches).map((c) => ({ id: c.id, name: c.name, version: c.version, shown: drawn.caches.has(c.id), description: c.description, root: c.root, item_count: c.itemCount, unsaved_items: { set: c.itemEdits.set, removed: c.itemEdits.removed }, at: c.at, rotation: c.rotation ?? 0 }));
+    const caches = Object.values(b.caches).map((c) => ({ id: c.id, name: c.name, version: c.version, shown: drawn.caches.has(c.id), description: c.description, root: c.root, item_count: c.itemCount, unsaved_items: { set: c.itemEdits.set, removed: c.itemEdits.removed }, at: c.at }));
     const workflows = Object.values(b.workflows).map((w) => ({
       id: w.id, name: w.name, version: w.version, shown: !hidden.has(w.id), description: w.description,
       status: runWord(ctx, w.id), unsaved: touched.has(w.id), saved: !!base.workflows[w.id], problems: ctx.store.problems(w.id),
-      entrySteps: w.entryStepIds.map((id) => ({ id, cron: w.entryCrons[id] ?? null })), steps: [...reachOf(b, w.id)], caches: w.cacheIds, at: w.at, rotation: w.rotation ?? 0,
+      entrySteps: w.entryStepIds.map((id) => ({ id, cron: w.entryCrons[id] ?? null, ...pointsOf(w.entryPoints?.[id], CLASSIC.entry) })), steps: [...reachOf(b, w.id)], caches: w.cacheIds, cacheLines: w.cacheIds.map((c) => ({ cache: c, ...pointsOf(w.cachePoints?.[c], CLASSIC.cache) })), at: w.at,
       cacheBends: Object.fromEntries(w.cacheIds.filter((c) => w.cacheBends?.[c]).map((c) => [c, w.cacheBends![c]!])),
       entryBends: Object.fromEntries(w.entryStepIds.filter((s) => w.entryBends?.[s]).map((s) => [s, w.entryBends![s]!])),
       payloads: assignmentsOf(b, w.id).map((a) => ({

@@ -2,8 +2,8 @@ import { CACHE_H, CACHE_W, STEP_H, STEP_W, WORKFLOW_H, WORKFLOW_W } from '../../
 import { pickKey, livePicks, deletePicks, deleteRefusal } from '../../board/picks';
 import { statusOf } from '../../live/liveState';
 import type { Pick } from '../../board/selection';
-import type { BoardState, ItemRef } from '../../design/board';
-import { addCache, addEntry, addStep, addWire, bendCacheLine, bendEntry, bendWire, linkCache, moveItems, removeEntries, rotateItems, removeWires, setCacheField, setEntryCron, unlinkCaches } from '../../design/edits';
+import type { BoardState, ItemRef, LinePoints } from '../../design/board';
+import { type LineRef, addCache, addEntry, addStep, addWire, bendCacheLine, bendEntry, bendWire, linkCache, moveItems, removeEntries, removeWires, setCacheField, setLinePoints, setEntryCron, unlinkCaches } from '../../design/edits';
 import { restoreGhosts, withTheirWires, type GhostItem } from '../../design/ghosts';
 import type { Rect } from '../../model/geometry';
 import type { Id } from '../../model/graph';
@@ -256,37 +256,70 @@ const bendEntryTool: ToolDef = {
   },
 };
 
-const rotateBlocks: ToolDef = {
-  name: 'rotate_blocks',
-  description: "Turn steps, caches or triangles, as the toolbar's Rotate does: a quarter turn clockwise each, or to the given rotation (0, 90, 180 or 270). What turns is where lines attach (a step's in and out, a triangle's tip and back, a cache's entry); words stay upright. Turning an item straightens the bent lines on it. Layout only: nothing a workflow runs changes. One undoable edit.",
+const setLinePointsTool: ToolDef = {
+  name: 'set_line_points',
+  description: "Choose where lines leave and enter, as dragging a line's end to another connection point does. A step or cache card has four points, one per side: 0 right, 1 bottom, 2 left, 3 top. A workflow triangle is a circle with twelve points: 0 at the right (3 o'clock), then every 30 degrees clockwise on screen (3 is bottom, 6 is left, 9 is top). Lines: kind 'wire' (from and to: step ids; fromPoint and toPoint are card sides 0-3), kind 'entry' (workflowId and stepId; fromPoint is a circle point 0-11, toPoint a card side 0-3) and kind 'cache' (workflowId and cacheId; fromPoint is a circle point 0-11, toPoint a card side 0-3). An end left out goes back to its natural side. Layout only: nothing a workflow runs changes. All the lines given are one undoable edit.",
   parameters: {
     type: 'object',
-    properties: { blocks: { type: 'array', items: { type: 'object', properties: { kind: { type: 'string', enum: ['step', 'cache', 'workflow'] }, id: { type: 'string' }, rotation: { type: 'number', enum: [0, 90, 180, 270], description: 'The turn to end at; leave out for one quarter turn clockwise.' } }, required: ['kind', 'id'], additionalProperties: false } } },
-    required: ['blocks'], additionalProperties: false,
+    properties: {
+      lines: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            kind: { type: 'string', enum: ['wire', 'entry', 'cache'] },
+            from: { type: 'string', description: 'wire: the step it leaves.' },
+            to: { type: 'string', description: 'wire: the step it runs into.' },
+            workflowId: { type: 'string', description: 'entry and cache: the workflow.' },
+            stepId: { type: 'string', description: 'entry: the entry step.' },
+            cacheId: { type: 'string', description: 'cache: the cache.' },
+            fromPoint: { type: 'integer', description: 'Where it leaves: a card side 0-3 (wire), or a circle point 0-11 (entry and cache). Leave out for the natural side.' },
+            toPoint: { type: 'integer', description: 'Where it enters: a card side 0-3. Leave out for the natural side.' },
+          },
+          required: ['kind'], additionalProperties: false,
+        },
+      },
+    },
+    required: ['lines'], additionalProperties: false,
   },
   async run(ctx, args) {
-    const list = Array.isArray(args.blocks) ? args.blocks : [];
-    const presses: { ref: ItemRef; n: number }[] = [];
+    const act = 'set line points';
+    const list = Array.isArray(args.lines) ? args.lines : [];
+    if (list.length === 0) return fail('no lines given', act);
     const b0 = ctx.store.state();
+    const edits: { line: LineRef; points: LinePoints; label: string }[] = [];
     for (const raw of list) {
       const r = (raw ?? {}) as Record<string, unknown>;
-      const kind = r.kind === 'step' || r.kind === 'cache' || r.kind === 'workflow' ? r.kind : null;
-      if (kind === null) return fail('each block needs a kind: step, cache or workflow', 'rotate blocks');
-      const t = onBoard(ctx, kind, text(r, 'id'), 'rotate blocks');
-      if ('out' in t) return t.out;
-      if (r.rotation !== undefined && r.rotation !== 0 && r.rotation !== 90 && r.rotation !== 180 && r.rotation !== 270) return fail('rotation must be 0, 90, 180 or 270', 'rotate blocks');
-      const row = kind === 'step' ? b0.steps[t.id] : kind === 'cache' ? b0.caches[t.id] : b0.workflows[t.id];
-      const now = row?.rotation ?? 0;
-      const n = r.rotation === undefined ? 1 : ((((r.rotation as number) - now) / 90) % 4 + 4) % 4;
-      if (n > 0) presses.push({ ref: { kind, id: t.id }, n });
+      let line: LineRef, label: string;
+      let fromMax = 3;
+      if (r.kind === 'wire') {
+        const from = text(r, 'from'), to = text(r, 'to');
+        if (!b0.steps[from]?.nextStepIds.includes(to)) return fail(`no wire ${from} > ${to} on the board`, act);
+        line = { kind: 'wire', from, to }; label = `the wire ${from} > ${to}`;
+      } else if (r.kind === 'entry') {
+        const wf = onBoard(ctx, 'workflow', text(r, 'workflowId'), act);
+        if ('out' in wf) return wf.out;
+        const step = text(r, 'stepId');
+        if (!b0.workflows[wf.id]!.entryStepIds.includes(step)) return fail(`${nameOf(ctx, wf.id)} does not start at ${step}`, act);
+        line = { kind: 'entry', wf: wf.id, step }; label = `${nameOf(ctx, wf.id)}'s entry arrow into ${step}`; fromMax = 11;
+      } else if (r.kind === 'cache') {
+        const wf = onBoard(ctx, 'workflow', text(r, 'workflowId'), act);
+        if ('out' in wf) return wf.out;
+        const cache = text(r, 'cacheId');
+        if (!b0.workflows[wf.id]!.cacheIds.includes(cache)) return fail(`${nameOf(ctx, wf.id)} does not use cache ${cache}`, act);
+        line = { kind: 'cache', wf: wf.id, cache }; label = `${nameOf(ctx, wf.id)}'s line to ${cache}`; fromMax = 11;
+      } else return fail('each line needs a kind: wire, entry or cache', act);
+      const points: LinePoints = {};
+      for (const [key, max] of [['fromPoint', fromMax], ['toPoint', 3]] as const) {
+        const v = r[key];
+        if (v === undefined) continue;
+        if (typeof v !== 'number' || !Number.isInteger(v) || v < 0 || v > max) return fail(`${key} must be a whole number from 0 to ${max} for ${label}`, act);
+        points[key === 'fromPoint' ? 'from' : 'to'] = v;
+      }
+      edits.push({ line, points, label });
     }
-    if (list.length === 0) return fail('no blocks given', 'rotate blocks');
-    if (presses.length === 0) return fail('every block is already at that rotation', 'rotate blocks');
-    return applyState(ctx, (b) => {
-      let out = b;
-      for (const p of presses) for (let i = 0; i < p.n; i++) out = rotateItems(out, [p.ref]);
-      return out;
-    }, 'rotate blocks', `turned ${plural(presses.length, 'block')}`);
+    return applyState(ctx, (b) => edits.reduce((out, e) => setLinePoints(out, e.line, e.points), b), act,
+      `set the points of ${edits.length === 1 ? edits[0].label : plural(edits.length, 'line')}`);
   },
 };
 
@@ -641,6 +674,6 @@ const setShownTool: ToolDef = {
 };
 
 export const DESIGN_TOOLS: ToolDef[] = [
-  addStepTool, addCacheTool, connect, disconnect, bendWireTool, rotateBlocks, bendEntryTool, setEntry, removeEntry, setEntryCronTool, linkCacheTool, unlinkCacheTool, bendCacheLineTool,
+  addStepTool, addCacheTool, connect, disconnect, bendWireTool, setLinePointsTool, bendEntryTool, setEntry, removeEntry, setEntryCronTool, linkCacheTool, unlinkCacheTool, bendCacheLineTool,
   moveBlocks, pickTool, copy, paste, deletePicked, undo, redo, restoreGhostsTool, removeGhostsTool, setShownTool,
 ];
