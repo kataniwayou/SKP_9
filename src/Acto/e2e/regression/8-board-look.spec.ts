@@ -70,8 +70,10 @@ test('health hearts: a live heart beats, a down one is cracked, an unknown one a
   expect(await style(unknown, 'color')).toBe(HEALTH.undetermined);
   // only the live heart beats, and it is the inner <g> that beats, never the <svg> root (a root transform gets a compositor
   // layer that flashed black behind the card at small zoom) [user, 2026-11-26]
-  expect(await style(live.locator('g.beat'), 'animationName')).toBe('heartbeat');
+  // on a step card the beating heart also beams, a glow round the heart alone, the badge still [user, 2026-12-24: "beam only the heart"]
+  expect(await style(live.locator('g.beat'), 'animationName')).toBe('heartbeat, heart-beam');
   expect(await style(live.locator('svg'), 'animationName')).toBe('none');
+  expect(await style(live.locator('xpath=ancestor::span[contains(@class,"heart-badge")]'), 'animationName'), 'the badge does not beam').toBe('none');
   expect(await style(down.locator('g.beat'), 'animationName')).toBe('none');
   expect(await style(unknown.locator('g.beat'), 'animationName')).toBe('none');
   // the crack and the question mark are cut out of the solid heart by a mask
@@ -99,7 +101,7 @@ test('health hearts: a live heart beats, a down one is cracked, an unknown one a
   expect(await style(live, 'color')).toBe(HEALTH.healthy);
   expect(await style(down, 'color')).toBe(HEALTH.unhealthy);
   expect(await style(unknown, 'color')).toBe(HEALTH.undetermined);
-  expect(await style(live.locator('g.beat'), 'animationName')).toBe('heartbeat');
+  expect(await style(live.locator('g.beat'), 'animationName')).toBe('heartbeat, heart-beam');
 });
 
 test('wires wear the target\'s condition colour with no letter; a wire into Never is faded with a hollow head', async ({ page }) => {

@@ -3,18 +3,18 @@ import { useInternalNode, useStore, type InternalNode, type ReactFlowState } fro
 import type { CardBox } from '../wirePath';
 import type { Point } from '../../model/geometry';
 import { CIRCLE_D, CIRCLE_X } from '../geometry';
-import { LINE_GAP, cardPoint, circleDir, circlePoint, sideDir } from '../points';
+import { CIRCLE_GAP, LINE_GAP, cardPoint, circleDir, circlePoint, sideDir } from '../points';
 import type { LineEnds } from '../toFlow';
 
 /** One end of a line: its spot on the board and the outward direction of the side or circle point it sits on. */
 export interface LineEnd { at: Point; dir: Point }
 
-/** An end's spot: LINE_GAP out from a card side's middle (its one point), or from a circle point. */
+/** An end's spot: LINE_GAP (0, on the edge) out from a card side's middle (its one point), or CIRCLE_GAP from a circle point. */
 export function endOn(n: InternalNode, side: number | undefined, circle: number | undefined): LineEnd {
   const pos = n.internals.positionAbsolute;
   if (circle !== undefined) {
     const c = circlePoint(CIRCLE_D, circle), dir = circleDir(circle);
-    return { at: { x: pos.x + CIRCLE_X + c.x + dir.x * LINE_GAP, y: pos.y + c.y + dir.y * LINE_GAP }, dir };
+    return { at: { x: pos.x + CIRCLE_X + c.x + dir.x * CIRCLE_GAP, y: pos.y + c.y + dir.y * CIRCLE_GAP }, dir };
   }
   const s = side ?? 0, dir = sideDir(s);
   const p = cardPoint(n.width ?? n.measured.width ?? 0, n.height ?? n.measured.height ?? 0, s);

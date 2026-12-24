@@ -43,7 +43,10 @@ async function cardTakesPressInside(edge: Locator, card: Locator): Promise<boole
       const q = vis.getPointAtLength(s), x = q.x * m.a + q.y * m.c + m.e, y = q.x * m.b + q.y * m.d + m.f;
       if (x < b.x + 4 || x > b.x + b.width - 4 || y < b.y + 4 || y > b.y + b.height - 4) continue;
       const top = document.elementFromPoint(x, y);
-      out.push(!!top && !el.contains(top) && !!top.closest('.react-flow__node'));
+      // a spot the board doesn't show (under the panels round it, or the minimap: a headed window can restore the view with the
+      // card partly under them) asks nothing of the line
+      if (!top || !top.closest('.react-flow') || top.closest('.react-flow__panel')) continue;
+      out.push(!el.contains(top) && !!top.closest('.react-flow__node'));
     }
     return out;
   }, box);
@@ -54,6 +57,7 @@ test.describe('45 · one graph, three workflows, lines above the cards', () => {
     test.setTimeout(test.info().timeout * 2);
     const P = 'e2e-shared45';
     await openAt(page);
+    const view0 = await page.evaluate(() => localStorage.getItem('acto.view'));
     const w1 = await newWorkflow(page, { x: 40, y: 60 }, `${P}-w1`);
     const w2 = await newWorkflow(page, { x: 40, y: 300 }, `${P}-w2`);
     const w3 = await newWorkflow(page, { x: 40, y: 540 }, `${P}-w3`);
@@ -141,6 +145,12 @@ test.describe('45 · one graph, three workflows, lines above the cards', () => {
     expect(wirePts(t3, t1), 'the loop back').toEqual(['3,1']);
 
     // reload: the same graph, nothing to push, lines still above the cards
+    // the view the graph was built in, so s2 is on screen after the reload (a slowed headed run can leave it panned under the
+    // panels round the board)
+    await page.addInitScript((v) => {
+      try { if (v && sessionStorage.getItem('e2e.view45') === '1') { localStorage.setItem('acto.view', v); sessionStorage.removeItem('e2e.view45'); } } catch { /* no storage */ }
+    }, view0);
+    await page.evaluate(() => sessionStorage.setItem('e2e.view45', '1'));
     await page.reload();
     await expect(wireEdge(page, t2, t2)).toHaveCount(1);
     expect(await unsavedCount(page)).toBe(0);
@@ -148,7 +158,9 @@ test.describe('45 · one graph, three workflows, lines above the cards', () => {
       await expect(e).toHaveCount(1);
       expect(await layerZ(e)).toBe('4000');
     }
-    expect((await cardTakesPressInside(wireEdge(page, t2, t2), stNode(page, t2))).every(Boolean)).toBe(true);
+    const again = await cardTakesPressInside(wireEdge(page, t2, t2), stNode(page, t2));
+    expect(again.length, 'the loop still runs inside s2’s box where the board shows it').toBeGreaterThan(0);
+    expect(again.every(Boolean)).toBe(true);
     await page.screenshot({ path: info.outputPath('2-reloaded.png') });
   });
 });

@@ -1,16 +1,17 @@
 import { Handle, NodeToolbar, Position, type NodeProps } from '@xyflow/react';
 import type { LiveStatus } from '../../api/liveStatus';
 import { CIRCLE_D, CIRCLE_X } from '../geometry';
-import { LINE_GAP, circlePoint, circlePosition, handleId } from '../points';
+import { CIRCLE_GAP, circlePoint, circlePosition, handleId } from '../points';
 import { ItemToolbar, useHasToolbar } from '../ItemToolbar';
 import type { Pick } from '../selection';
 import type { PickInfo } from '../toFlow';
 import { PickBadge } from './PickBadge';
 import { UnsavedMark } from './UnsavedMark';
 
-const HANDLE = 10;
-/** How far inside the circle's edge a point's mark sits. */
-const MARK_IN = 12;
+/** A point's size, as on a card (board.css): 5 px [user, 2026-12-24: "the circles are very big, make them much smaller"]. */
+const HANDLE = 5;
+/** How far inside the circle's edge a point's mark's middle sits: right beside its point [user, 2026-12-24]. */
+const MARK_IN = 8;
 const TONE: Record<LiveStatus, 'on' | 'off' | 'wait'> = { running: 'on', stopped: 'off', checking: 'wait', unknown: 'wait' };
 const LABEL: Record<LiveStatus, string> = { running: '● running', stopped: '■ stopped', checking: 'checking…', unknown: 'checking…' };
 const R = CIRCLE_D / 2;
@@ -49,12 +50,12 @@ export function CircleNode({ data, selected }: NodeProps) {
           ? <path className="tri-play" d={`M${R - 4} ${R - 8} l12 8 l-12 8z`} />
           : <rect className="tri-stop" x={R - 6} y={R - 6} width={12} height={12} rx={2} />}
       </svg>
-      {/* twelve points round the circle, each LINE_GAP out from the edge, where its lines end */}
+      {/* twelve points round the circle, touching its ring (CIRCLE_GAP), where its lines end */}
       {Array.from({ length: 12 }, (_, i) => {
-        const at = circlePoint(CIRCLE_D + 2 * LINE_GAP, i);
+        const at = circlePoint(CIRCLE_D + 2 * CIRCLE_GAP, i);
         return (
           <Handle key={i} id={handleId(i)} type="source" position={circlePosition(i)} className={`port${used.includes(i) ? ' used' : ''}`}
-            style={{ left: CIRCLE_X + at.x - LINE_GAP - HANDLE / 2, top: at.y - LINE_GAP - HANDLE / 2, right: 'auto', bottom: 'auto', transform: 'none' }} />
+            style={{ left: CIRCLE_X + at.x - CIRCLE_GAP - HANDLE / 2, top: at.y - CIRCLE_GAP - HANDLE / 2, right: 'auto', bottom: 'auto', transform: 'none' }} />
         );
       })}
       {/* an entry arrow's point: a chevron just inside the circle, pointing out [user, 2026-12-24]; a cache line's point has none */}

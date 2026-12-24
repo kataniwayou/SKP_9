@@ -14,10 +14,16 @@ export const CLASSIC: { wire: Required<LinePoints>; entry: Required<LinePoints>;
 };
 
 /**
- * Board px a point sits out from its card's side or circle's edge [user, 2026-12-24: "the wires don't touch the cards", gap 8 px]:
- * a line ends there, clear of the card. The handles are drawn there too (board.css, CircleNode).
+ * Board px a point sits out from its card's side or circle's edge: 0, a point touches its card and a line runs right up to it
+ * [user, 2026-12-24, mock https://claude.ai/artifact/3QFfMBo3v5KTQHtAToC3TG: "to touch the cards, like it was before"; was 8].
+ * The handles are drawn there too (board.css, CircleNode).
  */
-export const LINE_GAP = 8;
+export const LINE_GAP = 0;
+/**
+ * The same for a workflow circle: -2, so a point touches the circle as drawn. Its ring is inset in the node's CIRCLE_D box (the
+ * body at r - 4 with a 2.2 px stroke reaches r - 2.9; a running ring spans r - 3 .. r), so a point at r - 2 sits on both.
+ */
+export const CIRCLE_GAP = -2;
 
 /** The outward unit vector of a card side (screen axes: y grows down). */
 export function sideDir(side: number): Point {

@@ -72,15 +72,16 @@
 .board .react-flow__handle.port.used { opacity: 1; }
 .board .react-flow__node:hover .react-flow__handle.port, .board.drawing .react-flow__handle.port { opacity: .8; }
 .board .react-flow__handle.port:hover, .board .react-flow__handle.port.used:hover { opacity: 1; }
-/* a step point's role [user, 2026-12-24]: a chevron just inside the card, out of an output point, into an input point; the
-   circle's entry-arrow points point out. The halo keeps it clear over the card's text. A cache shows none. */
+/* a step point's role [user, 2026-12-24]: a chevron on the card right beside its point (2 px inside the frame [user, 2026-12-24,
+   mock https://claude.ai/artifact/3QFfMBo3v5KTQHtAToC3TG]), out of an output point, into an input point; the circle's
+   entry-arrow points point out. The halo keeps it clear over the card's text. A cache shows none. */
 .pt-mark { position: absolute; pointer-events: none; overflow: visible; z-index: 2; }
 .pt-mark path { fill: none; stroke: var(--b-mark); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .pt-mark path.pt-halo { stroke: var(--b-node); stroke-width: 5; }
-.pt-mark.s0 { right: 5px; top: calc(50% - 5px); }
-.pt-mark.s1 { bottom: 5px; left: calc(50% - 5px); }
-.pt-mark.s2 { left: 5px; top: calc(50% - 5px); }
-.pt-mark.s3 { top: 5px; left: calc(50% - 5px); }
+.pt-mark.s0 { right: 2px; top: calc(50% - 5px); }
+.pt-mark.s1 { bottom: 2px; left: calc(50% - 5px); }
+.pt-mark.s2 { left: 2px; top: calc(50% - 5px); }
+.pt-mark.s3 { top: 2px; left: calc(50% - 5px); }
 .pt-mark.s0.out, .pt-mark.s2.in { transform: rotate(0deg); }
 .pt-mark.s1.out, .pt-mark.s3.in { transform: rotate(90deg); }
 .pt-mark.s2.out, .pt-mark.s0.in { transform: rotate(180deg); }
@@ -249,6 +250,12 @@
 /* every dot's catch zone [user, 2026-11-19]: a 24 px invisible circle around the 10 px dot (scaled with the board), so the
    crosshair shows and a drag starts as soon as the pointer is near the dot; a pseudo-element is hit-tested as its handle */
 .board .react-flow__handle::after { content: ''; position: absolute; left: 50%; top: 50%; width: 24px; height: 24px; transform: translate(-50%, -50%); border-radius: 50%; }
+/* a card's point sits on its edge [user, 2026-12-24]: its catch zone leans 5 px out, off the card, so it reaches only ~7 px in
+   (~9 px while the card is hovered and the point grows) and a press on the header near the top still drags the card */
+.board .node .react-flow__handle.port.react-flow__handle-right::after, .board .cache-chip .react-flow__handle.port.react-flow__handle-right::after { transform: translate(calc(-50% + 5px), -50%); }
+.board .node .react-flow__handle.port.react-flow__handle-left::after, .board .cache-chip .react-flow__handle.port.react-flow__handle-left::after { transform: translate(calc(-50% - 5px), -50%); }
+.board .node .react-flow__handle.port.react-flow__handle-top::after, .board .cache-chip .react-flow__handle.port.react-flow__handle-top::after { transform: translate(-50%, calc(-50% - 5px)); }
+.board .node .react-flow__handle.port.react-flow__handle-bottom::after, .board .cache-chip .react-flow__handle.port.react-flow__handle-bottom::after { transform: translate(-50%, calc(-50% + 5px)); }
 
 /* why an entry arrow never fires, on the paper beside its middle (a firing arrow shows no cron [user, 2026-11-30]) */
 .entry-cron { font: 600 10px var(--mono); fill: var(--on-paper-2); paint-order: stroke; stroke: var(--b-node); stroke-width: 3px; pointer-events: none; }
@@ -347,7 +354,7 @@
    Step and cache cards: a 2 px gradient frame (Acto's pink -> violet -> blue) with a soft two-sided glow; picked, the frame stays
    still and the card wears a picked line's neutral halo, a 2 px band and a soft 5 px one [user, 2026-12-24: "halo like the
    selected wire", mock artboard Halo; the turning frame was not liked]; a running workflow reaching a step turns its frame and glow green. The step's heart (its processor's health) sits
-   in a round badge outside the upper-right corner and beams with each beat while live. Points sit LINE_GAP (8 px) out from the
+   in a round badge outside the upper-right corner; the heart beams with each beat while live. Points sit LINE_GAP out from the
    side, where lines end, so no line touches a card. Borders are inside the box (border-box), so the card is the node's size. */
 @property --tf-ang { syntax: '<angle>'; inherits: false; initial-value: -160deg; }
 @keyframes tf-spin { from { --tf-ang: -160deg; } to { --tf-ang: 200deg; } }
@@ -367,14 +374,16 @@
 /* a ghost keeps its own look: plain card, dashed outline, no glow, no turning */
 .node.ghost, .react-flow__node.ghost .node, .cache-chip.ghost, .react-flow__node.ghost .cache-chip { background: var(--b-node); animation: none; }
 .node.ghost:not(.sel):hover, .react-flow__node.ghost .node:not(.sel):hover, .cache-chip.ghost:not(.sel):hover { box-shadow: none; }
-/* points: LINE_GAP out from the side (the 2 px border is inside the box: 8 + 2) */
-.node .react-flow__handle.port.react-flow__handle-right, .cache-chip .react-flow__handle.port.react-flow__handle-right { right: -10px; }
-.node .react-flow__handle.port.react-flow__handle-left, .cache-chip .react-flow__handle.port.react-flow__handle-left { left: -10px; }
-.node .react-flow__handle.port.react-flow__handle-top, .cache-chip .react-flow__handle.port.react-flow__handle-top { top: -10px; }
-.node .react-flow__handle.port.react-flow__handle-bottom, .cache-chip .react-flow__handle.port.react-flow__handle-bottom { bottom: -10px; }
+/* points: centred on the card's outer edge, touching it (LINE_GAP 0; the 2 px border is inside the box)
+   [user, 2026-12-24, mock https://claude.ai/artifact/3QFfMBo3v5KTQHtAToC3TG: "to touch the cards, like it was before"] */
+.node .react-flow__handle.port.react-flow__handle-right, .cache-chip .react-flow__handle.port.react-flow__handle-right { right: -2px; }
+.node .react-flow__handle.port.react-flow__handle-left, .cache-chip .react-flow__handle.port.react-flow__handle-left { left: -2px; }
+.node .react-flow__handle.port.react-flow__handle-top, .cache-chip .react-flow__handle.port.react-flow__handle-top { top: -2px; }
+.node .react-flow__handle.port.react-flow__handle-bottom, .cache-chip .react-flow__handle.port.react-flow__handle-bottom { bottom: -2px; }
 /* a point is Turbo Flow's edge circle [user, 2026-12-24: "the contact point is black fill circle and it should be as turbo-flow"]:
-   a small hollow ring in the frame's blue on the paper, never a filled dot; the accent while its card is hovered */
-.node .react-flow__handle.port, .cache-chip .react-flow__handle.port, .tri .react-flow__handle.port { background: var(--paper); border: 1.5px solid var(--tf-point); }
+   a tiny hollow ring in the frame's blue on the paper, 5 px [user, 2026-12-24: "the circles are very big, make them much smaller"],
+   never a filled dot; the accent while its card is hovered. Its 24 px grab area (::after) stays. */
+.node .react-flow__handle.port, .cache-chip .react-flow__handle.port, .tri .react-flow__handle.port { width: 5px; height: 5px; background: var(--paper); border: 1.2px solid var(--tf-point); }
 .node:hover .react-flow__handle.port, .cache-chip:hover .react-flow__handle.port, .tri:hover .react-flow__handle.port { border-color: var(--accent); }
 /* the heart badge: centred on the outer upper-right corner (2 px border inside the box: 13 + 2) */
 .heart-badge { position: absolute; right: -15px; top: -15px; width: 26px; height: 26px; box-sizing: border-box; padding: 2px; border-radius: 50%; z-index: 3;
@@ -382,11 +391,15 @@
 .node.running .heart-badge { background: linear-gradient(135deg, var(--tf-run-1), var(--tf-run-3)); }
 .heart-in { display: grid; place-items: center; width: 100%; height: 100%; border-radius: 50%; background: var(--b-node); }
 .heart-badge .health-dot { display: block; width: 13px; height: 13px; }
-/* the beam: a green glow round the badge on each of the heart's two beats (the same 1.4 s rhythm as app.css's heartbeat) */
-.heart-badge:has(.health-dot[data-health="healthy"]) { animation: heart-beam 1.4s ease-in-out infinite; }
+/* the beam: a green glow round the heart itself on each of its two beats (the same 1.4 s rhythm as app.css's heartbeat); the
+   badge stays still [user, 2026-12-24: "beam only the heart"] */
+.heart-badge .health-dot svg { overflow: visible; }
+/* on the inner <g> that beats, never the <svg> root (a root animation got a compositor layer that flashed black, 2026-11-26) */
+.heart-badge .health-dot[data-health="healthy"] .beat { animation: heartbeat 1.4s ease-in-out infinite, heart-beam 1.4s ease-in-out infinite; }
 @keyframes heart-beam {
-  0%, 40%, 100% { box-shadow: var(--beam-0); } 12% { box-shadow: var(--beam-1); } 24% { box-shadow: var(--beam-2); } 32% { box-shadow: var(--beam-3); }
+  0%, 40%, 100% { filter: drop-shadow(var(--beam-0)); } 12% { filter: drop-shadow(var(--beam-1)); }
+  24% { filter: drop-shadow(var(--beam-2)); } 32% { filter: drop-shadow(var(--beam-3)); }
 }
 /* the badge holds the corner, so a multi-pick number moves to the upper-left */
 .node .pick-no { left: -12px; right: auto; top: -12px; }
-@media (prefers-reduced-motion: reduce) { .heart-badge:has(.health-dot[data-health="healthy"]) { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .heart-badge .health-dot[data-health="healthy"] .beat { animation: none; } }
