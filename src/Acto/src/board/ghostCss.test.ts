@@ -69,15 +69,15 @@ describe('one hover glow and one selected look on every line kind [user, 2026-12
     const hover = rules.filter((r) => r.sels.some((s) => s.startsWith(`${k}.on:hover`) && s.endsWith(line)));
     for (const h of hover) expect(hovered.i).toBeGreaterThan(h.i);
   });
-  it('a picked line, any kind, ghost or not, wears the neutral halo under it: two soft ink bands, at least 14 and 8 screen px', () => {
+  it('a picked line, any kind, ghost or not, wears the neutral halo under it: two thin soft ink bands, at least 10 and 6 screen px [user, 2026-12-24: more thin and gentle]', () => {
     const hidden = find('.line-halo');
     expect(hidden.body).toContain('stroke: transparent');
     expect(hidden.body).toContain('pointer-events: none');
     const outer = find('.sel .line-halo.outer'), inner = find('.sel .line-halo.inner');
     expect(outer.body).toContain('stroke: var(--sel-halo-soft)');
-    expect(outer.body).toContain('max(14px, calc(14px / var(--zoom, 1)))');
+    expect(outer.body).toContain('max(10px, calc(10px / var(--zoom, 1)))');
     expect(inner.body).toContain('stroke: var(--sel-halo-strong)');
-    expect(inner.body).toContain('max(8px, calc(8px / var(--zoom, 1)))');
+    expect(inner.body).toContain('max(6px, calc(6px / var(--zoom, 1)))');
   });
 });
 

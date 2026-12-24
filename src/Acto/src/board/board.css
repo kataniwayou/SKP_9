@@ -319,11 +319,11 @@
 .link-wire.sel .wire, .link-wire.sel:hover .wire, .link-wire.ghost.sel .wire { stroke-width: 3.6; }
 .entry-edge.sel .entry-line, .entry-edge.sel:hover .entry-line, .entry-edge.ghost.sel .entry-line { stroke-width: 3.6; }
 .cache-edge.sel .cache-line, .cache-edge.sel:hover .cache-line, .cache-edge.ghost.sel .cache-line { stroke-width: 3.6; }
-/* the halo: two soft bands in the board's ink (no hue, so no condition colour), drawn only while picked; at least 14 and
-   8 SCREEN px, so a picked line is easy to find zoomed out, where the line itself is under a pixel */
+/* the halo: two soft bands in the board's ink (no hue, so no condition colour), drawn only while picked; thin and gentle
+   [user, 2026-12-24], at least 10 and 6 SCREEN px, so a picked line is easy to find zoomed out, where the line itself is under a pixel */
 .line-halo { fill: none; stroke: transparent; stroke-linecap: round; pointer-events: none; }
-.sel .line-halo.outer { stroke: var(--sel-halo-soft); stroke-width: max(14px, calc(14px / var(--zoom, 1))); }
-.sel .line-halo.inner { stroke: var(--sel-halo-strong); stroke-width: max(8px, calc(8px / var(--zoom, 1))); }
+.sel .line-halo.outer { stroke: var(--sel-halo-soft); stroke-width: max(10px, calc(10px / var(--zoom, 1))); }
+.sel .line-halo.inner { stroke: var(--sel-halo-strong); stroke-width: max(6px, calc(6px / var(--zoom, 1))); }
 /* an input point cannot start a line, so React Flow leaves it no pointer events at rest: give them back, so a press on it
    says why (the board's refusal) instead of falling through and dragging the card */
 .board .react-flow__handle.port.input { pointer-events: all; cursor: not-allowed; }
