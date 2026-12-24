@@ -84,6 +84,21 @@ describe('graph edit tools', () => {
     store.undo();
     expect(store.state().workflows.daily!.entryPoints).toBeUndefined();
     expect(store.state().steps.fetch!.points).toBeUndefined();
+  });
+
+  it('set_line_points keeps an end left out and resets an end given as null', async () => {
+    const { ctx, store } = setup();
+    await call(ctx, 'set_line_points', { lines: [{ kind: 'wire', from: 'fetch', to: 'expand', fromPoint: 1 }] });
+    expect(done(await call(ctx, 'set_line_points', { lines: [{ kind: 'wire', from: 'fetch', to: 'expand', toPoint: 3 }] })).ok).toBe(true);
+    expect(store.state().steps.fetch!.points).toEqual({ expand: { from: 1, to: 3 } });
+    expect(done(await call(ctx, 'set_line_points', { lines: [{ kind: 'wire', from: 'fetch', to: 'expand', toPoint: null }] })).ok).toBe(true);
+    expect(store.state().steps.fetch!.points).toEqual({ expand: { from: 1 } });
+    const read = JSON.parse(done(await call(ctx, 'read_board')).result) as { steps: { id: string; wires: unknown[] }[] };
+    expect(read.steps.find((x) => x.id === 'fetch')!.wires).toEqual([{ to: 'expand', fromPoint: 1, toPoint: 2 }]);
+    const r = done(await call(ctx, 'set_line_points', { lines: [{ kind: 'entry', workflowId: 'daily', stepId: 'fetch', fromPoint: 12 }] }));
+    expect(r.ok).toBe(false);
+    expect(r.result).toContain('workflow point 0–11');
+    expect(done(await call(ctx, 'set_line_points', { lines: [{ kind: 'wire', from: 'fetch', to: 'expand', toPoint: 4 }] })).result).toContain('card side 0–3');
     expect(done(await call(ctx, 'set_line_points', { lines: [{ kind: 'entry', workflowId: 'daily', stepId: 'fetch', fromPoint: 12 }] })).ok).toBe(false);
     expect(done(await call(ctx, 'set_line_points', { lines: [{ kind: 'wire', from: 'fetch', to: 'expand', fromPoint: 4 }] })).ok).toBe(false);
     expect(done(await call(ctx, 'set_line_points', { lines: [{ kind: 'wire', from: 'fetch', to: 'ghost', fromPoint: 1 }] })).ok).toBe(false);

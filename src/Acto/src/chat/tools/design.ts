@@ -256,9 +256,18 @@ const bendEntryTool: ToolDef = {
   },
 };
 
+/** The line's current points with the patch laid over them: an end left out stays, null clears it. */
+function mergedPoints(b: BoardState, line: LineRef, patch: { from?: number | null; to?: number | null }): LinePoints {
+  const map = line.kind === 'wire' ? b.steps[line.from]?.points : line.kind === 'entry' ? b.workflows[line.wf]?.entryPoints : b.workflows[line.wf]?.cachePoints;
+  const key = line.kind === 'wire' ? line.to : line.kind === 'entry' ? line.step : line.cache;
+  const now = map?.[key] ?? {};
+  const pick = (end: 'from' | 'to') => (patch[end] === undefined ? now[end] : patch[end] ?? undefined);
+  return { from: pick('from'), to: pick('to') };
+}
+
 const setLinePointsTool: ToolDef = {
   name: 'set_line_points',
-  description: "Choose where lines leave and enter, as dragging a line's end to another connection point does. A step or cache card has four points, one per side: 0 right, 1 bottom, 2 left, 3 top. A workflow triangle is a circle with twelve points: 0 at the right (3 o'clock), then every 30 degrees clockwise on screen (3 is bottom, 6 is left, 9 is top). Lines: kind 'wire' (from and to: step ids; fromPoint and toPoint are card sides 0-3), kind 'entry' (workflowId and stepId; fromPoint is a circle point 0-11, toPoint a card side 0-3) and kind 'cache' (workflowId and cacheId; fromPoint is a circle point 0-11, toPoint a card side 0-3). An end left out goes back to its natural side. Layout only: nothing a workflow runs changes. All the lines given are one undoable edit.",
+  description: "Choose where lines leave and enter, as dragging a line's end to another connection point does. A step or cache card has four points, one per side: 0 right, 1 bottom, 2 left, 3 top. A workflow triangle is a circle with twelve points: 0 at the right (3 o'clock), then every 30 degrees clockwise on screen (3 is bottom, 6 is left, 9 is top). Lines: kind 'wire' (from and to: step ids; fromPoint and toPoint are card sides 0-3), kind 'entry' (workflowId and stepId; fromPoint is a circle point 0-11, toPoint a card side 0-3) and kind 'cache' (workflowId and cacheId; fromPoint is a circle point 0-11, toPoint a card side 0-3). An end left out keeps its current point; null puts that end back on its classic side. Layout only: nothing a workflow runs changes. All the lines given are one undoable edit.",
   parameters: {
     type: 'object',
     properties: {
@@ -273,8 +282,8 @@ const setLinePointsTool: ToolDef = {
             workflowId: { type: 'string', description: 'entry and cache: the workflow.' },
             stepId: { type: 'string', description: 'entry: the entry step.' },
             cacheId: { type: 'string', description: 'cache: the cache.' },
-            fromPoint: { type: 'integer', description: 'Where it leaves: a card side 0-3 (wire), or a circle point 0-11 (entry and cache). Leave out for the natural side.' },
-            toPoint: { type: 'integer', description: 'Where it enters: a card side 0-3. Leave out for the natural side.' },
+            fromPoint: { type: ['integer', 'null'], description: 'Where it leaves: a card side 0-3 (wire), or a circle point 0-11 (entry and cache). Leave out to keep it; null for the classic side.' },
+            toPoint: { type: ['integer', 'null'], description: 'Where it enters: a card side 0-3. Leave out to keep it; null for the classic side.' },
           },
           required: ['kind'], additionalProperties: false,
         },
@@ -287,11 +296,11 @@ const setLinePointsTool: ToolDef = {
     const list = Array.isArray(args.lines) ? args.lines : [];
     if (list.length === 0) return fail('no lines given', act);
     const b0 = ctx.store.state();
-    const edits: { line: LineRef; points: LinePoints; label: string }[] = [];
+    const edits: { line: LineRef; patch: { from?: number | null; to?: number | null }; label: string }[] = [];
     for (const raw of list) {
       const r = (raw ?? {}) as Record<string, unknown>;
       let line: LineRef, label: string;
-      let fromMax = 3;
+      let fromMax = 3, fromWhat = 'card side 0–3';
       if (r.kind === 'wire') {
         const from = text(r, 'from'), to = text(r, 'to');
         if (!b0.steps[from]?.nextStepIds.includes(to)) return fail(`no wire ${from} > ${to} on the board`, act);
@@ -301,24 +310,24 @@ const setLinePointsTool: ToolDef = {
         if ('out' in wf) return wf.out;
         const step = text(r, 'stepId');
         if (!b0.workflows[wf.id]!.entryStepIds.includes(step)) return fail(`${nameOf(ctx, wf.id)} does not start at ${step}`, act);
-        line = { kind: 'entry', wf: wf.id, step }; label = `${nameOf(ctx, wf.id)}'s entry arrow into ${step}`; fromMax = 11;
+        line = { kind: 'entry', wf: wf.id, step }; label = `${nameOf(ctx, wf.id)}'s entry arrow into ${step}`; fromMax = 11; fromWhat = 'workflow point 0–11';
       } else if (r.kind === 'cache') {
         const wf = onBoard(ctx, 'workflow', text(r, 'workflowId'), act);
         if ('out' in wf) return wf.out;
         const cache = text(r, 'cacheId');
         if (!b0.workflows[wf.id]!.cacheIds.includes(cache)) return fail(`${nameOf(ctx, wf.id)} does not use cache ${cache}`, act);
-        line = { kind: 'cache', wf: wf.id, cache }; label = `${nameOf(ctx, wf.id)}'s line to ${cache}`; fromMax = 11;
+        line = { kind: 'cache', wf: wf.id, cache }; label = `${nameOf(ctx, wf.id)}'s line to ${cache}`; fromMax = 11; fromWhat = 'workflow point 0–11';
       } else return fail('each line needs a kind: wire, entry or cache', act);
-      const points: LinePoints = {};
-      for (const [key, max] of [['fromPoint', fromMax], ['toPoint', 3]] as const) {
+      const patch: { from?: number | null; to?: number | null } = {};
+      for (const [key, max, what] of [['fromPoint', fromMax, fromWhat], ['toPoint', 3, 'card side 0–3']] as const) {
         const v = r[key];
         if (v === undefined) continue;
-        if (typeof v !== 'number' || !Number.isInteger(v) || v < 0 || v > max) return fail(`${key} must be a whole number from 0 to ${max} for ${label}`, act);
-        points[key === 'fromPoint' ? 'from' : 'to'] = v;
+        if (v !== null && (typeof v !== 'number' || !Number.isInteger(v) || v < 0 || v > max)) return fail(`${key} must be a ${what} (or null for the classic side) for ${label}`, act);
+        patch[key === 'fromPoint' ? 'from' : 'to'] = v;
       }
-      edits.push({ line, points, label });
+      edits.push({ line, patch, label });
     }
-    return applyState(ctx, (b) => edits.reduce((out, e) => setLinePoints(out, e.line, e.points), b), act,
+    return applyState(ctx, (b) => edits.reduce((out, e) => setLinePoints(out, e.line, mergedPoints(out, e.line, e.patch)), b), act,
       `set the points of ${edits.length === 1 ? edits[0].label : plural(edits.length, 'line')}`);
   },
 };
