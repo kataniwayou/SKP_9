@@ -17,8 +17,9 @@ export function processorColour(name: string): string {
 }
 
 /**
- * A step, React Flow UI's BaseNode look: a header row (processor square, processor name, entry-condition pill, health dot)
- * over a border, the step's name as the body. Key chips of the selected workflows hang under the card; a running
+ * A step, React Flow UI's BaseNode look in React Flow's Turbo Flow frame [user, 2026-12-24]: a gradient frame with a soft glow,
+ * a header row (processor square, processor name, entry-condition pill) over a border, the step's name as the body, and the
+ * processor's heart in a badge outside the upper-right corner. Key chips of the selected workflows hang under the card; a running
  * workflow reaching it draws the green ring.
  */
 export function StepCard({ data, selected }: NodeProps) {
@@ -47,8 +48,9 @@ export function StepCard({ data, selected }: NodeProps) {
         <span className="ico" style={{ background: processorColour(processor ?? '') }}>{(processor ?? '?').charAt(0).toUpperCase()}</span>
         <span className="sp2">{processor ?? 'no processor'}</span>
         <span className="cond-pill" style={{ background: cond.colour }} title={cond.name}>{cond.letter}</span>
-        {!ghost && <HealthDot processorId={processorId} />}
       </div>
+      {/* the card's heart, its processor's health, in a round badge outside the upper-right corner [user, 2026-12-24, Turbo Flow look] */}
+      {!ghost && <span className="heart-badge"><span className="heart-in"><HealthDot processorId={processorId} /></span></span>}
       <div className="bn-body"><span className="sn">{name}</span></div>
       {ghost && <span className="ghost-tag">deleted · ghost</span>}
       {chips.length > 0 && (

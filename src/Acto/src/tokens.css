@@ -51,6 +51,15 @@
   /* the Metrics tab's number colours, the same in both themes */
   --chip-green: #15803D; --chip-red: #DC2626; --chip-grey: #8A90A3;
   --never: #DB2777; /* the Never entry condition's pink, as wires.ts draws its pill and wires: a constant, both themes */
+  /* the board cards' Turbo Flow frame [user, 2026-12-24]: Acto's pink -> violet -> blue, running in Acto's greens; both themes, as the board */
+  --tf-1: #FF0072; --tf-2: #7C3AED; --tf-3: #2563EB; --tf-run-1: #15803D; --tf-run-2: #22C55E; --tf-run-3: #86EFAC;
+  --sh-tf: 10px 0 18px -8px rgba(37, 99, 235, .28), -10px 0 18px -8px rgba(255, 0, 114, .28);
+  --sh-tf-hover: 12px 0 24px -8px rgba(37, 99, 235, .42), -12px 0 24px -8px rgba(255, 0, 114, .42);
+  --sh-tf-run: 10px 0 18px -8px rgba(34, 197, 94, .5), -10px 0 18px -8px rgba(21, 128, 61, .5);
+  --tf-ang: -160deg; /* the frame's turn, an @property in board.css: animated on a picked card, not inherited */
+  --tf-cache-2: #E9D9A0; --wf-glow: 0 0 8px rgba(34, 197, 94, .55); --sh-tf-cache: 0 6px 16px -8px rgba(184, 163, 106, .6); --sh-badge: 0 0 8px -2px rgba(124, 58, 237, .35);
+  --beam-0: 0 0 0 0 rgba(22, 163, 74, 0), var(--sh-badge); --beam-1: 0 0 10px 3px rgba(22, 163, 74, .6), var(--sh-badge);
+  --beam-2: 0 0 4px 1px rgba(22, 163, 74, .25), var(--sh-badge); --beam-3: 0 0 13px 4px rgba(22, 163, 74, .5), var(--sh-badge);
 }
 
 [data-theme="dark"] {
@@ -95,6 +104,14 @@
   /* the Metrics tab's number colours, the same in both themes */
   --chip-green: #15803D; --chip-red: #DC2626; --chip-grey: #8A90A3;
   --never: #DB2777;
+  --tf-1: #FF0072; --tf-2: #7C3AED; --tf-3: #2563EB; --tf-run-1: #15803D; --tf-run-2: #22C55E; --tf-run-3: #86EFAC;
+  --sh-tf: 10px 0 18px -8px rgba(37, 99, 235, .28), -10px 0 18px -8px rgba(255, 0, 114, .28);
+  --sh-tf-hover: 12px 0 24px -8px rgba(37, 99, 235, .42), -12px 0 24px -8px rgba(255, 0, 114, .42);
+  --sh-tf-run: 10px 0 18px -8px rgba(34, 197, 94, .5), -10px 0 18px -8px rgba(21, 128, 61, .5);
+  --tf-ang: -160deg; /* the frame's turn, an @property in board.css: animated on a picked card, not inherited */
+  --tf-cache-2: #E9D9A0; --wf-glow: 0 0 8px rgba(34, 197, 94, .55); --sh-tf-cache: 0 6px 16px -8px rgba(184, 163, 106, .6); --sh-badge: 0 0 8px -2px rgba(124, 58, 237, .35);
+  --beam-0: 0 0 0 0 rgba(22, 163, 74, 0), var(--sh-badge); --beam-1: 0 0 10px 3px rgba(22, 163, 74, .6), var(--sh-badge);
+  --beam-2: 0 0 4px 1px rgba(22, 163, 74, .25), var(--sh-badge); --beam-3: 0 0 13px 4px rgba(22, 163, 74, .5), var(--sh-badge);
 }
 
 /* The deployment's tint behind the panels and its accent (ACTO_ENV via /env/config, shell/environment.ts): dev sage page with

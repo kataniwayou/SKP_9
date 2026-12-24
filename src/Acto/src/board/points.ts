@@ -13,6 +13,12 @@ export const CLASSIC: { wire: Required<LinePoints>; entry: Required<LinePoints>;
   cache: { from: 6, to: 3 },
 };
 
+/**
+ * Board px a point sits out from its card's side or circle's edge [user, 2026-12-24: "the wires don't touch the cards", gap 8 px]:
+ * a line ends there, clear of the card. The handles are drawn there too (board.css, CircleNode).
+ */
+export const LINE_GAP = 8;
+
 /** The outward unit vector of a card side (screen axes: y grows down). */
 export function sideDir(side: number): Point {
   switch (((side % 4) + 4) % 4) {

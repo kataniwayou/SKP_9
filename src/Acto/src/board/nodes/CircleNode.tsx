@@ -1,7 +1,7 @@
 import { Handle, NodeToolbar, Position, type NodeProps } from '@xyflow/react';
 import type { LiveStatus } from '../../api/liveStatus';
 import { CIRCLE_D, CIRCLE_X } from '../geometry';
-import { circlePoint, circlePosition, handleId } from '../points';
+import { LINE_GAP, circlePoint, circlePosition, handleId } from '../points';
 import { ItemToolbar, useHasToolbar } from '../ItemToolbar';
 import type { Pick } from '../selection';
 import type { PickInfo } from '../toFlow';
@@ -40,20 +40,21 @@ export function CircleNode({ data, selected }: NodeProps) {
       {selected && pick?.solo && toolbar && (
         <NodeToolbar isVisible position={Position.Top} offset={10}><ItemToolbar pick={self} /></NodeToolbar>
       )}
+      {/* running: a turning green gradient ring with a soft glow, the board's Turbo Flow look [user, 2026-12-24, mock 9MunYhxDN8C4P1Yhki9yaC] */}
+      {run && <span className="tri-ring" aria-hidden="true" style={{ left: CIRCLE_X, width: CIRCLE_D, height: CIRCLE_D }} />}
       <svg className="tri-shape" width={CIRCLE_D} height={CIRCLE_D} viewBox={`0 0 ${CIRCLE_D} ${CIRCLE_D}`} aria-hidden="true" style={{ marginLeft: CIRCLE_X }}>
         {on && <circle className="tri-halo" cx={R} cy={R} r={R} style={hue !== null ? { fill: `color-mix(in srgb, ${hue} 16%, transparent)` } : undefined} />}
-        {run && <circle className="tri-ring" cx={R} cy={R} r={R + 2} />}
         <circle className="tri-body" cx={R} cy={R} r={R - 4} style={hue !== null ? { stroke: hue } : undefined} />
         {run
           ? <path className="tri-play" d={`M${R - 4} ${R - 8} l12 8 l-12 8z`} />
           : <rect className="tri-stop" x={R - 6} y={R - 6} width={12} height={12} rx={2} />}
       </svg>
-      {/* twelve points round the edge, each centred on its spot */}
+      {/* twelve points round the circle, each LINE_GAP out from the edge, where its lines end */}
       {Array.from({ length: 12 }, (_, i) => {
-        const at = circlePoint(CIRCLE_D, i);
+        const at = circlePoint(CIRCLE_D + 2 * LINE_GAP, i);
         return (
           <Handle key={i} id={handleId(i)} type="source" position={circlePosition(i)} className={`port${used.includes(i) ? ' used' : ''}`}
-            style={{ left: CIRCLE_X + at.x - HANDLE / 2, top: at.y - HANDLE / 2, right: 'auto', bottom: 'auto', transform: 'none' }} />
+            style={{ left: CIRCLE_X + at.x - LINE_GAP - HANDLE / 2, top: at.y - LINE_GAP - HANDLE / 2, right: 'auto', bottom: 'auto', transform: 'none' }} />
         );
       })}
       {/* an entry arrow's point: a chevron just inside the circle, pointing out [user, 2026-12-24]; a cache line's point has none */}

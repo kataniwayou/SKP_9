@@ -36,7 +36,8 @@ function ProcessorItem({ processor, from, shift, onStart, onEnd, onKey, itemRef 
       onDragStart={onStart} onDragEnd={onEnd} onKeyDown={onKey}>
       <span className="ti" aria-hidden="true" style={{ background: processorColour(processor.name) }}>{processor.name.slice(0, 1).toUpperCase()}</span>
       <span className="tx">{processor.name}<small className="lv">{livenessText(known, live)}</small></span>
-      <HealthDot processorId={processor.id} />
+      {/* the board card's heart badge, outside the upper-right corner [user, 2026-12-24: toolbox cards as the board's] */}
+      <span className="heart-badge"><span className="heart-in"><HealthDot processorId={processor.id} /></span></span>
     </div>
   );
 }
