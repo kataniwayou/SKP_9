@@ -43,3 +43,14 @@ Branch `feature/acto`, main checkout SK_P11 (leave the user's uncommitted `k8s/4
 
 - Stale bend fields in `src/api/schema.d.ts` and `openapi/baseapi.v1.json`.
 - Open: a wire dropped on a card's middle takes the top point (curve crosses the corner).
+
+## Regression result after c2a3b790 (full `e2e/regression`, headed): 91 passed, 8 failed, 43 skipped
+
+- 2-shared ×5 (`link()` cache line never appears), 42 (self loop a→a never appears), 1-build (`pickStep` click on `.sn`
+  caught by a line): likely all one cause, not yet confirmed on screen. Lines above every card take hover and clicks
+  wherever they cross a card, so the card is never hovered, its points never show, and a click on it hits the line.
+- 10-placement:57 (`topAt` expects the dragged card on top; now a line there): adjust the test's `topAt` to ignore edges.
+- Proposed fix (not built, user not yet asked): keep the visible stroke on top (pointer-events none, as now), but cut the
+  pick band (`hitPath`) wherever it passes over any card box (all nodes, ghosts too), so cards keep hover and clicks there and
+  a line is still pickable outside cards. Watch render cost: read node boxes with a cheap, equality-checked store selector.
+- Then rerun the 8, the full regression, then the live cycle spec, then redeploy.
