@@ -26,9 +26,10 @@ export function CardHandles({ used = [], ins = [], outs = [], name = '' }: { use
       {[0, 1, 2, 3].map((side) => {
         const input = ins.includes(side);
         return (
-          <Handle key={side} id={handleId(side)} type="source" position={sidePosition(side)} className={`port${used.includes(side) ? ' used' : ''}`}
+          <Handle key={side} id={handleId(side)} type="source" position={sidePosition(side)} className={`port${used.includes(side) ? ' used' : ''}${input ? ' nodrag input' : ''}`}
             isConnectableStart={!input}
-            onPointerDown={input && refuse ? () => refuse(inputPointRefusal(name, side)) : undefined} />
+            // capture: React Flow's own press handler on the point must not swallow it; nodrag: the press must not drag the card
+            onPointerDownCapture={input && refuse ? () => refuse(inputPointRefusal(name, side)) : undefined} />
         );
       })}
       {ins.map((side) => <PointMark key={`in${side}`} role="in" side={side} />)}

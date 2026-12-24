@@ -321,3 +321,6 @@
 .link-wire.sel .wire, .link-wire.sel:hover .wire, .link-wire.ghost.sel .wire { stroke: var(--accent); stroke-width: 3.6; }
 .entry-edge.sel .entry-line, .entry-edge.sel:hover .entry-line, .entry-edge.ghost.sel .entry-line { stroke: var(--accent); stroke-width: 3.6; }
 .cache-edge.sel .cache-line, .cache-edge.sel:hover .cache-line, .cache-edge.ghost.sel .cache-line { stroke: var(--accent); stroke-width: 3.6; }
+/* an input point cannot start a line, so React Flow leaves it no pointer events at rest: give them back, so a press on it
+   says why (the board's refusal) instead of falling through and dragging the card */
+.board .react-flow__handle.port.input { pointer-events: all; cursor: not-allowed; }
