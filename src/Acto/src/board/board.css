@@ -385,6 +385,12 @@
    never a filled dot; the accent while its card is hovered. Its 24 px grab area (::after) stays. */
 .node .react-flow__handle.port, .cache-chip .react-flow__handle.port, .tri .react-flow__handle.port { width: 5px; height: 5px; background: var(--paper); border: 1.2px solid var(--tf-point); }
 .node:hover .react-flow__handle.port, .cache-chip:hover .react-flow__handle.port, .tri:hover .react-flow__handle.port { border-color: var(--accent); }
+/* a card's or cache's point grows by size, never `scale` [user, 2026-12-24: "on rest the contact point is in the middle of the
+   wire but when hovering ... it moved"]: `scale` stretched React Flow's ±50% centring translate too and pushed the point 0.75 px
+   off its line's end; with width/height the translate follows the size, so the centre stays put. (The circle's points have no
+   translate, so their 1.3x scale grows in place.) */
+.node:hover .react-flow__handle.port, .cache-chip:hover .react-flow__handle.port { scale: none; width: 6.5px; height: 6.5px; }
+.node .react-flow__handle.port, .cache-chip .react-flow__handle.port { transition: opacity .12s, width .12s, height .12s, border-color .12s; }
 /* the heart badge: centred on the outer upper-right corner (2 px border inside the box: 13 + 2) */
 .heart-badge { position: absolute; right: -15px; top: -15px; width: 26px; height: 26px; box-sizing: border-box; padding: 2px; border-radius: 50%; z-index: 3;
   background: linear-gradient(135deg, var(--tf-1), var(--tf-2), var(--tf-3)); box-shadow: var(--sh-badge); }
