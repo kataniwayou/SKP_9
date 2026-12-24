@@ -80,3 +80,25 @@ describe('one hover glow and one selected look on every line kind [user, 2026-12
     expect(inner.body).toContain('max(8px, calc(8px / var(--zoom, 1)))');
   });
 });
+
+describe('the cursor while a line is drawn follows the drop [user, 2026-12-24: "no entrance" icon on a legitimate point]', () => {
+  const find = (sel: string) => rules.find((r) => r.sels.some((s) => s.endsWith(sel)));
+  const drawingCursor = () => rules.find((r) => r.sels.includes('.board.drawing .react-flow__handle.port.input'));
+  it('at rest an input point still says not-allowed (no line can start there)', () => {
+    expect(find('.board .react-flow__handle.port.input')!.body).toContain('cursor: not-allowed');
+  });
+  it('while drawing, every point, input points too, shows the crosshair, outranking the rest rule', () => {
+    const r = drawingCursor()!;
+    expect(r).toBeDefined();
+    expect(r.sels.some((s) => s.endsWith('.board.drawing .react-flow__handle.port'))).toBe(true);
+    expect(r.body).toContain('cursor: crosshair');
+    expect(weight('.board.drawing .react-flow__handle.port.input')).toBeGreaterThan(weight('.board .react-flow__handle.port.input'));
+  });
+  it('while drawing, the point React Flow would refuse the drop on says not-allowed, outranking the crosshair', () => {
+    const sel = '.board.drawing .react-flow__handle.port.connectingto:not(.valid)';
+    const r = find(sel)!;
+    expect(r).toBeDefined();
+    expect(r.body).toContain('cursor: not-allowed');
+    expect(r.i).toBeGreaterThan(drawingCursor()!.i);
+  });
+});

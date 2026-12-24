@@ -327,6 +327,11 @@
 /* an input point cannot start a line, so React Flow leaves it no pointer events at rest: give them back, so a press on it
    says why (the board's refusal) instead of falling through and dragging the card */
 .board .react-flow__handle.port.input { pointer-events: all; cursor: not-allowed; }
+/* while a line is drawn the cursor says whether the drop is taken [user, 2026-12-24: "no entrance" icon on a legitimate
+   point]: any point, an input too, shows the crosshair; the point React Flow is about to join and refuses (isValidConnection:
+   an output point, the start point itself, a step onto the circle) says not-allowed */
+.board.drawing .react-flow__handle.port, .board.drawing .react-flow__handle.port.input { cursor: crosshair; }
+.board.drawing .react-flow__handle.port.connectingto:not(.valid) { cursor: not-allowed; }
 
 /* the line being drawn is above every card too, as every line is [user, 2026-12-24: "the wire always be on top and not under"]
    (toFlow LINE_Z); it never takes a press */
