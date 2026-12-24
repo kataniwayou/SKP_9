@@ -344,8 +344,9 @@
 .react-flow__connectionline { z-index: 4000 !important; pointer-events: none; }
 
 /* ---- Turbo Flow look [user, 2026-12-24, mock https://claude.ai/artifact/9MunYhxDN8C4P1Yhki9yaC] ----
-   Step and cache cards: a 2 px gradient frame (Acto's pink -> violet -> blue) with a soft two-sided glow; picked, the gradient
-   turns slowly; a running workflow reaching a step turns its frame and glow green. The step's heart (its processor's health) sits
+   Step and cache cards: a 2 px gradient frame (Acto's pink -> violet -> blue) with a soft two-sided glow; picked, the frame stays
+   still and the card wears a picked line's neutral halo, a 2 px band and a soft 5 px one [user, 2026-12-24: "halo like the
+   selected wire", mock artboard Halo; the turning frame was not liked]; a running workflow reaching a step turns its frame and glow green. The step's heart (its processor's health) sits
    in a round badge outside the upper-right corner and beams with each beat while live. Points sit LINE_GAP (8 px) out from the
    side, where lines end, so no line touches a card. Borders are inside the box (border-box), so the card is the node's size. */
 @property --tf-ang { syntax: '<angle>'; inherits: false; initial-value: -160deg; }
@@ -354,18 +355,15 @@
   background: linear-gradient(var(--b-node), var(--b-node)) padding-box,
     conic-gradient(from var(--tf-ang), var(--tf-1), var(--tf-2) 120deg, var(--tf-3) 240deg, var(--tf-1) 360deg) border-box; }
 .node:hover, .cache-chip:hover { box-shadow: var(--sh-tf-hover); }
-.node.sel, .cache-chip.sel { border-color: transparent; box-shadow: var(--sh-tf-hover); animation: tf-spin 4s linear infinite;
-  background: linear-gradient(var(--b-node), var(--b-node)) padding-box,
-    conic-gradient(from var(--tf-ang), var(--tf-1), var(--tf-2) 120deg, var(--tf-3) 240deg, transparent 360deg) border-box; }
+.node.sel, .cache-chip.sel { border-color: transparent; box-shadow: 0 0 0 2px var(--sel-halo-strong), 0 0 0 5px var(--sel-halo-soft), var(--sh-tf); }
 .node.running { box-shadow: var(--sh-tf-run);
   background: linear-gradient(var(--b-node), var(--b-node)) padding-box,
     conic-gradient(from var(--tf-ang), var(--tf-run-1), var(--tf-run-2) 120deg, var(--tf-run-3) 240deg, var(--tf-run-1) 360deg) border-box; }
-.node.running.sel { border-color: transparent; box-shadow: var(--sh-tf-run); animation: tf-spin 4s linear infinite;
-  background: linear-gradient(var(--b-node), var(--b-node)) padding-box,
-    conic-gradient(from var(--tf-ang), var(--tf-run-1), var(--tf-run-2) 120deg, var(--tf-run-3) 240deg, transparent 360deg) border-box; }
+.node.running.sel { border-color: transparent; box-shadow: 0 0 0 2px var(--sel-halo-strong), 0 0 0 5px var(--sel-halo-soft), var(--sh-tf-run); }
 .node.failed, .cache-chip.failed { background: linear-gradient(var(--b-node), var(--b-node)) padding-box, linear-gradient(var(--danger), var(--danger)) border-box; }
-.cache-chip:not(.sel):not(.failed) { background: linear-gradient(var(--b-node), var(--b-node)) padding-box, linear-gradient(135deg, var(--cache-line), var(--tf-cache-2)) border-box;
-  box-shadow: var(--sh-tf-cache); }
+.cache-chip:not(.failed) { background: linear-gradient(var(--b-node), var(--b-node)) padding-box, linear-gradient(135deg, var(--cache-line), var(--tf-cache-2)) border-box; }
+.cache-chip:not(.sel):not(.failed) { box-shadow: var(--sh-tf-cache); }
+.cache-chip.sel:not(.failed) { box-shadow: 0 0 0 2px var(--sel-halo-strong), 0 0 0 5px var(--sel-halo-soft), var(--sh-tf-cache); }
 /* a ghost keeps its own look: plain card, dashed outline, no glow, no turning */
 .node.ghost, .react-flow__node.ghost .node, .cache-chip.ghost, .react-flow__node.ghost .cache-chip { background: var(--b-node); animation: none; }
 .node.ghost:not(.sel):hover, .react-flow__node.ghost .node:not(.sel):hover, .cache-chip.ghost:not(.sel):hover { box-shadow: none; }
@@ -387,4 +385,4 @@
 }
 /* the badge holds the corner, so a multi-pick number moves to the upper-left */
 .node .pick-no { left: -12px; right: auto; top: -12px; }
-@media (prefers-reduced-motion: reduce) { .node.sel, .cache-chip.sel, .node.running.sel, .heart-badge:has(.health-dot[data-health="healthy"]) { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .heart-badge:has(.health-dot[data-health="healthy"]) { animation: none; } }
