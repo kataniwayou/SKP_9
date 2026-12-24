@@ -154,7 +154,8 @@ describe('toFlow', () => {
     const ghostEdges = (x: { edges: { id: string }[] }) => x.edges.filter((e) => e.id.startsWith('ghost:'));
     it('are drawn with ghost: true, draggable, not connectable', () => {
       const n = toFlow(b, view({ ghosts: [gstep] })).nodes.find((x) => x.id === 'ghost:step:gone')!;
-      expect(n).toMatchObject({ type: 'step', draggable: true, connectable: false, zIndex: -1, className: 'ghost', position: { x: 5, y: 6 } });
+      expect(n).toMatchObject({ type: 'step', draggable: true, connectable: false, className: 'ghost', position: { x: 5, y: 6 } });
+      expect(n.zIndex, 'a ghost card layers as a live card [user, 2026-12-24]').toBeUndefined();
       expect(n.data).toMatchObject({ ghost: true, ghostKey: 'step:gone', name: 'gone' });
     });
     it('a picked ghost node (and ghost wire) is selected, an unpicked one is not', () => {
@@ -167,7 +168,7 @@ describe('toFlow', () => {
     });
     it('a ghost wire between a real and a ghost step is drawn', () => {
       const e = toFlow(b, view({ ghosts: [gstep, wire] })).edges.find((x) => x.id === 'ghost:wire:fetch:gone')!;
-      expect(e).toMatchObject({ type: 'wire', source: 'st:fetch', target: 'ghost:step:gone', connectable: false, className: 'ghost', zIndex: -1 });
+      expect(e).toMatchObject({ type: 'wire', source: 'st:fetch', target: 'ghost:step:gone', connectable: false, className: 'ghost', zIndex: LINE_Z });
       expect(e.data).toMatchObject({ ghost: true, condition: 2 });
     });
     it('a ghost wire with a removed end is not drawn', () => {
@@ -289,11 +290,11 @@ describe('toFlow: connection points', () => {
   const at = (b: ReturnType<typeof board>, pos: Record<string, { x: number; y: number }>) => ({
     ...b, steps: Object.fromEntries(Object.entries(b.steps).map(([k, s]) => [k, { ...s, at: pos[k] ?? s.at }])),
   });
-  it('wires, entry arrows and cache lines sit above the cards; ghost lines below [user, 2026-12-24]', () => {
+  it('every line sits above every card, ghost lines too [user, 2026-12-24: "always on top and not under"]', () => {
     const { edges } = toFlow(board(), view());
     for (const id of ['wire:fetch:expand', 'entry:daily:fetch', 'cache:daily:c1']) expect(edges.find((x) => x.id === id)!.zIndex).toBe(LINE_Z);
     expect(LINE_Z).toBeGreaterThan(1000); // above a picked card
-    expect(LINE_Z).toBeLessThan(LIFTED_Z); // below a card being dragged
+    expect(LINE_Z).toBeGreaterThan(LIFTED_Z); // above a card being dragged too
   });
   it('classic lines attach where they did', () => {
     const { nodes, edges } = toFlow(board(), view());

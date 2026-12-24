@@ -321,3 +321,7 @@
 /* an input point cannot start a line, so React Flow leaves it no pointer events at rest: give them back, so a press on it
    says why (the board's refusal) instead of falling through and dragging the card */
 .board .react-flow__handle.port.input { pointer-events: all; cursor: not-allowed; }
+
+/* the line being drawn is above every card too, as every line is [user, 2026-12-24: "the wire always be on top and not under"]
+   (toFlow LINE_Z); it never takes a press */
+.react-flow__connectionline { z-index: 4000 !important; pointer-events: none; }

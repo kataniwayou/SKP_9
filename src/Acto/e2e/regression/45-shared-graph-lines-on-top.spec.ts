@@ -82,7 +82,7 @@ test.describe('45 · one graph, three workflows, lines above the cards', () => {
 
     // lines are drawn above the cards: every line's layer, and the loop where it runs inside s2's box
     for (const e of [wireEdge(page, s1, s2), wireEdge(page, s2, s2), wireEdge(page, s2, s3), wireEdge(page, s3, s1), entryEdge(page, w1, s1), entryEdge(page, w2, s2), entryEdge(page, w3, s3)]) {
-      expect(await layerZ(e), 'the line layer sits above the cards').toBe('2000');
+      expect(await layerZ(e), 'the line layer sits above the cards').toBe('4000');
     }
     const inside = await onTopInside(wireEdge(page, s2, s2), S2);
     expect(inside.length, 'the loop runs inside s2’s box somewhere').toBeGreaterThan(0);
@@ -93,6 +93,29 @@ test.describe('45 · one graph, three workflows, lines above the cards', () => {
     await expect(S2.locator('.pt-mark.s0.out')).toHaveCount(1);
     await expect(S1.locator('.pt-mark.s1.in')).toHaveCount(1);
     await expect(S3.locator('.pt-mark.s3.out')).toHaveCount(1);
+
+    // always on top [user, 2026-12-24: "the wire always be on top and not under"]: over a card while it is dragged, and the
+    // line being drawn too
+    const grab = (await S2.boundingBox())!;
+    await page.mouse.move(grab.x + grab.width / 3, grab.y + 50);
+    await page.mouse.down();
+    await page.mouse.move(grab.x + grab.width / 3 + 20, grab.y + 70, { steps: 5 });
+    const dragZ = await page.locator(`.react-flow__node[data-id="st:${s2}"]`).evaluate((el) => Number(getComputedStyle(el).zIndex));
+    expect(Number(await layerZ(wireEdge(page, s2, s2))), 'a line stays above the card being dragged').toBeGreaterThan(dragZ);
+    await page.mouse.move(grab.x + grab.width / 3, grab.y + 50, { steps: 5 });
+    await page.mouse.up();
+    await clickEmptyBoard(page);
+    const c1 = await centreOf(S1);
+    await page.mouse.move(c1.x, c1.y);
+    await page.waitForTimeout(150);
+    const from = await centreOf(pt(S1, 3));
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(from.x + 30, from.y - 60, { steps: 6 });
+    await expect(page.locator('.react-flow__connectionline')).toHaveCSS('z-index', '4000');
+    await page.keyboard.press('Escape');
+    await page.mouse.up();
+    await clickEmptyBoard(page);
 
     // one graph, three workflows: selecting one lights its own entry arrow only
     await selectWorkflowAlone(page, w2);
@@ -125,7 +148,7 @@ test.describe('45 · one graph, three workflows, lines above the cards', () => {
     expect(await unsavedCount(page)).toBe(0);
     for (const e of [wireEdge(page, t1, t2), wireEdge(page, t2, t3), wireEdge(page, t3, t1), entryEdge(page, r1, t1), entryEdge(page, r2, t2), entryEdge(page, r3, t3)]) {
       await expect(e).toHaveCount(1);
-      expect(await layerZ(e)).toBe('2000');
+      expect(await layerZ(e)).toBe('4000');
     }
     expect((await onTopInside(wireEdge(page, t2, t2), stNode(page, t2))).every(Boolean)).toBe(true);
     await page.screenshot({ path: info.outputPath('2-reloaded.png') });

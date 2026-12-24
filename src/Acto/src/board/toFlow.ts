@@ -89,13 +89,14 @@ const refSources = (w: number, h: number) => (['I', 'O', 'C'] as const).map((l, 
 const SCHEMA_HANDLES = [handle('target', 'ref', Position.Top, SCHEMA_W / 2, 0)];
 const PROCESSOR_HANDLES = refSources(PROCESSOR_W, PROCESSOR_H);
 
-const GHOST = { draggable: true, connectable: false, zIndex: -1, className: 'ghost' } as const;
+// ghosts layer exactly as live items do [user, 2026-12-24: "ghost steps, wire, etc. must behave the same as non ghost"]
+const GHOST = { draggable: true, connectable: false, className: 'ghost' } as const;
 /**
- * Wires, entry arrows and cache lines are drawn above the cards [user, 2026-12-24: "apply the left column named now as mock
- * shows"], so a line that runs across a card (a loop on its own step, a loop back) shows whole instead of hiding under it.
- * Above picked cards (React Flow lifts those by 1000), below a card being dragged (Board's LIFTED_Z, 3000). Ghosts stay below.
+ * Every line is drawn above every card, always [user, 2026-12-24: "apply the left column named now as mock shows"; "the wire
+ * always be on top and not under"]: wires, entry arrows, cache lines and their ghosts, over picked cards (React Flow lifts those
+ * by 1000) and over a card being dragged (Board's LIFTED_Z, 3000). The line being drawn is lifted the same way (board.css).
  */
-export const LINE_Z = 2000;
+export const LINE_Z = 4000;
 
 /** The `Never` entry condition: the step is never entered, by a wire or by a fire. */
 const NEVER = 5;
@@ -293,6 +294,8 @@ export function toFlow(b: BoardState, view: BoardView): { nodes: Node[]; edges: 
     return ghostNodes.has(`${kind}:${id}`) ? ghostId(`${kind}:${id}`) : null;
   };
   const ghostBase = (key: string) => ({ ...GHOST, selected: pickOf(ghostId(key)) !== undefined });
+  // a ghost line is a line too: above the cards [user, 2026-12-24]; ghost cards stay below
+  const ghostLine = (key: string) => ({ ...ghostBase(key), zIndex: LINE_Z });
   for (const g of ghosts) {
     const id = ghostId(g.key);
     const pick = pickOf(id);
@@ -333,17 +336,17 @@ export function toFlow(b: BoardState, view: BoardView): { nodes: Node[]; edges: 
       const source = endOf('step', g.from), target = endOf('step', g.to);
       if (!source || !target) continue;
       const pts = b.steps[g.from]?.points?.[g.to];
-      edges.push({ id, type: 'wire', source, target, ...lineEnds(pts, CLASSIC.wire), ...ghostBase(g.key), data: { ...endsOf(pts, CLASSIC.wire, false), condition: g.condition, from: g.from, to: g.to, running: false, ...extra } });
+      edges.push({ id, type: 'wire', source, target, ...lineEnds(pts, CLASSIC.wire), ...ghostLine(g.key), data: { ...endsOf(pts, CLASSIC.wire, false), condition: g.condition, from: g.from, to: g.to, running: false, ...extra } });
     } else if (g.kind === 'entry') {
       const source = endOf('workflow', g.workflowId), target = endOf('step', g.stepId);
       if (!source || !target) continue;
       const pts = b.workflows[g.workflowId]?.entryPoints?.[g.stepId];
-      edges.push({ id, type: 'entry', source, target, ...lineEnds(pts, CLASSIC.entry), ...ghostBase(g.key), data: { ...endsOf(pts, CLASSIC.entry, true), workflowId: g.workflowId, stepId: g.stepId, hue: null, running: false, ...(g.cron ? { cron: g.cron } : {}), ...extra } });
+      edges.push({ id, type: 'entry', source, target, ...lineEnds(pts, CLASSIC.entry), ...ghostLine(g.key), data: { ...endsOf(pts, CLASSIC.entry, true), workflowId: g.workflowId, stepId: g.stepId, hue: null, running: false, ...(g.cron ? { cron: g.cron } : {}), ...extra } });
     } else if (g.kind === 'cacheLink') {
       const source = endOf('workflow', g.workflowId), target = endOf('cache', g.cacheId);
       if (!source || !target) continue;
       const pts = b.workflows[g.workflowId]?.cachePoints?.[g.cacheId];
-      edges.push({ id, type: 'cacheLink', source, target, ...lineEnds(pts, CLASSIC.cache), ...ghostBase(g.key), data: { ...endsOf(pts, CLASSIC.cache, true), workflowId: g.workflowId, cacheId: g.cacheId, hue: null, ...extra } });
+      edges.push({ id, type: 'cacheLink', source, target, ...lineEnds(pts, CLASSIC.cache), ...ghostLine(g.key), data: { ...endsOf(pts, CLASSIC.cache, true), workflowId: g.workflowId, cacheId: g.cacheId, hue: null, ...extra } });
     }
   }
   markUsed(nodes, edges);
