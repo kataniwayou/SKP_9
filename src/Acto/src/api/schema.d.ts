@@ -2958,6 +2958,30 @@ export interface components {
             /** Format: double */
             y?: number;
         };
+        CachePointDto: {
+            /** Format: uuid */
+            cacheId?: string;
+            /** Format: int32 */
+            from?: number | null;
+            /** Format: int32 */
+            to?: number | null;
+        };
+        EntryPointDto: {
+            /** Format: uuid */
+            stepId?: string;
+            /** Format: int32 */
+            from?: number | null;
+            /** Format: int32 */
+            to?: number | null;
+        };
+        WirePointDto: {
+            /** Format: uuid */
+            nextStepId?: string;
+            /** Format: int32 */
+            from?: number | null;
+            /** Format: int32 */
+            to?: number | null;
+        };
         CacheCreateDto: {
             name?: string | null;
             version?: string | null;
@@ -2967,8 +2991,6 @@ export interface components {
             boardX?: number | null;
             /** Format: double */
             boardY?: number | null;
-            /** Format: int32 */
-            rotation?: number | null;
         };
         CacheItemDto: {
             key?: string | null;
@@ -3009,8 +3031,6 @@ export interface components {
             boardX?: number | null;
             /** Format: double */
             boardY?: number | null;
-            /** Format: int32 */
-            rotation?: number | null;
         };
         CacheRemoveReport: {
             /** Format: int32 */
@@ -3032,8 +3052,6 @@ export interface components {
             boardX?: number | null;
             /** Format: double */
             boardY?: number | null;
-            /** Format: int32 */
-            rotation?: number | null;
         };
         DesignAssignmentDto: {
             op?: string | null;
@@ -3457,9 +3475,8 @@ export interface components {
             boardX?: number | null;
             /** Format: double */
             boardY?: number | null;
-            /** Format: int32 */
-            rotation?: number | null;
             wireBends?: components["schemas"]["WireBendDto"][] | null;
+            wirePoints?: components["schemas"]["WirePointDto"][] | null;
         };
         /**
          * Format: int32
@@ -3486,9 +3503,8 @@ export interface components {
             boardX?: number | null;
             /** Format: double */
             boardY?: number | null;
-            /** Format: int32 */
-            rotation?: number | null;
             wireBends?: components["schemas"]["WireBendDto"][] | null;
+            wirePoints?: components["schemas"]["WirePointDto"][] | null;
         };
         StepUpdateDto: {
             name?: string | null;
@@ -3502,9 +3518,8 @@ export interface components {
             boardX?: number | null;
             /** Format: double */
             boardY?: number | null;
-            /** Format: int32 */
-            rotation?: number | null;
             wireBends?: components["schemas"]["WireBendDto"][] | null;
+            wirePoints?: components["schemas"]["WirePointDto"][] | null;
         };
         ValidationProblemDetails: {
             type?: string | null;
@@ -3539,12 +3554,12 @@ export interface components {
             cacheIds?: string[] | null;
             cacheBends?: components["schemas"]["CacheBendDto"][] | null;
             entryBends?: components["schemas"]["EntryBendDto"][] | null;
+            entryPoints?: components["schemas"]["EntryPointDto"][] | null;
+            cachePoints?: components["schemas"]["CachePointDto"][] | null;
             /** Format: double */
             boardX?: number | null;
             /** Format: double */
             boardY?: number | null;
-            /** Format: int32 */
-            rotation?: number | null;
         };
         WorkflowDeleteOutcomeDto: {
             applied?: boolean;
@@ -3590,6 +3605,8 @@ export interface components {
             cacheIds?: string[] | null;
             cacheBends?: components["schemas"]["CacheBendDto"][] | null;
             entryBends?: components["schemas"]["EntryBendDto"][] | null;
+            entryPoints?: components["schemas"]["EntryPointDto"][] | null;
+            cachePoints?: components["schemas"]["CachePointDto"][] | null;
             /** Format: date-time */
             createdAt?: string;
             /** Format: date-time */
@@ -3600,8 +3617,6 @@ export interface components {
             boardX?: number | null;
             /** Format: double */
             boardY?: number | null;
-            /** Format: int32 */
-            rotation?: number | null;
         };
         WorkflowUpdateDto: {
             name?: string | null;
@@ -3615,12 +3630,12 @@ export interface components {
             cacheIds?: string[] | null;
             cacheBends?: components["schemas"]["CacheBendDto"][] | null;
             entryBends?: components["schemas"]["EntryBendDto"][] | null;
+            entryPoints?: components["schemas"]["EntryPointDto"][] | null;
+            cachePoints?: components["schemas"]["CachePointDto"][] | null;
             /** Format: double */
             boardX?: number | null;
             /** Format: double */
             boardY?: number | null;
-            /** Format: int32 */
-            rotation?: number | null;
         };
         WorkflowValidationDto: {
             valid?: boolean;

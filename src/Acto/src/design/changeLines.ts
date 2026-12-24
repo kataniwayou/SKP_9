@@ -33,14 +33,15 @@ const OPS = { new: 0, changed: 1, deleted: 2 } as const;
 
 /** Field words; a field not named here shows by its own name. */
 const WORDS: Record<string, string> = {
-  at: 'moved', bends: 'wire bends', cacheBends: 'cache line bends', entryBends: 'entry arrow bends', rotation: 'turned',
+  at: 'moved', bends: 'wire bends', cacheBends: 'cache line bends', entryBends: 'entry arrow bends',
+  points: 'moved wire ends', entryPoints: 'moved entry arrow ends', cachePoints: 'moved cache line ends',
   nextStepIds: 'next steps', processorId: 'processor', entryCondition: 'entry condition',
   entryStepIds: 'entry steps', entryCrons: 'entry cron', assignmentIds: 'assignments', cacheIds: 'caches',
   stepId: 'step', sourceHash: 'source', instanceId: 'instance',
   inputSchemaId: 'input schema', outputSchemaId: 'output schema', configSchemaId: 'config schema',
 };
 /** The fields that only place a row on the board. */
-const LAYOUT = new Set(['at', 'bends', 'cacheBends', 'entryBends', 'rotation']);
+const LAYOUT = new Set(['at', 'bends', 'cacheBends', 'entryBends', 'points', 'entryPoints', 'cachePoints']);
 /** Not the row's content: the stamp and audit, and item edits (which get their own words). */
 const SKIP = new Set(['id', 'updatedAt', 'createdAt', 'createdBy', 'updatedBy', 'audit', 'itemEdits']);
 

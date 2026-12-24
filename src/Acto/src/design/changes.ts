@@ -1,6 +1,6 @@
 import type { CacheCreateDto, CacheUpdateDto, ProcessorUpdateDto, SchemaCreateDto, StepCreateDto, StepUpdateDto, WorkflowCreateDto, WorkflowUpdateDto } from '../api/types';
 import type { Id } from '../model/graph';
-import type { AssignmentRow, BoardState, CacheRow, ProcessorRow, SchemaRow, StepRow, WorkflowRow } from './board';
+import type { AssignmentRow, BoardState, CacheRow, LinePoints, ProcessorRow, SchemaRow, StepRow, WorkflowRow } from './board';
 import { deepEqual, reachOf } from './board';
 
 export type Table = 'workflows' | 'steps' | 'caches' | 'assignments' | 'processors' | 'schemas' | 'cache_items';
@@ -46,12 +46,18 @@ function diffTable(table: BoardTable, base: BoardState, cur: BoardState): Diff {
 
 const loc = (at: { x: number; y: number } | null) => ({ boardX: at ? at.x : null, boardY: at ? at.y : null });
 
+/** A line's ends as the DTO carries them: a missing end is null (the natural side). */
+const ends = (p: LinePoints) => ({ from: p.from ?? null, to: p.to ?? null });
+
 const workflowBody = (w: WorkflowRow): WorkflowCreateDto & WorkflowUpdateDto => ({
   name: w.name, version: w.version, description: w.description,
-  entryStepIds: [...w.entryStepIds], entryCrons: trimCrons(w.entryCrons), assignmentIds: [...w.assignmentIds], cacheIds: [...w.cacheIds], ...loc(w.at), rotation: w.rotation ?? 0,
+  entryStepIds: [...w.entryStepIds], entryCrons: trimCrons(w.entryCrons), assignmentIds: [...w.assignmentIds], cacheIds: [...w.cacheIds], ...loc(w.at),
   // the bends of exactly its cache lines, as the whole set; a row that never had bends sends none, so the stored ones stay
   ...(w.cacheBends ? { cacheBends: w.cacheIds.filter((c) => w.cacheBends![c]).map((c) => ({ cacheId: c, x: w.cacheBends![c]!.x, y: w.cacheBends![c]!.y })) } : {}),
   ...(w.entryBends ? { entryBends: w.entryStepIds.filter((s) => w.entryBends![s]).map((s) => ({ stepId: s, x: w.entryBends![s]!.x, y: w.entryBends![s]!.y })) } : {}),
+  // the connection points of exactly its entry arrows and cache lines, the same way
+  ...(w.entryPoints ? { entryPoints: w.entryStepIds.filter((s) => w.entryPoints![s]).map((s) => ({ stepId: s, ...ends(w.entryPoints![s]!) })) } : {}),
+  ...(w.cachePoints ? { cachePoints: w.cacheIds.filter((c) => w.cachePoints![c]).map((c) => ({ cacheId: c, ...ends(w.cachePoints![c]!) })) } : {}),
 });
 /**
  * A step's row as BaseAPI takes it, with the wires `next` (its own by default). The bends of exactly those wires go with
@@ -59,11 +65,12 @@ const workflowBody = (w: WorkflowRow): WorkflowCreateDto & WorkflowUpdateDto => 
  */
 const stepBody = (s: StepRow, next: Id[] = s.nextStepIds): StepCreateDto & StepUpdateDto => ({
   name: s.name, version: s.version, description: s.description, processorId: s.processorId as string,
-  nextStepIds: [...next], entryCondition: s.entryCondition as StepCreateDto['entryCondition'], ...loc(s.at), rotation: s.rotation ?? 0,
+  nextStepIds: [...next], entryCondition: s.entryCondition as StepCreateDto['entryCondition'], ...loc(s.at),
   ...(s.bends ? { wireBends: next.filter((to) => s.bends![to]).map((to) => ({ nextStepId: to, x: s.bends![to]!.x, y: s.bends![to]!.y })) } : {}),
+  ...(s.points ? { wirePoints: next.filter((to) => s.points![to]).map((to) => ({ nextStepId: to, ...ends(s.points![to]!) })) } : {}),
 });
 const cacheBody = (c: CacheRow): CacheCreateDto & CacheUpdateDto => ({
-  name: c.name, version: c.version, description: c.description, root: c.root, ...loc(c.at), rotation: c.rotation ?? 0,
+  name: c.name, version: c.version, description: c.description, root: c.root, ...loc(c.at),
 });
 const assignmentBody = (a: AssignmentRow) => ({
   name: a.name, version: a.version, description: a.description, stepId: a.stepId, payload: a.payload,
@@ -182,9 +189,9 @@ export function affectedWorkflows(base: BoardState, cur: BoardState, opts: { ign
   });
   const laidOut = (b: BoardState): BoardState => ({
     ...b,
-    workflows: Object.fromEntries(Object.entries(b.workflows).map(([k, { cacheBends: _, entryBends: _e, rotation: _t, ...r }]) => [k, { ...r, at: null }])),
-    steps: Object.fromEntries(Object.entries(b.steps).map(([k, { bends: _, rotation: _t, ...r }]) => [k, { ...r, at: null }])),
-    caches: Object.fromEntries(Object.entries(b.caches).map(([k, { rotation: _t, ...r }]) => [k, { ...r, at: null }])),
+    workflows: Object.fromEntries(Object.entries(b.workflows).map(([k, { cacheBends: _, entryBends: _e, entryPoints: _p, cachePoints: _c, ...r }]) => [k, { ...r, at: null }])),
+    steps: Object.fromEntries(Object.entries(b.steps).map(([k, { bends: _, points: _p, ...r }]) => [k, { ...r, at: null }])),
+    caches: Object.fromEntries(Object.entries(b.caches).map(([k, r]) => [k, { ...r, at: null }])),
   });
   base = unplaced(base); cur = unplaced(cur);
   if (opts.ignoreLayout) { base = laidOut(base); cur = laidOut(cur); }

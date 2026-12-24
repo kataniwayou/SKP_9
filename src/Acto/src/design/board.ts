@@ -1,10 +1,14 @@
 import type { Id, Processor, Schema } from '../model/graph';
 import type { Point } from '../model/geometry';
 import { reachableStepIds } from '../model/reachability';
-import type { Turn } from '../board/turn';
 
 /** The board is a plain mirror of BaseAPI's rows. updatedAt null = created on the board, not saved yet. */
 /** Read-only audit fields as BaseAPI sent them (null on a row made on the board); shown under "show all", never sent. */
+/**
+ * Where a line leaves and enters, by connection point: `from` on the line's start item, `to` on its end item. A card has
+ * sides 0-3, the workflow circle points 0-11; an absent end is the natural side (chosen by where the other end stands).
+ */
+export interface LinePoints { from?: number; to?: number }
 export interface RowAudit { createdAt: string | null; createdBy: string | null; updatedBy: string | null }
 export interface StepRow extends RowAudit {
   id: Id; name: string; version: string; description: string | null; processorId: Id | null;
@@ -15,8 +19,8 @@ export interface StepRow extends RowAudit {
    * restoring a deleted wire's ghost brings its bend back; Save sends only the bends of wires that exist.
    */
   bends?: Record<Id, Point>;
-  /** How far the card is turned on the board, clockwise [user, 2026-12-23]: absent is 0. Layout only. */
-  rotation?: Turn;
+  /** The connection points of the outgoing wires, by the step each leads into; kept like `bends` (may outlive the wire in the draft). */
+  points?: Record<Id, LinePoints>;
 }
 /** The unsaved item changes of a cache: pairs to set (added or overwritten) and keys to remove. */
 export interface ItemEdits { set: Record<string, string>; removed: string[] }
@@ -25,8 +29,6 @@ export interface CacheRow extends RowAudit {
   /** How many items the server holds, and this session's unsaved changes to them. */
   itemCount: number; itemEdits: ItemEdits;
   at: Point | null; updatedAt: string | null;
-  /** How far the card is turned on the board, clockwise [user, 2026-12-23]: absent is 0. Layout only. */
-  rotation?: Turn;
 }
 export interface WorkflowRow extends RowAudit {
   id: Id; name: string; version: string; description: string | null;
@@ -41,8 +43,9 @@ export interface WorkflowRow extends RowAudit {
   cacheBends?: Record<Id, Point>;
   /** The bent entry arrows, by entry step [user, 2026-12-23: the not-scheduled arrow did not bend]: as cacheBends. */
   entryBends?: Record<Id, Point>;
-  /** How far the card is turned on the board, clockwise [user, 2026-12-23]: absent is 0. Layout only. */
-  rotation?: Turn;
+  /** The connection points of the entry arrows, by entry step, and of the cache lines, by cache; kept like the bends. */
+  entryPoints?: Record<Id, LinePoints>;
+  cachePoints?: Record<Id, LinePoints>;
 }
 export interface AssignmentRow extends RowAudit {
   id: Id; stepId: Id; name: string; version: string; description: string | null; payload: string;

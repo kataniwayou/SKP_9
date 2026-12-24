@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { board } from './boardFixtures';
 import { boardChanges } from './changes';
-import { addEntry, bendEntry, removeEntries, rotateItems } from './edits';
+import { addEntry, bendEntry, removeEntries } from './edits';
 import { diagramSvg } from './diagramSvg';
 import { changeLines } from './changeLines';
 import { workflowRowFromDto } from '../api/toModel';
@@ -24,12 +24,6 @@ describe('entry arrow bends', () => {
     expect(cut.workflows.daily!.entryBends).toEqual({ fetch: { x: 5, y: 6 } });
     const again = addEntry(cut, 'daily', 'fetch');
     expect('state' in again && again.state.workflows.daily!.entryBends).toEqual({});
-  });
-  it('turning the triangle or the entry step straightens the arrow', () => {
-    const bent = bendEntry(board(), 'daily', 'fetch', { x: 5, y: 6 });
-    expect(rotateItems(bent, [{ kind: 'workflow', id: 'daily' }]).workflows.daily!.entryBends).toEqual({});
-    expect(rotateItems(bent, [{ kind: 'step', id: 'fetch' }]).workflows.daily!.entryBends).toEqual({});
-    expect(rotateItems(bent, [{ kind: 'step', id: 'expand' }]).workflows.daily!.entryBends).toEqual({ fetch: { x: 5, y: 6 } });
   });
   it('the save body carries the bends of exactly its entry arrows; a workflow that never had bends sends none; it is layout', () => {
     const b = board();

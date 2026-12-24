@@ -1,7 +1,7 @@
 import type { Id } from '../model/graph';
 import type { Point, Rect } from '../model/geometry';
 import { CACHE_H, CACHE_W, STEP_H, STEP_W, TRIANGLE_H, TRIANGLE_W } from '../board/geometry';
-import type { BoardState, CacheRow, ItemRef, StepRow, WorkflowRow } from '../design/board';
+import type { BoardState, CacheRow, ItemRef, LinePoints, StepRow, WorkflowRow } from '../design/board';
 import { NO_AUDIT } from '../design/board';
 import { freeOffset, PASTE_CELL, PASTE_MARGIN } from './freeOffset';
 
@@ -28,8 +28,14 @@ export interface ClipWorkflow {
   entryStepIds: Id[]; assignmentIds: Id[]; cacheIds: Id[]; at: Point;
   /** The cron of each entry arrow by entry step; absent on a clip stored before entry crons. */
   entryCrons?: Record<Id, string>;
+  /** The connection points of its entry arrows (by entry step) and cache lines (by cache), by the original ids. */
+  entryPoints?: Record<Id, LinePoints>; cachePoints?: Record<Id, LinePoints>;
 }
-export interface Clip { steps: ClipStep[]; wires: [Id, Id][]; caches: ClipCache[]; workflows: ClipWorkflow[]; pasted: number }
+export interface Clip {
+  steps: ClipStep[]; wires: [Id, Id][];
+  /** The connection points of the copied wires, keyed `from>to` by the original ids; only wires that have points. */
+  wirePoints?: Record<string, LinePoints>;   caches: ClipCache[]; workflows: ClipWorkflow[]; pasted: number;
+}
 
 export { freeOffset, PASTE_CELL, PASTE_MARGIN };
 const CLIP_KEY = 'acto.clip';
@@ -84,6 +90,7 @@ export function copyClip(b: BoardState, items: readonly ItemRef[]): Clip | null 
       clip.workflows.push({
         id: w.id, name: w.name, version: w.version, description: w.description,
         entryStepIds: [...w.entryStepIds], entryCrons: { ...w.entryCrons }, assignmentIds: [...w.assignmentIds], cacheIds: [...w.cacheIds], at: at0(w.at),
+        ...(w.entryPoints ? { entryPoints: { ...w.entryPoints } } : {}), ...(w.cachePoints ? { cachePoints: { ...w.cachePoints } } : {}),
       });
     }
     seen.add(key);
@@ -92,11 +99,16 @@ export function copyClip(b: BoardState, items: readonly ItemRef[]): Clip | null 
   // a workflow copied alone pastes like a step alone: its fields only — no entry arrows, cache lines or assignments
   // [user, 2026-11-23]; copied with steps or caches it keeps its links (they join the copies, or stay on the originals)
   if (clip.workflows.length === 1 && clip.steps.length === 0 && clip.caches.length === 0) {
-    clip.workflows[0] = { ...clip.workflows[0]!, entryStepIds: [], entryCrons: {}, assignmentIds: [], cacheIds: [] };
+    clip.workflows[0] = { ...clip.workflows[0]!, entryStepIds: [], entryCrons: {}, assignmentIds: [], cacheIds: [], entryPoints: {}, cachePoints: {} };
   }
   const chosen = new Set(clip.steps.map((s) => s.id));
   for (const s of clip.steps) {
-    for (const to of new Set(b.steps[s.id]!.nextStepIds)) if (chosen.has(to)) clip.wires.push([s.id, to]);
+    for (const to of new Set(b.steps[s.id]!.nextStepIds)) {
+      if (!chosen.has(to)) continue;
+      clip.wires.push([s.id, to]);
+      const p = b.steps[s.id]!.points?.[to];
+      if (p) (clip.wirePoints ??= {})[`${s.id}>${to}`] = { ...p };
+    }
   }
   return clip;
 }
@@ -157,7 +169,9 @@ export function pasteClip(b: BoardState, clip: Clip, newId: () => Id): { state: 
   }
   for (const [from, to] of clip.wires) {
     const f = madeStep.get(from), t = madeStep.get(to);
-    if (f && t) steps[f] = { ...steps[f]!, nextStepIds: [...steps[f]!.nextStepIds, t] };
+    if (!f || !t) continue;
+    const p = clip.wirePoints?.[`${from}>${to}`];
+    steps[f] = { ...steps[f]!, nextStepIds: [...steps[f]!.nextStepIds, t], ...(p ? { points: { ...steps[f]!.points, [t]: { ...p } } } : {}) };
   }
 
   const cacheName = namer(Object.values(b.caches).map((c) => c.name));
@@ -195,6 +209,14 @@ export function pasteClip(b: BoardState, clip: Clip, newId: () => Id): { state: 
       cacheIds: relink(c.cacheIds, madeCache, b.caches),
       at: moved(c.at), updatedAt: null, ...NO_AUDIT,
     };
+    // each kept link takes its original's points, under the id it now leads to
+    const carried = (pts: Record<Id, LinePoints> | undefined, kept: Id[], made: Map<Id, Id>): Record<Id, LinePoints> | undefined => {
+      const out = Object.fromEntries(Object.entries(pts ?? {}).flatMap(([k, p]) => { const to = made.get(k) ?? k; return kept.includes(to) ? [[to, { ...p }] as [Id, LinePoints]] : []; }));
+      return Object.keys(out).length ? out : undefined;
+    };
+    const ep = carried(c.entryPoints, row.entryStepIds, madeStep), cp = carried(c.cachePoints, row.cacheIds, madeCache);
+    if (ep) row.entryPoints = ep;
+    if (cp) row.cachePoints = cp;
     workflows[id] = row;
   }
   return { state: { ...b, steps, caches, workflows }, pasted, notes };

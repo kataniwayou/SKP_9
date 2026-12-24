@@ -1,10 +1,9 @@
 import type { Id, Processor } from '../model/graph';
 import type { Point } from '../model/geometry';
 import { NO_AUDIT, SLOT_FIELD } from './board';
-import type { BoardState, CacheRow, Edit, ItemRef, SchemaCopy, SchemaRow, Slot, StepRow, WorkflowRow } from './board';
+import type { BoardState, CacheRow, Edit, LinePoints, ItemRef, SchemaCopy, SchemaRow, Slot, StepRow, WorkflowRow } from './board';
 import { linkedBy } from './payloads';
 import { keyProblem, valueProblem } from '../model/dict';
-import { nextTurn, type Turn } from '../board/turn';
 
 const stepName = (b: BoardState, id: Id) => b.steps[id]?.name ?? id;
 
@@ -81,13 +80,45 @@ export function moveItems(b: BoardState, moved: { ref: ItemRef; at: Point }[]): 
   return next;
 }
 
-export function addWire(b: BoardState, from: Id, to: Id): Edit {
+/** The points as a row keeps them: a line with no point at either end has no entry. */
+const placedPoints = (p: LinePoints | undefined): LinePoints | null =>
+  p && (p.from !== undefined || p.to !== undefined) ? { ...(p.from !== undefined ? { from: p.from } : {}), ...(p.to !== undefined ? { to: p.to } : {}) } : null;
+
+/** The map with `key` set to `points` (or cleared when it has none). */
+function withPoints(map: Record<Id, LinePoints> | undefined, key: Id, points: LinePoints | undefined): Record<Id, LinePoints> {
+  const { [key]: _old, ...rest } = map ?? {};
+  const p = placedPoints(points);
+  return p ? { ...rest, [key]: p } : rest;
+}
+
+/** A line to set the connection points of: a wire, a workflow's entry arrow, or a workflow's cache line. */
+export type LineRef = { kind: 'wire'; from: Id; to: Id } | { kind: 'entry'; wf: Id; step: Id } | { kind: 'cache'; wf: Id; cache: Id };
+
+/** Sets where the line leaves and enters (none at either end = the natural side); a line that does not exist changes nothing. */
+export function setLinePoints(b: BoardState, line: LineRef, points: LinePoints): BoardState {
+  if (line.kind === 'wire') {
+    const s = b.steps[line.from];
+    if (!s || !s.nextStepIds.includes(line.to)) return b;
+    return { ...b, steps: { ...b.steps, [line.from]: { ...s, points: withPoints(s.points, line.to, points) } } };
+  }
+  const w = b.workflows[line.wf];
+  if (!w) return b;
+  if (line.kind === 'entry') {
+    if (!w.entryStepIds.includes(line.step)) return b;
+    return { ...b, workflows: { ...b.workflows, [line.wf]: { ...w, entryPoints: withPoints(w.entryPoints, line.step, points) } } };
+  }
+  if (!w.cacheIds.includes(line.cache)) return b;
+  return { ...b, workflows: { ...b.workflows, [line.wf]: { ...w, cachePoints: withPoints(w.cachePoints, line.cache, points) } } };
+}
+
+export function addWire(b: BoardState, from: Id, to: Id, points?: LinePoints): Edit {
   const s = b.steps[from];
   if (!s) return { state: b };
   if (s.nextStepIds.includes(to)) return { refused: 'That wire already exists' };
-  // a wire drawn anew starts straight, even where a deleted one between the same steps was bent
+  // a wire drawn anew starts straight, and with the points it is given, even where a deleted one between the same steps was bent or placed
   const { [to]: _old, ...bends } = s.bends ?? {};
-  return { state: { ...b, steps: { ...b.steps, [from]: { ...s, nextStepIds: [...s.nextStepIds, to], ...(s.bends ? { bends } : {}) } } } };
+  const pts = withPoints(s.points, to, points);
+  return { state: { ...b, steps: { ...b.steps, [from]: { ...s, nextStepIds: [...s.nextStepIds, to], ...(s.bends ? { bends } : {}), ...(s.points || points ? { points: pts } : {}) } } } };
 }
 
 /** Bends the wire `from` → `to` by `bend` (its middle's pull from the natural curve); null straightens it. */
@@ -107,13 +138,14 @@ export function removeWires(b: BoardState, wires: [Id, Id][]): BoardState {
   return { ...b, steps };
 }
 
-export function addEntry(b: BoardState, wf: Id, step: Id): Edit {
+export function addEntry(b: BoardState, wf: Id, step: Id, points?: LinePoints): Edit {
   const w = b.workflows[wf];
   if (!w) return { state: b };
   if (w.entryStepIds.includes(step)) return { refused: `${w.name} already starts at ${stepName(b, step)}` };
   // an arrow drawn anew starts straight, even where a deleted one to the same step was bent
   const { [step]: _old, ...entryBends } = w.entryBends ?? {};
-  return { state: { ...b, workflows: { ...b.workflows, [wf]: { ...w, entryStepIds: [...w.entryStepIds, step], ...(w.entryBends ? { entryBends } : {}) } } } };
+  const entryPoints = withPoints(w.entryPoints, step, points);
+  return { state: { ...b, workflows: { ...b.workflows, [wf]: { ...w, entryStepIds: [...w.entryStepIds, step], ...(w.entryBends ? { entryBends } : {}), ...(w.entryPoints || points ? { entryPoints } : {}) } } } };
 }
 
 export function removeEntries(b: BoardState, pairs: [Id, Id][]): BoardState {
@@ -146,13 +178,14 @@ export function setEntryCron(b: BoardState, wf: Id, step: Id, cron: string | nul
 const without = (crons: Record<Id, string>, drop: Id[]): Record<Id, string> =>
   Object.fromEntries(Object.entries(crons).filter(([k]) => !drop.includes(k)));
 
-export function linkCache(b: BoardState, wf: Id, cache: Id): Edit {
+export function linkCache(b: BoardState, wf: Id, cache: Id, points?: LinePoints): Edit {
   const w = b.workflows[wf];
   if (!w) return { state: b };
   if (w.cacheIds.includes(cache)) return { refused: `${w.name} already uses ${b.caches[cache]?.name ?? cache}` };
   // a line drawn anew starts straight, even where a deleted one to the same cache was bent
   const { [cache]: _old, ...cacheBends } = w.cacheBends ?? {};
-  return { state: { ...b, workflows: { ...b.workflows, [wf]: { ...w, cacheIds: [...w.cacheIds, cache], ...(w.cacheBends ? { cacheBends } : {}) } } } };
+  const cachePoints = withPoints(w.cachePoints, cache, points);
+  return { state: { ...b, workflows: { ...b.workflows, [wf]: { ...w, cacheIds: [...w.cacheIds, cache], ...(w.cacheBends ? { cacheBends } : {}), ...(w.cachePoints || points ? { cachePoints } : {}) } } } };
 }
 
 /** Bends the workflow's line to `cache` by `bend` (its middle's pull from the natural curve); null straightens it. */
@@ -268,42 +301,4 @@ export function clearSlot(b: BoardState, processorId: Id, slot: Slot): BoardStat
   const field = SLOT_FIELD[slot];
   if (!p || p[field] === null) return b;
   return { ...b, processors: { ...b.processors, [processorId]: { ...p, [field]: null } } };
-}
-
-/**
- * Turns each step, workflow and cache a quarter turn clockwise [user, 2026-12-23]: what turns is where its lines attach.
- * The bends of the lines on a turned item go (its wires in and out, its cache lines): a bend made for the old sides would
- * pull the new curve the wrong way. Processors, schemas and unknown ids are left alone; nothing turned, the same board.
- */
-/** A row a quarter turn on; back at 0 it drops the key, so a full circle is the row as loaded. */
-function turned_<T extends { rotation?: Turn }>(r: T): T {
-  const { rotation, ...rest } = r;
-  const t = nextTurn(rotation);
-  return (t ? { ...rest, rotation: t } : rest) as T;
-}
-
-export function rotateItems(b: BoardState, refs: readonly ItemRef[]): BoardState {
-  const steps = new Set(refs.filter((r) => r.kind === 'step' && b.steps[r.id]).map((r) => r.id));
-  const wfs = new Set(refs.filter((r) => r.kind === 'workflow' && b.workflows[r.id]).map((r) => r.id));
-  const caches = new Set(refs.filter((r) => r.kind === 'cache' && b.caches[r.id]).map((r) => r.id));
-  if (steps.size + wfs.size + caches.size === 0) return b;
-  const out: BoardState = { ...b, steps: { ...b.steps }, workflows: { ...b.workflows }, caches: { ...b.caches } };
-  for (const [id, s] of Object.entries(b.steps)) {
-    const turned = steps.has(id);
-    const bends = s.bends ? Object.fromEntries(Object.entries(s.bends).filter(([to]) => !turned && !steps.has(to))) : undefined;
-    const bendsGone = s.bends && Object.keys(bends!).length !== Object.keys(s.bends).length;
-    if (turned || bendsGone) out.steps[id] = { ...s, ...(s.bends ? { bends: bends! } : {}), };
-    if (turned) out.steps[id] = turned_(out.steps[id]!);
-  }
-  for (const [id, w] of Object.entries(b.workflows)) {
-    const turned = wfs.has(id);
-    const cb = w.cacheBends ? Object.fromEntries(Object.entries(w.cacheBends).filter(([c]) => !turned && !caches.has(c))) : undefined;
-    const gone = w.cacheBends && Object.keys(cb!).length !== Object.keys(w.cacheBends).length;
-    const eb = w.entryBends ? Object.fromEntries(Object.entries(w.entryBends).filter(([s]) => !turned && !steps.has(s))) : undefined;
-    const eGone = w.entryBends && Object.keys(eb!).length !== Object.keys(w.entryBends).length;
-    if (turned || gone || eGone) out.workflows[id] = { ...w, ...(w.cacheBends ? { cacheBends: cb! } : {}), ...(w.entryBends ? { entryBends: eb! } : {}) };
-    if (turned) out.workflows[id] = turned_(out.workflows[id]!);
-  }
-  for (const id of caches) out.caches[id] = turned_(b.caches[id]!);
-  return out;
 }
