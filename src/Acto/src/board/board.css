@@ -65,7 +65,9 @@
 .board .react-flow__handle.port.used, .node:hover .react-flow__handle.port, .cache-chip:hover .react-flow__handle.port { opacity: 1; }
 .board .tri .react-flow__handle.port { opacity: 0; }
 .board .tri .react-flow__handle.port.used { opacity: 1; }
-.board .tri:hover .react-flow__handle.port, .board .tri.drawing .react-flow__handle.port { opacity: .8; }
+/* while a line is being drawn (`drawing` on the board): every card point full, every circle point shown */
+.board.drawing .react-flow__handle.port { opacity: 1; }
+.board .tri:hover .react-flow__handle.port, .board.drawing .tri .react-flow__handle.port { opacity: .8; }
 .board .tri .react-flow__handle.port.used:hover, .board .tri .react-flow__handle.port:hover { opacity: 1; }
 
 /* step: React Flow UI's BaseNode: header row over a border, the step's name as the body */
@@ -346,6 +348,3 @@ body.wire-grabbing, body.wire-grabbing * { cursor: grabbing !important; }
    pointing up or down reaches a quarter of its width further down, so its name moves down that far */
 .node:hover .react-flow__handle-top { transform: translate(-50%, -50%) scale(1.3); }
 .node:hover .react-flow__handle-bottom { transform: translate(-50%, 50%) scale(1.3); }
-/* turned upright the tip and back point up and down, so the name and state stand beside the shape, clear of both lines */
-.tri.upright .tri-nm { position: absolute; left: 84px; top: 10px; margin: 0; max-width: 220px; }
-.tri.upright .tri-st { position: absolute; left: 84px; top: 32px; white-space: nowrap; }

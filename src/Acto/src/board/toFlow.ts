@@ -1,5 +1,5 @@
 import { Position, type Edge, type Node } from '@xyflow/react';
-import { CLASSIC, cardPoint, circlePoint, handleId, spread } from './points';
+import { CLASSIC, cardPoint, circlePoint, circlePosition, handleId, sidePosition, spread } from './points';
 import type { LiveStatus } from '../api/liveStatus';
 import type { BoardState, LinePoints, Slot } from '../design/board';
 import { schemaRefs, schemaStates, steplessProcessors } from '../design/schemaStates';
@@ -69,13 +69,12 @@ export function flowIdOf(p: Pick): string {
 /** Declared up front so edges can be placed before the DOM is measured (and under jsdom, which measures nothing). */
 const handle = (type: 'source' | 'target', id: string, position: Position, x: number, y: number): NonNullable<Node['handles']>[number] =>
   ({ type, id, position, x, y, width: 1, height: 1 });
-const SIDE_POSITION = [Position.Right, Position.Bottom, Position.Left, Position.Top] as const;
 /** A card's four points [user, 2026-12-24], one in the middle of each side: sources all, Loose mode makes each a target too. */
-const cardHandles = (w: number, h: number) => SIDE_POSITION.map((pos, side) => { const at = cardPoint(w, h, side); return handle('source', handleId(side), pos, at.x, at.y); });
+const cardHandles = (w: number, h: number) => [0, 1, 2, 3].map((side) => { const at = cardPoint(w, h, side); return handle('source', handleId(side), sidePosition(side), at.x, at.y); });
 /** The circle's twelve points, each facing the side of the node it is nearest. */
 const WORKFLOW_HANDLES = Array.from({ length: 12 }, (_, i) => {
   const at = circlePoint(CIRCLE_D, i);
-  return handle('source', handleId(i), SIDE_POSITION[Math.round(i / 3) % 4]!, CIRCLE_X + at.x, at.y);
+  return handle('source', handleId(i), circlePosition(i), CIRCLE_X + at.x, at.y);
 });
 const STEP_HANDLES = cardHandles(STEP_W, STEP_H);
 const CACHE_HANDLES = cardHandles(CACHE_W, CACHE_H);

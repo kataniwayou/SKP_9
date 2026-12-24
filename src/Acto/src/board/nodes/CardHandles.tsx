@@ -1,7 +1,5 @@
-import { Handle, Position } from '@xyflow/react';
-import { handleId } from '../points';
-
-const SIDES = [Position.Right, Position.Bottom, Position.Left, Position.Top] as const;
+import { Handle } from '@xyflow/react';
+import { handleId, sidePosition } from '../points';
 
 /**
  * A card's four connection points [user, 2026-12-24], one in the middle of each side (0 right, 1 bottom, 2 left, 3 top):
@@ -10,8 +8,8 @@ const SIDES = [Position.Right, Position.Bottom, Position.Left, Position.Top] as 
 export function CardHandles({ used = [] }: { used?: number[] }) {
   return (
     <>
-      {SIDES.map((pos, side) => (
-        <Handle key={side} id={handleId(side)} type="source" position={pos} className={`port${used.includes(side) ? ' used' : ''}`} />
+      {[0, 1, 2, 3].map((side) => (
+        <Handle key={side} id={handleId(side)} type="source" position={sidePosition(side)} className={`port${used.includes(side) ? ' used' : ''}`} />
       ))}
     </>
   );

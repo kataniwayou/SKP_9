@@ -1,3 +1,4 @@
+import { Position } from '@xyflow/react';
 import type { Point } from '../model/geometry';
 import type { LinePoints } from '../design/board';
 
@@ -78,6 +79,12 @@ export function spread(ends: { key: string; side: number; other: Point }[]): Map
   }
   return out;
 }
+
+const SIDE_POSITIONS = [Position.Right, Position.Bottom, Position.Left, Position.Top] as const;
+/** A card side's React Flow Position (0 right, 1 bottom, 2 left, 3 top). */
+export const sidePosition = (side: number): Position => SIDE_POSITIONS[((side % 4) + 4) % 4]!;
+/** A circle point's React Flow Position: the side of the node it is nearest. */
+export const circlePosition = (i: number): Position => sidePosition(Math.round(i / 3));
 
 /** A point's React Flow handle id. */
 export const handleId = (n: number): string => `p${n}`;

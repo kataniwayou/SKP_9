@@ -1,7 +1,7 @@
-import { Handle, NodeToolbar, Position, useConnection, type NodeProps } from '@xyflow/react';
+import { Handle, NodeToolbar, Position, type NodeProps } from '@xyflow/react';
 import type { LiveStatus } from '../../api/liveStatus';
 import { CIRCLE_D, CIRCLE_X } from '../geometry';
-import { circlePoint, handleId } from '../points';
+import { circlePoint, circlePosition, handleId } from '../points';
 import { ItemToolbar, useHasToolbar } from '../ItemToolbar';
 import type { Pick } from '../selection';
 import type { PickInfo } from '../toFlow';
@@ -11,7 +11,6 @@ import { UnsavedMark } from './UnsavedMark';
 const HANDLE = 10;
 const TONE: Record<LiveStatus, 'on' | 'off' | 'wait'> = { running: 'on', stopped: 'off', checking: 'wait', unknown: 'wait' };
 const LABEL: Record<LiveStatus, string> = { running: '● running', stopped: '■ stopped', checking: 'checking…', unknown: 'checking…' };
-const SIDES = [Position.Right, Position.Bottom, Position.Left, Position.Top] as const;
 const R = CIRCLE_D / 2;
 
 /**
@@ -31,9 +30,8 @@ export function CircleNode({ data, selected }: NodeProps) {
   const on = selected || hue !== null;
   const self: Pick = ghostKey ? { kind: 'ghost', key: ghostKey } : { kind: 'workflow', id: workflowId };
   const toolbar = useHasToolbar(self);
-  const drawing = useConnection((c) => c.inProgress);
   return (
-    <div className={`tri ${run ? 'running' : 'stopped'}${on ? ' sel' : ''}${failed ? ' failed' : ''}${ghost ? ' ghost' : ''}${drawing ? ' drawing' : ''}`} data-workflow={workflowId}>
+    <div className={`tri ${run ? 'running' : 'stopped'}${on ? ' sel' : ''}${failed ? ' failed' : ''}${ghost ? ' ghost' : ''}`} data-workflow={workflowId}>
       <PickBadge pick={pick} />
       <UnsavedMark on={unsaved} />
       {problems > 0 && <span className="tri-problems" title={`${problems} problem${problems === 1 ? '' : 's'} in the last dry run`}>{problems}</span>}
@@ -52,7 +50,7 @@ export function CircleNode({ data, selected }: NodeProps) {
       {Array.from({ length: 12 }, (_, i) => {
         const at = circlePoint(CIRCLE_D, i);
         return (
-          <Handle key={i} id={handleId(i)} type="source" position={SIDES[Math.round(i / 3) % 4]!} className={`port${used.includes(i) ? ' used' : ''}`}
+          <Handle key={i} id={handleId(i)} type="source" position={circlePosition(i)} className={`port${used.includes(i) ? ' used' : ''}`}
             style={{ left: CIRCLE_X + at.x - HANDLE / 2, top: at.y - HANDLE / 2, right: 'auto', bottom: 'auto', transform: 'none' }} />
         );
       })}

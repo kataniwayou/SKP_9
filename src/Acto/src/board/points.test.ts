@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { CLASSIC, cardPoint, circleDir, circlePoint, handleId, nearestCardSide, nearestCirclePoint, pointOfHandle, sideDir, spread } from './points';
+import { Position } from '@xyflow/react';
+import { CLASSIC, cardPoint, circleDir, circlePoint, circlePosition, handleId, nearestCardSide, nearestCirclePoint, pointOfHandle, sideDir, sidePosition, spread } from './points';
 
 const near = (a: { x: number; y: number }, b: { x: number; y: number }) => {
   expect(a.x).toBeCloseTo(b.x, 9);
@@ -45,5 +46,14 @@ describe('points', () => {
     expect(pointOfHandle('p3')).toBe(3);
     expect(pointOfHandle('in')).toBeNull();
     expect(pointOfHandle(null)).toBeNull();
+  });
+});
+
+describe('sidePosition, circlePosition', () => {
+  it('names the React Flow side of a card side and of a circle point', () => {
+    expect([0, 1, 2, 3].map(sidePosition)).toEqual([Position.Right, Position.Bottom, Position.Left, Position.Top]);
+    expect(Array.from({ length: 12 }, (_, i) => circlePosition(i))).toEqual([
+      Position.Right, Position.Right, Position.Bottom, Position.Bottom, Position.Bottom, Position.Left,
+      Position.Left, Position.Left, Position.Top, Position.Top, Position.Top, Position.Right]);
   });
 });

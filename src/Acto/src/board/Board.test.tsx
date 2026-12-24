@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { Node } from '@xyflow/react';
 import { describe, expect, it, vi } from 'vitest';
 import { board, scheduledBoard, schemaBoard } from '../design/boardFixtures';
+import { CIRCLE_X } from './geometry';
 import { Board, type BoardProps } from './Board';
 import type { Pick } from './selection';
 import type { BoardView } from './toFlow';
@@ -412,6 +413,21 @@ describe('Board', () => {
         act(() => end(new MouseEvent('mouseup', { clientX: at.x + 6, clientY: at.y + 40 }), { toHandle: null, fromNode: { id: 'st:expand' }, fromHandle: { id: 'p0' } }));
       } finally { document.elementsFromPoint = was; }
       expect(onConnect.mock.calls).toEqual([['wire', 'expand', 'lonely', { from: 0, to: 2 }]]);
+    });
+    it('a cache line let go on the circle body takes the circle point nearest the pointer, stored workflow → cache', async () => {
+      const onConnect = vi.fn();
+      show({ onConnect });
+      await screen.findByText('fetch-orders');
+      const at = board().workflows.hourly!.at!;
+      const el = document.querySelector('.react-flow__node[data-id="wf:hourly"]')!;
+      const was = document.elementsFromPoint;
+      document.elementsFromPoint = () => [el];
+      try {
+        const end = seen.props!.onConnectEnd as unknown as (e: MouseEvent, cs: unknown) => void;
+        // just inside the circle's left edge (the circle's centre is at (CIRCLE_X + 36, 36) in the node): point 6
+        act(() => end(new MouseEvent('mouseup', { clientX: at.x + CIRCLE_X + 6, clientY: at.y + 36 }), { toHandle: null, fromNode: { id: 'ca:c1' }, fromHandle: { id: 'p2' } }));
+      } finally { document.elementsFromPoint = was; }
+      expect(onConnect.mock.calls).toEqual([['cacheLink', 'hourly', 'c1', { from: 6, to: 2 }]]);
     });
     it('offers React Flow only the connections that mean something', async () => {
       show({ onConnect: () => {} });

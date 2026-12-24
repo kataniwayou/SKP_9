@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode, type RefObject } from 'react';
 import {
   applyNodeChanges, Background, BackgroundVariant, ConnectionMode, ControlButton, Controls, getNodesBounds, Panel, ReactFlow, ViewportPortal,
-  type Connection, type FinalConnectionState, type InternalNode, type Edge, type EdgeChange, type EdgeTypes, type Node, type NodeChange, type NodeTypes, type Viewport,
+  useConnection, type Connection, type FinalConnectionState, type InternalNode, type Edge, type EdgeChange, type EdgeTypes, type Node, type NodeChange, type NodeTypes, type Viewport,
 } from '@xyflow/react';
 import type { BoardState, ItemRef, LinePoints } from '../design/board';
 import { escapeKey } from '../design/keys';
@@ -476,6 +476,7 @@ export function Board({ state, view, onPick, onBoxPick, onMove, onBend, onCacheB
           {box && <div className="box-select" data-testid="box-select" style={{ left: box.x, top: box.y, width: box.w, height: box.h }} />}
           {bar && <Panel position="top-center" className="selbar-panel">{bar}</Panel>}
           <BoardMiniMap nodes={nodes} picked={picked} />
+          <DrawingMark board={wrap} />
           <Controls showInteractive={false} showFitView={false} orientation="vertical">
             <ControlButton className="react-flow__controls-fitview" onClick={fitAll} title="Fit View" aria-label="Fit View">
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 30" aria-hidden="true"><path d="M3.692 4.63c0-.53.4-.938.939-.938h5.215V0H4.708C2.13 0 0 2.054 0 4.63v5.216h3.692V4.631zM27.354 0h-5.2v3.692h5.17c.53 0 .984.4.984.939v5.215H32V4.631A4.624 4.624 0 0027.354 0zm.954 24.83c0 .532-.4.94-.939.94h-5.215v3.768h5.215c2.577 0 4.631-2.13 4.631-4.707v-5.139h-3.692v5.139zm-23.677.94c-.531 0-.939-.4-.939-.94v-5.138H0v5.139c0 2.577 2.13 4.707 4.708 4.707h5.138V25.77H4.631z" /></svg>
@@ -489,4 +490,16 @@ export function Board({ state, view, onPick, onBoxPick, onMove, onBend, onCacheB
     </WireBendContext.Provider>
     </ToolbarContext.Provider>
   );
+}
+
+/** While a line is being drawn, the board wears `drawing`: card points go full and circle points show [user, 2026-12-24, the approved mock]. */
+function DrawingMark({ board }: { board: RefObject<HTMLDivElement | null> }) {
+  const drawing = useConnection((c) => c.inProgress);
+  useEffect(() => {
+    const el = board.current;
+    if (!el) return;
+    el.classList.toggle('drawing', drawing);
+    return () => el.classList.remove('drawing');
+  }, [board, drawing]);
+  return null;
 }
