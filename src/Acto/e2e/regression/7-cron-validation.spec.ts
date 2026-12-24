@@ -133,7 +133,7 @@ test('design: a Schedules row reads 5- and 6-field crons and presets, says an un
   await redo(page).click();
   await expect(cronIn(page, a)).toHaveValue('0 */5 * * * *');
   await expect(label(page, w, a)).toHaveCount(0);
-  await expect(saveButton(page)).toContainText('Push ·');
+  await expect(saveButton(page)).toHaveAccessibleName(/^Push · \d+$/);
 });
 
 // Regression (fixed 2026-11-24): the Cron field used to trim on every keystroke, so a typed space was lost ("*/10 * * * * *" -> "*/10*****").

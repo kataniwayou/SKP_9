@@ -165,11 +165,17 @@ export async function showCache(page: Page, id: string) {
 
 /** Clicks an edge on the middle of its curve (its wide hit path), with Ctrl when `add`. */
 export async function pickEdge(page: Page, edge: Locator, add = false) {
+  // the middle, else the nearest spot along it where the line itself is on top: an automatic curve into a top or bottom
+  // point can cross a corner of its card, and a click there picks the card
   const p = await edge.locator('path.wire-hit, path.edge-hit').first().evaluate((el) => {
     const path = el as SVGPathElement;
-    const pt = path.getPointAtLength(path.getTotalLength() / 2);
     const m = path.getScreenCTM()!;
-    return { x: pt.x * m.a + pt.y * m.c + m.e, y: pt.x * m.b + pt.y * m.d + m.f };
+    const at = (f: number) => { const pt = path.getPointAtLength(path.getTotalLength() * f); return { x: pt.x * m.a + pt.y * m.c + m.e, y: pt.x * m.b + pt.y * m.d + m.f }; };
+    for (const f of [0.5, 0.45, 0.55, 0.4, 0.6, 0.35, 0.65, 0.3, 0.7, 0.25, 0.75]) {
+      const q = at(f);
+      if (document.elementFromPoint(q.x, q.y) === path) return q;
+    }
+    return at(0.5);
   });
   if (add) await page.keyboard.down('Control');
   await page.mouse.click(p.x, p.y);
