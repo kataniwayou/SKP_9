@@ -372,6 +372,10 @@
 .node .react-flow__handle.port.react-flow__handle-left, .cache-chip .react-flow__handle.port.react-flow__handle-left { left: -10px; }
 .node .react-flow__handle.port.react-flow__handle-top, .cache-chip .react-flow__handle.port.react-flow__handle-top { top: -10px; }
 .node .react-flow__handle.port.react-flow__handle-bottom, .cache-chip .react-flow__handle.port.react-flow__handle-bottom { bottom: -10px; }
+/* a point is Turbo Flow's edge circle [user, 2026-12-24: "the contact point is black fill circle and it should be as turbo-flow"]:
+   a small hollow ring in the frame's blue on the paper, never a filled dot; the accent while its card is hovered */
+.node .react-flow__handle.port, .cache-chip .react-flow__handle.port, .tri .react-flow__handle.port { background: var(--paper); border: 1.5px solid var(--tf-point); }
+.node:hover .react-flow__handle.port, .cache-chip:hover .react-flow__handle.port, .tri:hover .react-flow__handle.port { border-color: var(--accent); }
 /* the heart badge: centred on the outer upper-right corner (2 px border inside the box: 13 + 2) */
 .heart-badge { position: absolute; right: -15px; top: -15px; width: 26px; height: 26px; box-sizing: border-box; padding: 2px; border-radius: 50%; z-index: 3;
   background: linear-gradient(135deg, var(--tf-1), var(--tf-2), var(--tf-3)); box-shadow: var(--sh-badge); }
