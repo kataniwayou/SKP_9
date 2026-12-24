@@ -1,3 +1,5 @@
+> **Historical.** Valence and WorkflowStudio were removed from the repo and the cluster on 2026-11-24 (3b421fbd). Acto replaced them; this page describes them as they were.
+
 # SKP Valence: handover (2026-10-16)
 
 Start here, then read `docs/valence/valence-spec.md` (the full spec: decisions, schema, diagram rules, field rules).

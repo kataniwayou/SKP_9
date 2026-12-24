@@ -24,17 +24,6 @@ export function keyProblem(key: string, others: readonly string[]): string | nul
   return null;
 }
 
-/** The entries as the JSON object the field stores: compact, in their order. */
-export function dictText(entries: readonly DictEntry[]): string {
-  return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${JSON.stringify(v)}`).join(',')}}`;
-}
-
-/** The entries as JSON for reading: one entry a line, two spaces in. */
-export function dictPretty(entries: readonly DictEntry[]): string {
-  if (entries.length === 0) return '{}';
-  return `{\n${entries.map(([k, v]) => `  ${JSON.stringify(k)}: ${JSON.stringify(v)}`).join(',\n')}\n}`;
-}
-
 /** Why a value cannot be stored, or null when it can (BaseApi's rule). */
 export function valueProblem(value: string): string | null {
   return value.length > MAX_VALUE_CHARS ? `Value must be at most ${MAX_VALUE_CHARS} characters` : null;

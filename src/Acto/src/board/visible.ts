@@ -162,7 +162,7 @@ export function menuRows(b: BoardState, s: Shown, running: (wf: Id) => boolean):
   return { workflows: wf, caches: ca, schemas: sc };
 }
 
-/** What the Show button and the board chip need while the menu is closed: the counts of `menuRows`, without its rows. */
+/** What the Show button needs while the menu is closed: the counts of `menuRows`, without its rows. */
 export interface ShowCounts { workflows: number; workflowsShown: number; anyHidden: boolean; schemasShown: number; cachesHidden: number }
 
 export function showCounts(b: BoardState, s: Shown): ShowCounts {

@@ -521,7 +521,7 @@ export function App(props: AppProps) {
   }), [sel, liveState, store, tick, marks, ghosts, visible]);
 
   // the Show menu's rows and counts [spec rule 6]; no board chip [user, 2026-12-14]
-  // the rows are made only while the menu is open (a live state change would remake them); the button and chip need counts
+  // the rows are made only while the menu is open (a live state change would remake them); the button needs counts
   const rows = useCallback(() => menuRows(state, shown, (wf) => statusOf(liveState, wf) === 'running'), [state, shown, liveState]);
   const counts = useMemo(() => showCounts(state, shown), [state, shown]);
   const showMenu = {

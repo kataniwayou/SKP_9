@@ -200,11 +200,8 @@ export async function clickEmptyBoard(page: Page) {
 
 /** A real mouse drag from a handle onto the middle of `to` (or a page point). The hover grows the handle: aim where it is drawn once hovered. */
 export async function dragFromHandle(page: Page, handle: Locator, to: Locator | Pt) {
-  // a connection is made on a handle (React Flow's connection radius is 20 px): aim at the target node's own target handle, else its middle
-  const target = 'x' in to ? to : await (async () => {
-    const t = to.locator('.react-flow__handle.target');
-    return (await t.count()) > 0 ? centre(t.first()) : centre(to);
-  })();
+  // every point is a source (one per side); a drop on a card's middle joins its nearest point (React Flow's connection radius)
+  const target = 'x' in to ? to : await centre(to);
   const h0 = (await handle.boundingBox())!;
   await page.mouse.move(h0.x + h0.width / 2, h0.y + h0.height / 2);
   await page.waitForTimeout(200);

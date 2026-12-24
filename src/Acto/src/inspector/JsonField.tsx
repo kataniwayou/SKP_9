@@ -29,8 +29,3 @@ export function JsonField({ label, value, saved, onChange, disabled }: {
     </Field>
   );
 }
-
-/** Read-only JSON, laid out as prettyJson, in a labelled row. */
-export const JsonView = ({ label, value }: { label: string; value: string }) => (
-  <div className="fld tall"><span>{label}</span><pre className="json" aria-label={label}>{prettyJson(value)}</pre></div>
-);

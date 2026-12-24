@@ -38,7 +38,6 @@
 .hide-panel svg { width: 14px; height: 14px; }
 .ph:has(.hide-panel) { padding-right: 8px; }
 .app > .board { position: relative; }
-/* the board chip, top left of the board [spec rule 4] */
 /* The top bar strip [user, 2026-12-15, proposal B]: groups of borderless buttons in a white box, one size and one look.
    On = the accent's soft fill; only Push is ever solid; counts are pills, red only for a problem (orphan schemas). */
 .tb-grp { display: inline-flex; align-items: center; gap: 2px; padding: 3px; background: var(--card); border: 1px solid var(--line); border-radius: 9px; }

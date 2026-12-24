@@ -22,13 +22,6 @@ export function pickKey(p: Pick): string {
   }
 }
 
-export function togglePick(picks: readonly Pick[], p: Pick): Pick[] {
-  const k = pickKey(p);
-  return picks.some((x) => pickKey(x) === k) ? picks.filter((x) => pickKey(x) !== k) : [...picks, p];
-}
-
-export const lastPick = (picks: readonly Pick[]): Pick | null => picks[picks.length - 1] ?? null;
-
 const exists = (b: BoardState, p: Pick): boolean => {
   switch (p.kind) {
     case 'workflow': return !!b.workflows[p.id];

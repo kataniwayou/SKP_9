@@ -1,4 +1,4 @@
-import type { Audit, Cache, Processor, Schema, Step, Workflow } from '../model/graph';
+import type { Audit, Processor, Schema, Step } from '../model/graph';
 import type { Point } from '../model/geometry';
 import type { AssignmentRow, CacheRow, LinePoints, RowAudit, ProcessorRow, SchemaRow, StepRow, WorkflowRow } from '../design/board';
 import type { AssignmentReadDto, CacheReadDto, ProcessorReadDto, SchemaReadDto, StepReadDto, WorkflowReadDto } from './types';
@@ -20,20 +20,6 @@ const audit = (dto: Audited): Audit => ({
   createdAt: text(dto.createdAt), createdBy: optional(dto.createdBy),
   updatedAt: text(dto.updatedAt), updatedBy: optional(dto.updatedBy),
 });
-
-export function workflowFromDto(dto: WorkflowReadDto): Workflow {
-  return {
-    id: required(dto.id, 'workflow id'),
-    name: text(dto.name),
-    version: text(dto.version),
-    description: optional(dto.description),
-    entryStepIds: list(dto.entryStepIds),
-    assignmentIds: list(dto.assignmentIds),
-    cacheIds: list(dto.cacheIds),
-    updatedAt: text(dto.updatedAt),
-    audit: audit(dto),
-  };
-}
 
 export function stepFromDto(dto: StepReadDto): Step {
   return {
@@ -68,13 +54,6 @@ export function schemaFromDto(dto: SchemaReadDto): Schema {
   return {
     id: required(dto.id, 'schema id'), name: text(dto.name), version: text(dto.version),
     description: optional(dto.description), definition: optional(dto.definition), audit: audit(dto),
-  };
-}
-
-export function cacheFromDto(dto: CacheReadDto): Cache {
-  return {
-    id: required(dto.id, 'cache id'), name: text(dto.name), version: text(dto.version),
-    description: optional(dto.description), root: text(dto.root), itemCount: dto.itemCount ?? 0, audit: audit(dto),
   };
 }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { board, shared } from './boardFixtures';
-import { clearSlot, removeWires, setProcessorField, setSlotSchema, withoutWorkflow } from './edits';
+import { removeWires, setProcessorField, setSlotSchema, withoutWorkflow } from './edits';
 import { assignmentOf, assignmentsOf, linkedBy, removeAssignment, setAssignmentField, setAssignmentPayload, setPayload } from './payloads';
 
 describe('payloads', () => {
@@ -70,11 +70,6 @@ describe('processor and schema edits', () => {
     expect(t.processors.p1.inputSchemaId).toBe('s1');
     expect(t.schemas.s1.name).toBe('in2');
     expect(Object.keys(t.schemas)).toEqual(['s1']);
-  });
-  it('clears a slot', () => {
-    const copy = { id: 'x', name: 'in', version: '1.0.0', description: null, definition: '{}' };
-    const s = clearSlot(setSlotSchema(board(), 'p1', 'output', copy, () => 's1'), 'p1', 'output');
-    expect(s.processors.p1.outputSchemaId).toBeNull();
   });
 });
 

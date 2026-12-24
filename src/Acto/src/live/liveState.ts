@@ -184,6 +184,3 @@ export function healthFn(state: LiveState): HealthOf {
   if (state.processorsKnown !== 'known') return NO_VERDICT;
   return (processorId) => healthIn(state, processorId);
 }
-
-/** Live updates are not reaching Acto from the hub: the status area says so, and the fallback poll runs. */
-export const pushDown = (state: LiveState): boolean => state.connection !== 'connected';

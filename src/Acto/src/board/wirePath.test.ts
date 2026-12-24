@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hitPath, lineHalves, linePath, pointAlong } from './wirePath';
+import { halvesPath, hitPath, lineHalves, pointAlong } from './wirePath';
 
 describe('wirePath', () => {
   const R = { x: 1, y: 0 }, L = { x: -1, y: 0 }, U = { x: 0, y: -1 };
@@ -16,7 +16,7 @@ describe('wirePath', () => {
     expect(d.y).toBeLessThan(p3.y);
   });
   it('a straight run gives a straight line through its middle', () => {
-    const { d, mid } = linePath({ x: 0, y: 0 }, R, { x: 200, y: 0 }, L);
+    const { d, mid } = halvesPath(lineHalves({ x: 0, y: 0 }, R, { x: 200, y: 0 }, L));
     expect(mid).toEqual({ x: 100, y: 0 });
     expect(d.startsWith('M 0 0 C')).toBe(true);
   });

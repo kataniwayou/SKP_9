@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { board } from '../design/boardFixtures';
-import { deletePicks, deleteRefusal, lastPick, livePicks, pickKey, togglePick } from './picks';
+import { deletePicks, deleteRefusal, livePicks, pickKey } from './picks';
 import { shared } from '../design/boardFixtures';
 import type { LiveStatus } from '../api/liveStatus';
 import type { Pick } from './selection';
@@ -23,11 +23,6 @@ const b: Pick = { kind: 'step', id: 'expand' };
 const daily: Pick = { kind: 'workflow', id: 'daily' };
 
 describe('picks', () => {
-  it('toggles: appends a new pick, removes a present one', () => {
-    expect(togglePick([], a)).toEqual([a]);
-    expect(togglePick([a, b], a)).toEqual([b]);
-    expect(togglePick([a], b)).toEqual([a, b]);
-  });
   it('keys every kind', () => {
     expect(pickKey(a)).toBe('st:fetch');
     expect(pickKey(daily)).toBe('wf:daily');
@@ -35,10 +30,6 @@ describe('picks', () => {
     expect(pickKey({ kind: 'cache', id: 'c1' })).toBe('ca:c1');
     expect(pickKey({ kind: 'entry', workflowId: 'daily', stepId: 'fetch' })).toBe('en:daily:fetch');
     expect(pickKey({ kind: 'cacheLink', workflowId: 'daily', cacheId: 'c1' })).toBe('cl:daily:c1');
-  });
-  it('lastPick is the newest, or null', () => {
-    expect(lastPick([a, b])).toBe(b);
-    expect(lastPick([])).toBeNull();
   });
   it('livePicks drops picks whose thing is gone, keeping order', () => {
     const picks: Pick[] = [

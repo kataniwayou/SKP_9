@@ -271,11 +271,3 @@ export function setSlotSchema(b: BoardState, processorId: Id, slot: Slot, copy: 
     processors: { ...b.processors, [processorId]: { ...p, [field]: id } },
   };
 }
-
-/** Leaves the slot with no schema. */
-export function clearSlot(b: BoardState, processorId: Id, slot: Slot): BoardState {
-  const p = b.processors[processorId];
-  const field = SLOT_FIELD[slot];
-  if (!p || p[field] === null) return b;
-  return { ...b, processors: { ...b.processors, [processorId]: { ...p, [field]: null } } };
-}

@@ -44,11 +44,6 @@ export function halvesPath([[p0, a, q2, m], [, r1, d, p3]]: WireHalves): { d: st
   };
 }
 
-/** A line's SVG path, and its middle. */
-export function linePath(start: Point, out: Point, end: Point, inn: Point): { d: string; mid: Point } {
-  return halvesPath(lineHalves(start, out, end, inn));
-}
-
 /** A card's box on the board (flow units). */
 export interface CardBox { x: number; y: number; w: number; h: number }
 

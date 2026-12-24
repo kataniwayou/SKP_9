@@ -1,3 +1,5 @@
+> **Historical.** Valence and WorkflowStudio were removed from the repo and the cluster on 2026-11-24 (3b421fbd). Acto replaced them; this page describes them as they were.
+
 # SKP Valence — spec and handover (2026-10-15)
 
 A new member of the SKP tool family: it shows **every SKP entity row as a molecule** (rows are atoms, foreign keys

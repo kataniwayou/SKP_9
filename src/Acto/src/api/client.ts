@@ -1,7 +1,7 @@
-import { ENTITY_PATH, type EntityKind, type ReadDtoOf, type UpdateDtoOf } from './entities';
+import { ENTITY_PATH, type EntityKind, type ReadDtoOf } from './entities';
 import type { StartProblem } from '../output/problemLines';
 import type { ModelChange } from '../design/changes';
-import type { AssignmentCreateDto, AssignmentReadDto, CacheItemsPage, CacheReadDto, ItemsAt, ModelApplyResultDto, ModelValidateResultDto, ProcessorReadDto, SchemaReadDto, StepReadDto, WorkflowReadDto, WorkflowValidationDto } from './types';
+import type { AssignmentReadDto, CacheItemsPage, CacheReadDto, ItemsAt, ModelApplyResultDto, ModelValidateResultDto, ProcessorReadDto, SchemaReadDto, StepReadDto, WorkflowReadDto, WorkflowValidationDto } from './types';
 
 /**
  * Every way a request can fail, as data. The UI shows these in its status line (Output in plan 5);
@@ -19,9 +19,6 @@ export type ApiResult<T> = { ok: true; value: T } | { ok: false; error: ApiError
 
 export interface ActoApi {
   listWorkflows(): Promise<ApiResult<WorkflowReadDto[]>>;
-  getStep(stepId: string): Promise<ApiResult<StepReadDto>>;
-  getProcessor(processorId: string): Promise<ApiResult<ProcessorReadDto>>;
-  getSchema(schemaId: string): Promise<ApiResult<SchemaReadDto>>;
   /** The Toolbox's lists (2026-10-11): every processor, cache and schema BaseApi holds. Optional: a test's fake may lack them. */
   listSteps(): Promise<ApiResult<StepReadDto[]>>;
   listAssignments(): Promise<ApiResult<AssignmentReadDto[]>>;
@@ -36,12 +33,6 @@ export interface ActoApi {
   cacheItemsPage(cacheId: string, at?: ItemsAt, limit?: number): Promise<ApiResult<CacheItemsPage>>;
   /** `GET /{entity}/{id}`: the entity's read DTO, the Inspector's baseline (spec §7.1). */
   getEntity<K extends EntityKind>(kind: K, id: string): Promise<ApiResult<ReadDtoOf[K]>>;
-  /** `PUT /{entity}/{id}` with the full update DTO; BaseApi answers 200 with the entity read back. */
-  putEntity<K extends EntityKind>(kind: K, id: string, dto: UpdateDtoOf[K]): Promise<ApiResult<ReadDtoOf[K]>>;
-  /** `POST /assignments`: the only create in slice 3b; BaseApi answers 201 with the new assignment. */
-  createAssignment(dto: AssignmentCreateDto): Promise<ApiResult<AssignmentReadDto>>;
-  /** `DELETE /assignments/{id}`: 204. BaseApi refuses (422) while any workflow still lists it. */
-  deleteAssignment(id: string): Promise<ApiResult<null>>;
   /**
    * The running workflow ids (`GET /orchestration/live`, the `skp:live` set). Typed `unknown`
    * on purpose: callers read it defensively (api/liveStatus.ts), never trusting its shape.
@@ -151,9 +142,6 @@ export function createApi(base = '/api/v1', fetchImpl: typeof fetch = globalThis
 
   return {
     listWorkflows: () => get<WorkflowReadDto[]>('/workflows'),
-    getStep: (stepId) => get<StepReadDto>(`/steps/${id(stepId)}`),
-    getProcessor: (processorId) => get<ProcessorReadDto>(`/processors/${id(processorId)}`),
-    getSchema: (schemaId) => get<SchemaReadDto>(`/schemas/${id(schemaId)}`),
     listProcessors: () => get<ProcessorReadDto[]>('/processors'),
     listCaches: () => get<CacheReadDto[]>('/caches'),
     listSchemas: () => get<SchemaReadDto[]>('/schemas'),
@@ -169,11 +157,6 @@ export function createApi(base = '/api/v1', fetchImpl: typeof fetch = globalThis
     getEntity<K extends EntityKind>(kind: K, entityId: string) {
       return get<ReadDtoOf[K]>(`/${ENTITY_PATH[kind]}/${id(entityId)}`);
     },
-    putEntity<K extends EntityKind>(kind: K, entityId: string, dto: UpdateDtoOf[K]) {
-      return request<ReadDtoOf[K]>('PUT', `/${ENTITY_PATH[kind]}/${id(entityId)}`, dto);
-    },
-    createAssignment: (dto) => request<AssignmentReadDto>('POST', '/assignments', dto),
-    deleteAssignment: (assignmentId) => request<null>('DELETE', `/assignments/${id(assignmentId)}`),
     listLive: () => get<unknown>('/orchestration/live'),
     listLiveness: () => get<unknown>('/processors/liveness'),
     startWorkflow: (workflowId) => request<null>('POST', '/orchestration/start', workflowId),

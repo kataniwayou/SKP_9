@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { BoardState } from './board';
 import { board } from './boardFixtures';
-import { entryRefusal, newRoleClash, roleClash, stepPointRoles, wireRefusal } from './roles';
+import { entryRefusal, newRoleClash, stepPointRoles, wireRefusal } from './roles';
 
 /** board(): daily and hourly enter fetch (classic: left, 2); fetch → expand (classic: right 0 → left 2); c1 linked by daily. */
 const withPoints = (b: BoardState, step: string, to: string, from?: number, toPt?: number): BoardState => ({
@@ -18,8 +18,6 @@ describe('stepPointRoles', () => {
   it('a point used both ways (a board from BaseAPI) reads both; a cache line gives no role', () => {
     const b = withPoints(board(), 'fetch', 'expand', 2);
     expect(stepPointRoles(b).get('fetch')!.get(2)).toBe('both');
-    expect(roleClash(b)).toBe('Step "fetch-orders": its left point would be both an input and an output.');
-    expect(roleClash(board())).toBeNull();
   });
   it('points kept in the draft for a deleted wire give no role', () => {
     const b = withPoints(board(), 'fetch', 'lonely', 1, 3); // fetch has no wire to lonely

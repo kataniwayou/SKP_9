@@ -24,18 +24,6 @@ export function AreaField({ label, value, onChange, rows = 5, disabled }: { labe
   return <Field label={label} tall><textarea className="in-in" rows={rows} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)} /></Field>;
 }
 
-export function SelectField({ label, value, options, onChange, disabled }: {
-  label: string; value: number; options: ReadonlyArray<{ value: number; label: string }>; onChange: (v: number) => void; disabled?: boolean;
-}) {
-  return (
-    <Field label={label}>
-      <select className="in-in" value={value} disabled={disabled} onChange={(e) => onChange(Number(e.target.value))}>
-        {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-      </select>
-    </Field>
-  );
-}
-
 /**
  * The workflow's Cron: free text, with Studio's presets beside it [user, 2026-11-23]. A preset is typed into the field (the
  * dropdown always reads "presets"); "Not scheduled" clears it.

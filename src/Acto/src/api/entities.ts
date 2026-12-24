@@ -1,9 +1,6 @@
-import type {
-  AssignmentReadDto, AssignmentUpdateDto, CacheReadDto, CacheUpdateDto, ProcessorReadDto, ProcessorUpdateDto,
-  SchemaReadDto, SchemaUpdateDto, StepReadDto, StepUpdateDto, WorkflowReadDto, WorkflowUpdateDto,
-} from './types';
+import type { AssignmentReadDto, CacheReadDto, ProcessorReadDto, SchemaReadDto, StepReadDto, WorkflowReadDto } from './types';
 
-/** The six entities the Inspector reads and saves (spec §7.1), each at `/{ENTITY_PATH[kind]}/{id}`. */
+/** The six entities the Inspector reads and saves (spec §7.1; saves go through /model/apply), each at `/{ENTITY_PATH[kind]}/{id}`. */
 export type EntityKind = 'workflow' | 'step' | 'processor' | 'schema' | 'assignment' | 'cache';
 
 export interface ReadDtoOf {
@@ -14,17 +11,6 @@ export interface ReadDtoOf {
   assignment: AssignmentReadDto;
   cache: CacheReadDto;
 }
-
-export interface UpdateDtoOf {
-  workflow: WorkflowUpdateDto;
-  step: StepUpdateDto;
-  processor: ProcessorUpdateDto;
-  schema: SchemaUpdateDto;
-  assignment: AssignmentUpdateDto;
-  cache: CacheUpdateDto;
-}
-
-export type EntityReadDto = ReadDtoOf[EntityKind];
 
 export const ENTITY_PATH: Record<EntityKind, string> = {
   workflow: 'workflows', step: 'steps', processor: 'processors', schema: 'schemas', assignment: 'assignments', cache: 'caches',

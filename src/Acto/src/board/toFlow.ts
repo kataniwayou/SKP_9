@@ -247,7 +247,7 @@ export function toFlow(b: BoardState, view: BoardView): { nodes: Node[]; edges: 
         selected: pick !== undefined,
         data: {
           ...endsOf(w.entryPoints?.[sid], CLASSIC.entry, true), workflowId: w.id, stepId: sid, hue: hue(w.id), running: running(w.id) && idle === null, idle,
-          ...(w.entryCrons?.[sid] ? { cron: w.entryCrons[sid] } : {}), ...(pick ? { pick } : {}),
+          ...(pick ? { pick } : {}),
         },
       });
     }
@@ -341,7 +341,7 @@ export function toFlow(b: BoardState, view: BoardView): { nodes: Node[]; edges: 
       const source = endOf('workflow', g.workflowId), target = endOf('step', g.stepId);
       if (!source || !target) continue;
       const pts = b.workflows[g.workflowId]?.entryPoints?.[g.stepId];
-      edges.push({ id, type: 'entry', source, target, ...lineEnds(pts, CLASSIC.entry), ...ghostLine(g.key), data: { ...endsOf(pts, CLASSIC.entry, true), workflowId: g.workflowId, stepId: g.stepId, hue: null, running: false, ...(g.cron ? { cron: g.cron } : {}), ...extra } });
+      edges.push({ id, type: 'entry', source, target, ...lineEnds(pts, CLASSIC.entry), ...ghostLine(g.key), data: { ...endsOf(pts, CLASSIC.entry, true), workflowId: g.workflowId, stepId: g.stepId, hue: null, running: false, ...extra } });
     } else if (g.kind === 'cacheLink') {
       const source = endOf('workflow', g.workflowId), target = endOf('cache', g.cacheId);
       if (!source || !target) continue;

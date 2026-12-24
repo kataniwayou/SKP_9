@@ -113,7 +113,7 @@ describe('toFlow', () => {
   it('a Never entry step is frozen: its arrow is still and idle even with a cron, it gets no ring, and nothing past it moves [user, 2026-11-25]', () => {
     const frozen = { ...sched, steps: { ...sched.steps, fetch: { ...sched.steps.fetch!, entryCondition: 5 } } };
     const { nodes, edges } = toFlow(frozen, view({ live: hourlyRuns }));
-    expect(edges.find((x) => x.id === 'entry:hourly:fetch')!.data).toMatchObject({ running: false, idle: 'frozen', cron: '0 * * * * *' });
+    expect(edges.find((x) => x.id === 'entry:hourly:fetch')!.data).toMatchObject({ running: false, idle: 'frozen' });
     const run = (id: string) => (nodes.find((x) => x.id === id)!.data as { running: boolean }).running;
     expect([run('st:fetch'), run('st:expand')]).toEqual([false, false]);
     expect((edges.find((x) => x.id === 'wire:fetch:expand')!.data as { running: boolean }).running).toBe(false);
@@ -131,11 +131,11 @@ describe('toFlow', () => {
     const d = toFlow(sched, view()).edges.find((x) => x.id === 'entry:daily:fetch')!.data as { idle: string | null };
     expect(d.idle).toBeNull();
   });
-  it('anEntryEdgeWithItsOwnCronCarriesIt', () => {
+  it('an entry edge carries no cron: the board shows no cron labels [user, 2026-11-30], the Link tab reads the row', () => {
     const withCron = { ...b, workflows: { ...b.workflows, daily: { ...b.workflows.daily!, entryCrons: { fetch: '*/10 * * * * *' } } } };
     const { edges } = toFlow(withCron, view());
     const d = (id: string) => edges.find((e) => e.id === id)!.data as { cron?: string };
-    expect(d('entry:daily:fetch').cron).toBe('*/10 * * * * *');
+    expect('cron' in d('entry:daily:fetch')).toBe(false);
     expect('cron' in d('entry:hourly:fetch')).toBe(false);
   });
   it('selected triangles carry their hue; entry arrows and cache lines of a selected workflow carry it', () => {

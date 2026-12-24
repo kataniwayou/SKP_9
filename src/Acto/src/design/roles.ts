@@ -61,14 +61,6 @@ export function entryRefusal(b: BoardState, step: Id, toPt: number): string | nu
   return into === 'out' || into === 'both' ? enterRefusal(b, step, toPt) : null;
 }
 
-/** The first step point used both ways on the board, as a refusal, or null when every point has one role. */
-export function roleClash(b: BoardState): string | null {
-  for (const [step, m] of stepPointRoles(b)) {
-    for (const [point, role] of m) if (role === 'both') return `${stepLabel(b, step)}: its ${sideName(point)} point would be both an input and an output.`;
-  }
-  return null;
-}
-
 /**
  * The first step point `after` uses both ways that `before` did not, as a refusal, or null. A point that was already both
  * (a board that came that way from BaseAPI) is tolerated; a change that makes a new one is not: a restored ghost line, a

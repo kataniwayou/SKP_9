@@ -759,53 +759,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/model/fields": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: {
-            parameters: {
-                query?: never;
-                header?: {
-                    /** @description Optional correlation ID for request tracking. If absent, the server generates a new 32-char hex value and echoes it on the response header. */
-                    "X-Correlation-Id"?: string;
-                };
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": components["schemas"]["ModelFieldsDto"];
-                        "application/json": components["schemas"]["ModelFieldsDto"];
-                        "text/json": components["schemas"]["ModelFieldsDto"];
-                    };
-                };
-                /** @description Not Modified */
-                304: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/model/validate": {
         parameters: {
             query?: never;
@@ -914,106 +867,6 @@ export interface paths {
                 };
             };
         };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/model/relations": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: {
-            parameters: {
-                query?: never;
-                header?: {
-                    /** @description Optional correlation ID for request tracking. If absent, the server generates a new 32-char hex value and echoes it on the response header. */
-                    "X-Correlation-Id"?: string;
-                };
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": components["schemas"]["ModelRelationsDto"];
-                        "application/json": components["schemas"]["ModelRelationsDto"];
-                        "text/json": components["schemas"]["ModelRelationsDto"];
-                    };
-                };
-                /** @description Not Modified */
-                304: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/workflows/{id}/molecule": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: {
-            parameters: {
-                query?: never;
-                header?: {
-                    /** @description Optional correlation ID for request tracking. If absent, the server generates a new 32-char hex value and echoes it on the response header. */
-                    "X-Correlation-Id"?: string;
-                };
-                path: {
-                    id: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": components["schemas"]["MoleculeDto"];
-                        "application/json": components["schemas"]["MoleculeDto"];
-                        "text/json": components["schemas"]["MoleculeDto"];
-                    };
-                };
-                /** @description Not Found */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": components["schemas"]["ProblemDetails"];
-                        "application/json": components["schemas"]["ProblemDetails"];
-                        "text/json": components["schemas"]["ProblemDetails"];
-                    };
-                };
-            };
-        };
-        put?: never;
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2196,359 +2049,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/Workflows/{id}/layout": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: {
-            parameters: {
-                query?: never;
-                header?: {
-                    /** @description Optional correlation ID for request tracking. If absent, the server generates a new 32-char hex value and echoes it on the response header. */
-                    "X-Correlation-Id"?: string;
-                };
-                path: {
-                    id: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Not Found */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ProblemDetails"];
-                    };
-                };
-            };
-        };
-        put: {
-            parameters: {
-                query?: never;
-                header?: {
-                    /** @description Optional correlation ID for request tracking. If absent, the server generates a new 32-char hex value and echoes it on the response header. */
-                    "X-Correlation-Id"?: string;
-                };
-                path: {
-                    id: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: {
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": components["schemas"]["LayoutSavedDto"];
-                        "application/json": components["schemas"]["LayoutSavedDto"];
-                        "text/json": components["schemas"]["LayoutSavedDto"];
-                    };
-                };
-                /** @description Bad Request */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": components["schemas"]["ProblemDetails"];
-                        "application/json": components["schemas"]["ProblemDetails"];
-                        "text/json": components["schemas"]["ProblemDetails"];
-                    };
-                };
-                /** @description Not Found */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": components["schemas"]["ProblemDetails"];
-                        "application/json": components["schemas"]["ProblemDetails"];
-                        "text/json": components["schemas"]["ProblemDetails"];
-                    };
-                };
-            };
-        };
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/Workflows/{id}/graph": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: {
-            parameters: {
-                query?: never;
-                header?: {
-                    /** @description Optional correlation ID for request tracking. If absent, the server generates a new 32-char hex value and echoes it on the response header. */
-                    "X-Correlation-Id"?: string;
-                };
-                path: {
-                    id: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": components["schemas"]["WorkflowGraphDto"];
-                        "application/json": components["schemas"]["WorkflowGraphDto"];
-                        "text/json": components["schemas"]["WorkflowGraphDto"];
-                    };
-                };
-                /** @description Not Found */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": components["schemas"]["ProblemDetails"];
-                        "application/json": components["schemas"]["ProblemDetails"];
-                        "text/json": components["schemas"]["ProblemDetails"];
-                    };
-                };
-            };
-        };
-        put: {
-            parameters: {
-                query?: never;
-                header?: {
-                    /** @description Optional correlation ID for request tracking. If absent, the server generates a new 32-char hex value and echoes it on the response header. */
-                    "X-Correlation-Id"?: string;
-                };
-                path: {
-                    id: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: {
-                content: {
-                    "application/json": components["schemas"]["GraphSaveRequest"];
-                    "text/json": components["schemas"]["GraphSaveRequest"];
-                    "application/*+json": components["schemas"]["GraphSaveRequest"];
-                };
-            };
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": components["schemas"]["WorkflowGraphDto"];
-                        "application/json": components["schemas"]["WorkflowGraphDto"];
-                        "text/json": components["schemas"]["WorkflowGraphDto"];
-                    };
-                };
-                /** @description Bad Request */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": components["schemas"]["ProblemDetails"];
-                        "application/json": components["schemas"]["ProblemDetails"];
-                        "text/json": components["schemas"]["ProblemDetails"];
-                    };
-                };
-                /** @description Not Found */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": components["schemas"]["ProblemDetails"];
-                        "application/json": components["schemas"]["ProblemDetails"];
-                        "text/json": components["schemas"]["ProblemDetails"];
-                    };
-                };
-                /** @description Conflict */
-                409: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": components["schemas"]["ProblemDetails"];
-                        "application/json": components["schemas"]["ProblemDetails"];
-                        "text/json": components["schemas"]["ProblemDetails"];
-                    };
-                };
-                /** @description Unprocessable Content */
-                422: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": components["schemas"]["ProblemDetails"];
-                        "application/json": components["schemas"]["ProblemDetails"];
-                        "text/json": components["schemas"]["ProblemDetails"];
-                    };
-                };
-            };
-        };
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/Workflows/{id}/design": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put: {
-            parameters: {
-                query?: never;
-                header?: {
-                    /** @description Optional correlation ID for request tracking. If absent, the server generates a new 32-char hex value and echoes it on the response header. */
-                    "X-Correlation-Id"?: string;
-                };
-                path: {
-                    id: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: {
-                content: {
-                    "application/json": components["schemas"]["DesignSaveRequest"];
-                    "text/json": components["schemas"]["DesignSaveRequest"];
-                    "application/*+json": components["schemas"]["DesignSaveRequest"];
-                };
-            };
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": components["schemas"]["DesignOutcomeDto"];
-                        "application/json": components["schemas"]["DesignOutcomeDto"];
-                        "text/json": components["schemas"]["DesignOutcomeDto"];
-                    };
-                };
-                /** @description Bad Request */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": components["schemas"]["ProblemDetails"];
-                        "application/json": components["schemas"]["ProblemDetails"];
-                        "text/json": components["schemas"]["ProblemDetails"];
-                    };
-                };
-                /** @description Not Found */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": components["schemas"]["ProblemDetails"];
-                        "application/json": components["schemas"]["ProblemDetails"];
-                        "text/json": components["schemas"]["ProblemDetails"];
-                    };
-                };
-            };
-        };
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/Workflows/{id}/delete": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: {
-            parameters: {
-                query?: {
-                    dryRun?: boolean;
-                };
-                header?: {
-                    /** @description Optional correlation ID for request tracking. If absent, the server generates a new 32-char hex value and echoes it on the response header. */
-                    "X-Correlation-Id"?: string;
-                };
-                path: {
-                    id: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": components["schemas"]["WorkflowDeleteOutcomeDto"];
-                        "application/json": components["schemas"]["WorkflowDeleteOutcomeDto"];
-                        "text/json": components["schemas"]["WorkflowDeleteOutcomeDto"];
-                    };
-                };
-                /** @description Not Found */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": components["schemas"]["ProblemDetails"];
-                        "application/json": components["schemas"]["ProblemDetails"];
-                        "text/json": components["schemas"]["ProblemDetails"];
-                    };
-                };
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/Workflows/{id}/validate": {
         parameters: {
             query?: never;
@@ -2570,13 +2070,7 @@ export interface paths {
                 };
                 cookie?: never;
             };
-            requestBody?: {
-                content: {
-                    "application/json": components["schemas"]["GraphSaveRequest"];
-                    "text/json": components["schemas"]["GraphSaveRequest"];
-                    "application/*+json": components["schemas"]["GraphSaveRequest"];
-                };
-            };
+            requestBody?: never;
             responses: {
                 /** @description OK */
                 200: {
@@ -2602,28 +2096,6 @@ export interface paths {
                 };
                 /** @description Not Found */
                 404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": components["schemas"]["ProblemDetails"];
-                        "application/json": components["schemas"]["ProblemDetails"];
-                        "text/json": components["schemas"]["ProblemDetails"];
-                    };
-                };
-                /** @description Conflict */
-                409: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": components["schemas"]["ProblemDetails"];
-                        "application/json": components["schemas"]["ProblemDetails"];
-                        "text/json": components["schemas"]["ProblemDetails"];
-                    };
-                };
-                /** @description Unprocessable Content */
-                422: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -2942,46 +2414,6 @@ export interface components {
             repeatedKeys?: string[] | null;
             keysTruncated?: boolean;
         };
-        CacheBendDto: {
-            /** Format: uuid */
-            cacheId?: string;
-            /** Format: double */
-            x?: number;
-            /** Format: double */
-            y?: number;
-        };
-        EntryBendDto: {
-            /** Format: uuid */
-            stepId?: string;
-            /** Format: double */
-            x?: number;
-            /** Format: double */
-            y?: number;
-        };
-        CachePointDto: {
-            /** Format: uuid */
-            cacheId?: string;
-            /** Format: int32 */
-            from?: number | null;
-            /** Format: int32 */
-            to?: number | null;
-        };
-        EntryPointDto: {
-            /** Format: uuid */
-            stepId?: string;
-            /** Format: int32 */
-            from?: number | null;
-            /** Format: int32 */
-            to?: number | null;
-        };
-        WirePointDto: {
-            /** Format: uuid */
-            nextStepId?: string;
-            /** Format: int32 */
-            from?: number | null;
-            /** Format: int32 */
-            to?: number | null;
-        };
         CacheCreateDto: {
             name?: string | null;
             version?: string | null;
@@ -2999,18 +2431,27 @@ export interface components {
         CacheItemsAppendDto: {
             items?: components["schemas"]["CacheItemDto"][] | null;
         };
-        CacheItemsRemoveDto: {
-            keys?: string[] | null;
-        };
         CacheItemsPage: {
             items?: components["schemas"]["CacheItemDto"][] | null;
             next?: string | null;
             prev?: string | null;
+            /** Format: int64 */
             index?: number;
             fromMatch?: string | null;
         };
+        CacheItemsRemoveDto: {
+            keys?: string[] | null;
+        };
         CacheItemsUpdateDto: {
             items?: components["schemas"]["CacheItemDto"][] | null;
+        };
+        CachePointDto: {
+            /** Format: uuid */
+            cacheId?: string;
+            /** Format: int32 */
+            from?: number | null;
+            /** Format: int32 */
+            to?: number | null;
         };
         CacheReadDto: {
             /** Format: uuid */
@@ -3053,175 +2494,13 @@ export interface components {
             /** Format: double */
             boardY?: number | null;
         };
-        DesignAssignmentDto: {
-            op?: string | null;
-            /** Format: uuid */
-            id?: string;
+        EntryPointDto: {
             /** Format: uuid */
             stepId?: string;
-            /** Format: date-time */
-            updatedAt?: string | null;
-            fields?: {
-                [key: string]: unknown;
-            } | null;
-            /** Format: uuid */
-            copyOf?: string | null;
-        };
-        DesignCacheDto: {
-            /** Format: uuid */
-            id?: string;
-            fields?: {
-                [key: string]: unknown;
-            } | null;
-        };
-        DesignDeleteDto: {
-            /** Format: uuid */
-            id?: string;
-            /** Format: date-time */
-            updatedAt?: string | null;
-        };
-        DesignErrorDto: {
-            kind?: string | null;
-            /** Format: uuid */
-            id?: string;
-            stage?: string | null;
-            field?: string | null;
-            message?: string | null;
-        };
-        DesignLogDto: {
-            stage?: string | null;
-            level?: string | null;
-            kind?: string | null;
-            /** Format: uuid */
-            id?: string | null;
-            message?: string | null;
-            rolledBack?: boolean;
-        };
-        DesignNewCacheDto: {
-            /** Format: uuid */
-            id?: string;
-            /** Format: uuid */
-            copyOf?: string | null;
-            fields?: {
-                [key: string]: unknown;
-            } | null;
-        };
-        DesignNewStepDto: {
-            /** Format: uuid */
-            id?: string;
-            /** Format: uuid */
-            copyOf?: string | null;
-            /** Format: uuid */
-            processorId?: string | null;
-            fields?: {
-                [key: string]: unknown;
-            } | null;
-            nextStepIds?: string[] | null;
-        };
-        DesignNewWorkflowDto: {
-            fields?: {
-                [key: string]: unknown;
-            } | null;
-        };
-        DesignOutcomeDto: {
-            applied?: boolean;
-            errors?: components["schemas"]["DesignErrorDto"][] | null;
-            log?: components["schemas"]["DesignLogDto"][] | null;
-        };
-        DesignProcessorDto: {
-            /** Format: uuid */
-            id?: string;
-            fields?: {
-                [key: string]: unknown;
-            } | null;
-            slots?: {
-                [key: string]: string;
-            } | null;
-        };
-        DesignSaveRequest: {
-            workflow?: components["schemas"]["DesignWorkflowDto"];
-            steps?: components["schemas"]["DesignStepDto"][] | null;
-            processors?: components["schemas"]["DesignProcessorDto"][] | null;
-            caches?: components["schemas"]["DesignCacheDto"][] | null;
-            schemas?: components["schemas"]["DesignSchemaDto"][] | null;
-            assignments?: components["schemas"]["DesignAssignmentDto"][] | null;
-            layout?: unknown;
-            newSteps?: components["schemas"]["DesignNewStepDto"][] | null;
-            newCaches?: components["schemas"]["DesignNewCacheDto"][] | null;
-            deletedSteps?: components["schemas"]["DesignDeleteDto"][] | null;
-            deletedCaches?: components["schemas"]["DesignDeleteDto"][] | null;
-            newWorkflow?: components["schemas"]["DesignNewWorkflowDto"];
-        };
-        DesignSchemaDto: {
-            /** Format: uuid */
-            id?: string;
-            name?: string | null;
-            version?: string | null;
-            description?: string | null;
-            definition?: string | null;
-        };
-        DesignStepDto: {
-            /** Format: uuid */
-            id?: string;
-            /** Format: date-time */
-            updatedAt?: string | null;
-            fields?: {
-                [key: string]: unknown;
-            } | null;
-            nextStepIds?: string[] | null;
-        };
-        DesignWorkflowDto: {
-            /** Format: date-time */
-            updatedAt?: string | null;
-            fields?: {
-                [key: string]: unknown;
-            } | null;
-            entryStepIds?: string[] | null;
-            cacheIds?: string[] | null;
-        };
-        GraphAssignmentIntent: {
-            /** Format: uuid */
-            stepId?: string;
-            payload?: string | null;
-        };
-        GraphSaveRequest: {
-            workflow?: components["schemas"]["GraphWorkflowDto"];
-            steps?: components["schemas"]["GraphStepDto"][] | null;
-            assignments?: components["schemas"]["GraphAssignmentIntent"][] | null;
-            schemaEdits?: components["schemas"]["GraphSchemaEdit"][] | null;
-            layout?: unknown;
-        };
-        GraphSchemaEdit: {
-            /** Format: uuid */
-            processorId?: string;
-            slot?: string | null;
-            definition?: string | null;
-        };
-        GraphStepDto: {
-            /** Format: uuid */
-            id?: string;
-            /** Format: date-time */
-            updatedAt?: string | null;
-            name?: string | null;
-            version?: string | null;
-            description?: string | null;
-            /** Format: uuid */
-            processorId?: string;
-            nextStepIds?: string[] | null;
-            entryCondition?: components["schemas"]["StepEntryCondition"];
-        };
-        GraphWorkflowDto: {
-            name?: string | null;
-            version?: string | null;
-            description?: string | null;
-            /** Format: date-time */
-            updatedAt?: string | null;
-            entryStepIds?: string[] | null;
-            cacheIds?: string[] | null;
-        };
-        LayoutSavedDto: {
-            /** Format: date-time */
-            updatedAt?: string;
+            /** Format: int32 */
+            from?: number | null;
+            /** Format: int32 */
+            to?: number | null;
         };
         ModelApplyResultDto: {
             ok?: boolean;
@@ -3257,87 +2536,9 @@ export interface components {
         ModelChangesDto: {
             changes?: components["schemas"]["ModelChangeDto"][] | null;
         };
-        ModelEntityFieldsDto: {
-            table?: string | null;
-            fields?: components["schemas"]["ModelFieldDto"][] | null;
-            unique?: components["schemas"]["ModelUniqueDto"][] | null;
-        };
-        ModelEnumValueDto: {
-            /** Format: int64 */
-            value?: number;
-            name?: string | null;
-        };
-        ModelFieldDto: {
-            field?: string | null;
-            column?: string | null;
-            type?: string | null;
-            nullable?: boolean;
-            storeType?: string | null;
-            rules?: components["schemas"]["ModelRuleDto"][] | null;
-            values?: components["schemas"]["ModelEnumValueDto"][] | null;
-        };
-        ModelFieldsDto: {
-            entities?: components["schemas"]["ModelEntityFieldsDto"][] | null;
-        };
-        ModelRelationDto: {
-            constraint?: string | null;
-            owner?: string | null;
-            column?: string | null;
-            target?: string | null;
-            onDelete?: string | null;
-            nullable?: boolean;
-            /** Format: int32 */
-            bond?: number;
-            linkSide?: string | null;
-        };
-        ModelRelationsDto: {
-            tables?: components["schemas"]["ModelTableDto"][] | null;
-            relations?: components["schemas"]["ModelRelationDto"][] | null;
-        };
-        ModelRuleDto: {
-            kind?: string | null;
-            value?: string | null;
-            message?: string | null;
-            conditional?: boolean;
-        };
-        ModelTableDto: {
-            table?: string | null;
-            kind?: string | null;
-            label?: string | null;
-        };
-        ModelUniqueDto: {
-            index?: string | null;
-            fields?: string[] | null;
-            filter?: string | null;
-        };
         ModelValidateResultDto: {
             ok?: boolean;
             results?: components["schemas"]["ModelChangeResultDto"][] | null;
-        };
-        MoleculeAtomDto: {
-            table?: string | null;
-            /** Format: uuid */
-            id?: string;
-            label?: string | null;
-            columns?: {
-                [key: string]: unknown;
-            } | null;
-            omitted?: string[] | null;
-        };
-        MoleculeBondDto: {
-            constraint?: string | null;
-            link?: string | null;
-            /** Format: uuid */
-            from?: string;
-            /** Format: uuid */
-            to?: string;
-            constraints?: string[] | null;
-        };
-        MoleculeDto: {
-            /** Format: uuid */
-            workflowId?: string;
-            atoms?: components["schemas"]["MoleculeAtomDto"][] | null;
-            bonds?: components["schemas"]["MoleculeBondDto"][] | null;
         };
         ProblemDetails: {
             type?: string | null;
@@ -3475,7 +2676,6 @@ export interface components {
             boardX?: number | null;
             /** Format: double */
             boardY?: number | null;
-            wireBends?: components["schemas"]["WireBendDto"][] | null;
             wirePoints?: components["schemas"]["WirePointDto"][] | null;
         };
         /**
@@ -3503,7 +2703,6 @@ export interface components {
             boardX?: number | null;
             /** Format: double */
             boardY?: number | null;
-            wireBends?: components["schemas"]["WireBendDto"][] | null;
             wirePoints?: components["schemas"]["WirePointDto"][] | null;
         };
         StepUpdateDto: {
@@ -3518,7 +2717,6 @@ export interface components {
             boardX?: number | null;
             /** Format: double */
             boardY?: number | null;
-            wireBends?: components["schemas"]["WireBendDto"][] | null;
             wirePoints?: components["schemas"]["WirePointDto"][] | null;
         };
         ValidationProblemDetails: {
@@ -3534,56 +2732,30 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
-        WireBendDto: {
+        WirePointDto: {
             /** Format: uuid */
             nextStepId?: string;
-            /** Format: double */
-            x?: number;
-            /** Format: double */
-            y?: number;
+            /** Format: int32 */
+            from?: number | null;
+            /** Format: int32 */
+            to?: number | null;
         };
         WorkflowCreateDto: {
             name?: string | null;
             version?: string | null;
             description?: string | null;
             entryStepIds?: string[] | null;
-            entryCrons?: {
-                [key: string]: string;
-            } | null;
             assignmentIds?: string[] | null;
             cacheIds?: string[] | null;
-            cacheBends?: components["schemas"]["CacheBendDto"][] | null;
-            entryBends?: components["schemas"]["EntryBendDto"][] | null;
-            entryPoints?: components["schemas"]["EntryPointDto"][] | null;
-            cachePoints?: components["schemas"]["CachePointDto"][] | null;
             /** Format: double */
             boardX?: number | null;
             /** Format: double */
             boardY?: number | null;
-        };
-        WorkflowDeleteOutcomeDto: {
-            applied?: boolean;
-            dryRun?: boolean;
-            /** Format: int32 */
-            steps?: number;
-            /** Format: int32 */
-            assignments?: number;
-            /** Format: int32 */
-            caches?: number;
-            /** Format: int32 */
-            processors?: number;
-            errors?: components["schemas"]["DesignErrorDto"][] | null;
-            log?: components["schemas"]["DesignLogDto"][] | null;
-        };
-        WorkflowGraphDto: {
-            workflow?: components["schemas"]["WorkflowReadDto"];
-            steps?: components["schemas"]["StepReadDto"][] | null;
-            processors?: components["schemas"]["ProcessorReadDto"][] | null;
-            schemas?: components["schemas"]["SchemaReadDto"][] | null;
-            assignments?: components["schemas"]["AssignmentReadDto"][] | null;
-            caches?: components["schemas"]["CacheReadDto"][] | null;
-            layout?: unknown;
-            design?: unknown;
+            entryCrons?: {
+                [key: string]: string;
+            } | null;
+            entryPoints?: components["schemas"]["EntryPointDto"][] | null;
+            cachePoints?: components["schemas"]["CachePointDto"][] | null;
         };
         WorkflowProblemDto: {
             gate?: string | null;
@@ -3598,15 +2770,8 @@ export interface components {
             version?: string | null;
             description?: string | null;
             entryStepIds?: string[] | null;
-            entryCrons?: {
-                [key: string]: string;
-            } | null;
             assignmentIds?: string[] | null;
             cacheIds?: string[] | null;
-            cacheBends?: components["schemas"]["CacheBendDto"][] | null;
-            entryBends?: components["schemas"]["EntryBendDto"][] | null;
-            entryPoints?: components["schemas"]["EntryPointDto"][] | null;
-            cachePoints?: components["schemas"]["CachePointDto"][] | null;
             /** Format: date-time */
             createdAt?: string;
             /** Format: date-time */
@@ -3617,25 +2782,28 @@ export interface components {
             boardX?: number | null;
             /** Format: double */
             boardY?: number | null;
+            entryCrons?: {
+                [key: string]: string;
+            } | null;
+            entryPoints?: components["schemas"]["EntryPointDto"][] | null;
+            cachePoints?: components["schemas"]["CachePointDto"][] | null;
         };
         WorkflowUpdateDto: {
             name?: string | null;
             version?: string | null;
             description?: string | null;
             entryStepIds?: string[] | null;
-            entryCrons?: {
-                [key: string]: string;
-            } | null;
             assignmentIds?: string[] | null;
             cacheIds?: string[] | null;
-            cacheBends?: components["schemas"]["CacheBendDto"][] | null;
-            entryBends?: components["schemas"]["EntryBendDto"][] | null;
-            entryPoints?: components["schemas"]["EntryPointDto"][] | null;
-            cachePoints?: components["schemas"]["CachePointDto"][] | null;
             /** Format: double */
             boardX?: number | null;
             /** Format: double */
             boardY?: number | null;
+            entryCrons?: {
+                [key: string]: string;
+            } | null;
+            entryPoints?: components["schemas"]["EntryPointDto"][] | null;
+            cachePoints?: components["schemas"]["CachePointDto"][] | null;
         };
         WorkflowValidationDto: {
             valid?: boolean;

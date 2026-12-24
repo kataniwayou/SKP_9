@@ -418,122 +418,6 @@
       }
     },
     "/api/v1/Caches/{id}/items": {
-      "get": {
-        "tags": [
-          "Caches"
-        ],
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "after",
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "from",
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "before",
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "schema": {
-              "type": "integer",
-              "format": "int32"
-            }
-          },
-          {
-            "name": "X-Correlation-Id",
-            "in": "header",
-            "description": "Optional correlation ID for request tracking. If absent, the server generates a new 32-char hex value and echoes it on the response header.",
-            "schema": {
-              "maxLength": 128,
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/CacheItemsPage"
-                }
-              },
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CacheItemsPage"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CacheItemsPage"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/ValidationProblemDetails"
-                }
-              },
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ValidationProblemDetails"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ValidationProblemDetails"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          }
-        }
-      },
       "put": {
         "tags": [
           "Caches"
@@ -700,6 +584,122 @@
               "text/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CacheAppendReport"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Caches"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "X-Correlation-Id",
+            "in": "header",
+            "description": "Optional correlation ID for request tracking. If absent, the server generates a new 32-char hex value and echoes it on the response header.",
+            "schema": {
+              "maxLength": 128,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/CacheItemsPage"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CacheItemsPage"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CacheItemsPage"
                 }
               }
             }
@@ -1266,53 +1266,10 @@
         }
       }
     },
-    "/api/v1/model/fields": {
-      "get": {
-        "tags": [
-          "ModelFields"
-        ],
-        "parameters": [
-          {
-            "name": "X-Correlation-Id",
-            "in": "header",
-            "description": "Optional correlation ID for request tracking. If absent, the server generates a new 32-char hex value and echoes it on the response header.",
-            "schema": {
-              "maxLength": 128,
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/ModelFieldsDto"
-                }
-              },
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ModelFieldsDto"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ModelFieldsDto"
-                }
-              }
-            }
-          },
-          "304": {
-            "description": "Not Modified"
-          }
-        }
-      }
-    },
     "/api/v1/model/validate": {
       "post": {
         "tags": [
-          "ModelFields"
+          "ModelChanges"
         ],
         "parameters": [
           {
@@ -1391,7 +1348,7 @@
     "/api/v1/model/apply": {
       "post": {
         "tags": [
-          "ModelFields"
+          "ModelChanges"
         ],
         "parameters": [
           {
@@ -1446,118 +1403,6 @@
           },
           "400": {
             "description": "Bad Request",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/model/relations": {
-      "get": {
-        "tags": [
-          "Molecule"
-        ],
-        "parameters": [
-          {
-            "name": "X-Correlation-Id",
-            "in": "header",
-            "description": "Optional correlation ID for request tracking. If absent, the server generates a new 32-char hex value and echoes it on the response header.",
-            "schema": {
-              "maxLength": 128,
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/ModelRelationsDto"
-                }
-              },
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ModelRelationsDto"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ModelRelationsDto"
-                }
-              }
-            }
-          },
-          "304": {
-            "description": "Not Modified"
-          }
-        }
-      }
-    },
-    "/api/v1/workflows/{id}/molecule": {
-      "get": {
-        "tags": [
-          "Molecule"
-        ],
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "X-Correlation-Id",
-            "in": "header",
-            "description": "Optional correlation ID for request tracking. If absent, the server generates a new 32-char hex value and echoes it on the response header.",
-            "schema": {
-              "maxLength": 128,
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/MoleculeDto"
-                }
-              },
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MoleculeDto"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MoleculeDto"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
             "content": {
               "text/plain": {
                 "schema": {
@@ -3352,541 +3197,6 @@
         }
       }
     },
-    "/api/v1/Workflows/{id}/layout": {
-      "get": {
-        "tags": [
-          "Workflows"
-        ],
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "X-Correlation-Id",
-            "in": "header",
-            "description": "Optional correlation ID for request tracking. If absent, the server generates a new 32-char hex value and echoes it on the response header.",
-            "schema": {
-              "maxLength": 128,
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          }
-        }
-      },
-      "put": {
-        "tags": [
-          "Workflows"
-        ],
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "X-Correlation-Id",
-            "in": "header",
-            "description": "Optional correlation ID for request tracking. If absent, the server generates a new 32-char hex value and echoes it on the response header.",
-            "schema": {
-              "maxLength": 128,
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": { }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/LayoutSavedDto"
-                }
-              },
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LayoutSavedDto"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LayoutSavedDto"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/Workflows/{id}/graph": {
-      "get": {
-        "tags": [
-          "Workflows"
-        ],
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "X-Correlation-Id",
-            "in": "header",
-            "description": "Optional correlation ID for request tracking. If absent, the server generates a new 32-char hex value and echoes it on the response header.",
-            "schema": {
-              "maxLength": 128,
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/WorkflowGraphDto"
-                }
-              },
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WorkflowGraphDto"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WorkflowGraphDto"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          }
-        }
-      },
-      "put": {
-        "tags": [
-          "Workflows"
-        ],
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "X-Correlation-Id",
-            "in": "header",
-            "description": "Optional correlation ID for request tracking. If absent, the server generates a new 32-char hex value and echoes it on the response header.",
-            "schema": {
-              "maxLength": 128,
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/GraphSaveRequest"
-              }
-            },
-            "text/json": {
-              "schema": {
-                "$ref": "#/components/schemas/GraphSaveRequest"
-              }
-            },
-            "application/*+json": {
-              "schema": {
-                "$ref": "#/components/schemas/GraphSaveRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/WorkflowGraphDto"
-                }
-              },
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WorkflowGraphDto"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WorkflowGraphDto"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Unprocessable Content",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/Workflows/{id}/design": {
-      "put": {
-        "tags": [
-          "Workflows"
-        ],
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "X-Correlation-Id",
-            "in": "header",
-            "description": "Optional correlation ID for request tracking. If absent, the server generates a new 32-char hex value and echoes it on the response header.",
-            "schema": {
-              "maxLength": 128,
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/DesignSaveRequest"
-              }
-            },
-            "text/json": {
-              "schema": {
-                "$ref": "#/components/schemas/DesignSaveRequest"
-              }
-            },
-            "application/*+json": {
-              "schema": {
-                "$ref": "#/components/schemas/DesignSaveRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/DesignOutcomeDto"
-                }
-              },
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DesignOutcomeDto"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DesignOutcomeDto"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/Workflows/{id}/delete": {
-      "post": {
-        "tags": [
-          "Workflows"
-        ],
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "dryRun",
-            "in": "query",
-            "schema": {
-              "type": "boolean"
-            }
-          },
-          {
-            "name": "X-Correlation-Id",
-            "in": "header",
-            "description": "Optional correlation ID for request tracking. If absent, the server generates a new 32-char hex value and echoes it on the response header.",
-            "schema": {
-              "maxLength": 128,
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/WorkflowDeleteOutcomeDto"
-                }
-              },
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WorkflowDeleteOutcomeDto"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WorkflowDeleteOutcomeDto"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/v1/Workflows/{id}/validate": {
       "post": {
         "tags": [
@@ -3912,25 +3222,6 @@
             }
           }
         ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/GraphSaveRequest"
-              }
-            },
-            "text/json": {
-              "schema": {
-                "$ref": "#/components/schemas/GraphSaveRequest"
-              }
-            },
-            "application/*+json": {
-              "schema": {
-                "$ref": "#/components/schemas/GraphSaveRequest"
-              }
-            }
-          }
-        },
         "responses": {
           "200": {
             "description": "OK",
@@ -3974,46 +3265,6 @@
           },
           "404": {
             "description": "Not Found",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Unprocessable Content",
             "content": {
               "text/plain": {
                 "schema": {
@@ -4547,20 +3798,37 @@
         },
         "additionalProperties": false
       },
-      "CacheBendDto": {
+      "CacheAppendReport": {
         "type": "object",
         "properties": {
-          "cacheId": {
-            "type": "string",
-            "format": "uuid"
+          "added": {
+            "type": "integer",
+            "format": "int32"
           },
-          "x": {
-            "type": "number",
-            "format": "double"
+          "overwritten": {
+            "type": "integer",
+            "format": "int32"
           },
-          "y": {
-            "type": "number",
-            "format": "double"
+          "repeatedInBatch": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "overwrittenKeys": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true
+          },
+          "repeatedKeys": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true
+          },
+          "keysTruncated": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false
@@ -4624,89 +3892,6 @@
         },
         "additionalProperties": false
       },
-      "CacheItemsRemoveDto": {
-        "type": "object",
-        "properties": {
-          "keys": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "nullable": true
-          }
-        },
-        "additionalProperties": false
-      },
-      "CacheAppendReport": {
-        "type": "object",
-        "properties": {
-          "added": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "overwritten": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "repeatedInBatch": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "overwrittenKeys": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "nullable": true
-          },
-          "repeatedKeys": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "nullable": true
-          },
-          "keysTruncated": {
-            "type": "boolean"
-          }
-        },
-        "additionalProperties": false
-      },
-      "CacheRemoveReport": {
-        "type": "object",
-        "properties": {
-          "removed": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "notFound": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "repeatedInBatch": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "notFoundKeys": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "nullable": true
-          },
-          "repeatedKeys": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "nullable": true
-          },
-          "keysTruncated": {
-            "type": "boolean"
-          }
-        },
-        "additionalProperties": false
-      },
       "CacheItemsPage": {
         "type": "object",
         "properties": {
@@ -4727,10 +3912,23 @@
           },
           "index": {
             "type": "integer",
-            "format": "int32"
+            "format": "int64"
           },
           "fromMatch": {
             "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "CacheItemsRemoveDto": {
+        "type": "object",
+        "properties": {
+          "keys": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
             "nullable": true
           }
         },
@@ -4744,6 +3942,26 @@
             "items": {
               "$ref": "#/components/schemas/CacheItemDto"
             },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "CachePointDto": {
+        "type": "object",
+        "properties": {
+          "cacheId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "from": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "to": {
+            "type": "integer",
+            "format": "int32",
             "nullable": true
           }
         },
@@ -4805,6 +4023,41 @@
         },
         "additionalProperties": false
       },
+      "CacheRemoveReport": {
+        "type": "object",
+        "properties": {
+          "removed": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "notFound": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "repeatedInBatch": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "notFoundKeys": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true
+          },
+          "repeatedKeys": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true
+          },
+          "keysTruncated": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
       "CacheUpdateDto": {
         "type": "object",
         "properties": {
@@ -4837,551 +4090,22 @@
         },
         "additionalProperties": false
       },
-      "DesignAssignmentDto": {
-        "type": "object",
-        "properties": {
-          "op": {
-            "type": "string",
-            "nullable": true
-          },
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "stepId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "updatedAt": {
-            "type": "string",
-            "format": "date-time",
-            "nullable": true
-          },
-          "fields": {
-            "type": "object",
-            "additionalProperties": { },
-            "nullable": true
-          },
-          "copyOf": {
-            "type": "string",
-            "format": "uuid",
-            "nullable": true
-          }
-        },
-        "additionalProperties": false
-      },
-      "DesignCacheDto": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "fields": {
-            "type": "object",
-            "additionalProperties": { },
-            "nullable": true
-          }
-        },
-        "additionalProperties": false
-      },
-      "DesignDeleteDto": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "updatedAt": {
-            "type": "string",
-            "format": "date-time",
-            "nullable": true
-          }
-        },
-        "additionalProperties": false
-      },
-      "DesignErrorDto": {
-        "type": "object",
-        "properties": {
-          "kind": {
-            "type": "string",
-            "nullable": true
-          },
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "stage": {
-            "type": "string",
-            "nullable": true
-          },
-          "field": {
-            "type": "string",
-            "nullable": true
-          },
-          "message": {
-            "type": "string",
-            "nullable": true
-          }
-        },
-        "additionalProperties": false
-      },
-      "DesignLogDto": {
-        "type": "object",
-        "properties": {
-          "stage": {
-            "type": "string",
-            "nullable": true
-          },
-          "level": {
-            "type": "string",
-            "nullable": true
-          },
-          "kind": {
-            "type": "string",
-            "nullable": true
-          },
-          "id": {
-            "type": "string",
-            "format": "uuid",
-            "nullable": true
-          },
-          "message": {
-            "type": "string",
-            "nullable": true
-          },
-          "rolledBack": {
-            "type": "boolean"
-          }
-        },
-        "additionalProperties": false
-      },
-      "DesignNewCacheDto": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "copyOf": {
-            "type": "string",
-            "format": "uuid",
-            "nullable": true
-          },
-          "fields": {
-            "type": "object",
-            "additionalProperties": { },
-            "nullable": true
-          }
-        },
-        "additionalProperties": false
-      },
-      "DesignNewStepDto": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "copyOf": {
-            "type": "string",
-            "format": "uuid",
-            "nullable": true
-          },
-          "processorId": {
-            "type": "string",
-            "format": "uuid",
-            "nullable": true
-          },
-          "fields": {
-            "type": "object",
-            "additionalProperties": { },
-            "nullable": true
-          },
-          "nextStepIds": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "nullable": true
-          }
-        },
-        "additionalProperties": false
-      },
-      "DesignNewWorkflowDto": {
-        "type": "object",
-        "properties": {
-          "fields": {
-            "type": "object",
-            "additionalProperties": { },
-            "nullable": true
-          }
-        },
-        "additionalProperties": false
-      },
-      "DesignOutcomeDto": {
-        "type": "object",
-        "properties": {
-          "applied": {
-            "type": "boolean"
-          },
-          "errors": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/DesignErrorDto"
-            },
-            "nullable": true
-          },
-          "log": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/DesignLogDto"
-            },
-            "nullable": true
-          }
-        },
-        "additionalProperties": false
-      },
-      "DesignProcessorDto": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "fields": {
-            "type": "object",
-            "additionalProperties": { },
-            "nullable": true
-          },
-          "slots": {
-            "type": "object",
-            "additionalProperties": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "nullable": true
-          }
-        },
-        "additionalProperties": false
-      },
-      "DesignSaveRequest": {
-        "type": "object",
-        "properties": {
-          "workflow": {
-            "$ref": "#/components/schemas/DesignWorkflowDto"
-          },
-          "steps": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/DesignStepDto"
-            },
-            "nullable": true
-          },
-          "processors": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/DesignProcessorDto"
-            },
-            "nullable": true
-          },
-          "caches": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/DesignCacheDto"
-            },
-            "nullable": true
-          },
-          "schemas": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/DesignSchemaDto"
-            },
-            "nullable": true
-          },
-          "assignments": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/DesignAssignmentDto"
-            },
-            "nullable": true
-          },
-          "layout": {
-            "nullable": true
-          },
-          "newSteps": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/DesignNewStepDto"
-            },
-            "nullable": true
-          },
-          "newCaches": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/DesignNewCacheDto"
-            },
-            "nullable": true
-          },
-          "deletedSteps": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/DesignDeleteDto"
-            },
-            "nullable": true
-          },
-          "deletedCaches": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/DesignDeleteDto"
-            },
-            "nullable": true
-          },
-          "newWorkflow": {
-            "$ref": "#/components/schemas/DesignNewWorkflowDto"
-          }
-        },
-        "additionalProperties": false
-      },
-      "DesignSchemaDto": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "name": {
-            "type": "string",
-            "nullable": true
-          },
-          "version": {
-            "type": "string",
-            "nullable": true
-          },
-          "description": {
-            "type": "string",
-            "nullable": true
-          },
-          "definition": {
-            "type": "string",
-            "nullable": true
-          }
-        },
-        "additionalProperties": false
-      },
-      "DesignStepDto": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "updatedAt": {
-            "type": "string",
-            "format": "date-time",
-            "nullable": true
-          },
-          "fields": {
-            "type": "object",
-            "additionalProperties": { },
-            "nullable": true
-          },
-          "nextStepIds": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "nullable": true
-          }
-        },
-        "additionalProperties": false
-      },
-      "DesignWorkflowDto": {
-        "type": "object",
-        "properties": {
-          "updatedAt": {
-            "type": "string",
-            "format": "date-time",
-            "nullable": true
-          },
-          "fields": {
-            "type": "object",
-            "additionalProperties": { },
-            "nullable": true
-          },
-          "entryStepIds": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "nullable": true
-          },
-          "cacheIds": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "nullable": true
-          }
-        },
-        "additionalProperties": false
-      },
-      "GraphAssignmentIntent": {
+      "EntryPointDto": {
         "type": "object",
         "properties": {
           "stepId": {
             "type": "string",
             "format": "uuid"
           },
-          "payload": {
-            "type": "string",
-            "nullable": true
-          }
-        },
-        "additionalProperties": false
-      },
-      "GraphSaveRequest": {
-        "type": "object",
-        "properties": {
-          "workflow": {
-            "$ref": "#/components/schemas/GraphWorkflowDto"
-          },
-          "steps": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/GraphStepDto"
-            },
+          "from": {
+            "type": "integer",
+            "format": "int32",
             "nullable": true
           },
-          "assignments": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/GraphAssignmentIntent"
-            },
+          "to": {
+            "type": "integer",
+            "format": "int32",
             "nullable": true
-          },
-          "schemaEdits": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/GraphSchemaEdit"
-            },
-            "nullable": true
-          },
-          "layout": {
-            "nullable": true
-          }
-        },
-        "additionalProperties": false
-      },
-      "GraphSchemaEdit": {
-        "type": "object",
-        "properties": {
-          "processorId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "slot": {
-            "type": "string",
-            "nullable": true
-          },
-          "definition": {
-            "type": "string",
-            "nullable": true
-          }
-        },
-        "additionalProperties": false
-      },
-      "GraphStepDto": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "updatedAt": {
-            "type": "string",
-            "format": "date-time",
-            "nullable": true
-          },
-          "name": {
-            "type": "string",
-            "nullable": true
-          },
-          "version": {
-            "type": "string",
-            "nullable": true
-          },
-          "description": {
-            "type": "string",
-            "nullable": true
-          },
-          "processorId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "nextStepIds": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "nullable": true
-          },
-          "entryCondition": {
-            "$ref": "#/components/schemas/StepEntryCondition"
-          }
-        },
-        "additionalProperties": false
-      },
-      "GraphWorkflowDto": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string",
-            "nullable": true
-          },
-          "version": {
-            "type": "string",
-            "nullable": true
-          },
-          "description": {
-            "type": "string",
-            "nullable": true
-          },
-          "updatedAt": {
-            "type": "string",
-            "format": "date-time",
-            "nullable": true
-          },
-          "entryStepIds": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "nullable": true
-          },
-          "cacheIds": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "nullable": true
-          }
-        },
-        "additionalProperties": false
-      },
-      "LayoutSavedDto": {
-        "type": "object",
-        "properties": {
-          "updatedAt": {
-            "type": "string",
-            "format": "date-time"
           }
         },
         "additionalProperties": false
@@ -5494,213 +4218,6 @@
         },
         "additionalProperties": false
       },
-      "ModelEntityFieldsDto": {
-        "type": "object",
-        "properties": {
-          "table": {
-            "type": "string",
-            "nullable": true
-          },
-          "fields": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ModelFieldDto"
-            },
-            "nullable": true
-          },
-          "unique": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ModelUniqueDto"
-            },
-            "nullable": true
-          }
-        },
-        "additionalProperties": false
-      },
-      "ModelEnumValueDto": {
-        "type": "object",
-        "properties": {
-          "value": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "name": {
-            "type": "string",
-            "nullable": true
-          }
-        },
-        "additionalProperties": false
-      },
-      "ModelFieldDto": {
-        "type": "object",
-        "properties": {
-          "field": {
-            "type": "string",
-            "nullable": true
-          },
-          "column": {
-            "type": "string",
-            "nullable": true
-          },
-          "type": {
-            "type": "string",
-            "nullable": true
-          },
-          "nullable": {
-            "type": "boolean"
-          },
-          "storeType": {
-            "type": "string",
-            "nullable": true
-          },
-          "rules": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ModelRuleDto"
-            },
-            "nullable": true
-          },
-          "values": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ModelEnumValueDto"
-            },
-            "nullable": true
-          }
-        },
-        "additionalProperties": false
-      },
-      "ModelFieldsDto": {
-        "type": "object",
-        "properties": {
-          "entities": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ModelEntityFieldsDto"
-            },
-            "nullable": true
-          }
-        },
-        "additionalProperties": false
-      },
-      "ModelRelationDto": {
-        "type": "object",
-        "properties": {
-          "constraint": {
-            "type": "string",
-            "nullable": true
-          },
-          "owner": {
-            "type": "string",
-            "nullable": true
-          },
-          "column": {
-            "type": "string",
-            "nullable": true
-          },
-          "target": {
-            "type": "string",
-            "nullable": true
-          },
-          "onDelete": {
-            "type": "string",
-            "nullable": true
-          },
-          "nullable": {
-            "type": "boolean"
-          },
-          "bond": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "linkSide": {
-            "type": "string",
-            "nullable": true
-          }
-        },
-        "additionalProperties": false
-      },
-      "ModelRelationsDto": {
-        "type": "object",
-        "properties": {
-          "tables": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ModelTableDto"
-            },
-            "nullable": true
-          },
-          "relations": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ModelRelationDto"
-            },
-            "nullable": true
-          }
-        },
-        "additionalProperties": false
-      },
-      "ModelRuleDto": {
-        "type": "object",
-        "properties": {
-          "kind": {
-            "type": "string",
-            "nullable": true
-          },
-          "value": {
-            "type": "string",
-            "nullable": true
-          },
-          "message": {
-            "type": "string",
-            "nullable": true
-          },
-          "conditional": {
-            "type": "boolean"
-          }
-        },
-        "additionalProperties": false
-      },
-      "ModelTableDto": {
-        "type": "object",
-        "properties": {
-          "table": {
-            "type": "string",
-            "nullable": true
-          },
-          "kind": {
-            "type": "string",
-            "nullable": true
-          },
-          "label": {
-            "type": "string",
-            "nullable": true
-          }
-        },
-        "additionalProperties": false
-      },
-      "ModelUniqueDto": {
-        "type": "object",
-        "properties": {
-          "index": {
-            "type": "string",
-            "nullable": true
-          },
-          "fields": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "nullable": true
-          },
-          "filter": {
-            "type": "string",
-            "nullable": true
-          }
-        },
-        "additionalProperties": false
-      },
       "ModelValidateResultDto": {
         "type": "object",
         "properties": {
@@ -5711,91 +4228,6 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ModelChangeResultDto"
-            },
-            "nullable": true
-          }
-        },
-        "additionalProperties": false
-      },
-      "MoleculeAtomDto": {
-        "type": "object",
-        "properties": {
-          "table": {
-            "type": "string",
-            "nullable": true
-          },
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "label": {
-            "type": "string",
-            "nullable": true
-          },
-          "columns": {
-            "type": "object",
-            "additionalProperties": {
-              "nullable": true
-            },
-            "nullable": true
-          },
-          "omitted": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "nullable": true
-          }
-        },
-        "additionalProperties": false
-      },
-      "MoleculeBondDto": {
-        "type": "object",
-        "properties": {
-          "constraint": {
-            "type": "string",
-            "nullable": true
-          },
-          "link": {
-            "type": "string",
-            "nullable": true
-          },
-          "from": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "to": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "constraints": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "nullable": true
-          }
-        },
-        "additionalProperties": false
-      },
-      "MoleculeDto": {
-        "type": "object",
-        "properties": {
-          "workflowId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "atoms": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/MoleculeAtomDto"
-            },
-            "nullable": true
-          },
-          "bonds": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/MoleculeBondDto"
             },
             "nullable": true
           }
@@ -5827,7 +4259,7 @@
             "nullable": true
           }
         },
-        "additionalProperties": { }
+        "additionalProperties": {}
       },
       "ProcessorCreateDto": {
         "type": "object",
@@ -5865,6 +4297,16 @@
           "configSchemaId": {
             "type": "string",
             "format": "uuid",
+            "nullable": true
+          },
+          "boardX": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "boardY": {
+            "type": "number",
+            "format": "double",
             "nullable": true
           }
         },
@@ -5964,6 +4406,16 @@
           "updatedBy": {
             "type": "string",
             "nullable": true
+          },
+          "boardX": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "boardY": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -6005,6 +4457,16 @@
             "type": "string",
             "format": "uuid",
             "nullable": true
+          },
+          "boardX": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "boardY": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -6026,6 +4488,16 @@
           },
           "definition": {
             "type": "string",
+            "nullable": true
+          },
+          "boardX": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "boardY": {
+            "type": "number",
+            "format": "double",
             "nullable": true
           }
         },
@@ -6069,6 +4541,16 @@
           "updatedBy": {
             "type": "string",
             "nullable": true
+          },
+          "boardX": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "boardY": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -6090,6 +4572,16 @@
           },
           "definition": {
             "type": "string",
+            "nullable": true
+          },
+          "boardX": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "boardY": {
+            "type": "number",
+            "format": "double",
             "nullable": true
           }
         },
@@ -6135,10 +4627,10 @@
             "format": "double",
             "nullable": true
           },
-          "wireBends": {
+          "wirePoints": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/WireBendDto"
+              "$ref": "#/components/schemas/WirePointDto"
             },
             "nullable": true
           }
@@ -6217,10 +4709,10 @@
             "format": "double",
             "nullable": true
           },
-          "wireBends": {
+          "wirePoints": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/WireBendDto"
+              "$ref": "#/components/schemas/WirePointDto"
             },
             "nullable": true
           }
@@ -6267,10 +4759,10 @@
             "format": "double",
             "nullable": true
           },
-          "wireBends": {
+          "wirePoints": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/WireBendDto"
+              "$ref": "#/components/schemas/WirePointDto"
             },
             "nullable": true
           }
@@ -6312,22 +4804,24 @@
             "nullable": true
           }
         },
-        "additionalProperties": { }
+        "additionalProperties": {}
       },
-      "WireBendDto": {
+      "WirePointDto": {
         "type": "object",
         "properties": {
           "nextStepId": {
             "type": "string",
             "format": "uuid"
           },
-          "x": {
-            "type": "number",
-            "format": "double"
+          "from": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
           },
-          "y": {
-            "type": "number",
-            "format": "double"
+          "to": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -6355,13 +4849,6 @@
             },
             "nullable": true
           },
-          "entryCrons": {
-            "type": "object",
-            "additionalProperties": {
-              "type": "string"
-            },
-            "nullable": true
-          },
           "assignmentIds": {
             "type": "array",
             "items": {
@@ -6378,13 +4865,6 @@
             },
             "nullable": true
           },
-          "cacheBends": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/CacheBendDto"
-            },
-            "nullable": true
-          },
           "boardX": {
             "type": "number",
             "format": "double",
@@ -6394,97 +4874,26 @@
             "type": "number",
             "format": "double",
             "nullable": true
-          }
-        },
-        "additionalProperties": false
-      },
-      "WorkflowDeleteOutcomeDto": {
-        "type": "object",
-        "properties": {
-          "applied": {
-            "type": "boolean"
           },
-          "dryRun": {
-            "type": "boolean"
-          },
-          "steps": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "assignments": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "caches": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "processors": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "errors": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/DesignErrorDto"
+          "entryCrons": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
             },
             "nullable": true
           },
-          "log": {
+          "entryPoints": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/DesignLogDto"
-            },
-            "nullable": true
-          }
-        },
-        "additionalProperties": false
-      },
-      "WorkflowGraphDto": {
-        "type": "object",
-        "properties": {
-          "workflow": {
-            "$ref": "#/components/schemas/WorkflowReadDto"
-          },
-          "steps": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/StepReadDto"
+              "$ref": "#/components/schemas/EntryPointDto"
             },
             "nullable": true
           },
-          "processors": {
+          "cachePoints": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/ProcessorReadDto"
+              "$ref": "#/components/schemas/CachePointDto"
             },
-            "nullable": true
-          },
-          "schemas": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/SchemaReadDto"
-            },
-            "nullable": true
-          },
-          "assignments": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/AssignmentReadDto"
-            },
-            "nullable": true
-          },
-          "caches": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/CacheReadDto"
-            },
-            "nullable": true
-          },
-          "layout": {
-            "nullable": true
-          },
-          "design": {
             "nullable": true
           }
         },
@@ -6538,13 +4947,6 @@
             },
             "nullable": true
           },
-          "entryCrons": {
-            "type": "object",
-            "additionalProperties": {
-              "type": "string"
-            },
-            "nullable": true
-          },
           "assignmentIds": {
             "type": "array",
             "items": {
@@ -6558,13 +4960,6 @@
             "items": {
               "type": "string",
               "format": "uuid"
-            },
-            "nullable": true
-          },
-          "cacheBends": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/CacheBendDto"
             },
             "nullable": true
           },
@@ -6593,6 +4988,27 @@
             "type": "number",
             "format": "double",
             "nullable": true
+          },
+          "entryCrons": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "nullable": true
+          },
+          "entryPoints": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EntryPointDto"
+            },
+            "nullable": true
+          },
+          "cachePoints": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CachePointDto"
+            },
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -6620,13 +5036,6 @@
             },
             "nullable": true
           },
-          "entryCrons": {
-            "type": "object",
-            "additionalProperties": {
-              "type": "string"
-            },
-            "nullable": true
-          },
           "assignmentIds": {
             "type": "array",
             "items": {
@@ -6643,13 +5052,6 @@
             },
             "nullable": true
           },
-          "cacheBends": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/CacheBendDto"
-            },
-            "nullable": true
-          },
           "boardX": {
             "type": "number",
             "format": "double",
@@ -6658,6 +5060,27 @@
           "boardY": {
             "type": "number",
             "format": "double",
+            "nullable": true
+          },
+          "entryCrons": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "nullable": true
+          },
+          "entryPoints": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EntryPointDto"
+            },
+            "nullable": true
+          },
+          "cachePoints": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CachePointDto"
+            },
             "nullable": true
           }
         },
