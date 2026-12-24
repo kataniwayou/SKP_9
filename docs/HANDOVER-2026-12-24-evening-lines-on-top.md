@@ -54,3 +54,10 @@ Branch `feature/acto`, main checkout SK_P11 (leave the user's uncommitted `k8s/4
   pick band (`hitPath`) wherever it passes over any card box (all nodes, ghosts too), so cards keep hover and clicks there and
   a line is still pickable outside cards. Watch render cost: read node boxes with a cheap, equality-checked store selector.
 - Then rerun the 8, the full regression, then the live cycle spec, then redeploy.
+
+## Update: fix built (7ffcea7a), all green
+
+- Pick band cut over every card (`hitPath(h, trim, boxes)`, `useCardBoxes` in edges/lineEnds.ts); spec 10 `topAt` looks
+  through lines; spec 45 checks the card takes the press where its loop crosses it.
+- Full `e2e/regression` headed: 99 passed, 43 skipped, 0 failed. Live `cycle-refused` (ACTO_E2E_LIVE=1): passed.
+- Acto on dev: `index-9WS8Ej91.js` (7ffcea7a); port-forward 18083 re-opened. Not pushed: 50a65e3e..HEAD waits for the user.
