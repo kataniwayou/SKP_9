@@ -243,6 +243,9 @@
 /* every dot's catch zone [user, 2026-11-19]: a 24 px invisible circle around the 10 px dot (scaled with the board), so the
    crosshair shows and a drag starts as soon as the pointer is near the dot; a pseudo-element is hit-tested as its handle */
 .board .react-flow__handle::after { content: ''; position: absolute; left: 50%; top: 50%; width: 24px; height: 24px; transform: translate(-50%, -50%); border-radius: 50%; }
+/* a hovered dot grows (scale 1.3, on every side alike), but its catch zone stays 24 px: grown with it, a top point's zone
+   reached ~16 px into the card and a grab on the header started a line instead of moving the card */
+.node:hover .react-flow__handle::after, .cache-chip:hover .react-flow__handle::after, .tri:hover .react-flow__handle::after { width: calc(24px / 1.3); height: calc(24px / 1.3); }
 
 /* why an entry arrow never fires, on the paper beside its middle (a firing arrow shows no cron [user, 2026-11-30]) */
 .entry-cron { font: 600 10px var(--mono); fill: var(--on-paper-2); paint-order: stroke; stroke: var(--b-node); stroke-width: 3px; pointer-events: none; }
@@ -311,10 +314,6 @@
 .schema-ref-end { fill: var(--schema-ref); }
 .schema-ref-pill { fill: var(--card); stroke: var(--schema-ref); }
 .schema-ref-slot { font: 600 9.5px var(--mono); fill: var(--schema-ref); }
-/* turned cards [user, 2026-12-23]: a handle on the top or bottom side grows on hover as the side ones do; a triangle
-   pointing up or down reaches a quarter of its width further down, so its name moves down that far */
-.node:hover .react-flow__handle-top { transform: translate(-50%, -50%) scale(1.3); }
-.node:hover .react-flow__handle-bottom { transform: translate(-50%, 50%) scale(1.3); }
 
 /* one picked look on every line kind, ghosts too [user, 2026-12-24]: 3.6 board px, the line in the accent. After the hover
    and workflow-hue (.on) rules and above their weight, so a picked line keeps it under the cursor and over its hue. */
