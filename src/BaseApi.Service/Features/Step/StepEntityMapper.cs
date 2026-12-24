@@ -47,8 +47,6 @@ public sealed partial class StepEntityMapper :
     [MapperIgnoreTarget(nameof(StepEntity.BoardY))]
     [MapperIgnoreSource(nameof(StepUpdateDto.BoardX))]
     [MapperIgnoreSource(nameof(StepUpdateDto.BoardY))]
-    [MapperIgnoreTarget(nameof(StepEntity.Rotation))]
-    [MapperIgnoreSource(nameof(StepUpdateDto.Rotation))]
     private partial void UpdateFields(StepUpdateDto dto, StepEntity target);
 
     /// <summary>
@@ -60,7 +58,6 @@ public sealed partial class StepEntityMapper :
         UpdateFields(dto, target);
         if (dto.BoardX is { } x) target.BoardX = x;
         if (dto.BoardY is { } y) target.BoardY = y;
-        if (dto.Rotation is { } r) target.Rotation = r;
     }
 
     [MapValue(nameof(StepReadDto.NextStepIds), null)]

@@ -18,7 +18,6 @@ public sealed record StepCreateDto(
     double? BoardX = null,
     double? BoardY = null,
     List<WireBendDto>? WireBends = null,
-    int? Rotation = null,
     List<WirePointDto>? WirePoints = null) : IBaseDto;
 
 /// <summary>
@@ -36,7 +35,6 @@ public sealed record StepUpdateDto(
     double? BoardX = null,
     double? BoardY = null,
     List<WireBendDto>? WireBends = null,
-    int? Rotation = null,
     List<WirePointDto>? WirePoints = null) : IBaseDto;
 
 /// <summary>
@@ -65,7 +63,6 @@ public sealed record StepReadDto(
     double? BoardX = null,
     double? BoardY = null,
     List<WireBendDto>? WireBends = null,
-    int? Rotation = null,
     List<WirePointDto>? WirePoints = null) : IBaseDto, IHasId;
 
 /// <summary>

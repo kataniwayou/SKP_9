@@ -25,7 +25,6 @@ public sealed record WorkflowCreateDto(
     double? BoardY = null,
     Dictionary<Guid, string>? EntryCrons = null,
     List<CacheBendDto>? CacheBends = null,
-    int? Rotation = null,
     List<EntryBendDto>? EntryBends = null,
     List<EntryPointDto>? EntryPoints = null,
     List<CachePointDto>? CachePoints = null) : IBaseDto;
@@ -46,7 +45,6 @@ public sealed record WorkflowUpdateDto(
     double? BoardY = null,
     Dictionary<Guid, string>? EntryCrons = null,
     List<CacheBendDto>? CacheBends = null,
-    int? Rotation = null,
     List<EntryBendDto>? EntryBends = null,
     List<EntryPointDto>? EntryPoints = null,
     List<CachePointDto>? CachePoints = null) : IBaseDto;
@@ -79,7 +77,6 @@ public sealed record WorkflowReadDto(
     double? BoardY = null,
     Dictionary<Guid, string>? EntryCrons = null,
     List<CacheBendDto>? CacheBends = null,
-    int? Rotation = null,
     List<EntryBendDto>? EntryBends = null,
     List<EntryPointDto>? EntryPoints = null,
     List<CachePointDto>? CachePoints = null) : IBaseDto, IHasId;

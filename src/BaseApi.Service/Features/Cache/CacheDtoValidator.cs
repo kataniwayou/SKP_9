@@ -166,7 +166,6 @@ public sealed class CacheCreateDtoValidator : AbstractValidator<CacheCreateDto>
     public CacheCreateDtoValidator()
     {
         Include(new BaseDtoValidator<CacheCreateDto>());
-        Include(new RotationValidator<CacheCreateDto>(x => x.Rotation));
 
         RuleFor(x => x.Root)
             .Cascade(CascadeMode.Stop)
@@ -183,7 +182,6 @@ public sealed class CacheUpdateDtoValidator : AbstractValidator<CacheUpdateDto>
     public CacheUpdateDtoValidator()
     {
         Include(new BaseDtoValidator<CacheUpdateDto>());
-        Include(new RotationValidator<CacheUpdateDto>(x => x.Rotation));
 
         RuleFor(x => x.Root)
             .Cascade(CascadeMode.Stop)

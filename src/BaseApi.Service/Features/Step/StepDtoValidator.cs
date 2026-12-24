@@ -19,7 +19,6 @@ public sealed class StepCreateDtoValidator : AbstractValidator<StepCreateDto>
     public StepCreateDtoValidator()
     {
         Include(new BaseDtoValidator<StepCreateDto>());
-        Include(new RotationValidator<StepCreateDto>(x => x.Rotation));
         Include(new WireBendsValidator<StepCreateDto>(x => x.WireBends));
         Include(new WirePointsValidator<StepCreateDto>(x => x.WirePoints));
 
@@ -56,7 +55,6 @@ public sealed class StepUpdateDtoValidator : AbstractValidator<StepUpdateDto>
     public StepUpdateDtoValidator()
     {
         Include(new BaseDtoValidator<StepUpdateDto>());
-        Include(new RotationValidator<StepUpdateDto>(x => x.Rotation));
         Include(new WireBendsValidator<StepUpdateDto>(x => x.WireBends));
         Include(new WirePointsValidator<StepUpdateDto>(x => x.WirePoints));
 

@@ -98,10 +98,6 @@ namespace BaseApi.Service.Persistence.Migrations
                         .HasColumnType("double precision")
                         .HasColumnName("board_y");
 
-                    b.Property<int?>("Rotation")
-                        .HasColumnType("integer")
-                        .HasColumnName("rotation");
-
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -358,10 +354,6 @@ namespace BaseApi.Service.Persistence.Migrations
                         .HasColumnType("double precision")
                         .HasColumnName("board_y");
 
-                    b.Property<int?>("Rotation")
-                        .HasColumnType("integer")
-                        .HasColumnName("rotation");
-
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -518,10 +510,6 @@ namespace BaseApi.Service.Persistence.Migrations
                     b.Property<double?>("BoardY")
                         .HasColumnType("double precision")
                         .HasColumnName("board_y");
-
-                    b.Property<int?>("Rotation")
-                        .HasColumnType("integer")
-                        .HasColumnName("rotation");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone")

@@ -22,7 +22,6 @@ public sealed class WorkflowCreateDtoValidator : AbstractValidator<WorkflowCreat
     public WorkflowCreateDtoValidator()
     {
         Include(new BaseDtoValidator<WorkflowCreateDto>());
-        Include(new RotationValidator<WorkflowCreateDto>(x => x.Rotation));
         Include(new CacheBendsValidator<WorkflowCreateDto>(x => x.CacheBends));
         Include(new EntryBendsValidator<WorkflowCreateDto>(x => x.EntryBends));
         Include(new EntryPointsValidator<WorkflowCreateDto>(x => x.EntryPoints));
@@ -99,7 +98,6 @@ public sealed class WorkflowUpdateDtoValidator : AbstractValidator<WorkflowUpdat
     public WorkflowUpdateDtoValidator()
     {
         Include(new BaseDtoValidator<WorkflowUpdateDto>());
-        Include(new RotationValidator<WorkflowUpdateDto>(x => x.Rotation));
         Include(new CacheBendsValidator<WorkflowUpdateDto>(x => x.CacheBends));
         Include(new EntryBendsValidator<WorkflowUpdateDto>(x => x.EntryBends));
         Include(new EntryPointsValidator<WorkflowUpdateDto>(x => x.EntryPoints));
