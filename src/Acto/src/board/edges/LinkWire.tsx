@@ -32,6 +32,8 @@ export function LinkWire({ id, source, target, data, selected, sourceX, sourceY,
     <g className={`link-wire${selected ? ' sel' : ''}${never ? ' never' : ''}${ghost ? ' ghost' : ''}`}
       data-condition={style.name} style={{ color: style.colour }}>
       <path className="wire-hit" d={hit} />
+      {/* under the line: the neutral halo, shown only while picked [user, 2026-12-24] */}
+      <path className="line-halo outer" d={d} /><path className="line-halo inner" d={d} />
       <path className={`wire${selected ? ' sel' : ''}${running ? ' running' : ''}`} d={d} fill="none" />
       <EdgeExtras id={id} pick={pick} self={ghostKey ? { kind: 'ghost', key: ghostKey } : { kind: 'wire', from, to }} selected={selected} x={mid.x - 4.5} y={mid.y - 4} />
     </g>

@@ -47,6 +47,7 @@
   --pill-ink: #04111F; /* the letter on an entry-condition pill, whose fill is a constant colour */
   /* drawn straight on the paper (arrows, cache lines, names under triangles, grey wires): must follow the paper, not the cards */
   --on-paper: #1A1D29; --on-paper-2: #64748B; --on-paper-run: #15803D; --ghost-wire: #94A3B8;
+  /* a picked line's halo: the ink, no hue [user, 2026-12-24] */ --sel-halo-soft: rgba(26, 29, 41, .10); --sel-halo-strong: rgba(26, 29, 41, .20);
   /* the Metrics tab's number colours, the same in both themes */
   --chip-green: #15803D; --chip-red: #DC2626; --chip-grey: #8A90A3;
   --never: #DB2777; /* the Never entry condition's pink, as wires.ts draws its pill and wires: a constant, both themes */
@@ -90,6 +91,7 @@
   --ghost-line: #94A3B8; --ghost-tag-bg: #F1F5F9; --ghost-tag-ink: #475569;
   --pill-ink: #04111F; /* the letter on an entry-condition pill, whose fill is a constant colour */
   --on-paper: #E3E6EE; --on-paper-2: #A3ADC2; --on-paper-run: #4ADE80; --ghost-wire: #CBD5E1;
+  /* a picked line's halo: the ink, no hue [user, 2026-12-24] */ --sel-halo-soft: rgba(236, 238, 244, .14); --sel-halo-strong: rgba(236, 238, 244, .26);
   /* the Metrics tab's number colours, the same in both themes */
   --chip-green: #15803D; --chip-red: #DC2626; --chip-grey: #8A90A3;
   --never: #DB2777;

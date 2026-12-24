@@ -56,15 +56,27 @@ describe('one hover glow and one selected look on every line kind [user, 2026-12
     expect(band.sels).toContain('.cache-edge .edge-hit');
     expect(band.body).toContain('calc(14px / var(--zoom, 1))');
   });
-  it.each(kinds)('a picked %s line, ghost or not, is 3.6 wide in the accent, outranking hover and hue', (k, line) => {
+  it.each(kinds)('a picked %s line, ghost or not, is 3.6 wide in its own colour (never the accent), outranking hover and hue', (k, line) => {
     for (const g of ['', '.ghost']) {
       const r = find(`${k}${g}.sel ${line}`);
-      expect(r.body).toContain('stroke: var(--accent)');
+      expect(r.body).not.toContain('stroke:');
       expect(r.body).toContain('stroke-width: 3.6');
     }
+    // [user, 2026-12-24: the accent read as an entry-condition colour] no rule paints a picked line in the accent
+    for (const r of rules) if (r.sels.some((s) => s.includes('.sel') && s.endsWith(line))) expect(r.body).not.toContain('var(--accent)');
     const hovered = find(`${k}.sel:hover ${line}`);
     expect(hovered.body).toContain('stroke-width: 3.6');
     const hover = rules.filter((r) => r.sels.some((s) => s.startsWith(`${k}.on:hover`) && s.endsWith(line)));
     for (const h of hover) expect(hovered.i).toBeGreaterThan(h.i);
+  });
+  it('a picked line, any kind, ghost or not, wears the neutral halo under it: two soft ink bands, at least 14 and 8 screen px', () => {
+    const hidden = find('.line-halo');
+    expect(hidden.body).toContain('stroke: transparent');
+    expect(hidden.body).toContain('pointer-events: none');
+    const outer = find('.sel .line-halo.outer'), inner = find('.sel .line-halo.inner');
+    expect(outer.body).toContain('stroke: var(--sel-halo-soft)');
+    expect(outer.body).toContain('max(14px, calc(14px / var(--zoom, 1)))');
+    expect(inner.body).toContain('stroke: var(--sel-halo-strong)');
+    expect(inner.body).toContain('max(8px, calc(8px / var(--zoom, 1)))');
   });
 });

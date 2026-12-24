@@ -8,7 +8,7 @@ import { seed } from '../seed';
 // p3 top); the workflow is a circle with twelve points (p0 at 3 o'clock, clockwise). A line runs from the point it was drawn
 // from to the point it was dropped on; Push stores both on its row (from_point/to_point on step_next_steps,
 // workflow_entry_steps, workflow_caches) and a reload draws each end on its point. Every kind of line, ghosts too, has the
-// one hover glow and the one selected look (.sel, accent, 3.6). A step cannot draw onto the circle. Rotate is gone (39 removed).
+// one hover glow and the one selected look (.sel, own colour, 3.6, neutral halo). A step cannot draw onto the circle. Rotate is gone (39 removed).
 
 const P = 'e2e-pts41';
 const pt = (node: Locator, n: number) => node.locator(`.react-flow__handle[data-handleid="p${n}"]`);
@@ -60,6 +60,7 @@ const accentRgb = (page: Page) => page.evaluate(() => {
   d.remove();
   return c;
 });
+const strokeOf = (el: Locator) => el.evaluate((e) => getComputedStyle(e).stroke);
 async function expectGlowOnHover(page: Page, drawn: Locator, what: string) {
   await page.mouse.move(5, 5);
   await page.waitForTimeout(260);
@@ -71,13 +72,22 @@ async function expectGlowOnHover(page: Page, drawn: Locator, what: string) {
 }
 async function expectSelectedLook(page: Page, edge: Locator, g: Locator, drawn: Locator, what: string) {
   await clickEmptyBoard(page);
+  await page.mouse.move(5, 5);
+  await page.waitForTimeout(260);
+  const rest = await strokeOf(drawn);
+  const halos = g.locator('.line-halo');
+  await expect(halos, `${what}: two halo bands`).toHaveCount(2);
+  for (const h of await halos.all()) expect(await strokeOf(h), `${what}: no halo at rest`).toBe('rgba(0, 0, 0, 0)');
   await pickEdge(page, edge);
   await expect(g, `${what}: .sel`).toHaveClass(/\bsel\b/);
   await page.mouse.move(5, 5); // off the line: the selected look, not the hover
   await page.waitForTimeout(260);
   const s = await drawn.evaluate((el) => { const c = getComputedStyle(el); return { stroke: c.stroke, width: c.strokeWidth }; });
-  expect(s.stroke, `${what}: accent stroke`).toBe(await accentRgb(page));
+  // [user, 2026-12-24] a picked line keeps its own colour (never the accent, which read as an entry condition), with a neutral halo
+  expect(s.stroke, `${what}: keeps its own stroke`).toBe(rest);
+  expect(s.stroke, `${what}: not the accent`).not.toBe(await accentRgb(page));
   expect(s.width, `${what}: 3.6 wide`).toBe('3.6px');
+  for (const h of await halos.all()) expect(await strokeOf(h), `${what}: halo shown`).toMatch(/^rgba\(\d+, \d+, \d+, 0\.\d+\)$/);
 }
 
 test.describe('41 · connection points', () => {

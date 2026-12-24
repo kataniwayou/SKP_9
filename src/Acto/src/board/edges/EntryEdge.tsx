@@ -6,7 +6,8 @@ import { HIT_TRIM, useCardBoxes, useLineEnds, zoomOf } from './lineEnds';
 import { halvesPath, hitPath, lineHalves } from '../wirePath';
 
 /**
- * An entry arrow (edge type `entry`): solid ink from a point of the workflow's circle to a point of an entry step; accent while its workflow is selected or it is picked.
+ * An entry arrow (edge type `entry`): solid ink from a point of the workflow's circle to a point of an entry step; its workflow's hue while that workflow is selected;
+ * picked, it keeps that colour and wears the neutral halo [user, 2026-12-24: never the accent, which read as an entry condition].
  * An arrow that never fires [user, 2026-11-25] is faded and says why beside its middle: `⏱ not scheduled` (no
  * cron) or the step card's pink N square and `frozen` (the step is Never). It never moves, whatever its workflow does. An arrow
  * that does fire shows no cron on the board [user, 2026-11-30: "remove the cron labels on canvas"]: its Link tab and the
@@ -34,9 +35,10 @@ export function EntryEdge({ id, source, target, data, selected, sourceX, sourceY
   const SQ = 18, GAP = 4, FROZEN_W = 36;
   const sqX = descending ? lx - FROZEN_W - GAP - SQ : lx;
   return (
-    <g className={`entry-edge${selected || hue !== null ? ' on' : ''}${selected ? ' sel' : ''}${idle ? ` idle ${idle}` : ''}${ghost ? ' ghost' : ''}`} data-idle={idle ?? undefined}
+    <g className={`entry-edge${hue !== null ? ' on' : ''}${selected ? ' sel' : ''}${idle ? ` idle ${idle}` : ''}${ghost ? ' ghost' : ''}`} data-idle={idle ?? undefined}
       style={hue !== null ? ({ '--hue': hue } as CSSProperties) : undefined}>
       <path className="edge-hit" d={hit} />
+      <path className="line-halo outer" d={d} /><path className="line-halo inner" d={d} />
       <path className={`entry-line${running ? ' running' : ''}`} d={d} fill="none" />
       {/* below the picked-state toolbar and multi-pick badge */}
       {idle === 'frozen' && (

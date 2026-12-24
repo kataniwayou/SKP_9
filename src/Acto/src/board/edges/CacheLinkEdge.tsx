@@ -19,9 +19,10 @@ export function CacheLinkEdge({ id, source, target, data, selected, sourceX, sou
   const { d, mid } = halvesPath(halves);
   const hit = hitPath(halves, HIT_TRIM / useStore(zoomOf), useCardBoxes());
   return (
-    <g className={`cache-edge${selected || hue !== null ? ' on' : ''}${selected ? ' sel' : ''}${ghost ? ' ghost' : ''}`}
+    <g className={`cache-edge${hue !== null ? ' on' : ''}${selected ? ' sel' : ''}${ghost ? ' ghost' : ''}`}
       style={hue !== null ? ({ '--hue': hue } as CSSProperties) : undefined}>
       <path className="edge-hit" d={hit} />
+      <path className="line-halo outer" d={d} /><path className="line-halo inner" d={d} />
       <path className="cache-line" d={d} fill="none" />
       <EdgeExtras id={id} pick={pick} self={ghostKey ? { kind: 'ghost', key: ghostKey } : { kind: 'cacheLink', workflowId, cacheId }} selected={selected} x={mid.x} y={mid.y - 4} />
     </g>
