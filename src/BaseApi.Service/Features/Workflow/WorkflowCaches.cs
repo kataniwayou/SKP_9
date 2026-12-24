@@ -24,4 +24,10 @@ public sealed class WorkflowCaches
     public double? BendX { get; set; }
 
     public double? BendY { get; set; }
+
+    /// <summary>Which point of the workflow's circle (0-11) the cache line leaves from; null lets Acto pick. Layout only.</summary>
+    public short? FromPoint { get; set; }
+
+    /// <summary>Which side of the cache's card (0 right, 1 bottom, 2 left, 3 top) the line enters by; null lets Acto pick. Layout only.</summary>
+    public short? ToPoint { get; set; }
 }

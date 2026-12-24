@@ -26,6 +26,11 @@ internal static class WorkflowJunctions
     /// step not in it is straight, a bend on a step not in <paramref name="entryStepIds"/> is dropped), and null keeps the
     /// bend of the removed row with the same step id. Optional and last so existing callers stay unchanged.
     /// </para>
+    /// <para>
+    /// <paramref name="entryPoints"/> and <paramref name="cachePoints"/> are the same for each line's connection points
+    /// (layout only): a list is the whole set (a line not in it has none, a point on a line not in the final set is
+    /// dropped), and null keeps the points of the removed row with the same id.
+    /// </para>
     /// </summary>
     internal static async Task SyncAsync(
         BaseDbContext db,
@@ -37,7 +42,9 @@ internal static class WorkflowJunctions
         IReadOnlyCollection<CacheBendDto>? cacheBends,
         bool replaceExisting,
         CancellationToken ct,
-        IReadOnlyCollection<EntryBendDto>? entryBends = null)
+        IReadOnlyCollection<EntryBendDto>? entryBends = null,
+        IReadOnlyCollection<EntryPointDto>? entryPoints = null,
+        IReadOnlyCollection<CachePointDto>? cachePoints = null)
     {
         var entryStepsSet = db.Set<WorkflowEntrySteps>();
         var assignmentsSet = db.Set<WorkflowAssignments>();
@@ -46,6 +53,8 @@ internal static class WorkflowJunctions
         Dictionary<Guid, string?> keptCrons = [];
         Dictionary<Guid, (double? X, double? Y)> keptBends = [];
         Dictionary<Guid, (double? X, double? Y)> keptEntryBends = [];
+        Dictionary<Guid, (short? From, short? To)> keptEntryPoints = [];
+        Dictionary<Guid, (short? From, short? To)> keptCachePoints = [];
 
         if (replaceExisting)
         {
@@ -66,6 +75,14 @@ internal static class WorkflowJunctions
                 }
             }
 
+            if (entryPoints is null)
+            {
+                foreach (var row in existingEntrySteps)
+                {
+                    keptEntryPoints[row.StepId] = (row.FromPoint, row.ToPoint);
+                }
+            }
+
             if (existingEntrySteps.Count > 0)
             {
                 entryStepsSet.RemoveRange(existingEntrySteps);
@@ -83,6 +100,7 @@ internal static class WorkflowJunctions
                 foreach (var row in existingCaches)
                 {
                     keptBends[row.CacheId] = (row.BendX, row.BendY);
+                    keptCachePoints[row.CacheId] = (row.FromPoint, row.ToPoint);
                 }
 
                 cachesSet.RemoveRange(existingCaches);
@@ -92,6 +110,7 @@ internal static class WorkflowJunctions
         if (entryStepIds.Count > 0)
         {
             var givenEntryBends = entryBends?.ToDictionary(b => b.StepId);
+            var givenEntryPoints = entryPoints?.ToDictionary(b => b.StepId);
             await entryStepsSet.AddRangeAsync(
                 entryStepIds.Select(stepId =>
                 {
@@ -112,6 +131,15 @@ internal static class WorkflowJunctions
                         (row.BendX, row.BendY) = k;
                     }
 
+                    if (givenEntryPoints is not null)
+                    {
+                        if (givenEntryPoints.TryGetValue(stepId, out var p)) (row.FromPoint, row.ToPoint) = (p.From, p.To);
+                    }
+                    else if (keptEntryPoints.TryGetValue(stepId, out var kp))
+                    {
+                        (row.FromPoint, row.ToPoint) = kp;
+                    }
+
                     return row;
                 }), ct);
         }
@@ -125,6 +153,7 @@ internal static class WorkflowJunctions
         if (cacheIds is { Count: > 0 })
         {
             var given = cacheBends?.ToDictionary(b => b.CacheId);
+            var givenPoints = cachePoints?.ToDictionary(b => b.CacheId);
             await cachesSet.AddRangeAsync(
                 cacheIds.Select(id =>
                 {
@@ -136,6 +165,15 @@ internal static class WorkflowJunctions
                     else if (keptBends.TryGetValue(id, out var k))
                     {
                         (row.BendX, row.BendY) = k;
+                    }
+
+                    if (givenPoints is not null)
+                    {
+                        if (givenPoints.TryGetValue(id, out var p)) (row.FromPoint, row.ToPoint) = (p.From, p.To);
+                    }
+                    else if (keptCachePoints.TryGetValue(id, out var kp))
+                    {
+                        (row.FromPoint, row.ToPoint) = kp;
                     }
 
                     return row;

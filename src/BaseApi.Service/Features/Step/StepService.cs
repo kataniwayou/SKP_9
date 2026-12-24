@@ -43,7 +43,8 @@ public sealed class StepService :
             createDto?.NextStepIds ?? updateDto?.NextStepIds,
             createDto is not null ? createDto.WireBends : updateDto?.WireBends,
             replaceExisting: updateDto is not null,
-            ct);
+            ct,
+            createDto is not null ? createDto.WirePoints : updateDto?.WirePoints);
 
     /// <summary>
     /// Populates <see cref="StepReadDto.NextStepIds"/> from the junction table — the same enrichment
@@ -73,12 +74,16 @@ public sealed class StepService :
         // only bent wires are listed; a wire with no bend stored is straight
         var bends = rows.Where(j => j.BendX is not null && j.BendY is not null).GroupBy(j => j.StepId)
             .ToDictionary(g => g.Key, g => g.Select(j => new WireBendDto(j.NextStepId, j.BendX!.Value, j.BendY!.Value)).ToList());
+        // only wires with a point stored are listed
+        var points = rows.Where(j => j.FromPoint is not null || j.ToPoint is not null).GroupBy(j => j.StepId)
+            .ToDictionary(g => g.Key, g => g.Select(j => new WirePointDto(j.NextStepId, j.FromPoint, j.ToPoint)).ToList());
 
         return dtos
             .Select(d => d with
             {
                 NextStepIds = lookup.GetValueOrDefault(d.Id) ?? new List<Guid>(),
                 WireBends = bends.GetValueOrDefault(d.Id) ?? new List<WireBendDto>(),
+                WirePoints = points.GetValueOrDefault(d.Id) ?? new List<WirePointDto>(),
             })
             .ToList();
     }

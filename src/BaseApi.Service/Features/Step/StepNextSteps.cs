@@ -23,4 +23,13 @@ public sealed class StepNextSteps
 
     /// <summary>See <see cref="BendX"/>.</summary>
     public double? BendY { get; set; }
+
+    /// <summary>
+    /// Which side of the card (0 right, 1 bottom, 2 left, 3 top) the wire leaves step <c>StepId</c> from on
+    /// Acto's board. Null means Acto picks the nearest side. Layout only.
+    /// </summary>
+    public short? FromPoint { get; set; }
+
+    /// <summary>Which side of step <c>NextStepId</c>'s card the wire enters by (0-3); null lets Acto pick. Layout only.</summary>
+    public short? ToPoint { get; set; }
 }

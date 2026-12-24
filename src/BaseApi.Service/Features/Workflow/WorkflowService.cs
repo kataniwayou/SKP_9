@@ -53,7 +53,9 @@ public sealed class WorkflowService :
             createDto is not null ? createDto.CacheBends : updateDto?.CacheBends,
             replaceExisting: updateDto is not null,
             ct,
-            createDto is not null ? createDto.EntryBends : updateDto?.EntryBends);
+            createDto is not null ? createDto.EntryBends : updateDto?.EntryBends,
+            createDto is not null ? createDto.EntryPoints : updateDto?.EntryPoints,
+            createDto is not null ? createDto.CachePoints : updateDto?.CachePoints);
 
     /// <summary>
     /// Populates <see cref="WorkflowReadDto.EntryStepIds"/>, <see cref="WorkflowReadDto.AssignmentIds"/>
@@ -86,6 +88,8 @@ public sealed class WorkflowService :
             .ToDictionary(g => g.Key, g => g.ToDictionary(j => j.StepId, j => j.CronExpression!));
         var entryBendLookup = entryRows.Where(j => j.BendX is not null && j.BendY is not null).GroupBy(j => j.WorkflowId)
             .ToDictionary(g => g.Key, g => g.Select(j => new EntryBendDto(j.StepId, j.BendX!.Value, j.BendY!.Value)).ToList());
+        var entryPointLookup = entryRows.Where(j => j.FromPoint is not null || j.ToPoint is not null).GroupBy(j => j.WorkflowId)
+            .ToDictionary(g => g.Key, g => g.Select(j => new EntryPointDto(j.StepId, j.FromPoint, j.ToPoint)).ToList());
 
         var assignmentRows = await DbContext.Set<WorkflowAssignments>().AsNoTracking()
             .Where(j => ids.Contains(j.WorkflowId))
@@ -101,6 +105,8 @@ public sealed class WorkflowService :
             .ToDictionary(g => g.Key, g => g.Select(j => j.CacheId).ToList());
         var bendLookup = cacheRows.Where(j => j.BendX is not null && j.BendY is not null).GroupBy(j => j.WorkflowId)
             .ToDictionary(g => g.Key, g => g.Select(j => new CacheBendDto(j.CacheId, j.BendX!.Value, j.BendY!.Value)).ToList());
+        var cachePointLookup = cacheRows.Where(j => j.FromPoint is not null || j.ToPoint is not null).GroupBy(j => j.WorkflowId)
+            .ToDictionary(g => g.Key, g => g.Select(j => new CachePointDto(j.CacheId, j.FromPoint, j.ToPoint)).ToList());
 
         return dtos
             .Select(d => d with
@@ -111,6 +117,8 @@ public sealed class WorkflowService :
                 EntryCrons = cronLookup.GetValueOrDefault(d.Id) ?? new Dictionary<Guid, string>(),
                 CacheBends = bendLookup.GetValueOrDefault(d.Id) ?? new List<CacheBendDto>(),
                 EntryBends = entryBendLookup.GetValueOrDefault(d.Id) ?? new List<EntryBendDto>(),
+                EntryPoints = entryPointLookup.GetValueOrDefault(d.Id) ?? new List<EntryPointDto>(),
+                CachePoints = cachePointLookup.GetValueOrDefault(d.Id) ?? new List<CachePointDto>(),
             })
             .ToList();
     }

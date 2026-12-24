@@ -26,7 +26,9 @@ public sealed record WorkflowCreateDto(
     Dictionary<Guid, string>? EntryCrons = null,
     List<CacheBendDto>? CacheBends = null,
     int? Rotation = null,
-    List<EntryBendDto>? EntryBends = null) : IBaseDto;
+    List<EntryBendDto>? EntryBends = null,
+    List<EntryPointDto>? EntryPoints = null,
+    List<CachePointDto>? CachePoints = null) : IBaseDto;
 
 /// <summary>
 /// Update-side DTO. On update the existing rows in <i>all three</i> junctions for this workflow are
@@ -45,7 +47,9 @@ public sealed record WorkflowUpdateDto(
     Dictionary<Guid, string>? EntryCrons = null,
     List<CacheBendDto>? CacheBends = null,
     int? Rotation = null,
-    List<EntryBendDto>? EntryBends = null) : IBaseDto;
+    List<EntryBendDto>? EntryBends = null,
+    List<EntryPointDto>? EntryPoints = null,
+    List<CachePointDto>? CachePoints = null) : IBaseDto;
 
 /// <summary>
 /// Read-side DTO returned to clients, carrying the id and the audit fields.
@@ -76,7 +80,9 @@ public sealed record WorkflowReadDto(
     Dictionary<Guid, string>? EntryCrons = null,
     List<CacheBendDto>? CacheBends = null,
     int? Rotation = null,
-    List<EntryBendDto>? EntryBends = null) : IBaseDto, IHasId;
+    List<EntryBendDto>? EntryBends = null,
+    List<EntryPointDto>? EntryPoints = null,
+    List<CachePointDto>? CachePoints = null) : IBaseDto, IHasId;
 
 /// <summary>
 /// One bent cache line of a workflow (the dashed line from its back to a cache): how far Acto's user pulled the
@@ -101,3 +107,22 @@ public sealed record CacheBendDto(Guid CacheId, double X, double Y);
 /// </para>
 /// </summary>
 public sealed record EntryBendDto(Guid StepId, double X, double Y);
+
+/// <summary>
+/// The connection points of one entry arrow of a workflow: the point of the workflow's circle it leaves from (0-11) and
+/// the side of the entry step's card it enters by (0 right, 1 bottom, 2 left, 3 top). Either may be null, meaning Acto
+/// picks. Layout only.
+/// <para>
+/// The same rules as <c>EntryBends</c>: on a write, null <c>EntryPoints</c> keeps the points stored; a list, even an
+/// empty one, is the whole set for the workflow, and a point naming a step that is not an entry step is dropped. On a
+/// read it lists only the arrows with a point, empty when none has.
+/// </para>
+/// </summary>
+public sealed record EntryPointDto(Guid StepId, short? From, short? To);
+
+/// <summary>
+/// The connection points of one cache line of a workflow: the point of the workflow's circle it leaves from (0-11) and
+/// the side of the cache's card it enters by (0-3). Either may be null, meaning Acto picks. Layout only. The same rules
+/// as <c>EntryPoints</c>, for <c>CachePoints</c>.
+/// </summary>
+public sealed record CachePointDto(Guid CacheId, short? From, short? To);

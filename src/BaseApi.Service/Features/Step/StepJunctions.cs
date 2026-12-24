@@ -18,6 +18,10 @@ internal static class StepJunctions
     /// that does not know bends never straightens a wire. A list is the whole set: a wire it names takes
     /// that bend, a wire it leaves out is straight.
     /// </para>
+    /// <para>
+    /// <b>Points.</b> <paramref name="wirePoints"/> is the same for each wire's connection points (optional and last so existing callers stay unchanged): null keeps the stored
+    /// points, a list is the whole set (a wire it leaves out has none).
+    /// </para>
     /// </summary>
     internal static async Task SyncNextStepsAsync(
         BaseDbContext db,
@@ -25,17 +29,18 @@ internal static class StepJunctions
         IReadOnlyCollection<Guid>? nextStepIds,
         IReadOnlyCollection<WireBendDto>? wireBends,
         bool replaceExisting,
-        CancellationToken ct)
+        CancellationToken ct,
+        IReadOnlyCollection<WirePointDto>? wirePoints = null)
     {
         var set = db.Set<StepNextSteps>();
-        var kept = new Dictionary<Guid, (double? X, double? Y)>();
+        var kept = new Dictionary<Guid, (double? X, double? Y, short? From, short? To)>();
 
         if (replaceExisting)
         {
             var existing = await set.Where(j => j.StepId == stepId).ToListAsync(ct);
             if (existing.Count > 0)
             {
-                foreach (var row in existing) kept[row.NextStepId] = (row.BendX, row.BendY);
+                foreach (var row in existing) kept[row.NextStepId] = (row.BendX, row.BendY, row.FromPoint, row.ToPoint);
                 set.RemoveRange(existing);
             }
         }
@@ -43,6 +48,7 @@ internal static class StepJunctions
         if (nextStepIds is { Count: > 0 })
         {
             var given = wireBends?.ToDictionary(b => b.NextStepId);
+            var givenPoints = wirePoints?.ToDictionary(b => b.NextStepId);
             await set.AddRangeAsync(nextStepIds.Select(nextId =>
             {
                 var row = new StepNextSteps { StepId = stepId, NextStepId = nextId };
@@ -52,7 +58,16 @@ internal static class StepJunctions
                 }
                 else if (kept.TryGetValue(nextId, out var k))
                 {
-                    (row.BendX, row.BendY) = k;
+                    (row.BendX, row.BendY) = (k.X, k.Y);
+                }
+
+                if (givenPoints is not null)
+                {
+                    if (givenPoints.TryGetValue(nextId, out var p)) (row.FromPoint, row.ToPoint) = (p.From, p.To);
+                }
+                else if (kept.TryGetValue(nextId, out var k))
+                {
+                    (row.FromPoint, row.ToPoint) = (k.From, k.To);
                 }
                 return row;
             }), ct);

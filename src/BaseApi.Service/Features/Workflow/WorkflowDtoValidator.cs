@@ -25,6 +25,8 @@ public sealed class WorkflowCreateDtoValidator : AbstractValidator<WorkflowCreat
         Include(new RotationValidator<WorkflowCreateDto>(x => x.Rotation));
         Include(new CacheBendsValidator<WorkflowCreateDto>(x => x.CacheBends));
         Include(new EntryBendsValidator<WorkflowCreateDto>(x => x.EntryBends));
+        Include(new EntryPointsValidator<WorkflowCreateDto>(x => x.EntryPoints));
+        Include(new CachePointsValidator<WorkflowCreateDto>(x => x.CachePoints));
 
         // Cascade.Stop is load-bearing, not tidiness. FluentValidation continues the chain by default,
         // so without it the three predicates below still run after NotNull has already failed — and
@@ -100,6 +102,8 @@ public sealed class WorkflowUpdateDtoValidator : AbstractValidator<WorkflowUpdat
         Include(new RotationValidator<WorkflowUpdateDto>(x => x.Rotation));
         Include(new CacheBendsValidator<WorkflowUpdateDto>(x => x.CacheBends));
         Include(new EntryBendsValidator<WorkflowUpdateDto>(x => x.EntryBends));
+        Include(new EntryPointsValidator<WorkflowUpdateDto>(x => x.EntryPoints));
+        Include(new CachePointsValidator<WorkflowUpdateDto>(x => x.CachePoints));
 
         // Cascade.Stop is load-bearing, not tidiness. FluentValidation continues the chain by default,
         // so without it the three predicates below still run after NotNull has already failed — and
@@ -196,5 +200,43 @@ internal sealed class EntryBendsValidator<T> : AbstractValidator<T>
             .Must(b => b is null || b.All(e => double.IsFinite(e.X) && double.IsFinite(e.Y)))
             .WithName("EntryBends")
             .WithMessage("EntryBends must carry finite numbers.");
+    }
+}
+
+/// <summary>
+/// The entry-arrow point rules, the same for create and update: an arrow has points at most once; its start is a point
+/// of the workflow's circle (0-11) and its end a side of the step's card (0-3); null means Acto picks. A point naming a
+/// step that is not an entry step is dropped, not refused (as with bends).
+/// </summary>
+internal sealed class EntryPointsValidator<T> : AbstractValidator<T>
+{
+    public EntryPointsValidator(Func<T, List<EntryPointDto>?> entryPoints)
+    {
+        RuleFor(x => entryPoints(x))
+            .Must(p => p is null || p.Select(e => e.StepId).Distinct().Count() == p.Count)
+            .WithName("EntryPoints")
+            .WithMessage("EntryPoints must name each entry step at most once.")
+            .Must(p => p is null || p.All(e => (e.From is null or (>= 0 and <= 11)) && (e.To is null or (>= 0 and <= 3))))
+            .WithName("EntryPoints")
+            .WithMessage("EntryPoints points must be 0–3 on a card and 0–11 on a workflow.");
+    }
+}
+
+/// <summary>
+/// The cache-line point rules, the same for create and update: a line has points at most once; its start is a point of
+/// the workflow's circle (0-11) and its end a side of the cache's card (0-3); null means Acto picks. A point naming a
+/// cache the workflow does not use is dropped, not refused.
+/// </summary>
+internal sealed class CachePointsValidator<T> : AbstractValidator<T>
+{
+    public CachePointsValidator(Func<T, List<CachePointDto>?> cachePoints)
+    {
+        RuleFor(x => cachePoints(x))
+            .Must(p => p is null || p.Select(c => c.CacheId).Distinct().Count() == p.Count)
+            .WithName("CachePoints")
+            .WithMessage("CachePoints must name each cache at most once.")
+            .Must(p => p is null || p.All(c => (c.From is null or (>= 0 and <= 11)) && (c.To is null or (>= 0 and <= 3))))
+            .WithName("CachePoints")
+            .WithMessage("CachePoints points must be 0–3 on a card and 0–11 on a workflow.");
     }
 }

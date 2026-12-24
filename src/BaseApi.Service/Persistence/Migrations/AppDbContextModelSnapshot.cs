@@ -433,6 +433,14 @@ namespace BaseApi.Service.Persistence.Migrations
                         .HasColumnType("double precision")
                         .HasColumnName("bend_y");
 
+                    b.Property<short?>("FromPoint")
+                        .HasColumnType("smallint")
+                        .HasColumnName("from_point");
+
+                    b.Property<short?>("ToPoint")
+                        .HasColumnType("smallint")
+                        .HasColumnName("to_point");
+
                     b.HasKey("StepId", "NextStepId")
                         .HasName("pk_step_next_steps");
 
@@ -478,6 +486,14 @@ namespace BaseApi.Service.Persistence.Migrations
                     b.Property<double?>("BendY")
                         .HasColumnType("double precision")
                         .HasColumnName("bend_y");
+
+                    b.Property<short?>("FromPoint")
+                        .HasColumnType("smallint")
+                        .HasColumnName("from_point");
+
+                    b.Property<short?>("ToPoint")
+                        .HasColumnType("smallint")
+                        .HasColumnName("to_point");
 
                     b.HasKey("WorkflowId", "CacheId")
                         .HasName("pk_workflow_caches");
@@ -583,6 +599,14 @@ namespace BaseApi.Service.Persistence.Migrations
                         .HasMaxLength(120)
                         .HasColumnType("character varying(120)")
                         .HasColumnName("cron_expression");
+
+                    b.Property<short?>("FromPoint")
+                        .HasColumnType("smallint")
+                        .HasColumnName("from_point");
+
+                    b.Property<short?>("ToPoint")
+                        .HasColumnType("smallint")
+                        .HasColumnName("to_point");
 
                     b.HasKey("WorkflowId", "StepId")
                         .HasName("pk_workflow_entry_steps");

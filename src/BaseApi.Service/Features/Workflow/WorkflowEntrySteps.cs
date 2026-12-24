@@ -26,4 +26,10 @@ public sealed class WorkflowEntrySteps
 
     /// <summary>See <see cref="BendX"/>.</summary>
     public double? BendY { get; set; }
+
+    /// <summary>Which point of the workflow's circle (0-11) the entry arrow leaves from; null lets Acto pick. Layout only.</summary>
+    public short? FromPoint { get; set; }
+
+    /// <summary>Which side of the entry step's card (0 right, 1 bottom, 2 left, 3 top) the arrow enters by; null lets Acto pick. Layout only.</summary>
+    public short? ToPoint { get; set; }
 }
