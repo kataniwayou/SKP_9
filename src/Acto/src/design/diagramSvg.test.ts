@@ -24,16 +24,46 @@ describe('diagramSvg', () => {
     expect(text).not.toContain('hourly');
   });
 
-  it('draws the triangle, the wire in the target condition colour, the entry arrow in ink, and a dashed cache line', () => {
-    expect(doc.querySelectorAll('polygon').length).toBe(1);
+  it('draws the workflow circle, the wire in the target condition colour, the entry arrow in ink, and a dashed cache line', () => {
+    expect(doc.querySelectorAll('polygon').length).toBe(0);
+    expect(doc.querySelectorAll('circle').length).toBe(1);
     // as the board draws them [user, 2026-11-25]: the wire wears its target's condition colour, the entry arrow is ink
     expect(doc.querySelector('path[data-part="wire"]')!.getAttribute('stroke')).toBe(conditionInfo(1).colour);
     expect(doc.querySelector('path[data-part="entry"]')!.getAttribute('stroke')).toBe('#1A1D29');
-    // no letter circles on the lines any more
-    expect(doc.querySelectorAll('circle').length).toBe(0);
     // the cache line, and its key in the legend
     expect(doc.querySelectorAll('path[stroke-dasharray]').length).toBe(1);
     expect(doc.querySelectorAll('line[stroke-dasharray]').length).toBe(1);
+  });
+
+  const nums = (d: string) => d.match(/-?\d+(\.\d+)?/g)!.map(Number);
+  const box = (d: Document, name: string) => [...d.querySelectorAll('g[data-part="step"]')].find((g) => g.querySelector('text')!.textContent === name)!.querySelector('rect')!;
+
+  it('a wire with points from 1 to 3 leaves the bottom middle and its head points up into the target top', () => {
+    const b = board();
+    b.steps.fetch!.points = { expand: { from: 1, to: 3 } };
+    const d = parse(diagramSvg(b, 'daily'));
+    const f = box(d, 'fetch-orders'), e = box(d, 'expand');
+    const [x0, y0] = nums(d.querySelector('path[data-part="wire"]')!.getAttribute('d')!);
+    expect(x0).toBeCloseTo(Number(f.getAttribute('x')) + Number(f.getAttribute('width')) / 2, 0);
+    expect(y0).toBeCloseTo(Number(f.getAttribute('y')) + Number(f.getAttribute('height')), 0);
+    // the head's tip is on the target's top middle, its base 10 px above
+    const [tx, ty, bx, by] = nums(d.querySelector('path[data-part="wire-head"]')!.getAttribute('d')!);
+    expect(tx).toBeCloseTo(Number(e.getAttribute('x')) + Number(e.getAttribute('width')) / 2, 0);
+    expect(ty).toBeCloseTo(Number(e.getAttribute('y')), 0);
+    expect(by).toBeCloseTo(ty! - 10, 0);
+    expect(bx).not.toBeNaN();
+  });
+
+  it('a board without points draws the classic sides: wire right to left, cache line from the circle left (point 6) into the cache top', () => {
+    const f = box(doc, 'fetch-orders');
+    const [x0, y0] = nums(doc.querySelector('path[data-part="wire"]')!.getAttribute('d')!);
+    expect(x0).toBeCloseTo(Number(f.getAttribute('x')) + Number(f.getAttribute('width')), 0);
+    expect(y0).toBeCloseTo(Number(f.getAttribute('y')) + 17, 0);
+    const c = doc.querySelector('circle')!;
+    const [cx, cy] = nums(doc.querySelector('path[data-part="cache"]')!.getAttribute('d')!);
+    expect(cx).toBeCloseTo(Number(c.getAttribute('cx')) - Number(c.getAttribute('r')), 0);
+    expect(cy).toBeCloseTo(Number(c.getAttribute('cy')), 0);
+    expect(doc.querySelector('path[data-part="cache-head"]')).toBeNull();
   });
 
   it('has the legend below and escapes names', () => {
@@ -194,7 +224,7 @@ describe('cronText', () => {
       const d = lines(scheduled());
       const entry = d.querySelector('path[data-part="entry"]')!;
       expect(entry.hasAttribute('opacity')).toBe(false);
-      expect(entry.getAttribute('marker-end')).not.toContain('hollow');
+      expect(d.querySelector('path[data-part="entry-head"]')!.getAttribute('fill')).toBe('#1A1D29');
       expect(d.querySelectorAll('[data-part="idle"]').length).toBe(0);
     });
 
@@ -202,7 +232,7 @@ describe('cronText', () => {
       const d = lines(board());
       const entry = d.querySelector('path[data-part="entry"]')!;
       expect(entry.getAttribute('opacity')).toBe('0.45');
-      expect(entry.getAttribute('marker-end')).toContain('hollow');
+      expect(d.querySelector('path[data-part="entry-head"]')!.getAttribute('fill')).toBe('none');
       expect(d.querySelector('[data-part="idle"]')!.textContent).toBe('⏱ not scheduled');
     });
 
@@ -212,7 +242,7 @@ describe('cronText', () => {
       const d = lines(b);
       const entry = d.querySelector('path[data-part="entry"]')!;
       expect(entry.getAttribute('opacity')).toBe('0.45');
-      expect(entry.getAttribute('marker-end')).toContain('hollow');
+      expect(d.querySelector('path[data-part="entry-head"]')!.getAttribute('fill')).toBe('none');
       const idle = d.querySelector('[data-part="idle"]')!;
       expect(idle.textContent).toBe('frozen');
       expect(idle.getAttribute('fill')).toBe(conditionInfo(5).colour);
@@ -225,7 +255,7 @@ describe('cronText', () => {
       const wire = lines(b).querySelector('path[data-part="wire"]')!;
       expect(wire.getAttribute('stroke')).toBe(conditionInfo(5).colour);
       expect(wire.getAttribute('opacity')).toBe('0.45');
-      expect(wire.getAttribute('marker-end')).toContain('hollow');
+      expect(lines(b).querySelector('path[data-part="wire-head"]')!.getAttribute('fill')).toBe('none');
     });
 
     it('the legend keys each condition with the board\'s square pill', () => {

@@ -3,9 +3,11 @@ import { CONDITIONS } from '../model/entryConditions';
 import type { Id } from '../model/graph';
 import { distinctCrons, scheduleSummary } from '../model/scheduleSummary';
 import { reachOf, type BoardState } from './board';
-import { cacheHalves, cachePath, pointAlong, wireHalves, wirePath } from '../board/wirePath';
+import { halvesPath, lineHalves, pointAlong, type WireHalves } from '../board/wirePath';
+import { CIRCLE_D, CIRCLE_X, WORKFLOW_W } from '../board/geometry';
+import { headPath, type LineEnd } from '../board/edges/lineEnds';
+import { CLASSIC, circleDir, circlePoint, sideDir, spread } from '../board/points';
 import type { Point } from '../model/geometry';
-import { Position } from '@xyflow/react';
 
 const FONT = "'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
 const MONO = "Consolas, 'Courier New', monospace";
@@ -13,14 +15,6 @@ const PAD = 32;
 const TITLE_H = 44;
 const LEGEND_H = 44;
 
-// board/turn.ts is gone (Task 5); its three helpers live here until this diagram moves to points (Task 7)
-type Turn = 0 | 90 | 180 | 270;
-const CLOCKWISE = [Position.Right, Position.Bottom, Position.Left, Position.Top] as const;
-const turnSide = (base: Position, t: Turn | undefined): Position => CLOCKWISE[(CLOCKWISE.indexOf(base as (typeof CLOCKWISE)[number]) + (t ?? 0) / 90) % 4]!;
-const sideVector = (p: Position) => (p === Position.Right ? { x: 1, y: 0 } : p === Position.Bottom ? { x: 0, y: 1 } : p === Position.Left ? { x: -1, y: 0 } : { x: 0, y: -1 });
-
-const TRI_W = 64;
-const TRI_H = 56;
 // wide enough for "⏱ " plus the longest preset, `0 0 8 * * MON-FRI` (19 characters of 13px mono)
 const BADGE_W = 156;
 const BADGE_H = 44;
@@ -32,7 +26,7 @@ const ROW_H = 20;
 const BOX_PAD = 10;
 const MAX_ROWS = 12;
 const GAP = 24;
-const TRI_STROKE = '#4F46E5';
+const CIRCLE_STROKE = '#4F46E5';
 /** Entry arrows are ink, as on the board; only step-to-step wires wear a condition's colour. */
 const INK = '#1A1D29';
 /** What a wire or arrow that never fires is drawn at, as the board fades it. */
@@ -50,23 +44,46 @@ const num = (n: number) => Math.round(n * 10) / 10;
 
 interface Box { x: number; y: number; w: number; h: number }
 
-/** Where a line meets a box on a side: left and right at the header's middle (as unturned), top and bottom at the middle. */
-function sidePoint(p: Box, side: Position): Point {
-  switch (side) {
-    case Position.Right: return { x: p.x + p.w, y: p.y + HEAD_H / 2 };
-    case Position.Left: return { x: p.x, y: p.y + HEAD_H / 2 };
-    case Position.Top: return { x: p.x + p.w / 2, y: p.y };
-    default: return { x: p.x + p.w / 2, y: p.y + p.h };
-  }
+/** Where a line meets a card on a side (left and right at the header's middle, top and bottom at the middle), moved `off` along the side. */
+function cardEnd(p: Box, side: number, off: number): LineEnd {
+  const dir = sideDir(side);
+  const at = side === 0 ? { x: p.x + p.w, y: p.y + HEAD_H / 2 + off }
+    : side === 2 ? { x: p.x, y: p.y + HEAD_H / 2 + off }
+    : side === 3 ? { x: p.x + p.w / 2 + off, y: p.y }
+    : { x: p.x + p.w / 2 + off, y: p.y + p.h };
+  return { at, dir };
 }
-/** The triangle turned as on the board [cards turn, user 2026-12-23]: its corners, tip and back about its centre. */
-function triangle(T: Box, t: Turn | undefined) {
-  const c = { x: T.x + T.w / 2, y: T.y + T.h / 2 };
-  const v = sideVector(turnSide(Position.Right, t));
-  const turn = (q: Point): Point => ({ x: c.x + (q.x - c.x) * Math.abs(v.x) - (q.y - c.y) * v.y, y: c.y + (q.x - c.x) * v.y + (q.y - c.y) * Math.abs(v.x) });
-  const rot = (q: Point): Point => (v.x === 1 ? q : v.x === -1 ? { x: 2 * c.x - q.x, y: 2 * c.y - q.y } : turn(q));
-  const corners = [{ x: T.x, y: T.y }, { x: T.x, y: T.y + T.h }, { x: T.x + T.w, y: c.y }].map(rot);
-  return { corners, tip: { x: c.x + v.x * T.w / 2, y: c.y + v.y * T.w / 2 }, back: { x: c.x - v.x * T.w / 2, y: c.y - v.y * T.w / 2 }, out: v, backOut: { x: -v.x, y: -v.y } };
+/** One of the workflow circle's 12 points. */
+function circleEnd(c: Box, i: number): LineEnd {
+  const q = circlePoint(CIRCLE_D, i);
+  return { at: { x: c.x + q.x, y: c.y + q.y }, dir: circleDir(i) };
+}
+
+interface LineSpec {
+  kind: 'entry' | 'wire' | 'cache';
+  from: { id: string; box: Box; side?: number; circle?: number };
+  to: { id: string; box: Box; side: number };
+  bend: Point | null; colour: string; idle: boolean; head: boolean;
+}
+interface DrawnLine extends LineSpec { halves: WireHalves; end: LineEnd }
+
+/** Every line's curve from its stored points, ends sharing a card side spread as on the board: the same geometry the board draws. */
+function drawLines(specs: LineSpec[]): DrawnLine[] {
+  const spot = (e: LineSpec['from'] | LineSpec['to']): Point =>
+    (e as LineSpec['from']).circle !== undefined ? circleEnd(e.box, (e as LineSpec['from']).circle!).at : cardEnd(e.box, e.side ?? 0, 0).at;
+  const ends = new Map<string, { key: string; side: number; other: Point }[]>();
+  const add = (id: string, e: { key: string; side: number; other: Point }) => ends.set(id, [...(ends.get(id) ?? []), e]);
+  specs.forEach((l, i) => {
+    if (l.from.side !== undefined) add(l.from.id, { key: `${i}|from`, side: l.from.side, other: spot(l.to) });
+    add(l.to.id, { key: `${i}|to`, side: l.to.side, other: spot(l.from) });
+  });
+  const off = new Map<string, number>();
+  for (const e of ends.values()) for (const [k, v] of spread(e)) off.set(k, v);
+  return specs.map((l, i) => {
+    const start = l.from.circle !== undefined ? circleEnd(l.from.box, l.from.circle) : cardEnd(l.from.box, l.from.side ?? 0, off.get(`${i}|from`) ?? 0);
+    const end = cardEnd(l.to.box, l.to.side, off.get(`${i}|to`) ?? 0);
+    return { ...l, end, halves: lineHalves(start.at, start.dir, end.at, end.dir, l.bend, l.head) };
+  });
 }
 export interface Row { key: string; value: string; masked?: boolean }
 
@@ -136,7 +153,7 @@ const overlaps = (a: Box, b: Box) =>
 
 /**
  * One standalone SVG of a workflow for its Kibana tab [user, 2026-11-22], in Acto's look on white: the name, version,
- * save time and counts; the triangle with its cron (and a plain reading of it) under it; each step it reaches with this
+ * save time and counts; the workflow circle with its cron (and a plain reading of it) under it; each step it reaches with this
  * workflow's settings as key/value rows (secrets masked) and its entry condition as the board's square pill; its caches
  * with root and item count on dashed lines; the wires at the box headers, as the board draws them [user, 2026-11-25]: a
  * step-to-step wire in its target's condition colour with no letter, a wire into a Never step faded with a hollow head;
@@ -161,9 +178,10 @@ export function diagramSvg(b: BoardState, workflowId: Id): string {
     if (at) return { x: at.x, y: at.y, w, h };
     return { x: spare++ * (w + 40), y: 0, w, h };
   };
-  // the triangle and its cron badge are one block
-  const triAt = place(wf?.at, TRI_W, TRI_H);
-  const tb: Box = { x: triAt.x + TRI_W / 2 - BADGE_W / 2, y: triAt.y, w: BADGE_W, h: TRI_H + BADGE_GAP + BADGE_H };
+  // the circle and its cron badge are one block; the workflow's place is its node's corner, the circle sits as on the board
+  const wfAt = place(wf?.at, WORKFLOW_W, CIRCLE_D);
+  const cb: Box = { x: wfAt.x + CIRCLE_X, y: wfAt.y, w: CIRCLE_D, h: CIRCLE_D };
+  const tb: Box = { x: cb.x + CIRCLE_D / 2 - BADGE_W / 2, y: cb.y, w: BADGE_W, h: CIRCLE_D + BADGE_GAP + BADGE_H };
   const steps = new Map(stepIds.map((id) => {
     const rows = rowsOf.get(id)!;
     return [id, place(b.steps[id]!.at, BOX_W, boxH(shown(rows) + (rows.length > MAX_ROWS ? 1 : 0)))];
@@ -185,38 +203,34 @@ export function diagramSvg(b: BoardState, workflowId: Id): string {
     placed.push(r);
   }
 
-  // a bent wire can reach past the boxes: its curve counts toward the picture's bounds (with room for the stroke)
-  const bentAt = (from: Box, to: Box, bend: Point, fromT?: Turn, toT?: Turn) => {
-    if (!fromT && !toT) return wireHalves({ x: from.x + from.w, y: from.y + HEAD_H / 2 }, { x: to.x + 9, y: to.y + HEAD_H / 2 }, bend);
-    const os = turnSide(Position.Right, fromT), is = turnSide(Position.Left, toT), tv = sideVector(is), at = sidePoint(to, is);
-    return wireHalves(sidePoint(from, os), { x: at.x - tv.x * 9, y: at.y - tv.y * 9 }, bend, { from: sideVector(os), to: tv });
-  };
-  const curvePoints: Box[] = [];
-  for (const id of stepIds) {
-    for (const next of b.steps[id]!.nextStepIds) {
-      const bend = b.steps[id]!.bends?.[next], from = steps.get(id), to = steps.get(next);
-      if (!bend || !from || !to) continue;
-      const h = bentAt(from, to, bend, b.steps[id]!.rotation, b.steps[next]?.rotation);
-      for (let i = 0; i <= 40; i++) { const q = pointAlong(h, i / 40); curvePoints.push({ x: q.x - 6, y: q.y - 6, w: 12, h: 12 }); }
+  // each line from its stored points (a line that names none uses its classic ones); the same geometry as the board
+  const never = conditionInfo(NEVER);
+  const specsOf = (sb: Map<Id, Box>, cbs: Map<Id, Box>, circ: Box): LineSpec[] => {
+    const specs: LineSpec[] = [];
+    for (const [cid, c] of cbs) {
+      const p = wf?.cachePoints?.[cid];
+      specs.push({ kind: 'cache', from: { id: workflowId, box: circ, circle: p?.from ?? CLASSIC.cache.from }, to: { id: cid, box: c, side: p?.to ?? CLASSIC.cache.to }, bend: wf?.cacheBends?.[cid] ?? null, colour: CACHE_STROKE, idle: false, head: false });
     }
-  }
-  // a bent cache line too: the board's curve, from the triangle's back into the cache's top
-  for (const id of cacheIds) {
-    const bend = wf?.cacheBends?.[id], c = caches.get(id);
-    if (!bend || !c) continue;
-    const tri = triangle(triAt, wf?.rotation), es = turnSide(Position.Top, b.caches[id]!.rotation);
-    const h = wf?.rotation || b.caches[id]!.rotation
-      ? cacheHalves(tri.back, sidePoint(c, es), bend, { from: tri.backOut, to: sideVector(es) })
-      : cacheHalves({ x: triAt.x, y: triAt.y + TRI_H / 2 }, { x: c.x + c.w / 2, y: c.y }, bend);
-    for (let i = 0; i <= 40; i++) { const q = pointAlong(h, i / 40); curvePoints.push({ x: q.x - 6, y: q.y - 6, w: 12, h: 12 }); }
-  }
-  // and a bent entry arrow: from the (turned) tip into the (turned) step's in
-  for (const sid of wf?.entryStepIds ?? []) {
-    const bend = wf?.entryBends?.[sid], s = steps.get(sid);
-    if (!bend || !s) continue;
-    const tri = triangle(triAt, wf?.rotation), is = turnSide(Position.Left, b.steps[sid]?.rotation), tv = sideVector(is), at = sidePoint(s, is);
-    const h = cacheHalves(tri.tip, { x: at.x + tv.x * 2, y: at.y + tv.y * 2 }, bend, { from: tri.out, to: tv });
-    for (let i = 0; i <= 40; i++) { const q = pointAlong(h, i / 40); curvePoints.push({ x: q.x - 6, y: q.y - 6, w: 12, h: 12 }); }
+    for (const id of wf?.entryStepIds ?? []) {
+      const s = sb.get(id);
+      if (!s) continue;
+      const p = wf?.entryPoints?.[id], frozen = b.steps[id]!.entryCondition === NEVER;
+      specs.push({ kind: 'entry', from: { id: workflowId, box: circ, circle: p?.from ?? CLASSIC.entry.from }, to: { id, box: s, side: p?.to ?? CLASSIC.entry.to }, bend: wf?.entryBends?.[id] ?? null, colour: INK, idle: frozen || (wf!.entryCrons?.[id] ?? '').trim() === '', head: true });
+    }
+    for (const id of stepIds) {
+      for (const next of b.steps[id]!.nextStepIds) {
+        const f = sb.get(id), t = sb.get(next);
+        if (!f || !t) continue;
+        const p = b.steps[id]!.points?.[next], cond = b.steps[next]!.entryCondition;
+        specs.push({ kind: 'wire', from: { id, box: f, side: p?.from ?? CLASSIC.wire.from }, to: { id: next, box: t, side: p?.to ?? CLASSIC.wire.to }, bend: b.steps[id]!.bends?.[next] ?? null, colour: conditionInfo(cond).colour, idle: cond === NEVER, head: true });
+      }
+    }
+    return specs;
+  };
+  // every curve counts toward the picture's bounds (with room for the stroke): a bent one can reach past the boxes
+  const curvePoints: Box[] = [];
+  for (const l of drawLines(specsOf(steps, caches, cb))) {
+    for (let i = 0; i <= 40; i++) { const q = pointAlong(l.halves, i / 40); curvePoints.push({ x: q.x - 6, y: q.y - 6, w: 12, h: 12 }); }
   }
   const all = [...placed, ...curvePoints];
   const minX = Math.min(...all.map((r) => r.x));
@@ -227,8 +241,8 @@ export function diagramSvg(b: BoardState, workflowId: Id): string {
   const ox = PAD - minX;
   const oy = PAD + TITLE_H - minY;
   const shift = (r: Box): Box => ({ x: r.x + ox, y: r.y + oy, w: r.w, h: r.h });
-  const T: Box = { x: triAt.x + ox, y: triAt.y + oy, w: TRI_W, h: TRI_H };
-  const B: Box = { x: tb.x + ox, y: T.y + TRI_H + BADGE_GAP, w: BADGE_W, h: BADGE_H };
+  const T: Box = shift(cb);
+  const B: Box = { x: tb.x + ox, y: T.y + CIRCLE_D + BADGE_GAP, w: BADGE_W, h: BADGE_H };
   const S = new Map([...steps].map(([id, r]) => [id, shift(r)]));
   const C = new Map([...caches].map(([id, r]) => [id, shift(r)]));
 
@@ -253,22 +267,11 @@ export function diagramSvg(b: BoardState, workflowId: Id): string {
     `<text x="${num(titleX)}" y="${PAD + 8}" font-size="14" fill="#64748B">${esc(meta)}</text>`,
   );
 
-  const arrowDefs = new Set<string>();
-  /** A filled head, or (hollow) an outline inset a unit so the marker box does not clip it. */
-  const arrow = (colour: string, hollow = false): string => {
-    const id = `arrow-${colour.replace('#', '')}${hollow ? '-hollow' : ''}`;
-    if (!arrowDefs.has(id)) {
-      arrowDefs.add(id);
-      out.push(hollow
-        ? `<marker id="${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M 1 1 L 9 5 L 1 9 z" fill="none" stroke="${colour}" stroke-width="1.4" stroke-linejoin="round"/></marker>`
-        : `<marker id="${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="${colour}"/></marker>`);
-    }
-    return id;
-  };
-  const curve = (x1: number, y1: number, x2: number, y2: number) => {
-    const dx = Math.max(40, Math.abs(x2 - x1) / 2);
-    return `M ${num(x1)} ${num(y1)} C ${num(x1 + dx)} ${num(y1)}, ${num(x2 - dx)} ${num(y2)}, ${num(x2)} ${num(y2)}`;
-  };
+  /** A head as the board draws it: filled, or (idle) an outline; fixed pointing straight into its side. */
+  const head = (end: LineEnd, colour: string, hollow: boolean, kind: string) =>
+    hollow
+      ? `<path data-part="${kind}-head" d="${headPath(end)}" fill="none" stroke="${colour}" stroke-width="1.4" stroke-linejoin="round" opacity="${IDLE_OPACITY}"/>`
+      : `<path data-part="${kind}-head" d="${headPath(end)}" fill="${colour}"/>`;
   /** The board's condition pill: an 18 px rounded square in the condition's colour, its letter in white, centred on (x, y). */
   const pill = (x: number, y: number, colour: string, letter: string) => {
     out.push(
@@ -277,86 +280,34 @@ export function diagramSvg(b: BoardState, workflowId: Id): string {
     );
   };
 
-  // cache lines first: from under the cron badge to a cache below, else from the triangle's back; a bent one is the board's
-  // bent curve (the same bend, in the same units), from the triangle's back into the cache's top
-  const tri = triangle(T, wf?.rotation);
-  for (const [cid, c] of C) {
-    const bend = wf?.cacheBends?.[cid];
-    const ct = b.caches[cid]!.rotation;
-    if (wf?.rotation || ct) {
-      // a turned triangle or cache: the board's line from the turned back into the turned entry
-      const es = turnSide(Position.Top, ct);
-      out.push(`<path data-part="cache" d="${cachePath(tri.back, sidePoint(c, es), bend ?? null, { from: tri.backOut, to: sideVector(es) }).d}" stroke="${CACHE_STROKE}" stroke-width="1.6" stroke-dasharray="6 5" fill="none"/>`);
+  // cache lines first, then entry arrows, then wires between reached steps, each with its own colour and a head unless a cache line
+  for (const l of drawLines(specsOf(S, C, T))) {
+    const { d, mid } = halvesPath(l.halves);
+    if (l.kind === 'cache') {
+      out.push(`<path data-part="cache" d="${d}" stroke="${CACHE_STROKE}" stroke-width="1.6" stroke-dasharray="6 5" fill="none"/>`);
       continue;
     }
-    if (bend) {
-      out.push(`<path data-part="cache" d="${cachePath({ x: T.x, y: T.y + T.h / 2 }, { x: c.x + c.w / 2, y: c.y }, bend).d}" stroke="${CACHE_STROKE}" stroke-width="1.6" stroke-dasharray="6 5" fill="none"/>`);
-      continue;
-    }
-    const below = c.y >= B.y + B.h;
-    const [x1, y1] = below ? [B.x + B.w / 2, B.y + B.h] : [T.x, T.y + T.h / 2];
-    const [x2, y2] = [c.x + c.w / 2, below ? c.y : c.y + c.h];
-    const mid = (y1 + y2) / 2;
-    const d = below
-      ? `M ${num(x1)} ${num(y1)} C ${num(x1)} ${num(mid)}, ${num(x2)} ${num(mid)}, ${num(x2)} ${num(y2)}`
-      : curve(x1, y1, x2, y2);
-    out.push(`<path data-part="cache" d="${d}" stroke="${CACHE_STROKE}" stroke-width="1.6" stroke-dasharray="6 5" fill="none"/>`);
-  }
-
-  // entry arrows from the tip, and wires between reached steps, at the middle of the box headers
-  // a bent wire is the board's bent curve (the same bend, in the same units); an unbent one is the plain curve
-  const line = (from: { x: number; y: number }, to: Box, colour: string, idle: boolean, kind: 'entry' | 'wire', bend?: Point, fromOut?: Point, toT?: Turn) => {
-    const is = turnSide(Position.Left, toT), tv = sideVector(is), at = sidePoint(to, is);
-    const x2 = at.x;
-    const y2 = at.y;
-    const m = arrow(colour, idle);
-    // a turned end: leave square to the turned side, enter square to the turned side (the board's curve)
-    // a bent entry arrow is the board's: React Flow's bezier (the cache line's shape) from the tip, pulled by its bend
-    const d = kind === 'entry' && bend
-      ? cachePath(from, { x: x2 + tv.x * 2, y: y2 + tv.y * 2 }, bend, { from: fromOut ?? { x: 1, y: 0 }, to: tv }).d
-      : fromOut || toT
-      ? wirePath(from, { x: x2 - tv.x * 9, y: y2 - tv.y * 9 }, bend ?? null, { from: fromOut ?? { x: 1, y: 0 }, to: tv }).d
-      : bend ? wirePath(from, { x: x2 + 9, y: y2 }, bend).d : curve(from.x, from.y, x2, y2);
-    out.push(`<path data-part="${kind}" d="${d}" stroke="${colour}" stroke-width="2.2" fill="none"${idle ? ` opacity="${IDLE_OPACITY}"` : ''} marker-end="url(#${m})"/>`);
-    return { mx: (from.x + x2) / 2, my: (from.y + y2) / 2 };
-  };
-  const never = conditionInfo(NEVER);
-  for (const id of wf?.entryStepIds ?? []) {
-    const to = S.get(id);
-    if (!to) continue;
-    const frozen = b.steps[id]!.entryCondition === NEVER;
-    const unscheduled = !frozen && (wf!.entryCrons?.[id] ?? '').trim() === '';
-    const eb = wf!.entryBends?.[id];
-    const { mx, my } = wf!.rotation || b.steps[id]!.rotation
-      ? line(tri.tip, to, INK, frozen || unscheduled, 'entry', eb, tri.out, b.steps[id]!.rotation)
-      : line({ x: T.x + T.w, y: T.y + T.h / 2 }, to, INK, frozen || unscheduled, 'entry', eb);
+    out.push(
+      `<path data-part="${l.kind}" d="${d}" stroke="${l.colour}" stroke-width="2.2" fill="none"${l.idle ? ` opacity="${IDLE_OPACITY}"` : ''}/>`,
+      head(l.end, l.colour, l.idle, l.kind),
+    );
+    if (l.kind !== 'entry') continue;
+    const id = l.to.id, mx = mid.x, my = mid.y;
     // why it never fires, below its middle, as the board says it
-    if (frozen) {
+    if (b.steps[id]!.entryCondition === NEVER) {
       pill(mx - 22, my + 16, never.colour, never.letter);
       out.push(`<text data-part="idle" x="${num(mx - 9)}" y="${num(my + 16)}" dominant-baseline="central" font-size="11" font-weight="600" font-family="${MONO}" fill="${never.colour}">frozen</text>`);
-    } else if (unscheduled) {
+    } else if (l.idle) {
       out.push(`<text data-part="idle" x="${num(mx)}" y="${num(my + 16)}" text-anchor="middle" dominant-baseline="central" font-size="11" font-style="italic" font-family="${MONO}" fill="#64748B">⏱ not scheduled</text>`);
     }
   }
-  for (const id of stepIds) {
-    const from = S.get(id)!;
-    for (const next of b.steps[id]!.nextStepIds) {
-      const to = S.get(next);
-      const cond = b.steps[next]!.entryCondition;
-      const ft = b.steps[id]!.rotation, tt = b.steps[next]!.rotation;
-      if (to && (ft || tt)) {
-        const os = turnSide(Position.Right, ft);
-        line(sidePoint(from, os), to, conditionInfo(cond).colour, cond === NEVER, 'wire', b.steps[id]!.bends?.[next], sideVector(os), tt);
-      } else if (to) line({ x: from.x + from.w, y: from.y + HEAD_H / 2 }, to, conditionInfo(cond).colour, cond === NEVER, 'wire', b.steps[id]!.bends?.[next]);
-    }
-  }
 
-  // the triangle and its cron badge
+  // the circle and its cron badge
   const cron = wf ? scheduleSummary(wf) : '⏱ not scheduled';
   const crons = wf ? distinctCrons(wf) : [];
   const reading = crons.length === 1 ? cronText(crons[0]!) : null;
   out.push(
-    `<polygon points="${tri.corners.map((q) => `${num(q.x)},${num(q.y)}`).join(' ')}" fill="#EEF2FF" stroke="${TRI_STROKE}" stroke-width="2" stroke-linejoin="round"/>`,
+    `<circle cx="${num(T.x + T.w / 2)}" cy="${num(T.y + T.h / 2)}" r="${T.w / 2}" fill="#EEF2FF" stroke="${CIRCLE_STROKE}" stroke-width="2"/>`,
     `<g data-part="cron">`,
     `<rect x="${num(B.x)}" y="${num(B.y)}" width="${B.w}" height="${B.h}" rx="8" ry="8" fill="#EEF2FF" stroke="#C7D2FE"/>`,
   );
