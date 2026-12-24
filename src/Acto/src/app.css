@@ -22,7 +22,6 @@
 .tool .tx { display: block; min-width: 0; flex: 1; overflow-wrap: anywhere; }
 .tool small { display: block; color: var(--muted); font-size: 11px; font-weight: 400; }
 .tool .lv { font-family: var(--mono); font-size: 10px; }
-.tool .health-dot { margin-left: 0; }
 /* a step in the toolbox wears the board card's look [user, 2026-12-24]: white card, 2 px Turbo Flow gradient frame, soft glow,
    heart badge outside the upper-right corner (board.css .heart-badge; this card's border is 2 px, as the board's) */
 .tool:not(.big) { position: relative; border: 2px solid transparent; border-radius: 10px; color: var(--b-ink); box-shadow: var(--sh-tf);
@@ -30,6 +29,16 @@
     conic-gradient(from var(--tf-ang), var(--tf-1), var(--tf-2) 120deg, var(--tf-3) 240deg, var(--tf-1) 360deg) border-box; }
 .tool:not(.big):hover { border-color: transparent; box-shadow: var(--sh-tf-hover); }
 .tool:not(.big) small { color: var(--b-muted); }
+/* the Create items look as they do on the board [user, 2026-12-24]: a workflow is its circle (stopped, as a new one starts),
+   a cache is the board's cache block, gold frame and all */
+.tool.big.wf-tool { border: 0; background: none; box-shadow: none; padding-left: 4px; }
+.tool.big.wf-tool:hover .tri-body { stroke: var(--accent); }
+.wf-tool .tri-shape { flex: none; }
+.tool.big.cache-tool { position: relative; border: 2px solid transparent; border-radius: 10px; color: var(--b-ink); box-shadow: var(--sh-tf-cache);
+  background: linear-gradient(var(--b-node), var(--b-node)) padding-box, linear-gradient(135deg, var(--cache-line), var(--tf-cache-2)) border-box; }
+.tool.big.cache-tool:hover { border-color: transparent; box-shadow: var(--sh-tf-hover); }
+.tool.big.cache-tool small { color: var(--b-muted); }
+.cache-tool .cache-ico { font-family: var(--mono); color: var(--cache-line); font-size: 15px; width: 24px; text-align: center; flex: none; }
 .hdot { width: 9px; height: 9px; border-radius: 50%; flex: none; display: inline-block; }
 /* a processor's health: Grafana's alert-list icons, heart / broken heart / question circle, in the health colour [user, 2026-11-25] */
 .health-dot { width: 14px; height: 14px; flex: none; display: inline-grid; place-items: center; }
@@ -40,7 +49,6 @@
 .health-dot[data-health="healthy"] .beat { transform-box: view-box; transform-origin: 50% 55%; animation: heartbeat 1.4s ease-in-out infinite; }
 @keyframes heartbeat { 0%, 40%, 100% { transform: scale(1); } 12% { transform: scale(1.22); } 24% { transform: scale(1.04); } 32% { transform: scale(1.16); } }
 @media (prefers-reduced-motion: reduce) { .health-dot[data-health="healthy"] .beat { animation: none; } }
-.tool .health-dot { margin-left: auto; }
 
 /* inspector */
 /* the label above its value, the value the full pane width (Studio's .field) [user, 2026-11-19] */
