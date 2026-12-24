@@ -88,6 +88,12 @@ export function expectEvidence(records: readonly unknown[], what: string, min = 
   if (records.length < min) throw new Error(`no evidence: ${what} (${records.length} record(s), need ${min})`);
 }
 
+/** The longest silence in [first dispatch, `end`]: between dispatches and from the last one to `end` (a stop mid-window counts). */
+export function maxGap(dispatchTimes: readonly number[], end: number): number {
+  const d = [...dispatchTimes].sort((a, b) => a - b);
+  return Math.max(...d.slice(1).map((t, i) => t - d[i]!), end - d[d.length - 1]!);
+}
+
 /** Runs `check` on sabotaged input and fails if it passes: the negative control that proves the check can say no. */
 export async function expectToFail(check: () => Promise<unknown> | unknown, why: string) {
   try { await check(); } catch { return; }
@@ -144,7 +150,7 @@ export function expectRouteFollowsConditions(route: Route, wires: readonly WireS
   return checked;
 }
 
-/** Builds the complex graph through the UI (zoom 0.7 view from openAt). Nothing is pushed. */
+/** Builds the complex graph through the UI (a zoom 0.6 view from openAt: it fits a 1600x900 window). Nothing is pushed. */
 export async function buildComplex(page: Page, P: string): Promise<Complex> {
   const names: Record<string, string> = {};
   const nm = (k: string) => (names[k] = `${P}-${k}`);
