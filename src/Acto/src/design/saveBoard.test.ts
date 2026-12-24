@@ -5,7 +5,7 @@ import { board } from './boardFixtures';
 import { createBoardStore } from './boardStore';
 import { keepMine, pullBoard, saveBoard, takeStored } from './saveBoard';
 import { createGhostStore } from './ghosts';
-import { addCache, addEntry, addStep, removeCacheItem, setCacheItem, setEntryCron } from './edits';
+import { addCache, addEntry, addStep, addWire, removeCacheItem, setCacheItem, setEntryCron } from './edits';
 import { memoryStorage } from '../test/memoryStorage';
 
 vi.mock('../board/loadBoard', () => ({ loadBoard: vi.fn() }));
@@ -53,6 +53,19 @@ describe('saveBoard', () => {
     const t = setup();
     expect(await saveBoard(t.acto, t.store, t.output)).toBe('nothing');
     expect(texts(t.output)).toEqual(['Nothing to push']);
+    expect(t.api.applyModel).not.toHaveBeenCalled();
+  });
+
+  it('stops before the dry run when the pull merged their line onto a point mine uses the other way [review 2026-12-24]', async () => {
+    const b = board();
+    const start = { ...b, steps: { ...b.steps, fetch: { ...b.steps.fetch!, nextStepIds: [] } } };
+    const t = setup(start);
+    t.store.editOrRefuse((x) => addWire(x, 'expand', 'lonely', { from: 2 })); // mine: expand's left point leaves
+    // theirs, meanwhile: fetch → expand, entering expand's left point
+    vi.mocked(loadBoard).mockReset().mockResolvedValue({ ok: true, value: { ...start, steps: { ...start.steps, fetch: { ...start.steps.fetch!, nextStepIds: ['expand'], updatedAt: T2 } } } });
+    expect(await saveBoard(t.acto, t.store, t.output)).toBe('refused');
+    expect(texts(t.output).join('\n')).toContain('Step "expand": its left point would be both an input and an output.');
+    expect(t.api.validateModel).not.toHaveBeenCalled();
     expect(t.api.applyModel).not.toHaveBeenCalled();
   });
 

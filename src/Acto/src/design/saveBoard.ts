@@ -8,6 +8,7 @@ import { failLine, type FailRef } from '../output/failure';
 import type { OutputStore } from '../output/outputStore';
 import { withRefs } from '../output/problemLines';
 import type { BoardState } from './board';
+import { newRoleClash } from './roles';
 import { SAVING_REFUSAL, type BoardStore, type StaleRow } from './boardStore';
 import { affectedWorkflows, boardChanges, type ModelChange, type BoardTable } from './changes';
 import { diagramSvg } from './diagramSvg';
@@ -234,6 +235,13 @@ async function pullHeld(api: ActoApi, store: BoardStore, output: OutputStore): P
   let changes: ModelChange[];
   try { changes = boardChanges(base, present); } catch { return 'clean'; } // the push names it
   if (changes.length === 0) return 'nothing';
+  // one role per point [user, 2026-12-24]: a merge can put their line onto a point mine uses the other way; BaseAPI does not
+  // check roles, so the push stops here
+  const clash = newRoleClash(base, present);
+  if (clash) {
+    output.log(failLine({ what: 'Push would be refused', reason: clash, fix: 'remove or redraw one of the lines at that point, then push' }), 'error');
+    return 'refused';
+  }
   // over the request limit the push refuses it by size, sending nothing: no dry run either
   if (new TextEncoder().encode(JSON.stringify({ changes })).length > MAX_REQUEST_BYTES) return 'clean';
   const dry = await api.validateModel(changes);

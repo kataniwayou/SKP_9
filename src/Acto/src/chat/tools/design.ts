@@ -5,7 +5,7 @@ import type { Pick } from '../../board/selection';
 import type { BoardState, ItemRef, LinePoints } from '../../design/board';
 import { type LineRef, addCache, addEntry, addStep, addWire, linkCache, moveItems, removeEntries, removeWires, setCacheField, setLinePoints, setEntryCron, unlinkCaches } from '../../design/edits';
 import { restoreGhosts, withTheirWires, type GhostItem } from '../../design/ghosts';
-import { roleClash } from '../../design/roles';
+import { newRoleClash } from '../../design/roles';
 import type { Rect } from '../../model/geometry';
 import type { Id } from '../../model/graph';
 import { cronText } from '../../model/cronText';
@@ -291,8 +291,8 @@ const setLinePointsTool: ToolDef = {
     }
     const apply = (b: BoardState) => edits.reduce((out, e) => setLinePoints(out, e.line, mergedPoints(out, e.line, e.patch)), b);
     // one role per point [user, 2026-12-24]: refused when the moved ends leave a step point both entered and left
-    const clash = roleClash(apply(b0));
-    if (clash && !roleClash(b0)) return fail(clash, act);
+    const clash = newRoleClash(b0, apply(b0));
+    if (clash) return fail(clash, act);
     return applyState(ctx, apply, act,
       `set the points of ${edits.length === 1 ? edits[0].label : plural(edits.length, 'line')}`);
   },

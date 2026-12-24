@@ -5,6 +5,7 @@ import type { Point } from '../model/geometry';
 import { deepEqual, NO_AUDIT, type AssignmentRow, type BoardState, type CacheRow, type Edit, type SchemaRow, type StepRow, type WorkflowRow } from './board';
 import type { BoardStore } from './boardStore';
 import { mergeRow } from './merge';
+import { newRoleClash } from './roles';
 
 /** An assignment row on a step as last seen, with the workflows that linked it then. */
 export interface StepAssignment { row: AssignmentRow; workflowIds: Id[] }
@@ -404,5 +405,10 @@ export function restoreGhosts(
       if (!w.cacheIds.includes(g.cacheId)) workflows[g.workflowId] = { ...w, cacheIds: placeIn(w.cacheIds, g.cacheId, wfOrder(g.workflowId)?.cacheIds) };
     }
   }
-  return { state: { ...b, steps, caches, workflows, assignments, schemas } };
+  const state = { ...b, steps, caches, workflows, assignments, schemas };
+  // one role per point [user, 2026-12-24]: a deleted line keeps its points for its ghost, but a line drawn since may use one
+  // the other way; the restore is refused then rather than leaving a point both entered and left
+  const clash = newRoleClash(b, state);
+  if (clash) return { refused: `${clash} Remove or redraw the line now at that point, then restore.` };
+  return { state };
 }

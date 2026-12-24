@@ -4,7 +4,7 @@ import type { BoardState, Edit } from './board';
 import { board } from './boardFixtures';
 import { createBoardStore } from './boardStore';
 import { changedKeys } from './changes';
-import { addStep, addWire, deleteSteps, moveItems, removeEntries, setEntryCron, withoutWorkflow } from './edits';
+import { addStep, addWire, deleteSteps, moveItems, removeEntries, removeWires, setEntryCron, withoutWorkflow } from './edits';
 import { createGhostStore, keepGhosts, placeIn, restoreGhosts, withTheirWires, type GhostItem } from './ghosts';
 import type { SchemaRow } from './board';
 import { memoryStorage } from '../test/memoryStorage';
@@ -364,6 +364,14 @@ describe('restoreGhosts', () => {
     // the missing end is named by its name in the ghost's snapshot (fixture step `fetch` is named fetch-orders)
     expect(restoreGhosts(store.state(), store.base(), [ghosts.get('wire:fetch:expand')!], ghosts.get))
       .toEqual({ refused: 'restore fetch-orders first' });
+  });
+
+  it('restoring a wire onto a point a line drawn since uses the other way is refused [review 2026-12-24]', () => {
+    const { store, ghosts } = make();
+    store.edit((b) => removeWires(b, [['fetch', 'expand']])); // expand's left point is free again
+    store.editOrRefuse((b) => addWire(b, 'expand', 'lonely', { from: 2 })); // and now an output
+    expect(restoreGhosts(store.state(), store.base(), [ghosts.get('wire:fetch:expand')!], ghosts.get))
+      .toEqual({ refused: 'Step "expand": its left point would be both an input and an output. Remove or redraw the line now at that point, then restore.' });
   });
 
   it('restoring both together brings both', () => {

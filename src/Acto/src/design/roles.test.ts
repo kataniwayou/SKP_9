@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { BoardState } from './board';
 import { board } from './boardFixtures';
-import { entryRefusal, roleClash, stepPointRoles, wireRefusal } from './roles';
+import { entryRefusal, newRoleClash, roleClash, stepPointRoles, wireRefusal } from './roles';
 
 /** board(): daily and hourly enter fetch (classic: left, 2); fetch → expand (classic: right 0 → left 2); c1 linked by daily. */
 const withPoints = (b: BoardState, step: string, to: string, from?: number, toPt?: number): BoardState => ({
@@ -47,5 +47,14 @@ describe('entryRefusal', () => {
     expect(entryRefusal(board(), 'fetch', 0)).toBe('Step "fetch-orders": its right point is an output; a line cannot come into it.');
     expect(entryRefusal(board(), 'fetch', 2)).toBeNull();
     expect(entryRefusal(board(), 'lonely', 1)).toBeNull();
+  });
+});
+
+describe('newRoleClash', () => {
+  it('names a point a change makes both, and tolerates one that was both already', () => {
+    const both = withPoints(board(), 'fetch', 'expand', 2);
+    expect(newRoleClash(board(), both)).toBe('Step "fetch-orders": its left point would be both an input and an output.');
+    expect(newRoleClash(both, both)).toBeNull();
+    expect(newRoleClash(board(), board())).toBeNull();
   });
 });

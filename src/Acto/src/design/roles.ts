@@ -68,3 +68,18 @@ export function roleClash(b: BoardState): string | null {
   }
   return null;
 }
+
+/**
+ * The first step point `after` uses both ways that `before` did not, as a refusal, or null. A point that was already both
+ * (a board that came that way from BaseAPI) is tolerated; a change that makes a new one is not: a restored ghost line, a
+ * chat point move, or a pull that merged someone else's line onto a point mine now uses the other way.
+ */
+export function newRoleClash(before: BoardState, after: BoardState): string | null {
+  const was = stepPointRoles(before);
+  for (const [step, m] of stepPointRoles(after)) {
+    for (const [point, role] of m) {
+      if (role === 'both' && was.get(step)?.get(point) !== 'both') return `${stepLabel(after, step)}: its ${sideName(point)} point would be both an input and an output.`;
+    }
+  }
+  return null;
+}

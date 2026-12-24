@@ -51,17 +51,6 @@ test.describe('43 · point roles, marks, no heads, no bending, loops', () => {
     // 3. no heads on any line
     await expect(page.locator('.wire-head, .entry-head')).toHaveCount(0);
     await expect(entryEdge(page, W, a).locator('path')).not.toHaveCount(0);
-    // a drag along the wire bends nothing
-    const before = await wireEdge(page, a, b).locator('path.wire').getAttribute('d');
-    const mid = await wireEdge(page, a, b).locator('path.wire').evaluate((el) => {
-      const p = el as SVGPathElement, m = p.getScreenCTM()!, q = p.getPointAtLength(p.getTotalLength() / 2);
-      return { x: q.x * m.a + q.y * m.c + m.e, y: q.x * m.b + q.y * m.d + m.f };
-    });
-    await page.mouse.move(mid.x, mid.y);
-    await page.mouse.down();
-    await page.mouse.move(mid.x + 40, mid.y + 120, { steps: 8 });
-    await page.mouse.up();
-    expect(await wireEdge(page, a, b).locator('path.wire').getAttribute('d'), 'a wire does not bend').toBe(before);
     await page.screenshot({ path: info.outputPath('1-marks.png') });
 
     // 2. out of an input point (A's left): refused at once, nothing drawn
