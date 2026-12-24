@@ -39,7 +39,7 @@ export function StepTab({ state, edit, id, go, sel }: Ctx & { id: Id; sel?: Sele
             removeLabel={`Remove wire to ${stepName(state, to)}`} onRemove={() => edit((b) => removeWires(b, [[id, to]]))} />
         ))}
       </div>
-      <p className="in-note">Drag from the step&apos;s right handle to another step to wire it; ✕ removes the wire.</p>
+      <p className="in-note">Drag from one of the step&apos;s points (not an input) to a point of another step to wire it; ✕ removes the wire.</p>
     </>
   );
 }
