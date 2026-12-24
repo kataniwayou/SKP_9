@@ -56,7 +56,8 @@ async function checkStepPoint(card: Locator, side: number, role: 'in' | 'out' | 
   const inward = side === 0 ? want.x - m.x : side === 1 ? want.y - m.y : side === 2 ? m.x - want.x : m.y - want.y;
   const level = side % 2 === 0 ? Math.abs(m.y - want.y) : Math.abs(m.x - want.x);
   expect(inward, `${what}: the chevron is inside the card`).toBeGreaterThan(0);
-  expect(inward, `${what}: the chevron sits right beside its point (was 10 px in)`).toBeLessThan(9);
+  // by design its centre is 9 px in: the 2 px border, 2 px inside it (board.css .pt-mark.sN), half the 10 px mark
+  expect(inward, `${what}: the chevron sits right beside its point (was 10 px in)`).toBeLessThan(9.6);
   expect(level, `${what}: the chevron is level with its point`).toBeLessThan(1.5);
   return c;
 }
