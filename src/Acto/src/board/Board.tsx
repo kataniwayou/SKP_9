@@ -417,6 +417,9 @@ export function Board({ state, view, onPick, onBoxPick, onMove, onMoveGhosts, on
           nodesDraggable={editable}
           nodesConnectable={editable}
           connectionMode={ConnectionMode.Loose}
+          // a line is drawn by a drag only: Rule 1, a click on a point does nothing. React Flow's click-to-connect would arm on one
+          // click and join on the next (a circle point then a step's point made an entry arrow)
+          connectOnClick={false}
           isValidConnection={(c) => connectionKind(c as Connection, state) !== null && connectionRefusal(c as Connection, state) === null}
           // a click whose pointer wobbles a few pixels is still a click: it picks and moves nothing
           nodeDragThreshold={CLICK_SLOP}

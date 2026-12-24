@@ -31,7 +31,7 @@ function ProcessorItem({ processor, from, shift, onStart, onEnd, onKey, itemRef 
   const { known, processor: live } = useProcessorLive(processor.id);
   return (
     <div ref={itemRef} className={`tool${from ? ' from' : ''}`} data-testid="toolbox-step" data-processor={processor.id} draggable tabIndex={0}
-      aria-label={`${processor.name}: drag onto the board, or within Steps to reorder (Alt+Up, Alt+Down)`}
+      aria-label={`${processor.name}: drag onto the board, or within Steps to reorder`} aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
       style={shift ? { transform: `translateY(${shift}px)` } : undefined}
       onDragStart={onStart} onDragEnd={onEnd} onKeyDown={onKey}>
       <span className="ti" aria-hidden="true" style={{ background: processorColour(processor.name) }}>{processor.name.slice(0, 1).toUpperCase()}</span>
