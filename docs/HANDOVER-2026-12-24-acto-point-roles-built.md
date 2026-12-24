@@ -42,4 +42,12 @@ Earlier context: `docs/HANDOVER-2026-12-24-acto-point-roles.md` (the request), t
 5. Leftovers: `src/api/schema.d.ts` and `openapi/baseapi.v1.json` still list the bend fields (stale; no Swashbuckle CLI offline). The uncommitted `k8s/43-processor-analyst.yaml` and `tools/simulate-approved-feed.py` are the user's own edits and were left alone.
 
 ## Regression run
-(filled in below when the run finished)
+Full `e2e/regression`, headed, on `index-B8TmHVYa.js` (local vite :5180), with both chains running: **92 passed, 5 failed, 43 skipped** (14.7 min). Log: the old session's scratchpad `e2e-regression.log`.
+1. `10-placement.spec.ts:45`: "whatever is dragged is on top". The dragged step is not on top (another step is).
+2. `10-placement.spec.ts:83`: "a drop slides clear by the gap". Expected x 697, got 436: the card did not move.
+3. `13-schemas.spec.ts:382`: "drag, nudge and settle". S2 was not pushed aside (+150 expected).
+4. `3-drafts.spec.ts:174`: "long edit session undoes and redoes". Timed out clicking Delete on the picked wire s1 → s2.
+5. `7-cron-validation.spec.ts:56`: expected "Push ·", got "Push1". Probably the 12-15 top-bar copy, so likely pre-existing; check against `d76e6af0`.
+
+**Suspect for 1–3 (check first):** 80acf2b2 gives an input point `pointer-events: all` + `nodrag`. A card drag that grabs near a used input point (left side by default: entry arrows and wires enter at 2) now lands on the point and does not drag. The fix is probably to keep the point small/visible-only for hit purposes, or to let a press that moves start the card drag (drop `nodrag`, keep the capture refusal only when no move follows). Then re-run 10, 13, 3, 41, 43 headed.
+For 4, check whether the wire pick/toolbar changed (wires lost their `nopan` hit class with the bend removal).
