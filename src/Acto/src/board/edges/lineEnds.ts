@@ -1,4 +1,6 @@
-import { useInternalNode, type InternalNode, type ReactFlowState } from '@xyflow/react';
+import { useMemo } from 'react';
+import { useInternalNode, useStore, type InternalNode, type ReactFlowState } from '@xyflow/react';
+import type { CardBox } from '../wirePath';
 import type { Point } from '../../model/geometry';
 import { CIRCLE_D, CIRCLE_X } from '../geometry';
 import { cardPoint, circleDir, circlePoint, sideDir } from '../points';
@@ -36,3 +38,18 @@ export function useLineEnds(source: string, target: string, d: LineEnds, fallbac
 export const HIT_TRIM = 18;
 /** The board's zoom, to turn screen px into board units. */
 export const zoomOf = (s: ReactFlowState) => s.transform[2];
+
+/** Every node's box as one string, so the store hands a line a new value only when a box really changed. */
+const boxesKey = (s: ReactFlowState) => {
+  let k = '';
+  for (const n of s.nodeLookup.values()) {
+    const p = n.internals.positionAbsolute, w = n.measured.width ?? n.width ?? 0, h = n.measured.height ?? n.height ?? 0;
+    if (w && h) k += `${Math.round(p.x)},${Math.round(p.y)},${Math.round(w)},${Math.round(h)};`;
+  }
+  return k;
+};
+/** The boxes of every card on the board (ghosts and circles too): where a line's pick band is cut (hitPath). */
+export function useCardBoxes(): CardBox[] {
+  const key = useStore(boxesKey);
+  return useMemo(() => key.split(';').filter(Boolean).map((r) => { const [x, y, w, h] = r.split(',').map(Number); return { x: x!, y: y!, w: w!, h: h! }; }), [key]);
+}

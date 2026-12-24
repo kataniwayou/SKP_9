@@ -35,4 +35,10 @@ describe('hitPath [user, 2026-12-24: lines above the cards]', () => {
     const d = hitPath(lineHalves({ x: 0, y: 0 }, R, { x: 20, y: 0 }, L), 18);
     expect(d.startsWith('M')).toBe(true);
   });
+  it('is cut where the line passes over a card, and picked either side of it', () => {
+    const h = lineHalves({ x: 0, y: 0 }, R, { x: 300, y: 0 }, L);
+    const d = hitPath(h, 18, [{ x: 100, y: -20, w: 100, h: 40 }]);
+    expect(d.match(/M/g)).toHaveLength(2);
+    for (const [, x] of d.matchAll(/[ML] (-?[\d.]+) /g)) expect(Number(x) <= 100 || Number(x) >= 200).toBe(true);
+  });
 });

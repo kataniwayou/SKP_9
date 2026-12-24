@@ -32,9 +32,9 @@ const one = (sql: string) => query(sql).map((r) => r.join(','));
 const layerZ = (edge: Locator) => edge.evaluate((el) => (el.closest('svg') as SVGSVGElement).style.zIndex);
 /**
  * Points along the line's visible path that lie inside `card`'s box, more than 30 px from either end; for each, whether the
- * line's pick band is above the card there (elementsFromPoint lists it before the card's node).
+ * card takes the press there: the line is drawn on top, but its pick band is cut over cards, so the card keeps hover and press.
  */
-async function onTopInside(edge: Locator, card: Locator): Promise<boolean[]> {
+async function cardTakesPressInside(edge: Locator, card: Locator): Promise<boolean[]> {
   const box = (await card.boundingBox())!;
   return edge.evaluate((el, b) => {
     const vis = el.querySelector('path.wire, path.entry-line') as SVGPathElement;
@@ -42,10 +42,8 @@ async function onTopInside(edge: Locator, card: Locator): Promise<boolean[]> {
     for (let s = 30; s < total - 30; s += 4) {
       const q = vis.getPointAtLength(s), x = q.x * m.a + q.y * m.c + m.e, y = q.x * m.b + q.y * m.d + m.f;
       if (x < b.x + 4 || x > b.x + b.width - 4 || y < b.y + 4 || y > b.y + b.height - 4) continue;
-      const stack = document.elementsFromPoint(x, y);
-      const hit = stack.findIndex((e) => el.contains(e));
-      const node = stack.findIndex((e) => e.classList.contains('react-flow__node'));
-      if (hit >= 0 && node >= 0) out.push(hit < node);
+      const top = document.elementFromPoint(x, y);
+      out.push(!!top && !el.contains(top) && !!top.closest('.react-flow__node'));
     }
     return out;
   }, box);
@@ -84,9 +82,9 @@ test.describe('45 · one graph, three workflows, lines above the cards', () => {
     for (const e of [wireEdge(page, s1, s2), wireEdge(page, s2, s2), wireEdge(page, s2, s3), wireEdge(page, s3, s1), entryEdge(page, w1, s1), entryEdge(page, w2, s2), entryEdge(page, w3, s3)]) {
       expect(await layerZ(e), 'the line layer sits above the cards').toBe('4000');
     }
-    const inside = await onTopInside(wireEdge(page, s2, s2), S2);
+    const inside = await cardTakesPressInside(wireEdge(page, s2, s2), S2);
     expect(inside.length, 'the loop runs inside s2’s box somewhere').toBeGreaterThan(0);
-    expect(inside.every(Boolean), 'and is on top of the card there').toBe(true);
+    expect(inside.every(Boolean), 'drawn on top, yet the card keeps the press there').toBe(true);
 
     // the roles: s2's top is entered by s1 and by its own loop, its right leaves to the loop and to s3
     await expect(S2.locator('.pt-mark.s3.in')).toHaveCount(1);
@@ -150,7 +148,7 @@ test.describe('45 · one graph, three workflows, lines above the cards', () => {
       await expect(e).toHaveCount(1);
       expect(await layerZ(e)).toBe('4000');
     }
-    expect((await onTopInside(wireEdge(page, t2, t2), stNode(page, t2))).every(Boolean)).toBe(true);
+    expect((await cardTakesPressInside(wireEdge(page, t2, t2), stNode(page, t2))).every(Boolean)).toBe(true);
     await page.screenshot({ path: info.outputPath('2-reloaded.png') });
   });
 });

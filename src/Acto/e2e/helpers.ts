@@ -500,8 +500,9 @@ export async function captureDiagram(page: Page, workflowId: string, act: () => 
 
 // dragging over other items [user, 2026-11-25] (overlap.spec, regression 10)
 /** The node whose element is on top at a screen point. */
+/** The topmost node at a screen point (lines, drawn above every card [user, 2026-12-24], are looked through). */
 export const topAt = (page: Page, x: number, y: number) => page.evaluate(([px, py]) =>
-  (document.elementFromPoint(px!, py!)?.closest('.react-flow__node') as HTMLElement | null)?.dataset.id ?? null, [x, y]);
+  (document.elementsFromPoint(px!, py!).map((e) => e.closest('.react-flow__node')).find(Boolean) as HTMLElement | undefined)?.dataset.id ?? null, [x, y]);
 
 /** Holds `mover` with its centre on `target`'s centre; answers that point. The caller lets go. */
 export async function holdOver(page: Page, mover: Locator, target: Locator) {

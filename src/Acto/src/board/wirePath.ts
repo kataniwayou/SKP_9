@@ -49,13 +49,17 @@ export function linePath(start: Point, out: Point, end: Point, inn: Point): { d:
   return halvesPath(lineHalves(start, out, end, inn));
 }
 
+/** A card's box on the board (flow units). */
+export interface CardBox { x: number; y: number; w: number; h: number }
+
 /**
- * A line's pick band, `trim` short of each end. Lines are drawn above the cards [user, 2026-12-24: "apply the left column named
- * now as mock shows"], so a band running right up to a point would sit on that point and catch the press meant for drawing a
- * new line from it; the band stops short instead. A polyline along the curve: it is only ever hit, never seen. A line too
- * short to trim keeps a band around its middle.
+ * A line's pick band, `trim` short of each end, and cut wherever it passes over a card (`boxes`). Lines are drawn above the
+ * cards [user, 2026-12-24: "the wire always be on top and not under"], but only the stroke: where a line crosses a card the
+ * card keeps the hover and the press (its points show, its name is clicked, a line is drawn from it); the line is picked
+ * anywhere else. A polyline along the curve: it is only ever hit, never seen. A line too short to trim keeps a band round its
+ * middle.
  */
-export function hitPath(h: WireHalves, trim: number): string {
+export function hitPath(h: WireHalves, trim: number, boxes: readonly CardBox[] = []): string {
   const N = 64;
   const pts: Point[] = [];
   const len: number[] = [0];
@@ -66,7 +70,11 @@ export function hitPath(h: WireHalves, trim: number): string {
   }
   const total = len[N]!;
   const cut = Math.min(trim, Math.max(0, total / 2 - 6));
-  const kept = pts.filter((_, i) => len[i]! >= cut && len[i]! <= total - cut);
-  if (kept.length < 2) return '';
-  return kept.map((p, i) => `${i === 0 ? 'M' : 'L'} ${n(p.x)} ${n(p.y)}`).join(' ');
+  const over = (p: Point) => boxes.some((b) => p.x > b.x && p.x < b.x + b.w && p.y > b.y && p.y < b.y + b.h);
+  let d = '', open = false;
+  pts.forEach((p, i) => {
+    const keep = len[i]! >= cut && len[i]! <= total - cut && !over(p);
+    if (keep) { d += `${d ? ' ' : ''}${open ? 'L' : 'M'} ${n(p.x)} ${n(p.y)}`; open = true; } else open = false;
+  });
+  return d;
 }

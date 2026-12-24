@@ -3,7 +3,7 @@ import { conditionStyle } from '../wires';
 import { halvesPath, hitPath, lineHalves } from '../wirePath';
 import type { LineEnds, PickInfo } from '../toFlow';
 import { EdgeExtras } from './EdgeExtras';
-import { HIT_TRIM, useLineEnds, zoomOf } from './lineEnds';
+import { HIT_TRIM, useCardBoxes, useLineEnds, zoomOf } from './lineEnds';
 
 /** The `Never` entry condition. */
 const NEVER = 5;
@@ -25,7 +25,7 @@ export function LinkWire({ id, source, target, data, selected, sourceX, sourceY,
   const never = condition === NEVER;
   const halves = lineHalves(start.at, start.dir, end.at, end.dir);
   const { d, mid } = halvesPath(halves);
-  const hit = hitPath(halves, HIT_TRIM / useStore(zoomOf));
+  const hit = hitPath(halves, HIT_TRIM / useStore(zoomOf), useCardBoxes());
 
   // the curve's middle: where a wire's pick number and toolbar sit
   return (
