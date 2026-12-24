@@ -12,13 +12,13 @@ describe('SelectionBar', () => {
     const a = acts();
     render(<SelectionBar bar={bar(3, { copy: true, del: true })} actions={a} />);
     expect(screen.getByText('3 SELECTED')).toBeInTheDocument();
-    expect(labels()).toEqual(['Copy', 'Delete']);
+    expect(labels()).toEqual(['Copy', 'Delete', 'Remove']);
     fireEvent.click(screen.getByText('Copy')); fireEvent.click(screen.getByText('Delete'));
     expect(a.copy).toHaveBeenCalledTimes(1); expect(a.del).toHaveBeenCalledTimes(1);
   });
-  it('a step and a cache: only Delete', () => {
+  it('a step and a cache: Delete and a greyed Remove', () => {
     render(<SelectionBar bar={bar(2, { del: true })} actions={acts()} />);
-    expect(labels()).toEqual(['Delete']);
+    expect(labels()).toEqual(['Delete', 'Remove']);
   });
   it('nothing in common: only the text', () => {
     render(<SelectionBar bar={bar(2)} actions={acts()} />);
@@ -45,10 +45,16 @@ describe('SelectionBar', () => {
     fireEvent.click(screen.getByText('Remove')); fireEvent.click(screen.getByText('Cancel'));
     expect(yes).toHaveBeenCalledTimes(1); expect(no).toHaveBeenCalledTimes(1);
   });
+  it('Remove is shown greyed while a pick is not saved yet [user, 2026-12-24]', () => {
+    render(<SelectionBar bar={bar(2, { copy: true, del: true, removeNow: false })} actions={acts()} />);
+    expect(labels()).toEqual(['Copy', 'Delete', 'Remove']);
+    expect(screen.getByText('Remove')).toBeDisabled();
+    expect(screen.getByText('Remove')).toHaveAttribute('title', 'Not all saved yet');
+  });
   it('triangles: Start, Stop and Delete', () => {
     const a = acts();
     render(<SelectionBar bar={bar(2, { run: true, del: true })} actions={a} />);
-    expect(labels()).toEqual(['▶ Start', '■ Stop', 'Delete']);
+    expect(labels()).toEqual(['▶ Start', '■ Stop', 'Delete', 'Remove']);
     fireEvent.click(screen.getByText('▶ Start')); fireEvent.click(screen.getByText('■ Stop'));
     expect(a.start).toHaveBeenCalledTimes(1); expect(a.stop).toHaveBeenCalledTimes(1);
   });

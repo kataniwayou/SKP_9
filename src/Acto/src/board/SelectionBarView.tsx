@@ -38,7 +38,8 @@ export function SelectionBar({ bar, actions, startDisabled = false, pending = nu
         {pending === 'stop' ? <><span className="spin" aria-hidden="true">◌</span> Stopping…</> : '■ Stop'}</button>}
       {bar.copy && <button type="button" onClick={actions.copy}>Copy</button>}
       {bar.del && <button type="button" className="danger" onClick={actions.del}>Delete</button>}
-      {bar.removeNow && <button type="button" className="danger" title="Delete them in BaseAPI now, in one step" onClick={actions.removeNow}>Remove</button>}
+      {/* beside every Delete, greyed until BaseAPI holds every pick [user, 2026-12-24] */}
+      {bar.del && <button type="button" className="danger" disabled={!bar.removeNow} title={bar.removeNow ? 'Delete them in BaseAPI now, in one step' : 'Not all saved yet'} onClick={actions.removeNow}>Remove</button>}
     </div>
   );
 }

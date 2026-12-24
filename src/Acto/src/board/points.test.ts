@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Position } from '@xyflow/react';
-import { CLASSIC, cardPoint, circleDir, circlePoint, circlePosition, handleId, nearestCardSide, nearestCirclePoint, pointOfHandle, sideDir, sidePosition, spread } from './points';
+import { CLASSIC, cardPoint, circleDir, circlePoint, circlePosition, handleId, nearestCardSide, nearestCirclePoint, pointOfHandle, sideDir, sidePosition } from './points';
 
 const near = (a: { x: number; y: number }, b: { x: number; y: number }) => {
   expect(a.x).toBeCloseTo(b.x, 9);
@@ -25,21 +25,6 @@ describe('points', () => {
     near(circlePoint(72, 0), { x: 72, y: 36 });
     near(circlePoint(72, 9), { x: 36, y: 0 });
     for (let i = 0; i < 12; i++) expect(nearestCirclePoint(72, circlePoint(72, i))).toBe(i);
-  });
-  it('spread fans lines on a side, centred, in the order of their other ends', () => {
-    const m = spread([
-      { key: 'a', side: 3, other: { x: 300, y: 0 } },
-      { key: 'b', side: 3, other: { x: 100, y: 0 } },
-      { key: 'c', side: 3, other: { x: 200, y: 0 } },
-      { key: 'solo', side: 0, other: { x: 0, y: 0 } },
-    ]);
-    expect([m.get('b'), m.get('c'), m.get('a')]).toEqual([-16, 0, 16]);
-    expect(m.get('solo')).toBe(0);
-  });
-  it('spread orders a left or right side by y', () => {
-    const m = spread([{ key: 'a', side: 2, other: { x: 0, y: 50 } }, { key: 'b', side: 2, other: { x: 0, y: 10 } }]);
-    expect(m.get('b')).toBe(-8);
-    expect(m.get('a')).toBe(8);
   });
   it('handle ids', () => {
     expect(handleId(11)).toBe('p11');

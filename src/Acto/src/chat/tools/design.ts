@@ -95,7 +95,7 @@ function ends(ctx: ToolContext, args: Record<string, unknown>, action: string): 
 }
 
 const connect: ToolDef = {
-  name: 'connect', description: 'Wire one step to another: the second runs after the first. A wire that already exists is refused.',
+  name: 'connect', description: 'Wire one step to another: the second runs after the first. A wire that already exists is refused. Loops are allowed (back up the chain, or a step to itself); the dry run at Start checks the workflow.',
   parameters: FROM_TO,
   async run(ctx, args) {
     const e = ends(ctx, args, 'connect');
@@ -237,7 +237,7 @@ const bendCacheLineTool: ToolDef = {
 
 const bendEntryTool: ToolDef = {
   name: 'bend_entry',
-  description: "Bend a workflow's entry arrow (from its triangle's tip into an entry step), as dragging it on the board does: x and y are how far its middle is pulled from its natural curve, in board units (y grows downward). Leave x and y out to straighten it. Layout only: nothing a workflow runs changes. One undoable edit.",
+  description: "Bend a workflow's entry arrow (from a point of its circle into an entry step), as dragging it on the board does: x and y are how far its middle is pulled from its natural curve, in board units (y grows downward). Leave x and y out to straighten it. Layout only: nothing a workflow runs changes. One undoable edit.",
   parameters: {
     type: 'object',
     properties: { ...WF_STEP.properties, x: { type: 'number', description: 'Pull to the right (negative: left).' }, y: { type: 'number', description: 'Pull downward (negative: up).' } },
@@ -267,7 +267,7 @@ function mergedPoints(b: BoardState, line: LineRef, patch: { from?: number | nul
 
 const setLinePointsTool: ToolDef = {
   name: 'set_line_points',
-  description: "Choose where lines leave and enter, as dragging a line's end to another connection point does. A step or cache card has four points, one per side: 0 right, 1 bottom, 2 left, 3 top. A workflow triangle is a circle with twelve points: 0 at the right (3 o'clock), then every 30 degrees clockwise on screen (3 is bottom, 6 is left, 9 is top). Lines: kind 'wire' (from and to: step ids; fromPoint and toPoint are card sides 0-3), kind 'entry' (workflowId and stepId; fromPoint is a circle point 0-11, toPoint a card side 0-3) and kind 'cache' (workflowId and cacheId; fromPoint is a circle point 0-11, toPoint a card side 0-3). An end left out keeps its current point; null puts that end back on its classic side. Layout only: nothing a workflow runs changes. All the lines given are one undoable edit.",
+  description: "Choose where lines leave and enter (on the board the user deletes the line and draws it again from the point they want). A step or cache card has four points, one per side: 0 right, 1 bottom, 2 left, 3 top. A workflow is a circle with twelve points: 0 at the right (3 o'clock), then every 30 degrees clockwise on screen (3 is bottom, 6 is left, 9 is top). Lines: kind 'wire' (from and to: step ids; fromPoint and toPoint are card sides 0-3), kind 'entry' (workflowId and stepId; fromPoint is a circle point 0-11, toPoint a card side 0-3) and kind 'cache' (workflowId and cacheId; fromPoint is a circle point 0-11, toPoint a card side 0-3). An end left out keeps its current point; null puts that end back on its classic side. Layout only: nothing a workflow runs changes. All the lines given are one undoable edit.",
   parameters: {
     type: 'object',
     properties: {
@@ -334,7 +334,7 @@ const setLinePointsTool: ToolDef = {
 
 const moveBlocks: ToolDef = {
   name: 'move_blocks',
-  description: 'Move steps, caches or triangles, and (while the Schemas mode is on) schema and processor cards, to new board positions (their top-left corner), as one change. A card move saves only its place: it changes nothing a workflow runs.',
+  description: 'Move steps, caches or workflow circles, and (while the Schemas mode is on) schema and processor cards, to new board positions (their top-left corner), as one change. A card move saves only its place: it changes nothing a workflow runs.',
   parameters: {
     type: 'object',
     properties: { blocks: { type: 'array', items: { type: 'object', properties: { kind: { type: 'string', enum: ['step', 'cache', 'workflow', 'schema', 'processor'] }, id: { type: 'string' }, x: { type: 'number' }, y: { type: 'number' } }, required: ['kind', 'id', 'x', 'y'], additionalProperties: false } } },
@@ -388,7 +388,7 @@ function toPick(ctx: ToolContext, r: Record<string, unknown>): Pick | { out: Too
 
 const pickTool: ToolDef = {
   name: 'pick',
-  description: 'Replace what is picked on the board (what copy and delete_picked act on; an empty list picks nothing). Items: {kind: step|cache|workflow, id}, {kind: wire, from, to}, {kind: entry, workflow_id, step_id}, {kind: cacheLink, workflow_id, cache_id}, and while the Schemas mode is on {kind: schema|processor, id} (a processor card is a processor no step uses). Taken as given: the picked triangles are the selected workflows, and nothing else stays selected.',
+  description: 'Replace what is picked on the board (what copy and delete_picked act on; an empty list picks nothing). Items: {kind: step|cache|workflow, id}, {kind: wire, from, to}, {kind: entry, workflow_id, step_id}, {kind: cacheLink, workflow_id, cache_id}, and while the Schemas mode is on {kind: schema|processor, id} (a processor card is a processor no step uses). Taken as given: the picked workflow circles are the selected workflows, and nothing else stays selected.',
   parameters: {
     type: 'object',
     properties: { items: { type: 'array', items: { type: 'object', properties: {
@@ -412,7 +412,7 @@ const pickTool: ToolDef = {
 
 const copy: ToolDef = {
   name: 'copy',
-  description: "Copy workflows (triangles), steps and caches for paste: the ids given, or the picked ones when none is given. A paste makes new ones with every field the same but the name (and a cache's root, unique, named on like the name); the wires among copied steps are copied; a workflow copied alone pastes alone (no entry arrows, cache lines or assignments, like a step alone); copied with steps or caches it keeps its entry steps, caches and assignments (shared rows), joined to the copies of those copied with it. A step copied without its workflow gets no payloads.",
+  description: "Copy workflows (circles), steps and caches for paste: the ids given, or the picked ones when none is given. A paste makes new ones with every field the same but the name (and a cache's root, unique, named on like the name); the wires among copied steps are copied; a workflow copied alone pastes alone (no entry arrows, cache lines or assignments, like a step alone); copied with steps or caches it keeps its entry steps, caches and assignments (shared rows), joined to the copies of those copied with it. A step copied without its workflow gets no payloads.",
   parameters: { type: 'object', properties: {
     workflow_ids: { type: 'array', items: { type: 'string' } },
     step_ids: { type: 'array', items: { type: 'string' } },
@@ -620,7 +620,7 @@ function match<R extends { id: string; name: string; group: string }>(rows: R[],
 
 const setShownTool: ToolDef = {
   name: 'set_shown',
-  description: "Change what the board shows, as the Show ▾ menu above the board does (the browser remembers it; no board change, so undo does not reverse it). `workflows`, `caches` and `schemas` are all optional, and so is every field in them: `all` then `none` apply first, then `show`, then `hide`. A workflow shown draws its triangle, its steps and its caches; a hidden one draws none of them (a step several workflows reach is drawn while one is shown). A cache has its own tick that only hides: a cache is drawn while its tick is on and a workflow listing it is shown (one no workflow lists follows no-workflow). A schema is drawn only while shown (a wired one also needs a shown step); a schema shown turns the Schemas mode on, and the processors no step uses that hold it are drawn as cards. Entries are ids, exact names (any case) or groups: running, stopped, no-workflow (steps in no workflow) for workflows; orphan, held, wired for schemas; caches have no groups. Unknown entries are listed in the answer; when every entry is unknown nothing changes. read_shown gives the rows.",
+  description: "Change what the board shows, as the Show ▾ menu above the board does (the browser remembers it; no board change, so undo does not reverse it). `workflows`, `caches` and `schemas` are all optional, and so is every field in them: `all` then `none` apply first, then `show`, then `hide`. A workflow shown draws its workflow circle, its steps and its caches; a hidden one draws none of them (a step several workflows reach is drawn while one is shown). A cache has its own tick that only hides: a cache is drawn while its tick is on and a workflow listing it is shown (one no workflow lists follows no-workflow). A schema is drawn only while shown (a wired one also needs a shown step); a schema shown turns the Schemas mode on, and the processors no step uses that hold it are drawn as cards. Entries are ids, exact names (any case) or groups: running, stopped, no-workflow (steps in no workflow) for workflows; orphan, held, wired for schemas; caches have no groups. Unknown entries are listed in the answer; when every entry is unknown nothing changes. read_shown gives the rows.",
   parameters: {
     type: 'object',
     properties: {

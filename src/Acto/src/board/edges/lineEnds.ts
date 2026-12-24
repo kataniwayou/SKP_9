@@ -7,8 +7,8 @@ import type { LineEnds } from '../toFlow';
 /** One end of a line: its spot on the board and the outward direction of the side or circle point it sits on. */
 export interface LineEnd { at: Point; dir: Point }
 
-/** An end's spot: a card side's middle moved `offset` along the side, or a circle point. */
-export function endOn(n: InternalNode, side: number | undefined, circle: number | undefined, offset: number): LineEnd {
+/** An end's spot: a card side's middle (its one point), or a circle point. */
+export function endOn(n: InternalNode, side: number | undefined, circle: number | undefined): LineEnd {
   const pos = n.internals.positionAbsolute;
   if (circle !== undefined) {
     const c = circlePoint(CIRCLE_D, circle);
@@ -16,18 +16,19 @@ export function endOn(n: InternalNode, side: number | undefined, circle: number 
   }
   const s = side ?? 0, dir = sideDir(s);
   const p = cardPoint(n.width ?? n.measured.width ?? 0, n.height ?? n.measured.height ?? 0, s);
-  return { at: { x: pos.x + p.x + (dir.y !== 0 ? offset : 0), y: pos.y + p.y + (dir.x !== 0 ? offset : 0) }, dir };
+  return { at: { x: pos.x + p.x, y: pos.y + p.y }, dir };
 }
 
 /**
- * A line's two ends from its nodes and its edge data [user, 2026-12-24]: the points it uses, spread along a shared side.
+ * A line's two ends from its nodes and its edge data [user, 2026-12-24]: the points it uses. Lines sharing a side all meet at
+ * its one point [user, 2026-12-24: "it always connect to one single contact point in card side"].
  * Until a node is known the handle's own position stands in.
  */
 export function useLineEnds(source: string, target: string, d: LineEnds, fallback: { sx: number; sy: number; tx: number; ty: number }): { start: LineEnd; end: LineEnd } {
   const s = useInternalNode(source), t = useInternalNode(target);
   return {
-    start: s ? endOn(s, d.fromSide, d.fromCircle, d.fromOffset ?? 0) : { at: { x: fallback.sx, y: fallback.sy }, dir: d.fromCircle !== undefined ? circleDir(d.fromCircle) : sideDir(d.fromSide ?? 0) },
-    end: t ? endOn(t, d.toSide, undefined, d.toOffset ?? 0) : { at: { x: fallback.tx, y: fallback.ty }, dir: sideDir(d.toSide ?? 0) },
+    start: s ? endOn(s, d.fromSide, d.fromCircle) : { at: { x: fallback.sx, y: fallback.sy }, dir: d.fromCircle !== undefined ? circleDir(d.fromCircle) : sideDir(d.fromSide ?? 0) },
+    end: t ? endOn(t, d.toSide, undefined) : { at: { x: fallback.tx, y: fallback.ty }, dir: sideDir(d.toSide ?? 0) },
   };
 }
 

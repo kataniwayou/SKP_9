@@ -59,16 +59,13 @@
 /* the circle's dots grow on hover like a step's [user, 2026-11-19]; `scale`, not `transform`: the dots' inline style sets transform */
 .tri:hover .react-flow__handle { scale: 1.3; }
 .tri .react-flow__handle { cursor: crosshair; pointer-events: all; }
-/* connection points [user, 2026-12-24, the approved mock]: a card's are faint, full on hover or while a line uses one; a circle
-   point no line uses hides until the circle is hovered or a line is being drawn */
-.board .react-flow__handle.port { opacity: .55; transition: opacity .12s, scale .12s, border-color .12s; }
-.board .react-flow__handle.port.used, .node:hover .react-flow__handle.port, .cache-chip:hover .react-flow__handle.port { opacity: 1; }
-.board .tri .react-flow__handle.port { opacity: 0; }
-.board .tri .react-flow__handle.port.used { opacity: 1; }
-/* while a line is being drawn (`drawing` on the board): every card point full, every circle point shown */
-.board.drawing .react-flow__handle.port { opacity: 1; }
-.board .tri:hover .react-flow__handle.port, .board.drawing .tri .react-flow__handle.port { opacity: .8; }
-.board .tri .react-flow__handle.port.used:hover, .board .tri .react-flow__handle.port:hover { opacity: 1; }
+/* connection points: one rule for cards and the circle [user, 2026-12-24: "on idle the card shows four grey points, it
+   shouldn't, only as a part of hover, like the workflow circle"]. A point no line uses hides until its card or circle is
+   hovered or a line is being drawn (`drawing` on the board); a point a line uses always shows. */
+.board .react-flow__handle.port { opacity: 0; transition: opacity .12s, scale .12s, border-color .12s; }
+.board .react-flow__handle.port.used { opacity: 1; }
+.board .react-flow__node:hover .react-flow__handle.port, .board.drawing .react-flow__handle.port { opacity: .8; }
+.board .react-flow__handle.port:hover, .board .react-flow__handle.port.used:hover { opacity: 1; }
 
 /* step: React Flow UI's BaseNode: header row over a border, the step's name as the body */
 .node { position: relative; width: 100%; height: 100%; display: flex; flex-direction: column; background: var(--b-node); border: 1px solid var(--card-line); border-radius: 8px; cursor: grab;

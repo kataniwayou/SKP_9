@@ -131,7 +131,7 @@ const removeAssignmentTool: ToolDef = {
   description: "Remove a workflow's payload (assignment) from the workflow; the payload itself goes only when no other workflow has it. The user is asked first.",
   parameters: {
     type: 'object',
-    properties: { workflow_id: WORKFLOW_ID, assignment_id: { type: 'string', description: 'The id of the assignment (read_board gives it in the triangle\'s payloads).' } },
+    properties: { workflow_id: WORKFLOW_ID, assignment_id: { type: 'string', description: 'The id of the assignment (read_board gives it in the workflow circle\'s payloads).' } },
     required: ['workflow_id', 'assignment_id'], additionalProperties: false,
   },
   async run(ctx, args, answer, pin): Promise<ToolOutcome> {

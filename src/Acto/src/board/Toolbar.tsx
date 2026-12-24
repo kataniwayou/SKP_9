@@ -20,14 +20,13 @@ export interface ToolbarDeps {
   stop(wf: Id): void;
   /** Copy of a triangle, step or cache for Ctrl+V. */
   copy(ref: ItemRef): void;
-  /** A quarter turn clockwise [user, 2026-12-23]: one undo step. */
   /** Delete of a triangle, step, cache, wire, entry arrow or cache line: one board edit, a ghost until Save. */
   remove(p: Pick): void;
   /** Puts these ghosts back as one board edit (a refusal is an Output warning). */
   restore(keys: string[]): void;
   /** Dismiss: drops these ghosts for this page session; not an undo step. */
   removeGhosts(keys: string[]): void;
-  /** Whether BaseAPI holds the picked thing: only then is Remove offered [user, 2026-12-17]. */
+  /** Whether BaseAPI holds the picked thing: only then is Remove enabled [user, 2026-12-17, 2026-12-24]. */
   held(p: Pick): boolean;
   /** The question while this pick's Remove waits for its confirm; null otherwise. */
   question(p: Pick): string | null;
@@ -42,8 +41,8 @@ export interface ToolbarDeps {
 
 /**
  * The toolbar over a lone pick (spec §6): triangle Start/Stop · Copy · Delete (a ghost, like every delete [user, 2026-11-23]); step and cache Copy · Delete [user, 2026-11-19]; wire, entry arrow and cache line Delete; ghost Restore · Dismiss.
- * Every Delete has a Remove beside it when BaseAPI holds the thing [user, 2026-12-17]: asked once on the toolbar (question ·
- * Remove · Cancel), then deleted in BaseAPI at once; a workflow must be stopped.
+ * Every Delete has a Remove beside it [user, 2026-12-17], greyed ("Not saved yet") until BaseAPI holds the thing [user,
+ * 2026-12-24]: asked once on the toolbar (question · Remove · Cancel), then deleted in BaseAPI at once; a workflow must be stopped.
  */
 
 export function toolbarFor(p: Pick, d: ToolbarDeps): ToolbarItem[] | null {
@@ -58,9 +57,10 @@ export function toolbarFor(p: Pick, d: ToolbarDeps): ToolbarItem[] | null {
   }
   const del: ToolbarItem = { label: 'Delete', tone: 'danger', onClick: () => d.remove(p) };
   const stopped = p.kind !== 'workflow' || d.run(p.id) === 'stopped';
-  const rm: ToolbarItem[] = d.held(p)
-    ? [{ label: 'Remove', tone: 'danger', disabled: !stopped, title: stopped ? 'Delete it in BaseAPI now, in one step' : 'Stop the workflow first', onClick: () => d.askRemove(p) }]
-    : [];
+  // always offered, greyed until BaseAPI holds it [user, 2026-12-24: every item shows the same buttons]
+  const held = d.held(p);
+  const rm: ToolbarItem[] = [{ label: 'Remove', tone: 'danger', disabled: !held || !stopped,
+    title: !held ? 'Not saved yet' : stopped ? 'Delete it in BaseAPI now, in one step' : 'Stop the workflow first', onClick: () => d.askRemove(p) }];
   switch (p.kind) {
     case 'workflow': {
       const run = d.run(p.id);

@@ -50,10 +50,10 @@ describe('systemPrompt', () => {
     expect(prompt).toMatch(/asks the user/);
   });
 
-  it('teaches the shared graph and the triangle in three sentences, then the tools', () => {
+  it('teaches the shared graph and the workflow circle in three sentences, then the tools', () => {
     const model = prompt.split('\n').find((l) => /shared graph/i.test(l)) ?? '';
     expect(model.match(/[.!?](\s|$)/g)).toHaveLength(3);
-    expect(prompt).toMatch(/triangle/i);
+    expect(prompt).toMatch(/a workflow is a circle/i);
     expect(prompt).toMatch(/entry steps/i);
     expect(prompt).toMatch(/board-wide, all or nothing/);
     expect(prompt).toMatch(/pull brings in what changed in BaseAPI elsewhere, merged field by field/);

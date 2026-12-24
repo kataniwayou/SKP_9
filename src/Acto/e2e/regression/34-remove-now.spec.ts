@@ -12,7 +12,7 @@ import { API, getJson, type Row } from '../stack';
 // Regression 34 (user, 2026-12-17; plan docs/superpowers/plans/2026-12-17-acto-remove-now-and-dropdown-outside.md, Task 4):
 // Remove sits beside every Delete when BaseAPI holds the thing. It asks once on the toolbar (question · Remove · Cancel), then
 // deletes only that thing in BaseAPI: no ghost, no undo, the board's other unsaved edits stay unsaved and still push. A thing
-// never pushed has no Remove; a ghost's toolbar is Restore · Dismiss; Layers and Show ▾ close on any press outside them.
+// never pushed has Remove greyed ("Not saved yet") [user, 2026-12-24]; a ghost's toolbar is Restore · Dismiss; Layers and Show ▾ close on any press outside them.
 // A running workflow's Remove (disabled, "Stop the workflow first") stays unit-tested: no Start outside the live run.
 
 const SEED = {
@@ -172,7 +172,7 @@ test('34 · Remove of each kind deletes it in BaseAPI at once, no ghost; Cancel 
   expect(w.cacheIds).toEqual([]);
 });
 
-test('34 · two picks: the bar asks once and removes both; a step never pushed has no Remove; a ghost is Restore · Dismiss', async ({ page }) => {
+test('34 · two picks: the bar asks once and removes both; a step never pushed has a greyed Remove; a ghost is Restore · Dismiss', async ({ page }) => {
   const id = await seed(SEED);
   await openAt(page, { x: 0, y: 0 }, 0.6);
   await expect(wfNode(page, id.W!).locator('.tri-st[data-status="stopped"]'), 'the live hub has answered').toBeVisible();
@@ -196,11 +196,13 @@ test('34 · two picks: the bar asks once and removes both; a step never pushed h
   await expect(ghosts(page)).toHaveCount(0);
   await expect(saveButton(page), 'nothing left unsaved').toHaveAccessibleName('Push');
 
-  // a step dropped from the toolbox: BaseAPI does not hold it, so Delete only
+  // a step dropped from the toolbox: BaseAPI does not hold it, so Remove is there but greyed [user, 2026-12-24]
   const made = await newStep(page, PROC_B, { x: 1000, y: 760 }, 'e2e-rm-new');
   await clickEmptyBoard(page);
   await pickStep(page, made);
-  await expect(labels(toolbar(page, 'step'))).toHaveText(['Copy', 'Delete']);
+  await expect(labels(toolbar(page, 'step'))).toHaveText(['Copy', 'Delete', 'Remove']);
+  await expect(toolbar(page, 'step').getByRole('button', { name: 'Remove' })).toBeDisabled();
+  await expect(toolbar(page, 'step').getByRole('button', { name: 'Remove' })).toHaveAttribute('title', 'Not saved yet');
 
   // a deleted step's ghost: Restore · Dismiss, no Remove
   await clickEmptyBoard(page);

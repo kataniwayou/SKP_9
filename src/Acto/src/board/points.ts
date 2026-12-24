@@ -61,25 +61,6 @@ export function nearestCirclePoint(d: number, local: Point): number {
   return best;
 }
 
-/** How far apart lines sharing a side sit. */
-const SPREAD = 16;
-
-/**
- * Lines sharing one side fan out along it: 16 px apart, centred on the side's middle, in the order of where their other
- * ends lie along the side (top to bottom on a left or right side, left to right on a top or bottom one), so they do not cross.
- */
-export function spread(ends: { key: string; side: number; other: Point }[]): Map<string, number> {
-  const out = new Map<string, number>();
-  const bySide = new Map<number, typeof ends>();
-  for (const e of ends) bySide.set(e.side, [...(bySide.get(e.side) ?? []), e]);
-  for (const [side, group] of bySide) {
-    const alongY = side % 2 === 0;
-    const sorted = [...group].sort((a, b) => (alongY ? a.other.y - b.other.y : a.other.x - b.other.x));
-    sorted.forEach((e, i) => out.set(e.key, (i - (sorted.length - 1) / 2) * SPREAD));
-  }
-  return out;
-}
-
 const SIDE_POSITIONS = [Position.Right, Position.Bottom, Position.Left, Position.Top] as const;
 /** A card side's React Flow Position (0 right, 1 bottom, 2 left, 3 top). */
 export const sidePosition = (side: number): Position => SIDE_POSITIONS[((side % 4) + 4) % 4]!;

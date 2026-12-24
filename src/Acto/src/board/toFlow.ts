@@ -1,5 +1,5 @@
 import { Position, type Edge, type Node } from '@xyflow/react';
-import { CLASSIC, cardPoint, circlePoint, circlePosition, handleId, sidePosition, spread } from './points';
+import { CLASSIC, cardPoint, circlePoint, circlePosition, handleId, sidePosition } from './points';
 import type { LiveStatus } from '../api/liveStatus';
 import type { BoardState, LinePoints, Slot } from '../design/board';
 import { schemaRefs, schemaStates, steplessProcessors } from '../design/schemaStates';
@@ -9,7 +9,6 @@ import { assignmentOf } from '../design/payloads';
 import type { Id } from '../model/graph';
 import { payloadKeyCount } from '../model/assignments';
 import { PROCESSOR_H, PROCESSOR_W, SCHEMA_H, SCHEMA_W } from '../model/geometry';
-import type { Point } from '../model/geometry';
 import { CACHE_H, CACHE_W, CIRCLE_D, CIRCLE_X, STEP_H, STEP_W, WORKFLOW_H, WORKFLOW_W } from './geometry';
 import { nodeId } from './connect';
 import { hueOf } from './hues';
@@ -69,13 +68,19 @@ export function flowIdOf(p: Pick): string {
 /** Declared up front so edges can be placed before the DOM is measured (and under jsdom, which measures nothing). */
 const handle = (type: 'source' | 'target', id: string, position: Position, x: number, y: number): NonNullable<Node['handles']>[number] =>
   ({ type, id, position, x, y, width: 1, height: 1 });
-/** A card's four points [user, 2026-12-24], one in the middle of each side: sources all, Loose mode makes each a target too. */
-const cardHandles = (w: number, h: number) => [0, 1, 2, 3].map((side) => { const at = cardPoint(w, h, side); return handle('source', handleId(side), sidePosition(side), at.x, at.y); });
+/**
+ * Each point is declared as a source and as a target. The DOM handles are sources and the board's Loose mode makes each a
+ * target too, but React Flow places the first edges before the board's Loose mode reaches its store: with no declared
+ * target it logged error 008 ("Couldn't create edge for target handle") once per edge on the first load.
+ */
+const both = (id: string, position: Position, x: number, y: number) => [handle('source', id, position, x, y), handle('target', id, position, x, y)];
+/** A card's four points [user, 2026-12-24], one in the middle of each side. */
+const cardHandles = (w: number, h: number) => [0, 1, 2, 3].flatMap((side) => { const at = cardPoint(w, h, side); return both(handleId(side), sidePosition(side), at.x, at.y); });
 /** The circle's twelve points, each facing the side of the node it is nearest. */
 const WORKFLOW_HANDLES = Array.from({ length: 12 }, (_, i) => {
   const at = circlePoint(CIRCLE_D, i);
-  return handle('source', handleId(i), circlePosition(i), CIRCLE_X + at.x, at.y);
-});
+  return both(handleId(i), circlePosition(i), CIRCLE_X + at.x, at.y);
+}).flat();
 const STEP_HANDLES = cardHandles(STEP_W, STEP_H);
 const CACHE_HANDLES = cardHandles(CACHE_W, CACHE_H);
 /** The three reference sources along a block's bottom, at 30 %, 50 % and 70 % of its width: I, O, C. */
@@ -334,7 +339,7 @@ export function toFlow(b: BoardState, view: BoardView): { nodes: Node[]; edges: 
       edges.push({ id, type: 'cacheLink', source, target, ...lineEnds(pts, CLASSIC.cache), ...ghostBase(g.key), data: { ...endsOf(pts, CLASSIC.cache, true), workflowId: g.workflowId, cacheId: g.cacheId, hue: null, bend: b.workflows[g.workflowId]?.cacheBends?.[g.cacheId] ?? null, ...extra } });
     }
   }
-  spreadEnds(nodes, edges);
+  markUsed(nodes, edges);
   return { nodes, edges };
 }
 
@@ -344,48 +349,24 @@ function lineEnds(p: LinePoints | undefined, classic: Required<LinePoints>) {
 }
 
 /**
- * Where a line's ends sit, for its edge to draw: a card end names its side (`fromSide`, `toSide`) and how far along it the
- * end sits (`fromOffset`, `toOffset`, filled by {@link spreadEnds}); a circle end names its point (`fromCircle`).
+ * Where a line's ends sit, for its edge to draw: a card end names its side (`fromSide`, `toSide`), a circle end its point
+ * (`fromCircle`). Every line on a side meets at the side's one point: no spread [user, 2026-12-24].
  */
-export interface LineEnds { fromSide?: number; fromCircle?: number; toSide: number; fromOffset: number; toOffset: number }
+export interface LineEnds { fromSide?: number; fromCircle?: number; toSide: number }
 function endsOf(p: LinePoints | undefined, classic: Required<LinePoints>, fromCircle: boolean): LineEnds {
   const from = p?.from ?? classic.from;
-  return { ...(fromCircle ? { fromCircle: from } : { fromSide: from }), toSide: p?.to ?? classic.to, fromOffset: 0, toOffset: 0 };
+  return { ...(fromCircle ? { fromCircle: from } : { fromSide: from }), toSide: p?.to ?? classic.to };
 }
 
-/** A line end's spot on the board, before any spread: a card side's middle, or a circle point. */
-function spotOf(n: Node, side: number | undefined, circle: number | undefined): Point {
-  const local = circle !== undefined
-    ? (() => { const c = circlePoint(CIRCLE_D, circle); return { x: CIRCLE_X + c.x, y: c.y }; })()
-    : cardPoint(n.width ?? 0, n.height ?? 0, side ?? 0);
-  return { x: n.position.x + local.x, y: n.position.y + local.y };
-}
-
-/**
- * Lines sharing a card's side fan out along it, 16 px apart, in the order of their other ends ({@link spread}), live and
- * ghost lines together; each node learns which of its points carry a line (`used`: an unused circle point hides).
- */
-function spreadEnds(nodes: Node[], edges: Edge[]) {
-  const byId = new Map(nodes.map((n) => [n.id, n]));
-  const sides = new Map<string, { key: string; side: number; other: Point }[]>();
+/** Each node learns which of its points carry a line (`used`): an unused point, on a card or the circle, shows only on hover. */
+function markUsed(nodes: Node[], edges: Edge[]) {
   const used = new Map<string, Set<number>>();
   const use = (node: string, point: number) => used.set(node, (used.get(node) ?? new Set()).add(point));
   for (const e of edges) {
     if (e.type !== 'wire' && e.type !== 'entry' && e.type !== 'cacheLink') continue;
     const d = e.data as unknown as LineEnds;
-    const s = byId.get(e.source), t = byId.get(e.target);
-    if (!s || !t) continue;
-    const from = spotOf(s, d.fromSide, d.fromCircle), to = spotOf(t, d.toSide, undefined);
     use(e.source, d.fromCircle ?? d.fromSide ?? 0);
     use(e.target, d.toSide);
-    if (d.fromSide !== undefined) sides.set(e.source, [...(sides.get(e.source) ?? []), { key: `${e.id}|from`, side: d.fromSide, other: to }]);
-    sides.set(e.target, [...(sides.get(e.target) ?? []), { key: `${e.id}|to`, side: d.toSide, other: from }]);
-  }
-  const offsets = new Map<string, number>();
-  for (const ends of sides.values()) for (const [k, v] of spread(ends)) offsets.set(k, v);
-  for (const e of edges) {
-    const f = offsets.get(`${e.id}|from`), t = offsets.get(`${e.id}|to`);
-    if (f !== undefined || t !== undefined) e.data = { ...e.data, fromOffset: f ?? 0, toOffset: t ?? 0 };
   }
   for (const n of nodes) {
     const u = used.get(n.id);

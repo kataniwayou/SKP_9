@@ -6,7 +6,7 @@ import { reachOf, type BoardState } from './board';
 import { halvesPath, lineHalves, pointAlong, type WireHalves } from '../board/wirePath';
 import { CIRCLE_D, CIRCLE_X, WORKFLOW_W } from '../board/geometry';
 import { headPath, type LineEnd } from '../board/edges/lineEnds';
-import { CLASSIC, circleDir, circlePoint, sideDir, spread } from '../board/points';
+import { CLASSIC, circleDir, circlePoint, sideDir } from '../board/points';
 import type { Point } from '../model/geometry';
 
 const FONT = "'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
@@ -67,21 +67,11 @@ interface LineSpec {
 }
 interface DrawnLine extends LineSpec { halves: WireHalves; end: LineEnd }
 
-/** Every line's curve from its stored points, ends sharing a card side spread as on the board: the same geometry the board draws. */
+/** Every line's curve from its stored points; ends sharing a card side meet at its one point, as on the board. */
 function drawLines(specs: LineSpec[]): DrawnLine[] {
-  const spot = (e: LineSpec['from'] | LineSpec['to']): Point =>
-    (e as LineSpec['from']).circle !== undefined ? circleEnd(e.box, (e as LineSpec['from']).circle!).at : cardEnd(e.box, e.side ?? 0, 0).at;
-  const ends = new Map<string, { key: string; side: number; other: Point }[]>();
-  const add = (id: string, e: { key: string; side: number; other: Point }) => ends.set(id, [...(ends.get(id) ?? []), e]);
-  specs.forEach((l, i) => {
-    if (l.from.side !== undefined) add(l.from.id, { key: `${i}|from`, side: l.from.side, other: spot(l.to) });
-    add(l.to.id, { key: `${i}|to`, side: l.to.side, other: spot(l.from) });
-  });
-  const off = new Map<string, number>();
-  for (const e of ends.values()) for (const [k, v] of spread(e)) off.set(k, v);
-  return specs.map((l, i) => {
-    const start = l.from.circle !== undefined ? circleEnd(l.from.box, l.from.circle) : cardEnd(l.from.box, l.from.side ?? 0, off.get(`${i}|from`) ?? 0);
-    const end = cardEnd(l.to.box, l.to.side, off.get(`${i}|to`) ?? 0);
+  return specs.map((l) => {
+    const start = l.from.circle !== undefined ? circleEnd(l.from.box, l.from.circle) : cardEnd(l.from.box, l.from.side ?? 0, 0);
+    const end = cardEnd(l.to.box, l.to.side, 0);
     return { ...l, end, halves: lineHalves(start.at, start.dir, end.at, end.dir, l.bend, l.head) };
   });
 }

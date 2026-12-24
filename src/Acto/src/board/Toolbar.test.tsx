@@ -73,11 +73,13 @@ describe('toolbarFor', () => {
 
   describe('Remove [user, 2026-12-17]: in one stage, asked once on the toolbar', () => {
     const step: Pick = { kind: 'step', id: 's' };
-    it('is offered only for what BaseAPI holds', () => {
+    it('is always shown, greyed "Not saved yet" until BaseAPI holds it [user, 2026-12-24]', () => {
       const d = deps({ held: () => false });
-      expect(labels(step, d)).toEqual(['Copy', 'Delete']);
-      expect(labels(tri, d)).toEqual(['▶ Start', 'Copy', 'Delete']);
-      expect(labels({ kind: 'wire', from: 'a', to: 'b' }, d)).toEqual(['Delete']);
+      expect(labels(step, d)).toEqual(['Copy', 'Delete', 'Remove']);
+      expect(labels(tri, d)).toEqual(['▶ Start', 'Copy', 'Delete', 'Remove']);
+      for (const p of [step, tri, { kind: 'wire', from: 'a', to: 'b' } as Pick, { kind: 'entry', workflowId: 'w1', stepId: 's' } as Pick, { kind: 'cacheLink', workflowId: 'w1', cacheId: 'c' } as Pick]) {
+        expect(toolbarFor(p, d)!.find((i) => i.label === 'Remove')).toMatchObject({ disabled: true, title: 'Not saved yet' });
+      }
     });
     it('asks first: the click shows the question with Remove · Cancel', () => {
       const d = deps();
