@@ -173,7 +173,8 @@ test('the published diagram draws as the board', async ({ page }) => {
     const all = (q: string) => [...doc.querySelectorAll(q)];
     return {
       circles: all('circle').length,
-      wires: all('path[data-part="wire"]').map((p) => ({ stroke: p.getAttribute('stroke'), opacity: p.getAttribute('opacity'), marker: p.getAttribute('marker-end') })),
+      wires: all('path[data-part="wire"]').map((p) => ({ stroke: p.getAttribute('stroke'), opacity: p.getAttribute('opacity') })),
+      heads: all('path[data-part="wire-head"]').map((p) => ({ stroke: p.getAttribute('stroke'), fill: p.getAttribute('fill') })),
       entries: all('path[data-part="entry"]').map((p) => p.getAttribute('stroke')),
       idle: all('[data-part="idle"]').map((t) => t.textContent),
       boxes: all('g[data-part="step"]').map((g) => ({
@@ -182,11 +183,13 @@ test('the published diagram draws as the board', async ({ page }) => {
       })),
     };
   }, svg);
-  expect(d.circles).toBe(0);
+  // the one circle is the workflow (connection points, 12-24); a wire carries no condition-letter circle
+  expect(d.circles).toBe(1);
   expect(d.wires.map((w) => w.stroke).sort()).toEqual(['#0F9488', '#DB2777', '#E0482F']);
   const never = d.wires.find((w) => w.stroke === '#DB2777')!;
   expect(never.opacity).toBe('0.45');
-  expect(never.marker).toContain('hollow');
+  // heads are paths fixed per side (connection points, 12-24), not markers: the Never wire's is hollow in its colour
+  expect(d.heads.find((h) => h.stroke === '#DB2777')?.fill).toBe('none');
   expect(d.entries.length).toBe(3);
   expect(new Set(d.entries)).toEqual(new Set(['#1A1D29']));
   expect(d.idle.sort()).toEqual(['frozen', '⏱ not scheduled'].sort());

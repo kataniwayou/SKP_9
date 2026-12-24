@@ -341,3 +341,24 @@ by kind and wrap in the pane, Output lines wrap.
 ### Last run, 2026-12-20
 
 37 (2) pass; 34: 3 of 4 pass. 34 · 1 fails with or without this fix (pre-existing): its cache-line pick lands on the line to e2e-rm-cache-3, not e2e-rm-cache. Teardown clean.
+
+## Connection points, 2026-12-24
+
+A step or cache card has one point per side (p0 right, p1 bottom, p2 left, p3 top); the workflow is a circle with twelve
+points (p0 at 3 o'clock, clockwise). A line runs from the point it was drawn from to the point it was dropped on; BaseAPI
+stores both (`from_point`/`to_point` on step_next_steps, workflow_entry_steps, workflow_caches; migrations
+20261224120000_AddLinePoints, 20261224130000_DropRotation). Rotate is gone, so `39-rotate.spec.ts` is removed.
+
+| # | What | Pinned by |
+|---|---|---|
+| CP1 | Wire A p1 → B p3, entry circle p9 → A p2, cache line circle p6 → cache p0: Postgres holds (1,3), (9,2), (6,0); a reload draws each end on its point, nothing to push | 41 |
+| CP2 | Hover glow and the selected look (.sel, accent stroke, 3.6) on a wire, an entry arrow and a cache line, and on each one's ghost after Delete | 41 |
+| CP3 | A step's point dropped on the circle adds nothing | 41 |
+
+8 · published diagram re-pinned: the Kibana picture now has one circle (the workflow) and its heads are paths fixed per side
+(the Never wire's head is a hollow `wire-head` path), not markers. `e2e/helpers.ts` drawWire/drawEntry/drawCacheLink grab
+p0 / circle p0 / circle p6 (the old `source`/`tip`/`back` handles are gone).
+
+### Last run, 2026-12-24
+
+41 pass headed; 8 (4), 16 (5 + 1 chat skipped), 17 (6 + 1 chat skipped), 38 (2), 40 (2) pass headed. Teardown clean.

@@ -208,12 +208,12 @@ export async function dragFromHandle(page: Page, handle: Locator, to: Locator | 
   await page.mouse.move(target.x, target.y, { steps: 12 });
   await page.mouse.up();
 }
-/** Step wire: from `from`'s right handle onto `to`. */
-export const drawWire = (page: Page, from: Locator, to: Locator) => dragFromHandle(page, from.locator('.react-flow__handle.source'), to);
-/** Entry arrow: from the triangle's tip onto a step. */
-export const drawEntry = (page: Page, wf: Locator, step: Locator) => dragFromHandle(page, wf.locator('.react-flow__handle[data-handleid="tip"]'), step);
-/** Cache link: from the triangle's back onto a cache. */
-export const drawCacheLink = (page: Page, wf: Locator, cache: Locator) => dragFromHandle(page, wf.locator('.react-flow__handle[data-handleid="back"]'), cache);
+/** Step wire: from `from`'s right point onto `to`. */
+export const drawWire = (page: Page, from: Locator, to: Locator) => dragFromHandle(page, from.locator('.react-flow__handle[data-handleid="p0"]'), to);
+/** Entry arrow: from the circle's 3 o'clock point onto a step. */
+export const drawEntry = (page: Page, wf: Locator, step: Locator) => dragFromHandle(page, wf.locator('.react-flow__handle[data-handleid="p0"]'), step);
+/** Cache link: from the circle's 9 o'clock point onto a cache. */
+export const drawCacheLink = (page: Page, wf: Locator, cache: Locator) => dragFromHandle(page, wf.locator('.react-flow__handle[data-handleid="p6"]'), cache);
 
 /** A real mouse drag of `what` by (dx, dy) screen px, grabbed at its (gx, gy) offset (default: its middle). */
 export async function dragBy(page: Page, what: Locator, dx: number, dy: number, grab?: Pt, release = true) {
