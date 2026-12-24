@@ -1,12 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { getBezierPath, Position } from '@xyflow/react';
-import { bendToReach, bendToReachOn, cacheHalves, cachePath, cacheShape, nearestAlong, pointAlong, wireHalves, wirePath } from './wirePath';
+import { bendToReach, bendToReachOn, cacheHalves, cachePath, cacheShape, lineHalves, linePath, nearestAlong, pointAlong, wireHalves, wirePath } from './wirePath';
 
 const out = { x: 100, y: 50 }, inn = { x: 400, y: 220 };
 
-/** The one curve the board drew before bends, evaluated at t. */
+/** The one curve rule for a left-to-right wire (handle max(40, span / 2.4), 9 px head gap), evaluated at t. */
 function oldCurve(t: number) {
-  const tx = inn.x - 9, dx = Math.max(40, Math.abs(tx - out.x) / 2);
+  const tx = inn.x - 9, dx = Math.max(40, Math.hypot(tx - out.x, inn.y - out.y) / 2.4);
   const p = [out, { x: out.x + dx, y: out.y }, { x: tx - dx, y: inn.y }, { x: tx, y: inn.y }];
   const u = 1 - t;
   const w = [u * u * u, 3 * u * u * t, 3 * u * t * t, t * t * t];
@@ -17,7 +16,7 @@ const close = (a: { x: number; y: number }, b: { x: number; y: number }, eps = 1
   expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeLessThan(eps);
 
 describe('wirePath', () => {
-  it('with no bend is exactly the curve the board always drew', () => {
+  it('with no bend is the one curve rule', () => {
     const h = wireHalves(out, inn, null);
     for (const s of [0, 0.1, 0.25, 0.4, 0.5, 0.6, 0.75, 0.9, 1]) close(pointAlong(h, s), oldCurve(s));
   });
@@ -65,18 +64,16 @@ describe('cachePath', () => {
   // a triangle's back, and the top of a cache below-left of it (the usual place), right of it, or above it
   const back = { x: 300, y: 120 };
   const tops = [{ x: 180, y: 260 }, { x: 520, y: 330 }, { x: 290, y: 20 }];
-  const nums = (d: string) => (d.match(/-?\d+(\.\d+)?(e-?\d+)?/g) ?? []).map(Number);
-  const at = (d: string, t: number) => {
-    const [x0, y0, x1, y1, x2, y2, x3, y3] = nums(d);
-    const u = 1 - t, w = [u * u * u, 3 * u * u * t, 3 * u * t * t, t * t * t];
-    return { x: w[0]! * x0! + w[1]! * x1! + w[2]! * x2! + w[3]! * x3!, y: w[0]! * y0! + w[1]! * y1! + w[2]! * y2! + w[3]! * y3! };
-  };
 
-  it("with no bend is exactly the line the board always drew (React Flow's bezier: the back leaving left, the top entering down)", () => {
+  it('with no bend is the one curve rule, headless: handles max(40, span / 2.4) long, out left, in from above', () => {
     for (const top of tops) {
-      const [rf] = getBezierPath({ sourceX: back.x, sourceY: back.y, sourcePosition: Position.Left, targetX: top.x, targetY: top.y, targetPosition: Position.Top });
+      const k = Math.max(40, Math.hypot(top.x - back.x, top.y - back.y) / 2.4);
+      const p = [back, { x: back.x - k, y: back.y }, { x: top.x, y: top.y - k }, top];
       const h = cacheHalves(back, top, null);
-      for (const s of [0, 0.2, 0.5, 0.8, 1]) close(pointAlong(h, s), at(rf, s), 1e-6);
+      for (const s of [0, 0.2, 0.5, 0.8, 1]) {
+        const t = s, u = 1 - t, w = [u * u * u, 3 * u * u * t, 3 * u * t * t, t * t * t];
+        close(pointAlong(h, s), { x: w.reduce((a, c, i) => a + c * p[i]!.x, 0), y: w.reduce((a, c, i) => a + c * p[i]!.y, 0) }, 1e-6);
+      }
     }
   });
 
@@ -114,5 +111,37 @@ describe('cachePath', () => {
 
   it('bendToReach is bendToReachOn for a step wire', () => {
     close(bendToReach(out, inn, 0.3, { x: 180, y: 320 }, null), bendToReachOn((b) => wireHalves(out, inn, b), 0.3, { x: 180, y: 320 }, null), 1e-9);
+  });
+});
+
+describe('lineHalves', () => {
+  const o = { x: 1, y: 0 }, i = { x: -1, y: 0 };
+  it('with a head ends 9 px out from the end along inn; without, on the end', () => {
+    const end = { x: 249, y: 0 };
+    close(pointAlong(lineHalves({ x: 0, y: 0 }, o, end, i, null, true), 1), { x: 240, y: 0 });
+    close(pointAlong(lineHalves({ x: 0, y: 0 }, o, end, i, null, false), 1), end);
+  });
+  it('handle length for a 240 px span is max(40, 240 / 2.4) = 100; zero bend leaves start along out', () => {
+    const [[p0, a], [, , d, p3]] = lineHalves({ x: 0, y: 0 }, o, { x: 249, y: 0 }, i, null, true);
+    expect(a).toEqual({ x: 50, y: 0 }); // the natural first handle (100) halved by the split
+    expect(p0).toEqual({ x: 0, y: 0 });
+    expect(d).toEqual({ x: 190, y: 0 });
+    expect(p3).toEqual({ x: 240, y: 0 });
+  });
+  it('a short span keeps the 40 px floor', () => {
+    const [[, a]] = lineHalves({ x: 0, y: 0 }, o, { x: 50, y: 0 }, i, null, true);
+    expect(a.x).toBe(20);
+  });
+  it('joins any sides: leaves up, enters from the right', () => {
+    const [[p0, a], [, , d, p3]] = lineHalves({ x: 0, y: 0 }, { x: 0, y: -1 }, { x: 200, y: -200 }, { x: 1, y: 0 }, null, false);
+    expect(a.x).toBe(p0.x);
+    expect(a.y).toBeLessThan(p0.y);
+    expect(d.y).toBe(p3.y);
+    expect(d.x).toBeGreaterThan(p3.x);
+  });
+  it('linePath names the middle', () => {
+    const { d, mid } = linePath({ x: 0, y: 0 }, o, { x: 200, y: 100 }, i, { x: 5, y: 5 }, true);
+    expect(d.startsWith('M 0 0 C')).toBe(true);
+    expect(Number.isFinite(mid.x)).toBe(true);
   });
 });

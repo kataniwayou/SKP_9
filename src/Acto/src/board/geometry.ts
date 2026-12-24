@@ -14,3 +14,5 @@ export const TRI_SHAPE_W = 92;
 export const TRI_SHAPE_H = 60;
 export const CACHE_W = 160;
 export const CACHE_H = 56;
+/** The workflow circle: its diameter, and so its footprint (12 connection points lie on its edge). */
+export const CIRCLE_D = 72;

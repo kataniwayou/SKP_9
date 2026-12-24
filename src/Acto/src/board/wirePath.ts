@@ -39,40 +39,39 @@ function bent({ c: [p0, p1, p2, p3], leave, enter }: Natural, bend: Point | null
 export interface Sides { from: Point; to: Point }
 const WIRE_SIDES: Sides = { from: { x: 1, y: 0 }, to: { x: -1, y: 0 } };
 const CACHE_SIDES: Sides = { from: { x: -1, y: 0 }, to: { x: 0, y: -1 } };
-const dot = (a: Point, b: Point) => a.x * b.x + a.y * b.y;
+/** The gap an arrowhead takes at a line's end. */
+const HEAD = 9;
 
 /**
- * A step wire's natural curve: out square to its side, in square to the target's side, ending 9 px short for the head.
- * Unturned that is level out to the right and level in from the left, exactly as before [cards turn, user 2026-12-23].
+ * The one natural curve of every line, whatever sides it joins: out square to the start's side, in square to the end's side
+ * (`out` and `inn` are the two sides' outward unit vectors), ending 9 px short when it carries a head. Both handles are
+ * `max(40, span / 2.4)` long, the span being the straight run from the start to that end.
  */
-function wireNatural(out: Point, inn: Point, s: Sides = WIRE_SIDES): Natural {
-  const end = { x: inn.x + s.to.x * 9, y: inn.y + s.to.y * 9 };
-  const k = Math.max(40, Math.abs(dot({ x: end.x - out.x, y: end.y - out.y }, s.from)) / 2);
+function lineNatural(start: Point, out: Point, end: Point, inn: Point, head: boolean): Natural {
+  const e = head ? { x: end.x + inn.x * HEAD, y: end.y + inn.y * HEAD } : end;
+  const k = Math.max(40, Math.hypot(e.x - start.x, e.y - start.y) / 2.4);
   return {
-    c: [out, { x: out.x + s.from.x * k, y: out.y + s.from.y * k }, { x: end.x + s.to.x * k, y: end.y + s.to.y * k }, end],
-    leave: s.from, enter: { x: -s.to.x, y: -s.to.y },
+    c: [start, { x: start.x + out.x * k, y: start.y + out.y * k }, { x: e.x + inn.x * k, y: e.y + inn.y * k }, e],
+    leave: out, enter: { x: -inn.x, y: -inn.y },
   };
 }
 
-/** React Flow's bezier control offset (curvature 0.25): what the cache line always drew. */
-const offset = (distance: number) => (distance >= 0 ? 0.5 * distance : 0.25 * 25 * Math.sqrt(-distance));
-
-/** A cache line's natural curve: React Flow's bezier from the triangle's back (unturned: leaving left) into the cache's entry (unturned: its top, entering down). */
-function cacheNatural(back: Point, top: Point, s: Sides = CACHE_SIDES): Natural {
-  const a = offset(dot({ x: top.x - back.x, y: top.y - back.y }, s.from));
-  const b = offset(dot({ x: back.x - top.x, y: back.y - top.y }, s.to));
-  return {
-    c: [back, { x: back.x + s.from.x * a, y: back.y + s.from.y * a }, { x: top.x + s.to.x * b, y: top.y + s.to.y * b }, top],
-    leave: s.from, enter: { x: -s.to.x, y: -s.to.y },
-  };
+/** A line's two halves for a bend: the natural curve above, its middle moved by the bend. */
+export function lineHalves(start: Point, out: Point, end: Point, inn: Point, bend: Point | null, head: boolean): WireHalves {
+  return bent(lineNatural(start, out, end, inn, head), bend);
 }
 
-export function wireHalves(out: Point, inn: Point, bend: Point | null = null, sides?: Sides): WireHalves {
-  return bent(wireNatural(out, inn, sides), bend);
+/** A line's SVG path, and its middle. */
+export function linePath(start: Point, out: Point, end: Point, inn: Point, bend: Point | null, head: boolean): { d: string; mid: Point } {
+  return halvesPath(lineHalves(start, out, end, inn, bend, head));
 }
 
-export function cacheHalves(back: Point, top: Point, bend: Point | null = null, sides?: Sides): WireHalves {
-  return bent(cacheNatural(back, top, sides), bend);
+export function wireHalves(out: Point, inn: Point, bend: Point | null = null, sides: Sides = WIRE_SIDES): WireHalves {
+  return lineHalves(out, sides.from, inn, sides.to, bend, true);
+}
+
+export function cacheHalves(back: Point, top: Point, bend: Point | null = null, sides: Sides = CACHE_SIDES): WireHalves {
+  return lineHalves(back, sides.from, top, sides.to, bend, false);
 }
 
 /** A curve's halves for a bend: one of the two shapes above, its ends fixed. */
