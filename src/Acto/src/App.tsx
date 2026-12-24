@@ -28,10 +28,10 @@ import { ChatHost } from './chat/ChatHost';
 import { sendToChat } from './chat/useChat';
 import { createChatStore, type ChatStore } from './chat/chatStore';
 import type { ToolContext } from './chat/toolTypes';
-import type { BoardState, ItemRef } from './design/board';
+import type { BoardState, ItemRef, LinePoints } from './design/board';
 import { NO_AUDIT } from './design/board';
 import { createBoardStore, useBoardState, type BoardStore } from './design/boardStore';
-import { addEntry, addWire, bendCacheLine, bendEntry, bendWire, linkCache, moveItems, rotateItems } from './design/edits';
+import { addEntry, addWire, bendCacheLine, bendEntry, bendWire, linkCache, moveItems } from './design/edits';
 import { newId } from './design/ids';
 import { nudgeKey, pasteKey, undoRedoKey } from './design/keys';
 import { unsavedMarks } from './design/changes';
@@ -449,7 +449,6 @@ export function App(props: AppProps) {
     start: (wf) => run(wf, 'start'),
     stop: (wf) => run(wf, 'stop'),
     copy: (ref) => copyItems([ref]),
-    rotate: (ref) => store.edit((b) => rotateItems(b, [ref])),
     remove: (x) => removePicks([x]),
     restore, removeGhosts,
     schemaState: (id) => schemaStates(store.state())[id] ?? 'orphan',
@@ -469,7 +468,6 @@ export function App(props: AppProps) {
       confirm={confirmKey === 'bar' ? { text: removeQuestion(sel.picks, store.base()), yes: () => { void removePicksNow(selRef.current.picks); }, no: () => setConfirmKey(null) } : null}
       actions={{
       copy: () => copyItems(selRef.current.picks.flatMap((p) => (p.kind === 'step' || p.kind === 'cache' || p.kind === 'workflow' ? [{ kind: p.kind, id: p.id }] : []))),
-      rotate: () => store.edit((b) => rotateItems(b, selRef.current.picks.flatMap((p) => (p.kind === 'step' || p.kind === 'cache' || p.kind === 'workflow' ? [{ kind: p.kind, id: p.id }] : [])))),
       del: () => removePicks(selRef.current.picks),
       removeNow: () => setConfirmKey('bar'),
       restore: () => restore(ghostKeys()),
@@ -484,10 +482,10 @@ export function App(props: AppProps) {
   const onCacheBend = useCallback((wf: Id, cache: Id, bend: Point | null) => store.edit((b) => bendCacheLine(b, wf, cache, bend)), [store]);
   const onEntryBend = useCallback((wf: Id, step: Id, bend: Point | null) => store.edit((b) => bendEntry(b, wf, step, bend)), [store]);
   const onMoveGhosts = useCallback((moved: { key: string; at: Point }[]) => ghostStore.moveGhosts(moved), [ghostStore]);
-  const onConnect = useCallback((kind: ConnectionKind, a: Id, b: Id) => {
-    if (kind === 'wire') store.editOrRefuse((s) => addWire(s, a, b));
-    else if (kind === 'entry') store.editOrRefuse((s) => addEntry(s, a, b));
-    else store.editOrRefuse((s) => linkCache(s, a, b));
+  const onConnect = useCallback((kind: ConnectionKind, a: Id, b: Id, points: LinePoints) => {
+    if (kind === 'wire') store.editOrRefuse((s) => addWire(s, a, b, points));
+    else if (kind === 'entry') store.editOrRefuse((s) => addEntry(s, a, b, points));
+    else store.editOrRefuse((s) => linkCache(s, a, b, points));
   }, [store]);
   const onDropData = useCallback((raw: string, at: Point) => {
     const d = parseToolboxDrag(raw);

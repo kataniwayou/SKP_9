@@ -3,12 +3,12 @@ import type { GhostItem } from '../design/ghosts';
 import type { Point, Rect } from '../model/geometry';
 import { PROCESSOR_H, PROCESSOR_W, SCHEMA_H, SCHEMA_W } from '../model/geometry';
 import { steplessProcessors } from '../design/schemaStates';
-import { CACHE_H, CACHE_W, STEP_H, STEP_W, TRIANGLE_H, TRIANGLE_W } from './geometry';
+import { CACHE_H, CACHE_W, STEP_H, STEP_W, WORKFLOW_H, WORKFLOW_W } from './geometry';
 import { overlaps } from './overlap';
 
 type Kind = ItemRef['kind'];
 const SIZE: Record<Kind, { w: number; h: number }> = {
-  workflow: { w: TRIANGLE_W, h: TRIANGLE_H }, step: { w: STEP_W, h: STEP_H }, cache: { w: CACHE_W, h: CACHE_H },
+  workflow: { w: WORKFLOW_W, h: WORKFLOW_H }, step: { w: STEP_W, h: STEP_H }, cache: { w: CACHE_W, h: CACHE_H },
   schema: { w: SCHEMA_W, h: SCHEMA_H }, processor: { w: PROCESSOR_W, h: PROCESSOR_H },
 };
 

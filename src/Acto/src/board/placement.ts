@@ -6,22 +6,23 @@ import type { GhostItem } from '../design/ghosts';
 import { moveItems } from '../design/edits';
 import { schemaRefs, steplessProcessors } from '../design/schemaStates';
 import { PROCESSOR_H, PROCESSOR_W, SCHEMA_H, SCHEMA_W } from '../model/geometry';
-import { STEP_H, STEP_W } from './geometry';
+import { STEP_H, STEP_W, WORKFLOW_H, WORKFLOW_W } from './geometry';
 import { occupied, rectAt } from './occupied';
 import { overlaps, pushAside } from './overlap';
 
-/** Card sizes for no-overlap placement (a triangle and a cache chip are smaller than a step). */
-const TRIANGLE = { w: 120, h: 104 };
+/** Card sizes for no-overlap placement (a workflow circle and a cache chip are smaller than a step). */
+const WORKFLOW = { w: WORKFLOW_W, h: WORKFLOW_H };
 const CACHE = { w: 160, h: 56 };
 const STEP = { w: STEP_W, h: STEP_H };
-const CACHE_BELOW = 120;
+/** A linked cache's top, below its workflow's top: the circle, its name and pill, and a 16 px gap. */
+const CACHE_BELOW = WORKFLOW_H + 16;
 const STEP_RIGHT = 280;
 const TRIANGLE_LEFT = 160;
 const COLUMN_GAP = 320;
 const COLUMN_STEP = 40;
 
 type Kind = 'workflows' | 'steps' | 'caches';
-const SIZE: Record<Kind, { w: number; h: number }> = { workflows: TRIANGLE, steps: STEP, caches: CACHE };
+const SIZE: Record<Kind, { w: number; h: number }> = { workflows: WORKFLOW, steps: STEP, caches: CACHE };
 
 /**
  * Gives every row without a location (`at === null`) one: next to what connects to it, else in a column to the right of
@@ -121,7 +122,7 @@ export function placeSchemas(b: BoardState): BoardState {
   if (procs.length === 0 && schemas.length === 0) return b;
 
   const placed = new Map<string, Rect>();
-  for (const w of Object.values(b.workflows)) if (w.at) placed.set(`workflow:${w.id}`, { ...w.at, ...TRIANGLE });
+  for (const w of Object.values(b.workflows)) if (w.at) placed.set(`workflow:${w.id}`, { ...w.at, ...WORKFLOW });
   for (const s of Object.values(b.steps)) if (s.at) placed.set(`step:${s.id}`, { ...s.at, ...STEP });
   for (const c of Object.values(b.caches)) if (c.at) placed.set(`cache:${c.id}`, { ...c.at, ...CACHE });
   for (const s of Object.values(b.schemas)) if (s.at) placed.set(`schema:${s.id}`, { ...s.at, ...CARD.schema });

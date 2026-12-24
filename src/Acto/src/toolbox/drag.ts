@@ -1,4 +1,4 @@
-import { CACHE_H, CACHE_W, STEP_H, STEP_W, TRIANGLE_H, TRIANGLE_W } from '../board/geometry';
+import { CACHE_H, CACHE_W, STEP_H, STEP_W, WORKFLOW_H, WORKFLOW_W } from '../board/geometry';
 import type { Pick } from '../board/selection';
 import type { BoardState } from '../design/board';
 import { addCache, addStep, addWorkflow } from '../design/edits';
@@ -33,7 +33,7 @@ const centred = (p: Point, w: number, h: number): Point => ({ x: Math.round(p.x 
 export function dropOnBoard(b: BoardState, d: ToolboxDrag, at: Point, newId: () => Id): { state: BoardState; pick: Pick } | { refused: string } {
   const id = newId();
   switch (d.kind) {
-    case 'workflow': return { state: addWorkflow(b, centred(at, TRIANGLE_W, TRIANGLE_H), id), pick: { kind: 'workflow', id } };
+    case 'workflow': return { state: addWorkflow(b, centred(at, WORKFLOW_W, WORKFLOW_H), id), pick: { kind: 'workflow', id } };
     case 'cache': return { state: addCache(b, centred(at, CACHE_W, CACHE_H), id), pick: { kind: 'cache', id } };
     case 'step': {
       const p = b.processors[d.processorId];

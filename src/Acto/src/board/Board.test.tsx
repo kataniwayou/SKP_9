@@ -22,21 +22,21 @@ const show = (over: Partial<BoardProps> = {}) => render(<Board state={board()} v
 const node = (id: string, x: number, y: number): Node => ({ id, position: { x, y }, data: {} });
 
 describe('Board', () => {
-  it('draws a triangle with its name, state and its two handles, and a cache block', async () => {
+  it('draws a workflow circle with its name, state and its twelve points, and a cache block with four', async () => {
     show();
     const tri = (await screen.findByText('daily', { selector: '.tri-nm' })).closest('.react-flow__node') as HTMLElement;
     expect(tri).toHaveClass('react-flow__node-workflow');
     expect(tri.querySelector('.tri-st')).toHaveTextContent('■ stopped');
-    expect([...tri.querySelectorAll('.react-flow__handle')].map((h) => h.getAttribute('data-handleid'))).toEqual(['tip', 'back']);
+    expect([...tri.querySelectorAll('.react-flow__handle')].map((h) => h.getAttribute('data-handleid'))).toEqual(Array.from({ length: 12 }, (_, i) => `p${i}`));
     const cache = screen.getByText('c1').closest('.react-flow__node') as HTMLElement;
     expect(cache).toHaveClass('react-flow__node-cache');
-    expect(cache.querySelectorAll('.react-flow__handle')).toHaveLength(1);
+    expect(cache.querySelectorAll('.react-flow__handle')).toHaveLength(4);
   });
-  it('draws every step at every zoom, far out too, each with both handles', async () => {
+  it('draws every step at every zoom, far out too, each with its four points', async () => {
     show({ initialZoom: 0.1 });
     expect(await screen.findByText('fetch-orders')).toBeInTheDocument();
     const step = document.querySelector('.react-flow__node-step') as HTMLElement;
-    expect([...step.querySelectorAll('.react-flow__handle')].map((h) => h.getAttribute('data-handleid'))).toEqual(['in', 'out']);
+    expect([...step.querySelectorAll('.react-flow__handle')].map((h) => h.getAttribute('data-handleid'))).toEqual(['p0', 'p1', 'p2', 'p3']);
     expect((step.firstElementChild as HTMLElement).style.visibility).not.toBe('hidden');
   });
   it('shows no FIRST, PARKED or shared tags', async () => {
@@ -388,18 +388,37 @@ describe('Board', () => {
       show({ onConnect });
       await screen.findByText('fetch-orders');
       const make = seen.props!.onConnect!;
-      act(() => make({ source: 'st:expand', sourceHandle: 'out', target: 'st:lonely', targetHandle: 'in' }));
-      act(() => make({ source: 'wf:daily', sourceHandle: 'tip', target: 'st:lonely', targetHandle: 'in' }));
-      act(() => make({ source: 'wf:hourly', sourceHandle: 'back', target: 'ca:c1', targetHandle: 'in' }));
-      act(() => make({ source: 'wf:hourly', sourceHandle: 'tip', target: 'ca:c1', targetHandle: 'in' }));
-      expect(onConnect.mock.calls).toEqual([['wire', 'expand', 'lonely'], ['entry', 'daily', 'lonely'], ['cacheLink', 'hourly', 'c1']]);
+      act(() => make({ source: 'st:expand', sourceHandle: 'p1', target: 'st:lonely', targetHandle: 'p3' }));
+      act(() => make({ source: 'wf:daily', sourceHandle: 'p0', target: 'st:lonely', targetHandle: 'p2' }));
+      act(() => make({ source: 'wf:hourly', sourceHandle: 'p6', target: 'ca:c1', targetHandle: 'p3' }));
+      act(() => make({ source: 'ca:c1', sourceHandle: 'p0', target: 'wf:hourly', targetHandle: 'p9' }));
+      act(() => make({ source: 'st:fetch', sourceHandle: 'p0', target: 'wf:daily', targetHandle: 'p6' }));
+      expect(onConnect.mock.calls).toEqual([
+        ['wire', 'expand', 'lonely', { from: 1, to: 3 }], ['entry', 'daily', 'lonely', { from: 0, to: 2 }],
+        ['cacheLink', 'hourly', 'c1', { from: 6, to: 3 }], ['cacheLink', 'hourly', 'c1', { from: 9, to: 0 }],
+      ]);
+    });
+    it('draws in Loose mode, and a line let go on a card body takes the card point nearest the pointer', async () => {
+      const onConnect = vi.fn();
+      show({ onConnect });
+      await screen.findByText('fetch-orders');
+      expect(seen.props!.connectionMode).toBe('loose');
+      const at = board().steps.lonely!.at!;
+      const el = document.querySelector('.react-flow__node[data-id="st:lonely"]')!;
+      const was = document.elementsFromPoint;
+      document.elementsFromPoint = () => [el];
+      try {
+        const end = seen.props!.onConnectEnd as unknown as (e: MouseEvent, cs: unknown) => void;
+        act(() => end(new MouseEvent('mouseup', { clientX: at.x + 6, clientY: at.y + 40 }), { toHandle: null, fromNode: { id: 'st:expand' }, fromHandle: { id: 'p0' } }));
+      } finally { document.elementsFromPoint = was; }
+      expect(onConnect.mock.calls).toEqual([['wire', 'expand', 'lonely', { from: 0, to: 2 }]]);
     });
     it('offers React Flow only the connections that mean something', async () => {
       show({ onConnect: () => {} });
       await screen.findByText('fetch-orders');
       const valid = seen.props!.isValidConnection as unknown as (c: unknown) => boolean;
-      expect(valid({ source: 'wf:daily', sourceHandle: 'tip', target: 'st:fetch', targetHandle: 'in' })).toBe(true);
-      expect(valid({ source: 'st:fetch', sourceHandle: 'out', target: 'wf:daily', targetHandle: 'tip' })).toBe(false);
+      expect(valid({ source: 'wf:daily', sourceHandle: 'p3', target: 'st:fetch', targetHandle: 'p1' })).toBe(true);
+      expect(valid({ source: 'st:fetch', sourceHandle: 'p0', target: 'wf:daily', targetHandle: 'p6' })).toBe(false);
     });
 
     describe('a press on a triangle, through React Flow', () => {

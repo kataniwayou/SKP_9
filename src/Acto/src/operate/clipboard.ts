@@ -1,6 +1,6 @@
 import type { Id } from '../model/graph';
 import type { Point, Rect } from '../model/geometry';
-import { CACHE_H, CACHE_W, STEP_H, STEP_W, TRIANGLE_H, TRIANGLE_W } from '../board/geometry';
+import { CACHE_H, CACHE_W, STEP_H, STEP_W, WORKFLOW_H, WORKFLOW_W } from '../board/geometry';
 import type { BoardState, CacheRow, ItemRef, LinePoints, StepRow, WorkflowRow } from '../design/board';
 import { NO_AUDIT } from '../design/board';
 import { freeOffset, PASTE_CELL, PASTE_MARGIN } from './freeOffset';
@@ -119,7 +119,7 @@ function boxes(b: BoardState): Rect[] {
   return [
     ...Object.values(b.steps).map((s) => ({ ...at(s.at), w: STEP_W, h: STEP_H })),
     ...Object.values(b.caches).map((c) => ({ ...at(c.at), w: CACHE_W, h: CACHE_H })),
-    ...Object.values(b.workflows).map((w) => ({ ...at(w.at), w: TRIANGLE_W, h: TRIANGLE_H })),
+    ...Object.values(b.workflows).map((w) => ({ ...at(w.at), w: WORKFLOW_W, h: WORKFLOW_H })),
   ];
 }
 
@@ -148,7 +148,7 @@ export function pasteClip(b: BoardState, clip: Clip, newId: () => Id): { state: 
   const group: Rect[] = [
     ...clip.steps.map((c) => ({ ...c.at, w: STEP_W, h: STEP_H })),
     ...clip.caches.map((c) => ({ ...c.at, w: CACHE_W, h: CACHE_H })),
-    ...clip.workflows.map((c) => ({ ...c.at, w: TRIANGLE_W, h: TRIANGLE_H })),
+    ...clip.workflows.map((c) => ({ ...c.at, w: WORKFLOW_W, h: WORKFLOW_H })),
   ];
   const d = freeOffset(group, boxes(b), { x: cell, y: cell }, PASTE_MARGIN);
   const moved = (p: Point) => ({ x: p.x + d.x, y: p.y + d.y });

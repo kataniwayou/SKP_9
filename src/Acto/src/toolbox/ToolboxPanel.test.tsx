@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { TRIANGLE_H, TRIANGLE_W } from '../board/geometry';
+import { WORKFLOW_H, WORKFLOW_W } from '../board/geometry';
 import { board } from '../design/boardFixtures';
 import type { Processor } from '../model/graph';
 import { LiveStoreProvider } from '../live/LiveContext';
@@ -106,7 +106,7 @@ describe('dropOnBoard', () => {
     expect(r.pick).toEqual({ kind: 'workflow', id: 'n1' });
     expect(r.state.workflows.n1).toMatchObject({
       name: 'untitled', version: '1.0.0', entryStepIds: [], cacheIds: [], updatedAt: null,
-      at: { x: 500 - TRIANGLE_W / 2, y: 300 - TRIANGLE_H / 2 },
+      at: { x: 500 - WORKFLOW_W / 2, y: 300 - WORKFLOW_H / 2 },
     });
   });
   it('a Cache drop makes cache; a step drop a step of that processor', () => {

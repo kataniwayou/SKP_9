@@ -36,8 +36,9 @@
 .state.checking { background: var(--dirty-bg); color: var(--dirty-ink); }
 @keyframes pulse { 50% { opacity: .3; } }
 
-/* triangle: a shape tip right (stopped = S1 slate with a ■, running = green ▶ in a spinning dashed ring), name and state under it */
-.tri { position: relative; width: 100%; height: 100%; cursor: grab; color: var(--on-paper); font-family: var(--sans); }
+/* workflow: a circle (stopped = S1 slate with a ■, running = green ▶ in a spinning dashed ring), name and state under it [user, 2026-12-24];
+   the class names are the triangle's, kept so tools and tests find it as before */
+.tri { position: relative; width: 100%; height: 100%; cursor: grab; text-align: center; color: var(--on-paper); font-family: var(--sans); }
 .react-flow__node-workflow.dragging .tri { cursor: grabbing; }
 .tri-shape { display: block; overflow: visible; }
 .tri-body { fill: var(--b-node); stroke: var(--b-ink); stroke-width: 2.2; stroke-linejoin: round; }
@@ -55,9 +56,17 @@
 .tri-st.wait { color: var(--stop-pill-ink); background: var(--stop-pill-bg); }
 .tri .react-flow__handle { width: 10px; height: 10px; min-width: 0; min-height: 0; border-radius: 50%; background: var(--handle-dark); border: 2px solid var(--b-node); }
 .tri:hover .react-flow__handle { border-color: var(--accent); }
-/* the triangle's dots grow on hover like a step's [user, 2026-11-19]; `scale`, not `transform`: the dots' inline style sets transform */
+/* the circle's dots grow on hover like a step's [user, 2026-11-19]; `scale`, not `transform`: the dots' inline style sets transform */
 .tri:hover .react-flow__handle { scale: 1.3; }
 .tri .react-flow__handle { cursor: crosshair; pointer-events: all; }
+/* connection points [user, 2026-12-24, the approved mock]: a card's are faint, full on hover or while a line uses one; a circle
+   point no line uses hides until the circle is hovered or a line is being drawn */
+.board .react-flow__handle.port { opacity: .55; transition: opacity .12s, scale .12s, border-color .12s; }
+.board .react-flow__handle.port.used, .node:hover .react-flow__handle.port, .cache-chip:hover .react-flow__handle.port { opacity: 1; }
+.board .tri .react-flow__handle.port { opacity: 0; }
+.board .tri .react-flow__handle.port.used { opacity: 1; }
+.board .tri:hover .react-flow__handle.port, .board .tri.drawing .react-flow__handle.port { opacity: .8; }
+.board .tri .react-flow__handle.port.used:hover, .board .tri .react-flow__handle.port:hover { opacity: 1; }
 
 /* step: React Flow UI's BaseNode: header row over a border, the step's name as the body */
 .node { position: relative; width: 100%; height: 100%; display: flex; flex-direction: column; background: var(--b-node); border: 1px solid var(--card-line); border-radius: 8px; cursor: grab;
@@ -87,13 +96,11 @@
   width: max(100%, calc(24px / var(--zoom, 1))); height: max(calc(100% + 4px / var(--zoom, 1)), calc(16px / var(--zoom, 1))); }
 .key-chip.link:hover, .key-chip.link:focus-visible { text-decoration: underline; color: var(--accent); outline: none; }
 
-/* handles: 10 px circles on both sides that grow on hover */
+/* handles: 10 px circles, one per side, that grow on hover */
 .node .react-flow__handle { width: 10px; height: 10px; min-width: 0; min-height: 0; border-radius: 50%; background: var(--handle-dark); border: 2px solid var(--b-node);
-  transition: transform .12s, border-color .12s; }
-/* grow in place: each side keeps React Flow's own centring translate (left -50%, right +50%), so the handle stays under the pointer */
-.node:hover .react-flow__handle { border-color: var(--accent); }
-.node:hover .react-flow__handle-left { transform: translate(-50%, -50%) scale(1.3); }
-.node:hover .react-flow__handle-right { transform: translate(50%, -50%) scale(1.3); }
+  transition: scale .12s, border-color .12s; }
+/* `scale`, not `transform`: each side keeps React Flow's own centring translate */
+.node:hover .react-flow__handle, .cache-chip:hover .react-flow__handle { border-color: var(--accent); scale: 1.3; }
 .node .react-flow__handle.source { cursor: crosshair; }
 .node .react-flow__handle.connectionindicator { pointer-events: all; }
 
@@ -205,7 +212,7 @@ body.wire-grabbing, body.wire-grabbing * { cursor: grabbing !important; }
 .pick-no { position: absolute; z-index: 6; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: var(--accent); color: var(--on-accent);
   font: 600 11px/20px var(--mono); text-align: center; box-shadow: 0 0 0 2px var(--b-node); pointer-events: none; transform-origin: center; }
 .node .pick-no { right: -9px; top: -9px; }
-.tri > .pick-no { left: -10px; top: -10px; }
+.tri > .pick-no { left: 14px; top: -10px; }
 .cache-chip .pick-no { right: -9px; top: -9px; }
 .pick-no.inline { position: static; display: inline-block; }
 
@@ -216,10 +223,10 @@ body.wire-grabbing, body.wire-grabbing * { cursor: grabbing !important; }
 .cache-chip .cache-nm { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cache-chip .cache-ico { font-family: var(--mono); color: var(--cache-line); }
 
-/* the cache block's own handle, on top */
-.cache-chip .react-flow__handle { width: 10px; height: 10px; min-width: 0; min-height: 0; border-radius: 50%; background: var(--handle-dark); border: 2px solid var(--b-node); }
+/* the cache block's points, one per side */
+.cache-chip .react-flow__handle { width: 10px; height: 10px; min-width: 0; min-height: 0; border-radius: 50%; background: var(--handle-dark); border: 2px solid var(--b-node); cursor: crosshair; }
 
-/* entry arrows (solid, from the tip), cache lines (dashed, from the back) */
+/* entry arrows (solid), cache lines (dashed), from any point of the circle */
 .entry-edge .edge-hit, .cache-edge .edge-hit { fill: none; stroke: transparent; cursor: pointer; pointer-events: stroke; }
 .entry-line { stroke: var(--on-paper); stroke-width: 1.6; pointer-events: none; }
 .entry-line.running { stroke-dasharray: 7 4; animation: wire-flow .6s linear infinite; }
@@ -240,24 +247,24 @@ body.wire-grabbing, body.wire-grabbing * { cursor: grabbing !important; }
 .ghost .node.sel, .ghost.node.sel, .ghost .cache-chip.sel, .ghost.cache-chip.sel { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft), var(--sh-node-hover); }
 .tri.ghost.sel .tri-body, .tri.ghost.stopped.sel .tri-body { stroke: var(--accent); stroke-width: 3; }
 .link-wire.ghost.sel .wire { stroke: var(--accent); stroke-width: 3.6; }
-.link-wire.ghost.sel marker path { fill: var(--accent); }
+.link-wire.ghost.sel .wire-head { fill: var(--accent); }
 .entry-edge.ghost.on .entry-line, .cache-edge.ghost.on .cache-line { stroke: var(--accent); stroke-width: 3; }
 .entry-edge.ghost.on .entry-head { fill: var(--accent); }
 .ghost-tag { position: absolute; right: 6px; bottom: 4px; font: 9px var(--mono); color: var(--ghost-tag-ink); background: var(--ghost-tag-bg); border-radius: 999px; padding: 0 7px; white-space: nowrap; pointer-events: none; }
 .tri .ghost-tag { position: static; display: inline-block; margin-top: 2px; }
 .ghost .tri-st { display: none; }
 .link-wire.ghost .wire { stroke: var(--ghost-wire); stroke-dasharray: 2 4; stroke-linecap: round; animation: none; }
-.link-wire.ghost marker path { fill: var(--ghost-wire); }
+.link-wire.ghost .wire-head { fill: var(--ghost-wire); }
 .entry-edge.ghost .entry-line, .cache-edge.ghost .cache-line { stroke: var(--ghost-wire); stroke-dasharray: 2 4; stroke-linecap: round; animation: none; }
 .entry-edge.ghost .entry-head { fill: var(--ghost-wire); }
 
 /* The unsaved mark: a dot in the unsaved colours, top-left inside the item */
 .unsaved-mark { position: absolute; left: 6px; top: 6px; width: 8px; height: 8px; border-radius: 50%; background: var(--dirty-ink); box-shadow: 0 0 0 3px var(--dirty-bg); z-index: 2; pointer-events: none; }
-.tri > .unsaved-mark { left: 2px; top: -4px; }
+.tri > .unsaved-mark { left: 26px; top: -4px; }
 .cache-chip > .unsaved-mark { left: auto; right: 6px; top: -4px; }
 
-/* Save and dry-run marks: a problem badge on a triangle, a failure outline on whatever a refused Save named */
-.tri-problems { position: absolute; left: 62px; top: -6px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--warn); color: var(--on-colour); font: 700 11px/18px var(--mono); text-align: center; z-index: 2; }
+/* Save and dry-run marks: a problem badge on a workflow, a failure outline on whatever a refused Save named */
+.tri-problems { position: absolute; left: 82px; top: -6px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--warn); color: var(--on-colour); font: 700 11px/18px var(--mono); text-align: center; z-index: 2; }
 .tri.failed .tri-body { stroke: var(--danger); stroke-dasharray: 5 3; }
 .node.failed { border-color: var(--danger); box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 25%, transparent); }
 .cache-chip.failed { border-color: var(--danger); }

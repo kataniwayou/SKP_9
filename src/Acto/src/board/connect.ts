@@ -1,5 +1,7 @@
 import type { Connection } from '@xyflow/react';
-import type { BoardState } from '../design/board';
+import type { BoardState, LinePoints } from '../design/board';
+import type { Id } from '../model/graph';
+import { pointOfHandle } from './points';
 
 export type ConnectionKind = 'wire' | 'entry' | 'cacheLink';
 
@@ -16,16 +18,31 @@ export function itemOfNode(node: string): { kind: NodeKind; id: string } | null 
 }
 
 /**
- * What a connection React Flow offers would make: out → in on two steps a wire, tip → in on a step an entry arrow,
- * back → in on a cache a cache link; anything else (or an item the board does not have) null. The React Flow
+ * What a connection React Flow offers would make, by the kinds of its two nodes alone (any point on either): step to step a
+ * wire, workflow to step an entry arrow, workflow to cache or cache to workflow a cache link; anything else (nothing leads
+ * into a workflow, a cache joins only its workflow, or an item the board does not have) null. The React Flow
  * `isValidConnection`, and what `onConnect` branches on.
  */
 export function connectionKind(c: Pick<Connection, 'source' | 'target' | 'sourceHandle' | 'targetHandle'>, b: BoardState): ConnectionKind | null {
   const a = itemOfNode(c.source);
   const t = itemOfNode(c.target);
   if (!a || !t) return null;
-  if (a.kind === 'step' && c.sourceHandle === 'out' && t.kind === 'step' && c.targetHandle === 'in') return b.steps[a.id] && b.steps[t.id] ? 'wire' : null;
-  if (a.kind === 'workflow' && c.sourceHandle === 'tip' && t.kind === 'step' && c.targetHandle === 'in') return b.workflows[a.id] && b.steps[t.id] ? 'entry' : null;
-  if (a.kind === 'workflow' && c.sourceHandle === 'back' && t.kind === 'cache' && c.targetHandle === 'in') return b.workflows[a.id] && b.caches[t.id] ? 'cacheLink' : null;
+  if (a.kind === 'step' && t.kind === 'step') return b.steps[a.id] && b.steps[t.id] ? 'wire' : null;
+  if (a.kind === 'workflow' && t.kind === 'step') return b.workflows[a.id] && b.steps[t.id] ? 'entry' : null;
+  if (a.kind === 'workflow' && t.kind === 'cache') return b.workflows[a.id] && b.caches[t.id] ? 'cacheLink' : null;
+  if (a.kind === 'cache' && t.kind === 'workflow') return b.workflows[t.id] && b.caches[a.id] ? 'cacheLink' : null;
   return null;
+}
+
+/**
+ * The line a connection makes: its kind, its two items as the row stores them (a drag from a cache onto a circle is the
+ * workflow's line to the cache, its points swapped with it), and the points it was drawn between. Null when refused.
+ */
+export function connectionEnds(c: Pick<Connection, 'source' | 'target' | 'sourceHandle' | 'targetHandle'>, b: BoardState): { kind: ConnectionKind; a: Id; b: Id; points: LinePoints } | null {
+  const kind = connectionKind(c, b);
+  const s = itemOfNode(c.source), t = itemOfNode(c.target);
+  if (!kind || !s || !t) return null;
+  const from = pointOfHandle(c.sourceHandle), to = pointOfHandle(c.targetHandle);
+  const pts = (f: number | null, e: number | null): LinePoints => ({ ...(f !== null ? { from: f } : {}), ...(e !== null ? { to: e } : {}) });
+  return s.kind === 'cache' ? { kind, a: t.id, b: s.id, points: pts(to, from) } : { kind, a: s.id, b: t.id, points: pts(from, to) };
 }

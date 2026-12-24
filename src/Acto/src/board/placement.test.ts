@@ -46,9 +46,9 @@ describe('placeMissing', () => {
     expect(r.steps.expand!.at).toEqual({ x: 200 + 280, y: 200 });
   });
 
-  it('puts a cache 120 px below its first linking triangle', () => {
+  it('puts a cache below its first linking workflow: the circle, its name and pill, and a 16 px gap', () => {
     const r = placeMissing(clear(board(), 'c1'));
-    expect(r.caches.c1!.at).toEqual({ x: 0, y: 120 });
+    expect(r.caches.c1!.at).toEqual({ x: 0, y: 132 });
   });
 
   it('places an unconnected step in a column 320 px right of everything placed', () => {

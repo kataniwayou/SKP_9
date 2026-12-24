@@ -3,7 +3,7 @@ import { MiniMap, useReactFlow, useStoreApi, type Node, type MiniMapNodeProps } 
 import type { LiveStatus } from '../api/liveStatus';
 import { STATE_COLOUR } from './live/StateBadge';
 import { processorColour } from './nodes/StepCard';
-import { TRI_SHAPE_H, TRI_SHAPE_W } from './geometry';
+import { CIRCLE_D, WORKFLOW_H, WORKFLOW_W } from './geometry';
 
 /** The mock's minimap: 210 × 130. */
 const SIZE = { w: 210, h: 130 };
@@ -24,7 +24,7 @@ export function markOf(n: Node): Mark | null {
   return { kind: 'step', colour: processorColour(d.processor ?? '') };
 }
 
-/** One small mark: a triangle, a step block or a cache block. */
+/** One small mark: a workflow's circle (`data-mini-triangle`, its old name), a step block or a cache block. */
 function MiniNode({ id, x, y, width, height, onClick }: MiniMapNodeProps) {
   const { marks, picked } = useContext(MiniContext);
   const m = marks.get(id);
@@ -33,7 +33,7 @@ function MiniNode({ id, x, y, width, height, onClick }: MiniMapNodeProps) {
   const click = onClick ? (e: ReactMouseEvent<SVGElement>) => onClick(e, id) : undefined;
   const style = { cursor: 'pointer', fill: m.colour, stroke: on ? 'var(--accent)' : 'none', strokeWidth: on ? 6 : 0, opacity: 0.85 } as const;
   return m.kind === 'workflow'
-    ? <polygon data-mini-triangle={id.slice(3)} points={`${x},${y} ${x + (width * TRI_SHAPE_W) / 120},${y + (TRI_SHAPE_H / 2) * (height / 104)} ${x},${y + TRI_SHAPE_H * (height / 104)}`} style={style} onClick={click} />
+    ? <circle data-mini-triangle={id.slice(3)} cx={x + width / 2} cy={y + (CIRCLE_D / 2) * (height / WORKFLOW_H)} r={(CIRCLE_D / 2) * (width / WORKFLOW_W)} style={style} onClick={click} />
     : <rect data-mini-step={m.kind === 'step' ? '' : undefined} data-mini-cache={m.kind === 'cache' ? '' : undefined}
       data-mini-schema={m.kind === 'schema' ? '' : undefined} data-mini-processor={m.kind === 'processor' ? '' : undefined} x={x} y={y} width={width} height={height}
       rx={Math.min(14, height / 6)} style={style} onClick={click} />;

@@ -4,8 +4,8 @@ import type { Bar } from './selectionBar';
 import { SelectionBar, type BarActions } from './SelectionBarView';
 
 const labels = () => screen.queryAllByRole('button').map((b) => b.textContent);
-const bar = (count: number, over: Partial<Bar> = {}): Bar => ({ count, copy: false, rotate: false, del: false, removeNow: false, restore: false, dismiss: false, run: false, ...over });
-const acts = (): BarActions => ({ copy: vi.fn(), rotate: vi.fn(), del: vi.fn(), removeNow: vi.fn(), restore: vi.fn(), dismiss: vi.fn(), start: vi.fn(), stop: vi.fn() });
+const bar = (count: number, over: Partial<Bar> = {}): Bar => ({ count, copy: false, del: false, removeNow: false, restore: false, dismiss: false, run: false, ...over });
+const acts = (): BarActions => ({ copy: vi.fn(), del: vi.fn(), removeNow: vi.fn(), restore: vi.fn(), dismiss: vi.fn(), start: vi.fn(), stop: vi.fn() });
 
 describe('SelectionBar', () => {
   it('steps: the pill, Copy and Delete', () => {

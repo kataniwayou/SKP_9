@@ -24,9 +24,11 @@ describe('toFlow', () => {
     const { nodes } = toFlow(b, view());
     expect(nodes.map((n) => n.id).sort()).toEqual(['ca:c1', 'st:expand', 'st:fetch', 'st:lonely', 'wf:daily', 'wf:hourly']);
     const handles = (id: string) => nodes.find((n) => n.id === id)!.handles!.map((h) => `${h.type}:${h.id}:${h.position}`);
-    expect(handles('wf:daily')).toEqual(['source:tip:right', 'source:back:left']);
-    expect(handles('st:fetch')).toEqual(['target:in:left', 'source:out:right']);
-    expect(handles('ca:c1')).toEqual(['target:in:top']);
+    // a point per side on a card (0 right, 1 bottom, 2 left, 3 top), twelve round the circle; Loose mode makes each a target too
+    expect(handles('wf:daily')).toEqual(['source:p0:right', 'source:p1:right', 'source:p2:bottom', 'source:p3:bottom', 'source:p4:bottom', 'source:p5:left',
+      'source:p6:left', 'source:p7:left', 'source:p8:top', 'source:p9:top', 'source:p10:top', 'source:p11:right']);
+    expect(handles('st:fetch')).toEqual(['source:p0:right', 'source:p1:bottom', 'source:p2:left', 'source:p3:top']);
+    expect(handles('ca:c1')).toEqual(['source:p0:right', 'source:p1:bottom', 'source:p2:left', 'source:p3:top']);
     expect(nodes.find((n) => n.id === 'st:fetch')!.position).toEqual({ x: 200, y: 200 });
   });
   it('carries the marks: problems on a triangle, a failure on what a refused Save named', () => {
@@ -41,10 +43,10 @@ describe('toFlow', () => {
   it('makes one edge per wire, entry arrow and cache link', () => {
     const { edges } = toFlow(b, view());
     expect(edges.map((e) => [e.id, e.type, e.source, e.sourceHandle, e.target, e.targetHandle])).toEqual([
-      ['wire:fetch:expand', 'wire', 'st:fetch', 'out', 'st:expand', 'in'],
-      ['entry:daily:fetch', 'entry', 'wf:daily', 'tip', 'st:fetch', 'in'],
-      ['entry:hourly:fetch', 'entry', 'wf:hourly', 'tip', 'st:fetch', 'in'],
-      ['cache:daily:c1', 'cacheLink', 'wf:daily', 'back', 'ca:c1', 'in'],
+      ['wire:fetch:expand', 'wire', 'st:fetch', 'p0', 'st:expand', 'p2'],
+      ['entry:daily:fetch', 'entry', 'wf:daily', 'p0', 'st:fetch', 'p2'],
+      ['entry:hourly:fetch', 'entry', 'wf:hourly', 'p0', 'st:fetch', 'p2'],
+      ['cache:daily:c1', 'cacheLink', 'wf:daily', 'p6', 'ca:c1', 'p3'],
     ]);
   });
   it('takes the wire colour from the target step and runs it while a workflow reaching it runs', () => {
@@ -212,7 +214,7 @@ describe('toFlow: schemas mode', () => {
     expect(procs.map((n) => n.id)).toEqual(['pr:p2']);
     expect([procs[0]!.width, procs[0]!.height]).toEqual([210, 64]);
     expect(procs[0]!.handles!.map((h) => `${h.type}:${h.id}:${h.position}`)).toEqual(['source:ref-I:bottom', 'source:ref-O:bottom', 'source:ref-C:bottom']);
-    expect(nodes.find((n) => n.id === 'st:fetch')!.handles!.map((h) => h.id)).toEqual(['in', 'out', 'ref-I', 'ref-O', 'ref-C']);
+    expect(nodes.find((n) => n.id === 'st:fetch')!.handles!.map((h) => h.id)).toEqual(['p0', 'p1', 'p2', 'p3', 'ref-I', 'ref-O', 'ref-C']);
     const refs = edges.filter((e) => e.type === 'schemaRef');
     expect(refs.map((e) => [e.id, e.source, e.sourceHandle, e.target, e.targetHandle])).toEqual([
       ['sr:step:expand:input:sx', 'st:expand', 'ref-I', 'sc:sx', 'ref'],
@@ -275,5 +277,50 @@ describe('toFlow: what is visible', () => {
     const v = { ...vis([]), ghost: () => false };
     expect(toFlow(b, view({ ghosts: [g], visible: v })).nodes.some((n) => n.id === 'ghost:cache:gone')).toBe(false);
     expect(toFlow(b, view({ ghosts: [g] })).nodes.some((n) => n.id === 'ghost:cache:gone')).toBe(true);
+  });
+});
+
+describe('toFlow: connection points', () => {
+  type End = { sourceHandle?: string | null; targetHandle?: string | null; data?: Record<string, unknown> };
+  const at = (b: ReturnType<typeof board>, pos: Record<string, { x: number; y: number }>) => ({
+    ...b, steps: Object.fromEntries(Object.entries(b.steps).map(([k, s]) => [k, { ...s, at: pos[k] ?? s.at }])),
+  });
+  it('classic lines attach where they did', () => {
+    const { nodes, edges } = toFlow(board(), view());
+    const e = (id: string) => edges.find((x) => x.id === id)! as End;
+    expect([e('wire:fetch:expand').sourceHandle, e('wire:fetch:expand').targetHandle]).toEqual(['p0', 'p2']);
+    expect([e('entry:daily:fetch').sourceHandle, e('entry:daily:fetch').targetHandle]).toEqual(['p0', 'p2']);
+    expect([e('cache:daily:c1').sourceHandle, e('cache:daily:c1').targetHandle]).toEqual(['p6', 'p3']);
+    expect(e('wire:fetch:expand').data).toMatchObject({ fromSide: 0, toSide: 2, fromOffset: 0, toOffset: 0 });
+    expect(e('cache:daily:c1').data).toMatchObject({ fromCircle: 6, toSide: 3 });
+    expect(nodes.some((n) => 'rotation' in n.data)).toBe(false);
+  });
+  it('fan-out spreads 16 px', () => {
+    const b0 = board();
+    const b = at({ ...b0, steps: { ...b0.steps, fetch: { ...b0.steps.fetch!, nextStepIds: ['expand', 'lonely'] } } },
+      { fetch: { x: 0, y: 300 }, expand: { x: 400, y: 100 }, lonely: { x: 400, y: 500 } });
+    const { edges } = toFlow(b, view());
+    const d = (id: string) => (edges.find((x) => x.id === id)! as End).data!;
+    expect([d('wire:fetch:expand').fromOffset, d('wire:fetch:lonely').fromOffset]).toEqual([-8, 8]);
+  });
+  it('wire and entry arrow into the same left side spread together', () => {
+    const b0 = board();
+    const b = { ...at(b0, { fetch: { x: 0, y: 600 }, expand: { x: 400, y: 300 } }),
+      workflows: { ...b0.workflows, daily: { ...b0.workflows.daily!, entryStepIds: ['fetch', 'expand'], at: { x: 0, y: 0 } } } };
+    const { edges } = toFlow(b, view());
+    const d = (id: string) => (edges.find((x) => x.id === id)! as End).data!;
+    expect([d('entry:daily:expand').toOffset, d('wire:fetch:expand').toOffset]).toEqual([-8, 8]);
+  });
+  it('a ghost line carries its points as a live one does', () => {
+    const b0 = board();
+    const lonely = b0.steps.lonely!;
+    const b = { ...b0, steps: { ...b0.steps, fetch: { ...b0.steps.fetch!, points: { gone: { from: 1, to: 3 } } } } };
+    const ghosts: GhostItem[] = [
+      { key: 'step:gone', kind: 'step', row: { ...lonely, id: 'gone', name: 'gone', at: { x: 5, y: 600 } } },
+      { key: 'wire:fetch:gone', kind: 'wire', from: 'fetch', to: 'gone', condition: 2 },
+    ];
+    const e = toFlow(b, view({ ghosts })).edges.find((x) => x.id === 'ghost:wire:fetch:gone')! as End;
+    expect([e.sourceHandle, e.targetHandle]).toEqual(['p1', 'p3']);
+    expect(e.data).toMatchObject({ fromSide: 1, toSide: 3, fromOffset: 0, toOffset: 0 });
   });
 });

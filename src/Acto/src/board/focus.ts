@@ -2,7 +2,7 @@ import type { Id } from '../model/graph';
 import { PROCESSOR_H, PROCESSOR_W, SCHEMA_H, SCHEMA_W, type Rect } from '../model/geometry';
 import type { BoardState, ItemRef } from '../design/board';
 import { reachOf } from '../design/board';
-import { CACHE_H, CACHE_W, STEP_H, STEP_W, TRIANGLE_H, TRIANGLE_W } from './geometry';
+import { CACHE_H, CACHE_W, STEP_H, STEP_W, WORKFLOW_H, WORKFLOW_W } from './geometry';
 
 /**
  * What the board pans to when the chat changed a workflow: the box around the named steps, or (none named, or none of them
@@ -13,7 +13,7 @@ export function focusBounds(b: BoardState, workflowId: Id, stepIds: readonly Id[
   if (!wf) return null;
   const named = stepIds.flatMap((id) => { const s = b.steps[id]; return s?.at ? [{ ...s.at, w: STEP_W, h: STEP_H }] : []; });
   const boxes = named.length > 0 ? named : [
-    ...(wf.at ? [{ ...wf.at, w: TRIANGLE_W, h: TRIANGLE_H }] : []),
+    ...(wf.at ? [{ ...wf.at, w: WORKFLOW_W, h: WORKFLOW_H }] : []),
     ...[...reachOf(b, workflowId)].flatMap((id) => { const s = b.steps[id]; return s?.at ? [{ ...s.at, w: STEP_W, h: STEP_H }] : []; }),
   ];
   if (boxes.length === 0) return null;
@@ -31,6 +31,6 @@ export function itemBounds(b: BoardState, ref: ItemRef): Rect | null {
   }
   const row = ref.kind === 'step' ? b.steps[ref.id] : ref.kind === 'cache' ? b.caches[ref.id] : b.workflows[ref.id];
   if (!row?.at) return null;
-  const [w, h] = ref.kind === 'step' ? [STEP_W, STEP_H] : ref.kind === 'cache' ? [CACHE_W, CACHE_H] : [TRIANGLE_W, TRIANGLE_H];
+  const [w, h] = ref.kind === 'step' ? [STEP_W, STEP_H] : ref.kind === 'cache' ? [CACHE_W, CACHE_H] : [WORKFLOW_W, WORKFLOW_H];
   return { x: row.at.x, y: row.at.y, w, h };
 }

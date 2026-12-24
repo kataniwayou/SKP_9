@@ -21,7 +21,6 @@ export interface ToolbarDeps {
   /** Copy of a triangle, step or cache for Ctrl+V. */
   copy(ref: ItemRef): void;
   /** A quarter turn clockwise [user, 2026-12-23]: one undo step. */
-  rotate(ref: ItemRef): void;
   /** Delete of a triangle, step, cache, wire, entry arrow or cache line: one board edit, a ghost until Save. */
   remove(p: Pick): void;
   /** Puts these ghosts back as one board edit (a refusal is an Output warning). */
@@ -46,7 +45,6 @@ export interface ToolbarDeps {
  * Every Delete has a Remove beside it when BaseAPI holds the thing [user, 2026-12-17]: asked once on the toolbar (question ·
  * Remove · Cancel), then deleted in BaseAPI at once; a workflow must be stopped.
  */
-const rotateItem = (d: ToolbarDeps, ref: ItemRef): ToolbarItem => ({ label: 'Rotate', title: 'Turn it a quarter turn clockwise', onClick: () => d.rotate(ref) });
 
 export function toolbarFor(p: Pick, d: ToolbarDeps): ToolbarItem[] | null {
   if (p.kind === 'workflow' && !d.picks.some((x) => pickKey(x) === pickKey(p))) return null;
@@ -72,9 +70,9 @@ export function toolbarFor(p: Pick, d: ToolbarDeps): ToolbarItem[] | null {
         : run === 'running'
         ? { label: '■ Stop', tone: 'stop', onClick: () => d.stop(p.id) }
         : { label: '▶ Start', tone: 'go', disabled: run !== 'stopped' || !d.saved(p.id), onClick: () => d.start(p.id) };
-      return [runItem, { label: 'Copy', onClick: () => d.copy({ kind: 'workflow', id: p.id }) }, rotateItem(d, { kind: 'workflow', id: p.id }), del, ...rm];
+      return [runItem, { label: 'Copy', onClick: () => d.copy({ kind: 'workflow', id: p.id }) }, del, ...rm];
     }
-    case 'step': case 'cache': return [{ label: 'Copy', onClick: () => d.copy({ kind: p.kind, id: p.id }) }, rotateItem(d, { kind: p.kind, id: p.id }), del, ...rm];
+    case 'step': case 'cache': return [{ label: 'Copy', onClick: () => d.copy({ kind: p.kind, id: p.id }) }, del, ...rm];
     case 'wire': case 'entry': case 'cacheLink': return [del, ...rm];
     case 'schema': return d.schemaState(p.id) === 'orphan' ? [del, ...rm] : null;
     case 'processor': return null; // processors are never deleted

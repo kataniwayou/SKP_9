@@ -1,35 +1,35 @@
 import type { CSSProperties } from 'react';
 import type { EdgeProps } from '@xyflow/react';
 import type { Point } from '../../model/geometry';
-import type { PickInfo } from '../toFlow';
-import { cachePath, cacheShape } from '../wirePath';
+import type { LineEnds, PickInfo } from '../toFlow';
+import { halvesPath, lineHalves, type Shape } from '../wirePath';
 import { useCacheBend } from '../nodes/boardContext';
 import { EdgeExtras } from './EdgeExtras';
 import { useBendDrag } from './useBendDrag';
-import { sideVector } from '../turn';
+import { useLineEnds } from './lineEnds';
 
 /**
- * A cache link (edge type `cacheLink`): a dashed line from a triangle's back to one of its caches.
+ * A cache link (edge type `cacheLink`): a dashed line from a point of a workflow's circle to a point of one of its caches.
  * <p>
  * Grab it to bend it, as a wire [user, 2026-11-30]: the open hand, the grabbed spot under the cursor, the dashed natural
  * curve while dragging (a line brought back near it snaps straight), one drag one undo step, a still press still picks.
- * It always leaves the triangle's back leftward and always enters the cache from above. A ghost and a read-only board
- * do not bend.
+ * It leaves square out of its circle point and enters square into the cache's side. A ghost and a read-only board do
+ * not bend.
  */
-export function CacheLinkEdge({ id, data, selected, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition }: EdgeProps) {
+export function CacheLinkEdge({ id, source, target, data, selected, sourceX, sourceY, targetX, targetY }: EdgeProps) {
   const { workflowId, cacheId, hue, ghost = false, ghostKey, pick, bend = null } = data as {
     workflowId: string; cacheId: string; hue: string | null; ghost?: boolean; ghostKey?: string; pick?: PickInfo; bend?: Point | null;
   };
   const onBend = useCacheBend();
-  const back = { x: sourceX, y: sourceY }, top = { x: targetX, y: targetY };
-  const sides = { from: sideVector(sourcePosition), to: sideVector(targetPosition) };
-  const { preview, live, onPointerDown, bendable } = useBendDrag(cacheShape(back, top, sides), bend,
+  const { start, end } = useLineEnds(source, target, data as unknown as LineEnds, { sx: sourceX, sy: sourceY, tx: targetX, ty: targetY });
+  const shape: Shape = (b) => lineHalves(start.at, start.dir, end.at, end.dir, b, false);
+  const { preview, live, onPointerDown, bendable } = useBendDrag(shape, bend,
     onBend && !ghost ? (b) => onBend(workflowId, cacheId, b) : null);
-  const { d, mid } = cachePath(back, top, live, sides);
+  const { d, mid } = halvesPath(shape(live));
   return (
     <g className={`cache-edge${selected || hue !== null ? ' on' : ''}${ghost ? ' ghost' : ''}${bendable ? ' bendable' : ''}${preview ? ' bending' : ''}`}
       data-bent={live ? 'true' : undefined} style={hue !== null ? ({ '--hue': hue } as CSSProperties) : undefined}>
-      {preview && <path className={`wire-guide${preview.bend ? '' : ' near'}`} d={cachePath(back, top, null, sides).d} />}
+      {preview && <path className={`wire-guide${preview.bend ? '' : ' near'}`} d={halvesPath(shape(null)).d} />}
       <path className={`edge-hit${bendable ? ' nopan' : ''}`} d={d} onPointerDown={onPointerDown} />
       <path className="cache-line" d={d} fill="none" />
       {preview

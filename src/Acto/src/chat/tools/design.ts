@@ -1,4 +1,4 @@
-import { CACHE_H, CACHE_W, STEP_H, STEP_W, TRIANGLE_H, TRIANGLE_W } from '../../board/geometry';
+import { CACHE_H, CACHE_W, STEP_H, STEP_W, WORKFLOW_H, WORKFLOW_W } from '../../board/geometry';
 import { pickKey, livePicks, deletePicks, deleteRefusal } from '../../board/picks';
 import { statusOf } from '../../live/liveState';
 import type { Pick } from '../../board/selection';
@@ -23,7 +23,7 @@ function boxes(b: BoardState): Rect[] {
   return [
     ...Object.values(b.steps).map((s) => ({ ...at(s.at), w: STEP_W, h: STEP_H })),
     ...Object.values(b.caches).map((c) => ({ ...at(c.at), w: CACHE_W, h: CACHE_H })),
-    ...Object.values(b.workflows).map((w) => ({ ...at(w.at), w: TRIANGLE_W, h: TRIANGLE_H })),
+    ...Object.values(b.workflows).map((w) => ({ ...at(w.at), w: WORKFLOW_W, h: WORKFLOW_H })),
   ];
 }
 

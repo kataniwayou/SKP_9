@@ -6,13 +6,19 @@ import { reachOf, type BoardState } from './board';
 import { cacheHalves, cachePath, pointAlong, wireHalves, wirePath } from '../board/wirePath';
 import type { Point } from '../model/geometry';
 import { Position } from '@xyflow/react';
-import { sideVector, turnSide, type Turn } from '../board/turn';
 
 const FONT = "'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
 const MONO = "Consolas, 'Courier New', monospace";
 const PAD = 32;
 const TITLE_H = 44;
 const LEGEND_H = 44;
+
+// board/turn.ts is gone (Task 5); its three helpers live here until this diagram moves to points (Task 7)
+type Turn = 0 | 90 | 180 | 270;
+const CLOCKWISE = [Position.Right, Position.Bottom, Position.Left, Position.Top] as const;
+const turnSide = (base: Position, t: Turn | undefined): Position => CLOCKWISE[(CLOCKWISE.indexOf(base as (typeof CLOCKWISE)[number]) + (t ?? 0) / 90) % 4]!;
+const sideVector = (p: Position) => (p === Position.Right ? { x: 1, y: 0 } : p === Position.Bottom ? { x: 0, y: 1 } : p === Position.Left ? { x: -1, y: 0 } : { x: 0, y: -1 });
+
 const TRI_W = 64;
 const TRI_H = 56;
 // wide enough for "⏱ " plus the longest preset, `0 0 8 * * MON-FRI` (19 characters of 13px mono)

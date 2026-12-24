@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { board, schemaBoard } from '../design/boardFixtures';
 import { focusBounds, itemBounds } from './focus';
-import { CACHE_H, CACHE_W, STEP_H, STEP_W, TRIANGLE_W } from './geometry';
+import { CACHE_H, CACHE_W, STEP_H, STEP_W, WORKFLOW_H, WORKFLOW_W } from './geometry';
 
 describe('focusBounds', () => {
   const b = board(); // daily at (0,0); fetch (200,200), expand (400,200); lonely (600,200)
@@ -17,7 +17,7 @@ describe('focusBounds', () => {
   });
   it('is the triangle alone for a workflow that reaches nothing, and null for one not on the board', () => {
     const empty = { ...b, workflows: { ...b.workflows, daily: { ...b.workflows.daily, entryStepIds: [] } } };
-    expect(focusBounds(empty, 'daily')).toEqual({ x: 0, y: 0, w: TRIANGLE_W, h: 104 });
+    expect(focusBounds(empty, 'daily')).toEqual({ x: 0, y: 0, w: WORKFLOW_W, h: WORKFLOW_H });
     expect(focusBounds(b, 'ghost')).toBeNull();
   });
 });

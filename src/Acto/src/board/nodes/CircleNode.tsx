@@ -1,0 +1,64 @@
+import { Handle, NodeToolbar, Position, useConnection, type NodeProps } from '@xyflow/react';
+import type { LiveStatus } from '../../api/liveStatus';
+import { CIRCLE_D, CIRCLE_X } from '../geometry';
+import { circlePoint, handleId } from '../points';
+import { ItemToolbar, useHasToolbar } from '../ItemToolbar';
+import type { Pick } from '../selection';
+import type { PickInfo } from '../toFlow';
+import { PickBadge } from './PickBadge';
+import { UnsavedMark } from './UnsavedMark';
+
+const HANDLE = 10;
+const TONE: Record<LiveStatus, 'on' | 'off' | 'wait'> = { running: 'on', stopped: 'off', checking: 'wait', unknown: 'wait' };
+const LABEL: Record<LiveStatus, string> = { running: '● running', stopped: '■ stopped', checking: 'checking…', unknown: 'checking…' };
+const SIDES = [Position.Right, Position.Bottom, Position.Left, Position.Top] as const;
+const R = CIRCLE_D / 2;
+
+/**
+ * A workflow [user, 2026-12-24]: a circle with its name and run state under it. Stopped is slate with a ■ inside and a
+ * "■ stopped" pill; running is a green ▶ inside a spinning dashed green ring, with "● running". Lines leave from any of
+ * its twelve points (0 at the right, then every 30° clockwise): entry arrows to steps, dashed lines to caches. A point no
+ * line uses hides until the circle is hovered or a line is being drawn. A problem badge counts the last dry run's
+ * problems; a failure outline marks a Save BaseAPI refused on it.
+ */
+export function CircleNode({ data, selected }: NodeProps) {
+  const { workflowId, name, status, hue, problems = 0, ghost = false, ghostKey, failed = false, unsaved, pick, used = [] } = data as {
+    workflowId: string; name: string; status: LiveStatus; hue: string | null; problems?: number; ghost?: boolean; ghostKey?: string; failed?: boolean; unsaved?: boolean; pick?: PickInfo;
+    used?: number[];
+  };
+  const tone = TONE[status];
+  const run = status === 'running';
+  const on = selected || hue !== null;
+  const self: Pick = ghostKey ? { kind: 'ghost', key: ghostKey } : { kind: 'workflow', id: workflowId };
+  const toolbar = useHasToolbar(self);
+  const drawing = useConnection((c) => c.inProgress);
+  return (
+    <div className={`tri ${run ? 'running' : 'stopped'}${on ? ' sel' : ''}${failed ? ' failed' : ''}${ghost ? ' ghost' : ''}${drawing ? ' drawing' : ''}`} data-workflow={workflowId}>
+      <PickBadge pick={pick} />
+      <UnsavedMark on={unsaved} />
+      {problems > 0 && <span className="tri-problems" title={`${problems} problem${problems === 1 ? '' : 's'} in the last dry run`}>{problems}</span>}
+      {selected && pick?.solo && toolbar && (
+        <NodeToolbar isVisible position={Position.Top} offset={10}><ItemToolbar pick={self} /></NodeToolbar>
+      )}
+      <svg className="tri-shape" width={CIRCLE_D} height={CIRCLE_D} viewBox={`0 0 ${CIRCLE_D} ${CIRCLE_D}`} aria-hidden="true" style={{ marginLeft: CIRCLE_X }}>
+        {on && <circle className="tri-halo" cx={R} cy={R} r={R} style={hue !== null ? { fill: `color-mix(in srgb, ${hue} 16%, transparent)` } : undefined} />}
+        {run && <circle className="tri-ring" cx={R} cy={R} r={R + 2} />}
+        <circle className="tri-body" cx={R} cy={R} r={R - 4} style={hue !== null ? { stroke: hue } : undefined} />
+        {run
+          ? <path className="tri-play" d={`M${R - 4} ${R - 8} l12 8 l-12 8z`} />
+          : <rect className="tri-stop" x={R - 6} y={R - 6} width={12} height={12} rx={2} />}
+      </svg>
+      {/* twelve points round the edge, each centred on its spot */}
+      {Array.from({ length: 12 }, (_, i) => {
+        const at = circlePoint(CIRCLE_D, i);
+        return (
+          <Handle key={i} id={handleId(i)} type="source" position={SIDES[Math.round(i / 3) % 4]!} className={`port${used.includes(i) ? ' used' : ''}`}
+            style={{ left: CIRCLE_X + at.x - HANDLE / 2, top: at.y - HANDLE / 2, right: 'auto', bottom: 'auto', transform: 'none' }} />
+        );
+      })}
+      <div className="tri-nm" title={name}>{name}</div>
+      <div className={`tri-st ${tone}`} data-status={status}>{LABEL[status]}</div>
+      {ghost && <div className="ghost-tag">deleted · ghost</div>}
+    </div>
+  );
+}

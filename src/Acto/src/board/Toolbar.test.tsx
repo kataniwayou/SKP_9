@@ -7,7 +7,7 @@ const tri: Pick = { kind: 'workflow', id: 'w1' };
 function deps(over: Partial<ToolbarDeps> = {}): ToolbarDeps {
   return {
     picks: [tri], run: () => 'stopped' as LiveStatus, saved: () => true, pending: () => null,
-    start: vi.fn(), stop: vi.fn(), copy: vi.fn(), rotate: vi.fn(), remove: vi.fn(),
+    start: vi.fn(), stop: vi.fn(), copy: vi.fn(), remove: vi.fn(),
     restore: vi.fn(), removeGhosts: vi.fn(),
     held: () => true, question: () => null, askRemove: vi.fn(), removeNow: vi.fn(), cancelRemove: vi.fn(),
     schemaState: (id: string) => (id === 'o' ? 'orphan' : id === 'h' ? 'held' : 'wired'),
@@ -19,9 +19,9 @@ const labels = (p: Pick, d: ToolbarDeps) => toolbarFor(p, d)?.map((i) => i.label
 describe('toolbarFor', () => {
   it('shows exactly the buttons per kind', () => {
     const d = deps();
-    expect(labels(tri, d)).toEqual(['▶ Start', 'Copy', 'Rotate', 'Delete', 'Remove']);
-    expect(labels({ kind: 'step', id: 's' }, d)).toEqual(['Copy', 'Rotate', 'Delete', 'Remove']);
-    expect(labels({ kind: 'cache', id: 'c' }, d)).toEqual(['Copy', 'Rotate', 'Delete', 'Remove']);
+    expect(labels(tri, d)).toEqual(['▶ Start', 'Copy', 'Delete', 'Remove']);
+    expect(labels({ kind: 'step', id: 's' }, d)).toEqual(['Copy', 'Delete', 'Remove']);
+    expect(labels({ kind: 'cache', id: 'c' }, d)).toEqual(['Copy', 'Delete', 'Remove']);
     expect(labels({ kind: 'wire', from: 'a', to: 'b' }, d)).toEqual(['Delete', 'Remove']);
     expect(labels({ kind: 'entry', workflowId: 'w1', stepId: 's' }, d)).toEqual(['Delete', 'Remove']);
     expect(labels({ kind: 'cacheLink', workflowId: 'w1', cacheId: 'c' }, d)).toEqual(['Delete', 'Remove']);
@@ -34,7 +34,7 @@ describe('toolbarFor', () => {
     expect(toolbarFor(tri, deps({ picks: [{ kind: 'step', id: 's' }] }))).toBeNull();
   });
   it('Stop for a running workflow, Start disabled while the run state is not known', () => {
-    expect(labels(tri, deps({ run: () => 'running' }))).toEqual(['■ Stop', 'Copy', 'Rotate', 'Delete', 'Remove']);
+    expect(labels(tri, deps({ run: () => 'running' }))).toEqual(['■ Stop', 'Copy', 'Delete', 'Remove']);
     expect(toolbarFor(tri, deps({ run: () => 'checking' }))![0]).toMatchObject({ label: '▶ Start', disabled: true });
   });
   it('Start is disabled for a workflow that was never saved [user, 2026-11-23 rev 2]', () => {
@@ -45,13 +45,11 @@ describe('toolbarFor', () => {
     const d = deps();
     toolbarFor(tri, d)![0]!.onClick(); expect(d.start).toHaveBeenCalledWith('w1');
     toolbarFor(tri, d)![1]!.onClick(); expect(d.copy).toHaveBeenCalledWith({ kind: 'workflow', id: 'w1' });
-    toolbarFor(tri, d)![2]!.onClick(); expect(d.rotate).toHaveBeenCalledWith({ kind: 'workflow', id: 'w1' });
-    toolbarFor(tri, d)![3]!.onClick(); expect(d.remove).toHaveBeenCalledWith(tri); // a ghost, like a step's [user, 2026-11-23]
+    toolbarFor(tri, d)![2]!.onClick(); expect(d.remove).toHaveBeenCalledWith(tri); // a ghost, like a step's [user, 2026-11-23]
     const step: Pick = { kind: 'step', id: 's' };
     toolbarFor(step, d)![0]!.onClick(); expect(d.copy).toHaveBeenCalledWith({ kind: 'step', id: 's' });
     toolbarFor({ kind: 'cache', id: 'c' }, d)![0]!.onClick(); expect(d.copy).toHaveBeenCalledWith({ kind: 'cache', id: 'c' });
-    toolbarFor(step, d)![1]!.onClick(); expect(d.rotate).toHaveBeenCalledWith({ kind: 'step', id: 's' });
-    toolbarFor(step, d)![2]!.onClick(); expect(d.remove).toHaveBeenCalledWith(step);
+    toolbarFor(step, d)![1]!.onClick(); expect(d.remove).toHaveBeenCalledWith(step);
     toolbarFor(tri, deps({ run: () => 'running', stop: d.stop }))![0]!.onClick(); expect(d.stop).toHaveBeenCalledWith('w1');
   });
   it('a ghost has Restore · Dismiss (was Remove [user, 2026-12-17]), each acting on its key', () => {
@@ -77,8 +75,8 @@ describe('toolbarFor', () => {
     const step: Pick = { kind: 'step', id: 's' };
     it('is offered only for what BaseAPI holds', () => {
       const d = deps({ held: () => false });
-      expect(labels(step, d)).toEqual(['Copy', 'Rotate', 'Delete']);
-      expect(labels(tri, d)).toEqual(['▶ Start', 'Copy', 'Rotate', 'Delete']);
+      expect(labels(step, d)).toEqual(['Copy', 'Delete']);
+      expect(labels(tri, d)).toEqual(['▶ Start', 'Copy', 'Delete']);
       expect(labels({ kind: 'wire', from: 'a', to: 'b' }, d)).toEqual(['Delete']);
     });
     it('asks first: the click shows the question with Remove · Cancel', () => {

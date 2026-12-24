@@ -1,12 +1,12 @@
 import type { EdgeProps } from '@xyflow/react';
 import type { Point } from '../../model/geometry';
 import { conditionStyle } from '../wires';
-import { wirePath, wireShape } from '../wirePath';
-import type { PickInfo } from '../toFlow';
+import { halvesPath, lineHalves, type Shape } from '../wirePath';
+import type { LineEnds, PickInfo } from '../toFlow';
 import { useWireBend } from '../nodes/boardContext';
 import { EdgeExtras } from './EdgeExtras';
 import { useBendDrag } from './useBendDrag';
-import { sideVector } from '../turn';
+import { headPath, useLineEnds } from './lineEnds';
 
 /** The `Never` entry condition. */
 const NEVER = 5;
@@ -19,39 +19,32 @@ const NEVER = 5;
  * <p>
  * Grab it to bend it [user, 2026-11-29]: an open hand over the wire, a closed one while dragging; the grabbed spot stays
  * under the cursor and a dashed line shows the natural curve, which a wire brought back near snaps onto (straight). The
- * arrowhead never turns: the wire always enters level. A press that does not move is a click (selects, as before). The
+ * arrowhead never turns: the wire always enters square to the side it lands on. A press that does not move is a click (selects, as before). The
  * whole drag is one edit; a ghost wire and a read-only board do not bend.
  */
-export function LinkWire({ id, data, selected, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition }: EdgeProps) {
+export function LinkWire({ id, source, target, data, selected, sourceX, sourceY, targetX, targetY }: EdgeProps) {
   const { condition, from, to, running, ghost = false, ghostKey, pick, bend = null } = data as {
     condition: number; from: string; to: string; running: boolean; ghost?: boolean; ghostKey?: string; pick?: PickInfo; bend?: Point | null;
   };
   const onBend = useWireBend();
-  const out = { x: sourceX, y: sourceY }, inn = { x: targetX, y: targetY };
-  // a turned card's sides [user, 2026-12-23]; the head points the way the wire enters (rightward, unturned)
-  const sides = { from: sideVector(sourcePosition), to: sideVector(targetPosition) };
-  const headAngle = Math.round(Math.atan2(-sides.to.y, -sides.to.x) * 180 / Math.PI);
-  const { preview, live, onPointerDown, bendable } = useBendDrag(wireShape(out, inn, sides), bend,
+  // the points it uses, on any sides [user, 2026-12-24]
+  const { start, end } = useLineEnds(source, target, data as unknown as LineEnds, { sx: sourceX, sy: sourceY, tx: targetX, ty: targetY });
+  const shape: Shape = (b) => lineHalves(start.at, start.dir, end.at, end.dir, b, true);
+  const { preview, live, onPointerDown, bendable } = useBendDrag(shape, bend,
     onBend && !ghost ? (b) => onBend(from, to, b) : null);
   const style = conditionStyle(condition);
   const never = condition === NEVER;
-  const { d, mid } = wirePath(out, inn, live, sides);
+  const { d, mid } = halvesPath(shape(live));
 
   // the curve's middle: where a wire's pick number and toolbar sit
-  const marker = `arrow-${id}`;
   return (
     <g className={`link-wire${selected ? ' sel' : ''}${never ? ' never' : ''}${ghost ? ' ghost' : ''}${bendable ? ' bendable' : ''}${preview ? ' bending' : ''}`}
       data-condition={style.name} data-bent={live ? 'true' : undefined} style={{ color: style.colour }}>
-      <defs>
-        {/* orient 0: the head always points right, into the step's left side; the wire always arrives level */}
-        <marker id={marker} viewBox="0 0 10 10" refX="1" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient={String(headAngle)}>
-          {/* the hollow head is inset a unit so its outline is not clipped by the marker box */}
-          <path className={`wire-head${never ? ' hollow' : ''}`} d={never ? 'M 1 1 L 9 5 L 1 9 z' : 'M 0 0 L 10 5 L 0 10 z'} />
-        </marker>
-      </defs>
-      {preview && <path className={`wire-guide${preview.bend ? '' : ' near'}`} d={wirePath(out, inn, null, sides).d} />}
+      {preview && <path className={`wire-guide${preview.bend ? '' : ' near'}`} d={halvesPath(shape(null)).d} />}
       <path className={`wire-hit${bendable ? ' nopan' : ''}`} d={d} onPointerDown={onPointerDown} />
-      <path className={`wire${selected ? ' sel' : ''}${running ? ' running' : ''}`} d={d} fill="none" markerEnd={`url(#${marker})`} />
+      <path className={`wire${selected ? ' sel' : ''}${running ? ' running' : ''}`} d={d} fill="none" />
+      {/* the head: its tip on the point, pointing straight into the side */}
+      <path className={`wire-head${never ? ' hollow' : ''}`} d={headPath(end)} />
       {preview
         ? <circle className="wire-grip" cx={preview.grip.x} cy={preview.grip.y} r={5} />
         : live && <circle className="wire-bent" cx={mid.x} cy={mid.y} r={2.6} />}

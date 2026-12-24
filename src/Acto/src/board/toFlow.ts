@@ -1,7 +1,7 @@
 import { Position, type Edge, type Node } from '@xyflow/react';
-import { sideVector, triangleEnds, turnSide, type Turn } from './turn';
+import { CLASSIC, cardPoint, circlePoint, handleId, spread } from './points';
 import type { LiveStatus } from '../api/liveStatus';
-import type { BoardState, Slot } from '../design/board';
+import type { BoardState, LinePoints, Slot } from '../design/board';
 import { schemaRefs, schemaStates, steplessProcessors } from '../design/schemaStates';
 import { reachableStepIds } from '../model/reachability';
 import type { GhostItem } from '../design/ghosts';
@@ -9,20 +9,21 @@ import { assignmentOf } from '../design/payloads';
 import type { Id } from '../model/graph';
 import { payloadKeyCount } from '../model/assignments';
 import { PROCESSOR_H, PROCESSOR_W, SCHEMA_H, SCHEMA_W } from '../model/geometry';
-import { CACHE_H, CACHE_W, STEP_H, STEP_W, TRIANGLE_H, TRIANGLE_W } from './geometry';
+import type { Point } from '../model/geometry';
+import { CACHE_H, CACHE_W, CIRCLE_D, CIRCLE_X, STEP_H, STEP_W, WORKFLOW_H, WORKFLOW_W } from './geometry';
 import { nodeId } from './connect';
 import { hueOf } from './hues';
 import type { Pick } from './selection';
 import type { Visible } from './visible';
 
-/** What the board shows besides the rows: the selected triangles, the picks, the live reading of each workflow and the ghosts. */
+/** What the board shows besides the rows: the selected workflows, the picks, the live reading of each workflow and the ghosts. */
 export interface BoardView {
-  /** The selected triangles, in selection order: each carries its hue. Nothing dims. */
+  /** The selected workflows, in selection order: each carries its hue. Nothing dims. */
   workflows: Id[];
   /** Everything picked, in pick order. */
   picks: Pick[];
   live: (workflowId: Id) => LiveStatus;
-  /** The problems the workflow's last dry run found (the triangle's badge); none without it. */
+  /** The problems the workflow's last dry run found (the circle's badge); none without it. */
   problems?: (workflowId: Id) => number;
   /** Whether the last Save failed on this item (`workflow:<id>`, `step:<id>`, `cache:<id>`): its failure outline. */
   failed?: (key: string) => boolean;
@@ -68,22 +69,16 @@ export function flowIdOf(p: Pick): string {
 /** Declared up front so edges can be placed before the DOM is measured (and under jsdom, which measures nothing). */
 const handle = (type: 'source' | 'target', id: string, position: Position, x: number, y: number): NonNullable<Node['handles']>[number] =>
   ({ type, id, position, x, y, width: 1, height: 1 });
-/** The middle of a box's side. */
-const sideMiddle = (side: Position, w: number, h: number) => {
-  const v = sideVector(side);
-  return { x: w / 2 + (v.x * w) / 2, y: h / 2 + (v.y * h) / 2 };
-};
-/** A turned card's handles [user, 2026-12-23]: each sits in the middle of the side its turn brings it to. */
-const sideHandle = (type: 'source' | 'target', id: string, base: Position, t: Turn | undefined, w: number, h: number) => {
-  const side = turnSide(base, t), at = sideMiddle(side, w, h);
-  return handle(type, id, side, at.x, at.y);
-};
-const triangleHandles = (t: Turn | undefined) => {
-  const e = triangleEnds(t);
-  return [handle('source', 'tip', e.tip, e.tipAt.x, e.tipAt.y), handle('source', 'back', e.back, e.backAt.x, e.backAt.y)];
-};
-const stepHandles = (t: Turn | undefined) => [sideHandle('target', 'in', Position.Left, t, STEP_W, STEP_H), sideHandle('source', 'out', Position.Right, t, STEP_W, STEP_H)];
-const cacheHandles = (t: Turn | undefined) => [sideHandle('target', 'in', Position.Top, t, CACHE_W, CACHE_H)];
+const SIDE_POSITION = [Position.Right, Position.Bottom, Position.Left, Position.Top] as const;
+/** A card's four points [user, 2026-12-24], one in the middle of each side: sources all, Loose mode makes each a target too. */
+const cardHandles = (w: number, h: number) => SIDE_POSITION.map((pos, side) => { const at = cardPoint(w, h, side); return handle('source', handleId(side), pos, at.x, at.y); });
+/** The circle's twelve points, each facing the side of the node it is nearest. */
+const WORKFLOW_HANDLES = Array.from({ length: 12 }, (_, i) => {
+  const at = circlePoint(CIRCLE_D, i);
+  return handle('source', handleId(i), SIDE_POSITION[Math.round(i / 3) % 4]!, CIRCLE_X + at.x, at.y);
+});
+const STEP_HANDLES = cardHandles(STEP_W, STEP_H);
+const CACHE_HANDLES = cardHandles(CACHE_W, CACHE_H);
 /** The three reference sources along a block's bottom, at 30 %, 50 % and 70 % of its width: I, O, C. */
 const refSources = (w: number, h: number) => (['I', 'O', 'C'] as const).map((l, i) => handle('source', `ref-${l}`, Position.Bottom, w * (0.3 + 0.2 * i), h));
 const SCHEMA_HANDLES = [handle('target', 'ref', Position.Top, SCHEMA_W / 2, 0)];
@@ -148,10 +143,10 @@ export function toFlow(b: BoardState, view: BoardView): { nodes: Node[]; edges: 
     const id = nodeId('workflow', w.id);
     const pick = pickOf(id);
     nodes.push({
-      id, type: 'workflow', position: { ...(w.at ?? { x: 0, y: 0 }) }, width: TRIANGLE_W, height: TRIANGLE_H, style: { width: TRIANGLE_W, height: TRIANGLE_H },
-      handles: triangleHandles(w.rotation), selected: pick !== undefined,
+      id, type: 'workflow', position: { ...(w.at ?? { x: 0, y: 0 }) }, width: WORKFLOW_W, height: WORKFLOW_H, style: { width: WORKFLOW_W, height: WORKFLOW_H },
+      handles: WORKFLOW_HANDLES, selected: pick !== undefined,
       data: {
-        workflowId: w.id, name: w.name, rotation: w.rotation ?? 0, status: view.live(w.id), hue: hue(w.id), problems: view.problems?.(w.id) ?? 0,
+        workflowId: w.id, name: w.name, status: view.live(w.id), hue: hue(w.id), problems: view.problems?.(w.id) ?? 0,
         failed: failed(`workflow:${w.id}`), unsaved: unsaved(`workflow:${w.id}`), ...(pick ? { pick } : {}),
       },
     });
@@ -170,9 +165,9 @@ export function toFlow(b: BoardState, view: BoardView): { nodes: Node[]; edges: 
     }
     nodes.push({
       id, type: 'step', position: { ...(s.at ?? { x: 0, y: 0 }) }, width: STEP_W, height: STEP_H, style: { width: STEP_W, height: STEP_H },
-      handles: schemasOn ? [...stepHandles(s.rotation), ...refSources(STEP_W, STEP_H)] : stepHandles(s.rotation), selected: pick !== undefined,
+      handles: schemasOn ? [...STEP_HANDLES, ...refSources(STEP_W, STEP_H)] : STEP_HANDLES, selected: pick !== undefined,
       data: {
-        stepId: s.id, name: s.name, rotation: s.rotation ?? 0, processor: s.processorId ? b.processors[s.processorId]?.name ?? null : null, processorId: s.processorId,
+        stepId: s.id, name: s.name, processor: s.processorId ? b.processors[s.processorId]?.name ?? null : null, processorId: s.processorId,
         condition: s.entryCondition, running: stepRuns(s.id), chips, failed: failed(`step:${s.id}`), unsaved: unsaved(`step:${s.id}`), ...(pick ? { pick } : {}),
         ...(schemasOn ? { refs: true } : {}),
       },
@@ -184,8 +179,8 @@ export function toFlow(b: BoardState, view: BoardView): { nodes: Node[]; edges: 
     const pick = pickOf(id);
     nodes.push({
       id, type: 'cache', position: { ...(c.at ?? { x: 0, y: 0 }) }, width: CACHE_W, height: CACHE_H, style: { width: CACHE_W, height: CACHE_H },
-      handles: cacheHandles(c.rotation), selected: pick !== undefined,
-      data: { cacheId: c.id, name: c.name, rotation: c.rotation ?? 0, failed: failed(`cache:${c.id}`), unsaved: unsaved(`cache:${c.id}`), ...(pick ? { pick } : {}) },
+      handles: CACHE_HANDLES, selected: pick !== undefined,
+      data: { cacheId: c.id, name: c.name, failed: failed(`cache:${c.id}`), unsaved: unsaved(`cache:${c.id}`), ...(pick ? { pick } : {}) },
     });
   }
   if (schemasOn) {
@@ -222,10 +217,10 @@ export function toFlow(b: BoardState, view: BoardView): { nodes: Node[]; edges: 
       const id = edgeIdOf.wire(s.id, to);
       const pick = pickOf(id);
       edges.push({
-        id, type: 'wire', source: nodeId('step', s.id), sourceHandle: 'out', target: nodeId('step', to), targetHandle: 'in',
+        id, type: 'wire', source: nodeId('step', s.id), target: nodeId('step', to), ...lineEnds(s.points?.[to], CLASSIC.wire),
         selected: pick !== undefined,
         // a wire into a Never step never fires, so it never moves [user, 2026-11-23 item 4]
-        data: { condition: t.entryCondition, from: s.id, to, running: stepRuns(s.id) && t.entryCondition !== NEVER, bend: s.bends?.[to] ?? null, ...(pick ? { pick } : {}) },
+        data: { ...endsOf(s.points?.[to], CLASSIC.wire, false), condition: t.entryCondition, from: s.id, to, running: stepRuns(s.id) && t.entryCondition !== NEVER, bend: s.bends?.[to] ?? null, ...(pick ? { pick } : {}) },
       });
     }
   }
@@ -236,10 +231,10 @@ export function toFlow(b: BoardState, view: BoardView): { nodes: Node[]; edges: 
       const pick = pickOf(id);
       const idle = idleOf(b, w.id, sid);
       edges.push({
-        id, type: 'entry', source: nodeId('workflow', w.id), sourceHandle: 'tip', target: nodeId('step', sid), targetHandle: 'in',
+        id, type: 'entry', source: nodeId('workflow', w.id), target: nodeId('step', sid), ...lineEnds(w.entryPoints?.[sid], CLASSIC.entry),
         selected: pick !== undefined,
         data: {
-          workflowId: w.id, stepId: sid, hue: hue(w.id), running: running(w.id) && idle === null, idle, bend: w.entryBends?.[sid] ?? null,
+          ...endsOf(w.entryPoints?.[sid], CLASSIC.entry, true), workflowId: w.id, stepId: sid, hue: hue(w.id), running: running(w.id) && idle === null, idle, bend: w.entryBends?.[sid] ?? null,
           ...(w.entryCrons?.[sid] ? { cron: w.entryCrons[sid] } : {}), ...(pick ? { pick } : {}),
         },
       });
@@ -251,9 +246,9 @@ export function toFlow(b: BoardState, view: BoardView): { nodes: Node[]; edges: 
       const id = edgeIdOf.cacheLink(w.id, cid);
       const pick = pickOf(id);
       edges.push({
-        id, type: 'cacheLink', source: nodeId('workflow', w.id), sourceHandle: 'back', target: nodeId('cache', cid), targetHandle: 'in',
+        id, type: 'cacheLink', source: nodeId('workflow', w.id), target: nodeId('cache', cid), ...lineEnds(w.cachePoints?.[cid], CLASSIC.cache),
         selected: pick !== undefined,
-        data: { workflowId: w.id, cacheId: cid, hue: hue(w.id), bend: w.cacheBends?.[cid] ?? null, ...(pick ? { pick } : {}) },
+        data: { ...endsOf(w.cachePoints?.[cid], CLASSIC.cache, true), workflowId: w.id, cacheId: cid, hue: hue(w.id), bend: w.cacheBends?.[cid] ?? null, ...(pick ? { pick } : {}) },
       });
     }
   }
@@ -295,22 +290,22 @@ export function toFlow(b: BoardState, view: BoardView): { nodes: Node[]; edges: 
       const s = g.row;
       nodes.push({
         id, type: 'step', position: { ...(s.at ?? { x: 0, y: 0 }) }, width: STEP_W, height: STEP_H, style: { width: STEP_W, height: STEP_H },
-        handles: stepHandles(s.rotation), ...ghostBase(g.key),
+        handles: STEP_HANDLES, ...ghostBase(g.key),
         data: {
-          stepId: s.id, name: s.name, rotation: s.rotation ?? 0, processor: s.processorId ? b.processors[s.processorId]?.name ?? null : null, processorId: s.processorId,
+          stepId: s.id, name: s.name, processor: s.processorId ? b.processors[s.processorId]?.name ?? null : null, processorId: s.processorId,
           condition: s.entryCondition, running: false, chips: [], failed: false, unsaved: false, ...extra,
         },
       });
     } else if (g.kind === 'cache') {
       nodes.push({
         id, type: 'cache', position: { ...(g.row.at ?? { x: 0, y: 0 }) }, width: CACHE_W, height: CACHE_H, style: { width: CACHE_W, height: CACHE_H },
-        handles: cacheHandles(g.row.rotation), ...ghostBase(g.key), data: { cacheId: g.row.id, name: g.row.name, rotation: g.row.rotation ?? 0, failed: false, unsaved: false, ...extra },
+        handles: CACHE_HANDLES, ...ghostBase(g.key), data: { cacheId: g.row.id, name: g.row.name, failed: false, unsaved: false, ...extra },
       });
     } else if (g.kind === 'workflow') {
       nodes.push({
-        id, type: 'workflow', position: { ...(g.row.at ?? { x: 0, y: 0 }) }, width: TRIANGLE_W, height: TRIANGLE_H, style: { width: TRIANGLE_W, height: TRIANGLE_H },
-        handles: triangleHandles(g.row.rotation), ...ghostBase(g.key),
-        data: { workflowId: g.row.id, name: g.row.name, rotation: g.row.rotation ?? 0, status: 'stopped', hue: null, problems: 0, failed: false, unsaved: false, ...extra },
+        id, type: 'workflow', position: { ...(g.row.at ?? { x: 0, y: 0 }) }, width: WORKFLOW_W, height: WORKFLOW_H, style: { width: WORKFLOW_W, height: WORKFLOW_H },
+        handles: WORKFLOW_HANDLES, ...ghostBase(g.key),
+        data: { workflowId: g.row.id, name: g.row.name, status: 'stopped', hue: null, problems: 0, failed: false, unsaved: false, ...extra },
       });
     } else if (g.kind === 'schema') {
       nodes.push({
@@ -326,16 +321,75 @@ export function toFlow(b: BoardState, view: BoardView): { nodes: Node[]; edges: 
     if (g.kind === 'wire') {
       const source = endOf('step', g.from), target = endOf('step', g.to);
       if (!source || !target) continue;
-      edges.push({ id, type: 'wire', source, sourceHandle: 'out', target, targetHandle: 'in', ...ghostBase(g.key), data: { condition: g.condition, from: g.from, to: g.to, running: false, bend: b.steps[g.from]?.bends?.[g.to] ?? null, ...extra } });
+      const pts = b.steps[g.from]?.points?.[g.to];
+      edges.push({ id, type: 'wire', source, target, ...lineEnds(pts, CLASSIC.wire), ...ghostBase(g.key), data: { ...endsOf(pts, CLASSIC.wire, false), condition: g.condition, from: g.from, to: g.to, running: false, bend: b.steps[g.from]?.bends?.[g.to] ?? null, ...extra } });
     } else if (g.kind === 'entry') {
       const source = endOf('workflow', g.workflowId), target = endOf('step', g.stepId);
       if (!source || !target) continue;
-      edges.push({ id, type: 'entry', source, sourceHandle: 'tip', target, targetHandle: 'in', ...ghostBase(g.key), data: { workflowId: g.workflowId, stepId: g.stepId, hue: null, running: false, bend: b.workflows[g.workflowId]?.entryBends?.[g.stepId] ?? null, ...(g.cron ? { cron: g.cron } : {}), ...extra } });
+      const pts = b.workflows[g.workflowId]?.entryPoints?.[g.stepId];
+      edges.push({ id, type: 'entry', source, target, ...lineEnds(pts, CLASSIC.entry), ...ghostBase(g.key), data: { ...endsOf(pts, CLASSIC.entry, true), workflowId: g.workflowId, stepId: g.stepId, hue: null, running: false, bend: b.workflows[g.workflowId]?.entryBends?.[g.stepId] ?? null, ...(g.cron ? { cron: g.cron } : {}), ...extra } });
     } else if (g.kind === 'cacheLink') {
       const source = endOf('workflow', g.workflowId), target = endOf('cache', g.cacheId);
       if (!source || !target) continue;
-      edges.push({ id, type: 'cacheLink', source, sourceHandle: 'back', target, targetHandle: 'in', ...ghostBase(g.key), data: { workflowId: g.workflowId, cacheId: g.cacheId, hue: null, bend: b.workflows[g.workflowId]?.cacheBends?.[g.cacheId] ?? null, ...extra } });
+      const pts = b.workflows[g.workflowId]?.cachePoints?.[g.cacheId];
+      edges.push({ id, type: 'cacheLink', source, target, ...lineEnds(pts, CLASSIC.cache), ...ghostBase(g.key), data: { ...endsOf(pts, CLASSIC.cache, true), workflowId: g.workflowId, cacheId: g.cacheId, hue: null, bend: b.workflows[g.workflowId]?.cacheBends?.[g.cacheId] ?? null, ...extra } });
     }
   }
+  spreadEnds(nodes, edges);
   return { nodes, edges };
+}
+
+/** A line's two handles: the points its row names, else its classic ones. */
+function lineEnds(p: LinePoints | undefined, classic: Required<LinePoints>) {
+  return { sourceHandle: handleId(p?.from ?? classic.from), targetHandle: handleId(p?.to ?? classic.to) };
+}
+
+/**
+ * Where a line's ends sit, for its edge to draw: a card end names its side (`fromSide`, `toSide`) and how far along it the
+ * end sits (`fromOffset`, `toOffset`, filled by {@link spreadEnds}); a circle end names its point (`fromCircle`).
+ */
+export interface LineEnds { fromSide?: number; fromCircle?: number; toSide: number; fromOffset: number; toOffset: number }
+function endsOf(p: LinePoints | undefined, classic: Required<LinePoints>, fromCircle: boolean): LineEnds {
+  const from = p?.from ?? classic.from;
+  return { ...(fromCircle ? { fromCircle: from } : { fromSide: from }), toSide: p?.to ?? classic.to, fromOffset: 0, toOffset: 0 };
+}
+
+/** A line end's spot on the board, before any spread: a card side's middle, or a circle point. */
+function spotOf(n: Node, side: number | undefined, circle: number | undefined): Point {
+  const local = circle !== undefined
+    ? (() => { const c = circlePoint(CIRCLE_D, circle); return { x: CIRCLE_X + c.x, y: c.y }; })()
+    : cardPoint(n.width ?? 0, n.height ?? 0, side ?? 0);
+  return { x: n.position.x + local.x, y: n.position.y + local.y };
+}
+
+/**
+ * Lines sharing a card's side fan out along it, 16 px apart, in the order of their other ends ({@link spread}), live and
+ * ghost lines together; each node learns which of its points carry a line (`used`: an unused circle point hides).
+ */
+function spreadEnds(nodes: Node[], edges: Edge[]) {
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  const sides = new Map<string, { key: string; side: number; other: Point }[]>();
+  const used = new Map<string, Set<number>>();
+  const use = (node: string, point: number) => used.set(node, (used.get(node) ?? new Set()).add(point));
+  for (const e of edges) {
+    if (e.type !== 'wire' && e.type !== 'entry' && e.type !== 'cacheLink') continue;
+    const d = e.data as unknown as LineEnds;
+    const s = byId.get(e.source), t = byId.get(e.target);
+    if (!s || !t) continue;
+    const from = spotOf(s, d.fromSide, d.fromCircle), to = spotOf(t, d.toSide, undefined);
+    use(e.source, d.fromCircle ?? d.fromSide ?? 0);
+    use(e.target, d.toSide);
+    if (d.fromSide !== undefined) sides.set(e.source, [...(sides.get(e.source) ?? []), { key: `${e.id}|from`, side: d.fromSide, other: to }]);
+    sides.set(e.target, [...(sides.get(e.target) ?? []), { key: `${e.id}|to`, side: d.toSide, other: from }]);
+  }
+  const offsets = new Map<string, number>();
+  for (const ends of sides.values()) for (const [k, v] of spread(ends)) offsets.set(k, v);
+  for (const e of edges) {
+    const f = offsets.get(`${e.id}|from`), t = offsets.get(`${e.id}|to`);
+    if (f !== undefined || t !== undefined) e.data = { ...e.data, fromOffset: f ?? 0, toOffset: t ?? 0 };
+  }
+  for (const n of nodes) {
+    const u = used.get(n.id);
+    if (u && (n.type === 'workflow' || n.type === 'step' || n.type === 'cache')) n.data = { ...n.data, used: [...u].sort((a, b) => a - b) };
+  }
 }

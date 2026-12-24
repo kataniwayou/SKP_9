@@ -1,17 +1,18 @@
 import { useEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from 'react';
 import {
-  applyNodeChanges, Background, BackgroundVariant, ControlButton, Controls, getNodesBounds, Panel, ReactFlow, ViewportPortal,
-  type Connection, type Edge, type EdgeChange, type EdgeTypes, type Node, type NodeChange, type NodeTypes, type Viewport,
+  applyNodeChanges, Background, BackgroundVariant, ConnectionMode, ControlButton, Controls, getNodesBounds, Panel, ReactFlow, ViewportPortal,
+  type Connection, type FinalConnectionState, type InternalNode, type Edge, type EdgeChange, type EdgeTypes, type Node, type NodeChange, type NodeTypes, type Viewport,
 } from '@xyflow/react';
-import type { BoardState, ItemRef } from '../design/board';
+import type { BoardState, ItemRef, LinePoints } from '../design/board';
 import { escapeKey } from '../design/keys';
 import type { Id } from '../model/graph';
 import type { Point, Rect } from '../model/geometry';
 import { boxPicks, rectOf } from './boxSelect';
 import { BoardMiniMap } from './BoardMiniMap';
-import { connectionKind, itemOfNode, type ConnectionKind } from './connect';
+import { connectionEnds, connectionKind, itemOfNode, type ConnectionKind } from './connect';
 import { focusBounds, itemBounds } from './focus';
-import { CLICK_SLOP } from './geometry';
+import { CIRCLE_D, CIRCLE_X, CLICK_SLOP } from './geometry';
+import { handleId, nearestCardSide, nearestCirclePoint } from './points';
 import { covered, pushAside } from './overlap';
 import type { Pick } from './selection';
 import { flowIdOf, toFlow, type BoardView } from './toFlow';
@@ -24,10 +25,10 @@ import { CacheNode } from './nodes/CacheNode';
 import { ProcessorCard } from './nodes/ProcessorCard';
 import { SchemaCard } from './nodes/SchemaCard';
 import { StepCard } from './nodes/StepCard';
-import { TriangleNode } from './nodes/TriangleNode';
+import { CircleNode } from './nodes/CircleNode';
 import './board.css';
 
-const nodeTypes: NodeTypes = { workflow: TriangleNode, step: StepCard, cache: CacheNode, schema: SchemaCard, processor: ProcessorCard };
+const nodeTypes: NodeTypes = { workflow: CircleNode, step: StepCard, cache: CacheNode, schema: SchemaCard, processor: ProcessorCard };
 const edgeTypes: EdgeTypes = { wire: LinkWire, entry: EntryEdge, cacheLink: CacheLinkEdge, schemaRef: SchemaRefEdge };
 
 export interface BoardProps {
@@ -54,7 +55,7 @@ export interface BoardProps {
    * A connection React Flow made: `wire` (a: from step, b: to step), `entry` (a: workflow, b: step) or `cacheLink`
    * (a: workflow, b: cache). The edit may refuse; that goes to Output, not here.
    */
-  onConnect?: (kind: ConnectionKind, a: Id, b: Id) => void;
+  onConnect?: (kind: ConnectionKind, a: Id, b: Id, points: LinePoints) => void;
   /** A click on a step's key label: opens that workflow's assignment on the step. Without it the labels are plain text. */
   onKeyChip?: KeyChipOpen;
   /** What the toolbars hold; without it no toolbar shows. */
@@ -124,6 +125,7 @@ export function Board({ state, view, onPick, onBoxPick, onMove, onBend, onCacheB
     getViewport: () => Viewport; fitBounds: (b: { x: number; y: number; width: number; height: number }, o?: { padding?: number }) => unknown; screenToFlowPosition: (p: { x: number; y: number }) => { x: number; y: number };
     setCenter: (x: number, y: number, o?: { zoom?: number; duration?: number }) => unknown;
     getNodes: () => Node[];
+    getInternalNode: (id: string) => InternalNode | undefined;
   } | null>(null);
   // the right-button box: where it started (screen), whether it has left the click slop, and the box as drawn (in the board's own pixels)
   const wrap = useRef<HTMLDivElement>(null);
@@ -336,10 +338,25 @@ export function Board({ state, view, onPick, onBoxPick, onMove, onBend, onCacheB
 
   const connect = (c: Connection) => {
     if (!onConnect) return;
-    const kind = connectionKind(c, stateRef.current);
-    const a = itemOfNode(c.source);
-    const b = itemOfNode(c.target);
-    if (kind && a && b) onConnect(kind, a.id, b.id);
+    const ends = connectionEnds(c, stateRef.current);
+    if (ends) onConnect(ends.kind, ends.a, ends.b, ends.points);
+  };
+
+  // a line let go on a card's body, not on a point, takes the card's point nearest the pointer [user, 2026-12-24]
+  const connectEnd = (e: MouseEvent | TouchEvent, cs: FinalConnectionState) => {
+    const rf = flow.current;
+    if (!rf || cs.toHandle || !cs.fromNode || !cs.fromHandle) return;
+    const p = 'changedTouches' in e ? e.changedTouches[0] : e;
+    if (!p) return;
+    const el = document.elementsFromPoint(p.clientX, p.clientY).find((x) => x.classList.contains('react-flow__node'));
+    const node = el ? rf.getInternalNode(el.getAttribute('data-id') ?? '') : undefined;
+    if (!node || node.id === cs.fromNode.id) return;
+    const at = rf.screenToFlowPosition({ x: p.clientX, y: p.clientY });
+    const local = { x: at.x - node.internals.positionAbsolute.x, y: at.y - node.internals.positionAbsolute.y };
+    const point = node.type === 'workflow'
+      ? nearestCirclePoint(CIRCLE_D, { x: local.x - CIRCLE_X, y: local.y })
+      : nearestCardSide(node.width ?? node.measured.width ?? 0, node.height ?? node.measured.height ?? 0, local);
+    connect({ source: cs.fromNode.id, sourceHandle: cs.fromHandle.id ?? null, target: node.id, targetHandle: handleId(point) });
   };
 
   return (
@@ -394,6 +411,7 @@ export function Board({ state, view, onPick, onBoxPick, onMove, onBend, onCacheB
           edgeTypes={edgeTypes}
           nodesDraggable={editable}
           nodesConnectable={editable}
+          connectionMode={ConnectionMode.Loose}
           isValidConnection={(c) => connectionKind(c as Connection, state) !== null}
           // a click whose pointer wobbles a few pixels is still a click: it picks and moves nothing
           nodeDragThreshold={CLICK_SLOP}
@@ -403,6 +421,7 @@ export function Board({ state, view, onPick, onBoxPick, onMove, onBend, onCacheB
             onNodeDragStart: (_: unknown, n: Node, all?: Node[]) => dragStart(n, all),
             onNodeDragStop: (_: unknown, n: Node, all?: Node[]) => dragStop(n, all),
             onConnect: connect,
+            onConnectEnd: connectEnd,
           } : {})}
           elementsSelectable
           {...(fitViewOptions ? { fitViewOptions } : {})}
