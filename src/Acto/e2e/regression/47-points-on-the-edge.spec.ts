@@ -68,14 +68,14 @@ async function checkStepPoint(card: Locator, side: number, role: 'in' | 'out' | 
   expect(level, `${what}: the chevron is level with its point`).toBeLessThan(1.5);
   return c;
 }
-/** 4: a circle point touches the drawn circle: 5 px, its centre 2 px inside the node's circle box (r 36 → 34). */
+/** 4: a circle point sits on the drawn 1 px ring, half in, half out [user, 2026-12-25]: 5 px, its centre 4 px inside the node's circle box (r 36 → 32). */
 async function checkCirclePoint(wf: Locator, n: number, what: string) {
   const shape = (await wf.locator('svg.tri-shape').boundingBox())!;
   const o = { x: shape.x + shape.width / 2, y: shape.y + shape.height / 2 };
   const hb = (await pt(wf, n).boundingBox())!;
   expect(Math.abs(hb.width - 5), `${what}: the point is 5 px`).toBeLessThan(0.6);
   const c = { x: hb.x + hb.width / 2, y: hb.y + hb.height / 2 };
-  expect(Math.abs(near(c, o) - (shape.width / 2 - 2)), `${what}: the point touches the ring (was 8 px out)`).toBeLessThan(1.5);
+  expect(Math.abs(near(c, o) - (shape.width / 2 - 4)), `${what}: the point sits on the ring, half in, half out`).toBeLessThan(1.5);
   return c;
 }
 

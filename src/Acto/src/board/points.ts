@@ -23,7 +23,7 @@ export const LINE_GAP = 0;
  * The same for a workflow circle: -2, so a point touches the circle as drawn. Its ring is inset in the node's CIRCLE_D box (the
  * body at r - 4 with a 2.2 px stroke reaches r - 2.9; a running ring spans r - 3 .. r), so a point at r - 2 sits on both.
  */
-export const CIRCLE_GAP = -2;
+export const CIRCLE_GAP = -4; // the point sits on the circle's 1 px ring (r = R - 4), half in, half out [user, 2026-12-25]
 
 /** The outward unit vector of a card side (screen axes: y grows down). */
 export function sideDir(side: number): Point {

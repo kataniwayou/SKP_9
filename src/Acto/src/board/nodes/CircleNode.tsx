@@ -45,7 +45,7 @@ export function CircleNode({ data, selected }: NodeProps) {
       {run && <span className="tri-ring" aria-hidden="true" style={{ left: CIRCLE_X, width: CIRCLE_D, height: CIRCLE_D }} />}
       <svg className="tri-shape" width={CIRCLE_D} height={CIRCLE_D} viewBox={`0 0 ${CIRCLE_D} ${CIRCLE_D}`} aria-hidden="true" style={{ marginLeft: CIRCLE_X }}>
         {on && <circle className="tri-halo" cx={R} cy={R} r={R} style={hue !== null ? { fill: `color-mix(in srgb, ${hue} 16%, transparent)` } : undefined} />}
-        <circle className="tri-body" cx={R} cy={R} r={R - 4} style={hue !== null ? { stroke: hue } : undefined} />
+        <circle className="tri-body" cx={R} cy={R} r={R - 4} />
         {run
           ? <path className="tri-play" d={`M${R - 4} ${R - 8} l12 8 l-12 8z`} />
           : <rect className="tri-stop" x={R - 6} y={R - 6} width={12} height={12} rx={2} />}

@@ -357,10 +357,10 @@
 .node.ghost:not(.sel):hover, .react-flow__node.ghost .node:not(.sel):hover, .cache-chip.ghost:not(.sel):hover { box-shadow: none; }
 /* points: centred on the card's outer edge, touching it (LINE_GAP 0; the 2 px border is inside the box)
    [user, 2026-12-24, mock https://claude.ai/artifact/3QFfMBo3v5KTQHtAToC3TG: "to touch the cards, like it was before"] */
-.node .react-flow__handle.port.react-flow__handle-right, .cache-chip .react-flow__handle.port.react-flow__handle-right { right: -2px; }
-.node .react-flow__handle.port.react-flow__handle-left, .cache-chip .react-flow__handle.port.react-flow__handle-left { left: -2px; }
-.node .react-flow__handle.port.react-flow__handle-top, .cache-chip .react-flow__handle.port.react-flow__handle-top { top: -2px; }
-.node .react-flow__handle.port.react-flow__handle-bottom, .cache-chip .react-flow__handle.port.react-flow__handle-bottom { bottom: -2px; }
+.node .react-flow__handle.port.react-flow__handle-right, .cache-chip .react-flow__handle.port.react-flow__handle-right { right: -1px; }
+.node .react-flow__handle.port.react-flow__handle-left, .cache-chip .react-flow__handle.port.react-flow__handle-left { left: -1px; }
+.node .react-flow__handle.port.react-flow__handle-top, .cache-chip .react-flow__handle.port.react-flow__handle-top { top: -1px; }
+.node .react-flow__handle.port.react-flow__handle-bottom, .cache-chip .react-flow__handle.port.react-flow__handle-bottom { bottom: -1px; }
 /* a point is Turbo Flow's edge circle [user, 2026-12-24: "the contact point is black fill circle and it should be as turbo-flow"]:
    a tiny hollow ring in the frame's blue on the paper, 5 px [user, 2026-12-24: "the circles are very big, make them much smaller"],
    never a filled dot; the accent while its card is hovered. Its 24 px grab area (::after) stays. */
@@ -444,3 +444,26 @@
   font-size: min(calc(13px / var(--zoom, 1)), 20px, calc((88px - 2 * var(--pad)) / 2.4)); }
 .board.far .node .pt-mark.s2 { left: calc(var(--band) + 2px); }
 .board.far .ghost .node::before, .board.far .node.ghost::before { background: var(--ghost-line); }
+
+/* ── one card style [user, 2026-12-25: "build it exactly as the mock", https://claude.ai/artifact/3LoXKahZspotH7wBPPCt7d] ──
+   Step, workflow and cache share React Flow's default look (https://reactflow.dev/examples/nodes/add-node-on-edge-drop): white,
+   a thin 1 px border, 8 px corners (the workflow stays a circle), points half in and half out of the border, a white point with
+   a thin grey ring. Only the border colour tells the kinds apart (--k-step, --k-wf, --k-cache). Picked: the border turns the
+   accent with React Flow's soft shadow, no halo. A running workflow: a green fill and play mark, its label and its lines' dashes,
+   never the border, so it never reads as picked. Replaces the gradient frames, the gold cache gradient and the blue points. */
+.node, .cache-chip, .node.running, .cache-chip:not(.failed) { border: 1px solid var(--k-step); border-radius: 8px; background: var(--b-node); box-shadow: none; }
+.cache-chip, .cache-chip:not(.failed) { border-color: var(--k-cache); }
+.node:hover, .cache-chip:hover, .cache-chip:not(.sel):not(.failed) { box-shadow: none; }
+.node.sel, .node.running.sel, .cache-chip.sel, .cache-chip.sel:not(.failed) { border-color: var(--accent); box-shadow: var(--rf-sel-sh); }
+.node.failed, .cache-chip.failed { background: var(--b-node); border-color: var(--danger); }
+.heart-badge, .node.running .heart-badge { background: var(--b-node); border: 1px solid var(--k-step); padding: 0; box-shadow: none; }
+.node.sel .heart-badge { border-color: var(--accent); }
+.node .react-flow__handle.port, .cache-chip .react-flow__handle.port, .tri .react-flow__handle.port { background: var(--b-node); border: 1px solid var(--pt-ring); }
+.board .node .react-flow__handle.port { border-width: clamp(1px, calc(.8px / var(--zoom, 1)), 2.4px); }
+.node:hover .react-flow__handle.port, .cache-chip:hover .react-flow__handle.port, .tri:hover .react-flow__handle.port { border-color: var(--accent); }
+.tri-body, .tri.stopped .tri-body, .tri.running .tri-body { stroke: var(--k-wf); stroke-width: 1; filter: none; }
+.tri.stopped .tri-body { fill: var(--stop-fill); }
+.tri.running .tri-body { fill: var(--run-fill); }
+.tri.sel .tri-body, .tri.running.sel .tri-body { stroke: var(--accent); filter: var(--rf-sel-drop); }
+.tri-play { fill: var(--run-play); }
+.tri-ring, .tri-halo { display: none; }

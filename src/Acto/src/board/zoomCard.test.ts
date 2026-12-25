@@ -36,7 +36,7 @@ describe('step card when zoomed out [user, 2026-12-25, option C]', () => {
   it('grows the heart, chevrons, points and step lines as the board shrinks, between a floor and a cap', () => {
     expect(body('.node .heart-badge')).toContain('clamp(17px, calc(11px / var(--zoom, 1)), 34px)');
     expect(body('.node')).toContain('clamp(12, calc(7 / var(--zoom, 1)), 24)');
-    expect(body('.board .node .react-flow__handle.port')).toContain('clamp(6px, calc(6px / var(--zoom, 1)), 18px)');
+    expect(css).toContain('.board .node .react-flow__handle.port { width: clamp(6px, calc(6px / var(--zoom, 1)), 18px)');
     expect(css).toContain('--wire-w: clamp(1.4px, calc(1px / var(--zoom, 1)), 4px)');
   });
 });
@@ -60,7 +60,7 @@ describe('capped and far cards keep the name clear [user, 2026-12-25]', () => {
 describe('one circle at a point [user, 2026-12-25]', () => {
   it('stops a step wire at the point\'s outer edge, which follows the point\'s size in board.css', async () => {
     const { pointRadius } = await import('./edges/lineEnds');
-    expect(body('.board .node .react-flow__handle.port')).toContain('clamp(6px, calc(6px / var(--zoom, 1)), 18px)');
+    expect(css).toContain('.board .node .react-flow__handle.port { width: clamp(6px, calc(6px / var(--zoom, 1)), 18px)');
     expect(pointRadius(2)).toBe(3);
     expect(pointRadius(1)).toBe(3);
     expect(pointRadius(0.5)).toBe(6);
@@ -73,5 +73,18 @@ describe('one circle at a point [user, 2026-12-25]', () => {
     expect(rimOf('workflow', 0.25)).toBe(2.5);
     expect(atRim({ at: { x: 10, y: 20 }, dir: { x: -1, y: 0 } }, 3)).toEqual({ at: { x: 7, y: 20 }, dir: { x: -1, y: 0 } });
     expect(css).toMatch(/\.cache-chip \.react-flow__handle\.port, \.tri \.react-flow__handle\.port \{ width: 5px; height: 5px;/);
+  });
+});
+
+describe('one card style [user, 2026-12-25, mock 3LoXKahZspotH7wBPPCt7d]', () => {
+  it('gives step, cache and workflow React Flow\'s thin border in their own colour, the accent when picked, a green fill when running', () => {
+    expect(css).toContain('.node, .cache-chip, .node.running, .cache-chip:not(.failed) { border: 1px solid var(--k-step); border-radius: 8px; background: var(--b-node); box-shadow: none; }');
+    expect(css).toContain('.cache-chip, .cache-chip:not(.failed) { border-color: var(--k-cache); }');
+    expect(css).toContain('.node.sel, .node.running.sel, .cache-chip.sel, .cache-chip.sel:not(.failed) { border-color: var(--accent); box-shadow: var(--rf-sel-sh); }');
+    expect(css).toContain('stroke: var(--k-wf); stroke-width: 1;');
+    expect(css).toContain('.tri.running .tri-body { fill: var(--run-fill); }');
+    expect(css).toContain('.tri-ring, .tri-halo { display: none; }');
+    expect(css).toContain('border: 1px solid var(--pt-ring)');
+    expect(css).toContain('.node .react-flow__handle.port.react-flow__handle-right, .cache-chip .react-flow__handle.port.react-flow__handle-right { right: -1px; }');
   });
 });
