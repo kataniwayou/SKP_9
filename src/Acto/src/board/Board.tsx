@@ -122,6 +122,10 @@ export const isFar = (zoom: number): boolean => zoom < FAR_ZOOM;
 export const CAPPED_ZOOM = 13 / 20;
 export const isCapped = (zoom: number): boolean => zoom < CAPPED_ZOOM;
 
+/** The rule that makes one card's wire tips look like its hovered points (board.css `.wire-tip`). */
+export const tipHotRule = (nodeId: string): string =>
+  `.board .wire-tip[data-node="${nodeId.replace(/["\\]/g, '\\$&')}"] { r: calc(var(--pt-d-hot) / 2 - var(--pt-b) / 2); stroke: var(--accent); }`;
+
 export const onHandle = (t: EventTarget | null): boolean => t instanceof Element && t.closest('.react-flow__handle') !== null;
 
 export function Board({ state, view, onPick, onBoxPick, onMove, onMoveGhosts, onConnect, onRefuse, onKeyChip, toolbar, initialZoom, initialView, onViewChange, onDropData, bar, settled = true, focusRef, centerRef, stateNow }: BoardProps) {
@@ -134,6 +138,10 @@ export function Board({ state, view, onPick, onBoxPick, onMove, onMoveGhosts, on
   } | null>(null);
   // the right-button box: where it started (screen), whether it has left the click slop, and the box as drawn (in the board's own pixels)
   const wrap = useRef<HTMLDivElement>(null);
+  /** The hovered step card's wire tips grow and take the accent with its points [user, 2026-12-25]: one CSS rule naming that card,
+   *  written into a <style> on hover, so hovering re-renders nothing. */
+  const tipStyle = useRef<HTMLStyleElement>(null);
+  const hotTips = (id: string | null) => { const el = tipStyle.current; if (el) el.textContent = id ? tipHotRule(id) : ''; };
   /** The zoom as CSS: --zoom sizes the card's text, heart, chevrons, points and lines; `far` (below FAR_ZOOM) shows name-only
    *  cards. Set on the element, never React state, so zooming re-renders nothing. */
   const setZoomVar = (z: number) => { const el = wrap.current; if (!el) return; el.style.setProperty('--zoom', String(z)); el.classList.toggle('far', isFar(z)); el.classList.toggle('capped', isCapped(z)); };
@@ -419,6 +427,7 @@ export function Board({ state, view, onPick, onBoxPick, onMove, onMoveGhosts, on
         if (e.key.startsWith('Arrow') && !(e.target instanceof HTMLElement && (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName) || e.target.isContentEditable))) e.stopPropagation();
         keySelect.current = e.key === 'Enter' || e.key === ' ';
       }} onKeyDown={() => { keySelect.current = false; }} onKeyUp={() => { keySelect.current = false; }}>
+        <style ref={tipStyle} />
         <ReactFlow
           nodes={nodes}
           edges={edges}
@@ -476,8 +485,8 @@ export function Board({ state, view, onPick, onBoxPick, onMove, onMoveGhosts, on
           // not while a drag runs: the pointer slips off and back onto the card it drags (React Flow moves a node a frame after
           // the pointer) and over other cards, and each change of the hot schema derives the board anew, which hands React Flow
           // fresh nodes without `dragging`: the card dropped its lift and flashed [user, 2026-11-26]. What was hot at the press stays hot.
-          onNodeMouseEnter={(_, n) => { if (!drag.current && n.type === 'schema' && !isGhost(n)) setHotSchema(itemOfNode(n.id)?.id ?? null); }}
-          onNodeMouseLeave={(_, n) => { if (!drag.current && n.type === 'schema') setHotSchema(null); }}
+          onNodeMouseEnter={(_, n) => { if (n.type === 'step') hotTips(n.id); if (!drag.current && n.type === 'schema' && !isGhost(n)) setHotSchema(itemOfNode(n.id)?.id ?? null); }}
+          onNodeMouseLeave={(_, n) => { if (n.type === 'step') hotTips(null); if (!drag.current && n.type === 'schema') setHotSchema(null); }}
           proOptions={{ hideAttribution: true }}
         >
           <Background variant={BackgroundVariant.Dots} gap={20} size={1} color="var(--dot)" />
