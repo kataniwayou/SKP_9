@@ -36,8 +36,7 @@ describe('step card when zoomed out [user, 2026-12-25, option C]', () => {
   it('grows the heart, chevrons, points and step lines as the board shrinks, between a floor and a cap', () => {
     expect(body('.node .heart-badge')).toContain('clamp(17px, calc(11px / var(--zoom, 1)), 34px)');
     expect(body('.node')).toContain('clamp(12, calc(7 / var(--zoom, 1)), 24)');
-    expect(css).toContain('--pt-d: clamp(6px, calc(6px / var(--zoom, 1)), 18px)');
-    expect(body('.board .node .react-flow__handle.port')).toContain('width: var(--pt-d)');
+    expect(body('.board .node .react-flow__handle.port')).toContain('clamp(6px, calc(6px / var(--zoom, 1)), 18px)');
     expect(css).toContain('--wire-w: clamp(1.4px, calc(1px / var(--zoom, 1)), 4px)');
   });
 });
@@ -55,19 +54,5 @@ describe('capped and far cards keep the name clear [user, 2026-12-25]', () => {
     expect(rules.filter((r) => r[1]!.trim() === '.board.capped .node .bn-body').pop()![2]).toContain('var(--mk) * 1px');
     const pad = rules.filter((r) => r[1]!.trim() === '.board.far .node .bn-body').pop()![2]!;
     expect(pad).toContain('var(--mk) * 1px');
-  });
-});
-
-describe('step wire tips [user, 2026-12-25, mock Kenu9Y2i7nEmYKpV5dsuGG]', () => {
-  it('draws each tip as the point it meets: paper fill, solid ring, same size; the hovered card\'s tips as its hovered points', async () => {
-    const tip = body('.board .wire-tip');
-    expect(tip).toContain('fill: var(--paper)');
-    expect(tip).toContain('stroke: var(--tf-point)');
-    expect(tip).toContain('stroke-width: var(--pt-b)');
-    expect(tip).toContain('r: calc(var(--pt-d) / 2 - var(--pt-b) / 2)');
-    const { tipHotRule } = await import('./Board');
-    expect(tipHotRule('step:a"b')).toBe('.board .wire-tip[data-node="step:a\\"b"] { r: calc(var(--pt-d-hot) / 2 - var(--pt-b) / 2); stroke: var(--accent); }');
-    const tokens = readFileSync('src/tokens.css', 'utf8');
-    expect(tokens).not.toMatch(/--tf-point: rgba/);
   });
 });

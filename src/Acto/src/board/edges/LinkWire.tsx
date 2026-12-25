@@ -9,7 +9,7 @@ import { HIT_TRIM, useCardBoxes, useLineEnds, zoomOf } from './lineEnds';
 const NEVER = 5;
 
 /**
- * One wire (edge type `wire`): a thin curve in the colour of the entry condition of the step it leads into. Dashes move
+ * One wire (edge type `wire`): a 2.2 px curve in the colour of the entry condition of the step it leads into. Dashes move
  * while it runs. No letter [user, 2026-11-25]: the target step's pill already shows it. No arrowhead [user, 2026-12-24]:
  * the marks of the points it joins show the way it runs. A wire into a Never step never fires, so it is faded, as a frozen
  * entry arrow is. `data-condition` names the target's condition, for tests and tools. It curves on its own, never by hand
@@ -35,10 +35,6 @@ export function LinkWire({ id, source, target, data, selected, sourceX, sourceY,
       {/* under the line: the neutral halo, shown only while picked [user, 2026-12-24] */}
       <path className="line-halo outer" d={d} /><path className="line-halo inner" d={d} />
       <path className={`wire${selected ? ' sel' : ''}${running ? ' running' : ''}`} d={d} fill="none" />
-      {/* each end is a circle drawn as the card's point [user, 2026-12-25, mock https://claude.ai/artifact/Kenu9Y2i7nEmYKpV5dsuGG]:
-          the wire stops at its edge, so nothing of it shows inside the point, however many wires meet there */}
-      <circle className="wire-tip" data-node={source} cx={start.at.x} cy={start.at.y} />
-      <circle className="wire-tip" data-node={target} cx={end.at.x} cy={end.at.y} />
       <EdgeExtras id={id} pick={pick} self={ghostKey ? { kind: 'ghost', key: ghostKey } : { kind: 'wire', from, to }} selected={selected} x={mid.x - 4.5} y={mid.y - 4} />
     </g>
   );

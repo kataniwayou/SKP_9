@@ -57,7 +57,7 @@
   --sh-tf-hover: 12px 0 24px -8px rgba(37, 99, 235, .42), -12px 0 24px -8px rgba(255, 0, 114, .42);
   --sh-tf-run: 10px 0 18px -8px rgba(34, 197, 94, .5), -10px 0 18px -8px rgba(21, 128, 61, .5);
   --tf-ang: -160deg; /* the frame's turn, an @property in board.css: animated on a picked card, not inherited */
-  --tf-cache-2: #E9D9A0; --tf-point: #5A89EF; /* solid: the blue at 75% on the paper, so stacked wire tips never darken */ /* the heart's beam, a drop-shadow on the heart alone */ --beam-0: 0 0 0 rgba(22, 163, 74, 0); --beam-1: 0 0 4px rgba(22, 163, 74, .85); --beam-2: 0 0 1.5px rgba(22, 163, 74, .4); --beam-3: 0 0 3.5px rgba(22, 163, 74, .75); --wf-glow: 0 0 8px rgba(34, 197, 94, .55); --sh-tf-cache: 0 6px 16px -8px rgba(184, 163, 106, .6); --sh-badge: 0 0 8px -2px rgba(124, 58, 237, .35);
+  --tf-cache-2: #E9D9A0; --tf-point: rgba(37, 99, 235, .75); /* the heart's beam, a drop-shadow on the heart alone */ --beam-0: 0 0 0 rgba(22, 163, 74, 0); --beam-1: 0 0 4px rgba(22, 163, 74, .85); --beam-2: 0 0 1.5px rgba(22, 163, 74, .4); --beam-3: 0 0 3.5px rgba(22, 163, 74, .75); --wf-glow: 0 0 8px rgba(34, 197, 94, .55); --sh-tf-cache: 0 6px 16px -8px rgba(184, 163, 106, .6); --sh-badge: 0 0 8px -2px rgba(124, 58, 237, .35);
 }
 
 [data-theme="dark"] {
@@ -107,7 +107,7 @@
   --sh-tf-hover: 12px 0 24px -8px rgba(37, 99, 235, .42), -12px 0 24px -8px rgba(255, 0, 114, .42);
   --sh-tf-run: 10px 0 18px -8px rgba(34, 197, 94, .5), -10px 0 18px -8px rgba(21, 128, 61, .5);
   --tf-ang: -160deg; /* the frame's turn, an @property in board.css: animated on a picked card, not inherited */
-  --tf-cache-2: #E9D9A0; --tf-point: #2150B8; /* solid: the blue at 75% on the dark paper */ /* the heart's beam, a drop-shadow on the heart alone */ --beam-0: 0 0 0 rgba(22, 163, 74, 0); --beam-1: 0 0 4px rgba(22, 163, 74, .85); --beam-2: 0 0 1.5px rgba(22, 163, 74, .4); --beam-3: 0 0 3.5px rgba(22, 163, 74, .75); --wf-glow: 0 0 8px rgba(34, 197, 94, .55); --sh-tf-cache: 0 6px 16px -8px rgba(184, 163, 106, .6); --sh-badge: 0 0 8px -2px rgba(124, 58, 237, .35);
+  --tf-cache-2: #E9D9A0; --tf-point: rgba(37, 99, 235, .75); /* the heart's beam, a drop-shadow on the heart alone */ --beam-0: 0 0 0 rgba(22, 163, 74, 0); --beam-1: 0 0 4px rgba(22, 163, 74, .85); --beam-2: 0 0 1.5px rgba(22, 163, 74, .4); --beam-3: 0 0 3.5px rgba(22, 163, 74, .75); --wf-glow: 0 0 8px rgba(34, 197, 94, .55); --sh-tf-cache: 0 6px 16px -8px rgba(184, 163, 106, .6); --sh-badge: 0 0 8px -2px rgba(124, 58, 237, .35);
 }
 
 /* The deployment's tint behind the panels and its accent (ACTO_ENV via /env/config, shell/environment.ts): dev sage page with

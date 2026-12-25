@@ -423,15 +423,9 @@
 .node .pt-mark path { stroke-width: calc(var(--mk-line) * 10 / var(--mk)); }
 .node .pt-mark path.pt-halo { stroke-width: calc(var(--mk-line) * 28 / var(--mk)); }
 /* points: a hollow ring 6 → 18 px across, its ring 1.5 → 3 px; a hovered card's point a little bigger, centre still on the line's end */
-.board { --pt-d: clamp(6px, calc(6px / var(--zoom, 1)), 18px); --pt-d-hot: clamp(7.5px, calc(7.5px / var(--zoom, 1)), 21px);
-  --pt-b: clamp(1.5px, calc(1px / var(--zoom, 1)), 3px); }
-.board .node .react-flow__handle.port { width: var(--pt-d); height: var(--pt-d); border-width: var(--pt-b); }
-.board .node:hover .react-flow__handle.port { width: var(--pt-d-hot); height: var(--pt-d-hot); }
-/* a step wire's tip: a circle drawn as the point it meets (same paper, ring and size), over the wire's end */
-/* the ring is solid (tokens --tf-point) so stacked tips never darken [user, 2026-12-25, mock https://claude.ai/artifact/Kenu9Y2i7nEmYKpV5dsuGG] */
-/* the hovered card's tips grow and take the accent with its points (Board.tsx tipHotRule) */
-.board .wire-tip { fill: var(--paper); stroke: var(--tf-point); stroke-width: var(--pt-b); r: calc(var(--pt-d) / 2 - var(--pt-b) / 2);
-  pointer-events: none; transition: r .12s, stroke .12s; }
+.board .node .react-flow__handle.port { width: clamp(6px, calc(6px / var(--zoom, 1)), 18px); height: clamp(6px, calc(6px / var(--zoom, 1)), 18px);
+  border-width: clamp(1.5px, calc(1px / var(--zoom, 1)), 3px); }
+.board .node:hover .react-flow__handle.port { width: clamp(7.5px, calc(7.5px / var(--zoom, 1)), 21px); height: clamp(7.5px, calc(7.5px / var(--zoom, 1)), 21px); }
 /* capped (below 65%, Board.tsx CAPPED_ZOOM): the text no longer grows on the board, so a two-line name reaches the card's edges.
    The top and bottom chevrons hide (points and lines stay) [user, 2026-12-25: hide them, as when far] and the name keeps clear of
    the side chevrons. */
