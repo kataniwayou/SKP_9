@@ -115,7 +115,7 @@ const SETTLE_MS = 280;
 
 /** Whether a click landed on a node's handle: a connection, not a pick. */
 /** Below this zoom a step card shows only its name [user, 2026-12-25, option C of mock https://claude.ai/artifact/9Mch8h7uwMGoq6v258DL31]. */
-export const FAR_ZOOM = 0.6;
+export const FAR_ZOOM = 0.5;
 export const isFar = (zoom: number): boolean => zoom < FAR_ZOOM;
 
 export const onHandle = (t: EventTarget | null): boolean => t instanceof Element && t.closest('.react-flow__handle') !== null;

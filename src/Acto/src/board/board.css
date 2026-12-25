@@ -395,7 +395,7 @@
 /* ── a step card stays readable when zoomed out [user, 2026-12-25, option C of mock https://claude.ai/artifact/9Mch8h7uwMGoq6v258DL31] ──
    The card keeps its board size (lines meet the same points); what is inside follows the board's --zoom (Board.tsx):
    - text is Inter Regular in --b-card-ink, 13 px ON SCREEN at every zoom (13px / zoom on the board), the way plain page text reads;
-   - below FAR_ZOOM (0.6, the board's `far` class) only the step's name stays: up to two centred lines with a gap from the frame,
+   - below FAR_ZOOM (0.5 [user, 2026-12-25: "50% and up: the full card"], the board's `far` class) only the step's name stays: up to two centred lines with a gap from the frame,
      13 px on screen while that fits, else the largest size that keeps the gap; the processor's colour becomes a band on the left;
    - the heart, the chevrons, the points and the step lines grow as the board shrinks (k / zoom), between a floor (their size near
      100%) and a cap, so they hold one size on screen through the middle zooms.
