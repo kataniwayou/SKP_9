@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { Node } from '@xyflow/react';
 import { describe, expect, it, vi } from 'vitest';
 import { board, scheduledBoard, schemaBoard } from '../design/boardFixtures';
-import { CIRCLE_X } from './geometry';
+import { CIRCLE_D, CIRCLE_X } from './geometry';
 import { Board, type BoardProps } from './Board';
 import type { Pick } from './selection';
 import type { BoardView } from './toFlow';
@@ -27,7 +27,7 @@ describe('Board', () => {
     show();
     const tri = (await screen.findByText('daily', { selector: '.tri-nm' })).closest('.react-flow__node') as HTMLElement;
     expect(tri).toHaveClass('react-flow__node-workflow');
-    expect(tri.querySelector('.tri-st')).toHaveTextContent('■ stopped');
+    expect(tri.querySelector('.tri-st')).toHaveTextContent('stopped');
     expect([...tri.querySelectorAll('.react-flow__handle')].map((h) => h.getAttribute('data-handleid'))).toEqual(Array.from({ length: 12 }, (_, i) => `p${i}`));
     const cache = screen.getByText('c1').closest('.react-flow__node') as HTMLElement;
     expect(cache).toHaveClass('react-flow__node-cache');
@@ -66,7 +66,7 @@ describe('Board', () => {
   it('shows the run state on the triangle', async () => {
     show({ view: view({ live: (id) => (id === 'daily' ? 'running' : 'unknown') }) });
     await screen.findByText('daily', { selector: '.tri-nm' });
-    expect(screen.getByText('● running')).toBeInTheDocument();
+    expect(screen.getByText('running')).toBeInTheDocument();
     expect(screen.getByText('checking…')).toBeInTheDocument();
   });
   it('marks a running workflow\'s wire as flowing', async () => {
@@ -121,17 +121,17 @@ describe('Board', () => {
       expect(document.querySelector('.cache-line.running')).toBeNull();
       expect(document.querySelector('.wire.running')).not.toBeNull();
     });
-    it('draws a running triangle with a ring and "● running", a stopped one S1 with a stop square, an unknown one "checking…"', async () => {
+    it('draws a running triangle with a ring and "running", a stopped one S1 with a stop square, an unknown one "checking…"', async () => {
       show({ view: view({ live: (id) => (id === 'daily' ? 'running' : id === 'hourly' ? 'stopped' : 'unknown') }) });
       await screen.findByText('daily', { selector: '.tri-nm' });
       const tri = (id: string) => document.querySelector(`[data-workflow="${id}"]`) as HTMLElement;
       expect(tri('daily')).toHaveClass('running');
       expect(tri('daily').querySelector('.tri-ring')).not.toBeNull();
-      expect(tri('daily').querySelector('.tri-st')).toHaveTextContent('● running');
+      expect(tri('daily').querySelector('.tri-st')).toHaveTextContent('running');
       expect(tri('hourly')).toHaveClass('stopped');
       expect(tri('hourly').querySelector('.tri-stop')).not.toBeNull();
       expect(tri('hourly').querySelector('.tri-ring')).toBeNull();
-      expect(tri('hourly').querySelector('.tri-st')).toHaveTextContent('■ stopped');
+      expect(tri('hourly').querySelector('.tri-st')).toHaveTextContent('stopped');
     });
     it('shows no run state "checking…" as a stopped shape', async () => {
       show({ view: view({ live: () => 'unknown' }) });
@@ -424,8 +424,8 @@ describe('Board', () => {
       document.elementsFromPoint = () => [el];
       try {
         const end = seen.props!.onConnectEnd as unknown as (e: MouseEvent, cs: unknown) => void;
-        // just inside the circle's left edge (the circle's centre is at (CIRCLE_X + 36, 36) in the node): point 6
-        act(() => end(new MouseEvent('mouseup', { clientX: at.x + CIRCLE_X + 6, clientY: at.y + 36 }), { toHandle: null, fromNode: { id: 'ca:c1' }, fromHandle: { id: 'p2' } }));
+        // just inside the circle's left edge, level with its centre (CIRCLE_X + CIRCLE_D / 2, CIRCLE_D / 2) in the node: point 6
+        act(() => end(new MouseEvent('mouseup', { clientX: at.x + CIRCLE_X + 6, clientY: at.y + CIRCLE_D / 2 }), { toHandle: null, fromNode: { id: 'ca:c1' }, fromHandle: { id: 'p2' } }));
       } finally { document.elementsFromPoint = was; }
       expect(onConnect.mock.calls).toEqual([['cacheLink', 'hourly', 'c1', { from: 6, to: 2 }]]);
     });

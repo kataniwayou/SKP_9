@@ -670,7 +670,7 @@ describe('App', () => {
     expect(await screen.findByText('untitled created — it is stored only when you push')).toBeInTheDocument();
     expect(await inspector().findByDisplayValue('untitled')).toBeInTheDocument();
     const node = screen.getByTestId(/^rf__node-wf:(?!daily|hourly)/) as HTMLElement;
-    await waitFor(() => expect(node.style.transform).toMatch(/translate\(440px,\s*242px\)/));
+    await waitFor(() => expect(node.style.transform).toMatch(/translate\(440px,\s*240px\)/));
     expect(saveButton()).toHaveAccessibleName('Push · 1');
   });
 

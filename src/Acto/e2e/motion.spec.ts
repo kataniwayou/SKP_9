@@ -51,7 +51,7 @@ const status = (page: Page, wf: string) => wfNode(page, wf).locator('.tri-st');
 async function stillAll(page: Page, id: Record<string, string>, wf: string, entry: string, wire: [string, string], steps: string[]) {
   await expect(wfNode(page, wf).locator('.tri')).toHaveClass(/\bstopped\b/);
   await expect(wfNode(page, wf).locator('.tri-ring')).toHaveCount(0);
-  await expect(status(page, wf)).toHaveText('■ stopped');
+  await expect(status(page, wf)).toHaveText('stopped');
   await expect(entryEdge(page, wf, entry).locator('.entry-line')).not.toHaveClass(/\brunning\b/);
   await expect(wireEdge(page, wire[0], wire[1]).locator('.wire')).not.toHaveClass(/\brunning\b/);
   for (const s of steps) await expect(stNode(page, s).locator('.node')).not.toHaveClass(/\brunning\b/);
@@ -90,7 +90,7 @@ test('a real running workflow (looked at only): its triangle runs and its entry 
   await openFitted(page);
   for (const w of running) {
     await expect(status(page, w.id), w.name).toHaveAttribute('data-status', 'running');
-    await expect(status(page, w.id)).toHaveText('● running');
+    await expect(status(page, w.id)).toHaveText('running');
     await expect(wfNode(page, w.id).locator('.tri')).toHaveClass(/\brunning\b/);
     await expect(wfNode(page, w.id).locator('.tri-ring')).toHaveCount(1);
     for (const { s, idle } of w.entry) {
@@ -118,7 +118,7 @@ test('a throwaway faked running (stubbed live read): its entry arrow, the wire i
   await expect(status(page, id.w!)).toHaveAttribute('data-status', 'running', { timeout: 20_000 });
   await expect(wfNode(page, id.w!).locator('.tri')).toHaveClass(/\brunning\b/);
   await expect(wfNode(page, id.w!).locator('.tri-ring')).toHaveCount(1);
-  await expect(status(page, id.w!)).toHaveText('● running');
+  await expect(status(page, id.w!)).toHaveText('running');
   await expect(entryEdge(page, id.w!, id.s1!).locator('.entry-line')).toHaveClass(/\brunning\b/);
   await expect(wireEdge(page, id.s1!, id.s2!).locator('.wire')).toHaveClass(/\brunning\b/);
   await expect(stNode(page, id.s1!).locator('.node')).toHaveClass(/\brunning\b/);

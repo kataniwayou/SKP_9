@@ -122,7 +122,10 @@ describe('a running workflow in prod\'s pink [user, 2026-12-25, option B of mock
     expect(dark).toContain('--run-fill: #2E0F1F; --run-play: #FF6FAE;');
     for (const d of [rule('[data-env="dev"]'), rule('[data-theme="dark"][data-env="dev"]')]) expect(d).not.toContain('--tf-run');
     // the ring, body and play mark read these tokens
-    expect(css).toContain('conic-gradient(from var(--tf-ang), var(--tf-run-1), var(--tf-run-2) 120deg, var(--tf-run-3) 240deg, transparent 360deg)');
+    expect(light).toContain('--ring-run: #FF0072;');
+    expect(dark).toContain('--ring-run: #FF6FAE;');
+    // the dashed spinner's colour [user, 2026-12-25: "for prod spinner is pink"]
+    expect(css).toMatch(/\.tri-ring \{[^}]*stroke: var\(--ring-run\);[^}]*stroke-dasharray: 8 5;[^}]*animation: tri-spin/);
     expect(css).toContain('.tri.running .tri-body { fill: var(--run-fill); }');
     expect(css).toContain('.tri-play { fill: var(--run-play); }');
   });

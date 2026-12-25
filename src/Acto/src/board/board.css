@@ -47,19 +47,19 @@
 .tri.sel .tri-body { stroke: var(--accent); }
 .tri-stop { fill: var(--stop-line); }
 .tri-play { fill: var(--ring-run); }
-/* a running workflow [user, 2026-12-24, Turbo Flow mock]: a 2 px conic ring (was 3.5 px; "make it thinner" [user, 2026-12-25]) in Acto's greens that turns (the angle is animated,
-   not a transform, so no compositor layer), round a white body that glows green */
-.tri-ring { position: absolute; top: 0; border-radius: 50%; pointer-events: none; z-index: 1;
-  background: conic-gradient(from var(--tf-ang), var(--tf-run-1), var(--tf-run-2) 120deg, var(--tf-run-3) 240deg, transparent 360deg);
-  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2px), var(--b-ink) calc(100% - 1.5px));
-  mask: radial-gradient(farthest-side, transparent calc(100% - 2px), var(--b-ink) calc(100% - 1.5px)); animation: tf-spin 4s linear infinite; }
+/* a running workflow: a dashed ring that turns slowly, green on dev, pink on prod (--ring-run) [user, 2026-12-25, mock
+   P8RwnWsNsE8VprAK3bEpTU]; it replaced the conic gradient ring */
+.tri-ring { fill: none; stroke: var(--ring-run); stroke-width: 2.2; stroke-dasharray: 8 5; stroke-linecap: round; pointer-events: none;
+  transform-box: fill-box; transform-origin: center; animation: tri-spin 6s linear infinite; }
+@keyframes tri-spin { to { transform: rotate(360deg); } }
 .tri.running .tri-body { stroke: var(--b-node); filter: drop-shadow(var(--wf-glow)); }
 .tri.running.sel .tri-body { stroke: var(--accent); }
-.tri-nm { margin-top: 15px; font-weight: 700; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-.tri-st { display: inline-block; font: 10px var(--mono); border-radius: 999px; padding: 1px 8px; }
-.tri-st.on { color: var(--on-paper-run); padding-left: 0; }
-.tri-st.off { color: var(--stop-pill-ink); background: var(--stop-pill-bg); }
-.tri-st.wait { color: var(--stop-pill-ink); background: var(--stop-pill-bg); }
+/* the name and run state inside the circle, centred under its icon [user, 2026-12-25: "the text is center alignment"] */
+.tri-in { position: absolute; top: 0; z-index: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding-top: 16px; }
+.tri-nm { font-weight: 700; font-size: 12.5px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 96px; }
+.tri-st { font: 10px/1.2 var(--mono); }
+.tri-st.on { color: var(--on-paper-run); }
+.tri-st.off, .tri-st.wait { color: var(--stop-pill-ink); }
 /* the circle's dots grow on hover like a step's [user, 2026-11-19]; `scale`, not `transform`: the dots' inline style sets transform */
 .tri:hover .react-flow__handle { scale: 1.3; }
 .tri .react-flow__handle { cursor: crosshair; pointer-events: all; }
@@ -186,7 +186,7 @@
 .pick-no { position: absolute; z-index: 6; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: var(--accent); color: var(--on-accent);
   font: 600 11px/20px var(--mono); text-align: center; box-shadow: 0 0 0 2px var(--b-node); pointer-events: none; transform-origin: center; }
 .node .pick-no { right: -9px; top: -9px; }
-.tri > .pick-no { left: 14px; top: -10px; }
+.tri > .pick-no { left: 4px; top: 2px; }
 .cache-chip .pick-no { right: -9px; top: -9px; }
 .pick-no.inline { position: static; display: inline-block; }
 
@@ -216,18 +216,18 @@
 .ghost .node.sel, .ghost.node.sel, .ghost .cache-chip.sel, .ghost.cache-chip.sel { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft), var(--sh-node-hover); }
 .tri.ghost.sel .tri-body, .tri.ghost.stopped.sel .tri-body { stroke: var(--accent); stroke-width: 3; }
 .ghost-tag { position: absolute; right: 6px; bottom: 4px; font: 9px var(--mono); color: var(--ghost-tag-ink); background: var(--ghost-tag-bg); border-radius: 999px; padding: 0 7px; white-space: nowrap; pointer-events: none; }
-.tri .ghost-tag { position: static; display: inline-block; margin-top: 2px; }
+.tri .ghost-tag { top: calc(100% + 4px); bottom: auto; left: 50%; right: auto; translate: -50% 0; }
 .ghost .tri-st { display: none; }
 .link-wire.ghost .wire { stroke: var(--ghost-wire); stroke-dasharray: 2 4; stroke-linecap: round; animation: none; }
 .entry-edge.ghost .entry-line, .cache-edge.ghost .cache-line { stroke: var(--ghost-wire); stroke-dasharray: 2 4; stroke-linecap: round; animation: none; }
 
 /* The unsaved mark: a dot in the unsaved colours, top-left inside the item */
 .unsaved-mark { position: absolute; left: 6px; top: 6px; width: 8px; height: 8px; border-radius: 50%; background: var(--dirty-ink); box-shadow: 0 0 0 3px var(--dirty-bg); z-index: 2; pointer-events: none; }
-.tri > .unsaved-mark { left: 26px; top: -4px; }
+.tri > .unsaved-mark { left: 20px; top: 14px; }
 .cache-chip > .unsaved-mark { left: auto; right: 6px; top: -4px; }
 
 /* Save and dry-run marks: a problem badge on a workflow, a failure outline on whatever a refused Save named */
-.tri-problems { position: absolute; left: 82px; top: -6px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--warn); color: var(--on-colour); font: 700 11px/18px var(--mono); text-align: center; z-index: 2; }
+.tri-problems { position: absolute; left: 88px; top: 6px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--warn); color: var(--on-colour); font: 700 11px/18px var(--mono); text-align: center; z-index: 2; }
 .tri.failed .tri-body { stroke: var(--danger); stroke-dasharray: 5 3; }
 .node.failed { border-color: var(--danger); box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 25%, transparent); }
 .cache-chip.failed { border-color: var(--danger); }
