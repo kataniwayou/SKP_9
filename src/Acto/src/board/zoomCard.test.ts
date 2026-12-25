@@ -93,7 +93,7 @@ describe('one card style [user, 2026-12-25, mock 3LoXKahZspotH7wBPPCt7d]', () =>
     expect(tokens).toContain('--k-step: #C4C8D2; --k-wf: #8C97AE; --k-cache: #C4A954;');
     expect(tokens).toContain('--card-sel: var(--accent);');
     expect(tokens).toContain('--card-sel: var(--accent-solid);');
-    expect(tokens).toContain('--paper: #262A34; --dot: #414858;');
+    expect(tokens).toContain('--paper: #3A3F4B; --dot: #575E71;');
     // the chevron (z-index 2) and its white halo cut the hovered point's near side: the point sits above it
     expect(css).toContain('.tri .react-flow__handle.port { --pt-bw: 1px; background: none; border: 0 none; z-index: 3; }');
     expect(css).toContain('.pt-mark { position: absolute; pointer-events: none; overflow: visible; z-index: 2; }');

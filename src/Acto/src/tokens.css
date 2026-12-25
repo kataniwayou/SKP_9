@@ -63,12 +63,12 @@
 [data-theme="dark"] {
   --mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
   --sans: "Inter Tight", "Helvetica Neue", Arial, sans-serif;
-  --page: #111318; --ink: #ECEEF4; --muted: #9AA1B4; --line: #2A2E3A; --card: #1A1D25; --card-2: #20242E;
+  --page: #272B34; --ink: #ECEEF4; --muted: #A9B0C2; --line: #474D5C; --card: #30343F; --card-2: #383D49; /* brighter dark [user, 2026-12-25] */
   --accent: #FF4D9A; --accent-soft: rgba(255, 77, 154, .18); --on-colour: #FFFFFF;
   --accent-solid: #D6005F;
   --on-accent: #FFFFFF;
   --ok: #22C55E; --warn: #F5B841; --idle: #94A3B8; --danger: #F87171; --warn-ink: #F5B841;
-  --paper: #262A34; --dot: #414858; /* a lighter board, not black [user, 2026-12-25] */ --env-page: #111318; --env-tag-ink: #ECEEF4; --env-tag-line: #2A2E3A; --env-tag-bg: var(--card);
+  --paper: #3A3F4B; --dot: #575E71; /* a lighter board, not black [user, 2026-12-25] */ --env-page: #272B34; --env-tag-ink: #ECEEF4; --env-tag-line: #474D5C; --env-tag-bg: var(--card);
   --bar: #ECEEF4; --bar-ink: #111318; --bar-danger: #C81E1E; --bar-hover: rgba(127, 127, 127, .22);
   --sh-bar: 0 8px 22px -8px rgba(0, 0, 0, .45);
   --sh-multi: 0 10px 28px -10px rgba(255, 0, 114, .45);
@@ -118,9 +118,9 @@
 [data-env="dev"] { --env-page: #E3EFE9; --env-tag-ink: #1E6B4F; --env-tag-line: #9CC7B4;
   --accent: #05875F; --accent-soft: rgba(5, 135, 95, .14); --accent-solid: #04684A; --sh-multi: 0 10px 28px -10px rgba(5, 135, 95, .45); }
 [data-env="prod"] { --env-page: #F6E2E4; --env-tag-ink: #A3182E; --env-tag-line: #E3A3AD; }
-[data-theme="dark"][data-env="dev"] { --env-page: #123F2C; --env-tag-ink: #06281B; --env-tag-line: #3EE0A6; --env-tag-bg: #3EE0A6;
+[data-theme="dark"][data-env="dev"] { --env-page: #245641; --env-tag-ink: #06281B; --env-tag-line: #3EE0A6; --env-tag-bg: #3EE0A6;
   --accent: #3EE0A6; --accent-soft: rgba(62, 224, 166, .24); --accent-solid: #047857; --on-accent: #0B0D12; --sh-multi: 0 10px 28px -10px rgba(62, 224, 166, .40); }
-[data-theme="dark"][data-env="prod"] { --env-page: #4A1530; --env-tag-ink: #2A0716; --env-tag-line: #FF6FAE; --env-tag-bg: #FF6FAE;
+[data-theme="dark"][data-env="prod"] { --env-page: #632946; --env-tag-ink: #2A0716; --env-tag-line: #FF6FAE; --env-tag-bg: #FF6FAE;
   --accent: #FF6FAE; --accent-soft: rgba(255, 111, 174, .26); --accent-solid: #D6005F; --on-accent: #0B0D12; }
 html, body { height: 100%; margin: 0; background: var(--env-page); color: var(--ink); font-family: var(--sans); font-size: 14px; }
 * { box-sizing: border-box; }

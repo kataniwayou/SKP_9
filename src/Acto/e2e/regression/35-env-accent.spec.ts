@@ -29,11 +29,11 @@ interface Look { page: string; accent: string; solid: string; soft: string; onAc
 const LOOKS: Record<string, Look> = {
   'dev light': { page: 'rgb(227, 239, 233)', accent: 'rgb(5, 135, 95)', solid: 'rgb(4, 104, 74)', soft: 'rgba(5, 135, 95, 0.14)', onAccent: WHITE, tag: 'rgb(30, 107, 79)' },
   // dark: stronger tints, the tag filled with the accent under dark letters [user, 2026-12-20, option A]
-  'dev dark': { page: 'rgb(18, 63, 44)', accent: 'rgb(62, 224, 166)', solid: 'rgb(4, 120, 87)', soft: 'rgba(62, 224, 166, 0.24)', onAccent: INK, tag: 'rgb(6, 40, 27)', tagBg: 'rgb(62, 224, 166)' },
+  'dev dark': { page: 'rgb(36, 86, 65)', accent: 'rgb(62, 224, 166)', solid: 'rgb(4, 120, 87)', soft: 'rgba(62, 224, 166, 0.24)', onAccent: INK, tag: 'rgb(6, 40, 27)', tagBg: 'rgb(62, 224, 166)' },
   'prod light': { page: 'rgb(246, 226, 228)', accent: 'rgb(255, 0, 114)', solid: 'rgb(229, 0, 106)', soft: 'rgba(255, 0, 114, 0.14)', onAccent: WHITE, tag: 'rgb(163, 24, 46)' },
-  'prod dark': { page: 'rgb(74, 21, 48)', accent: 'rgb(255, 111, 174)', solid: 'rgb(214, 0, 95)', soft: 'rgba(255, 111, 174, 0.26)', onAccent: INK, tag: 'rgb(42, 7, 22)', tagBg: 'rgb(255, 111, 174)' },
+  'prod dark': { page: 'rgb(99, 41, 70)', accent: 'rgb(255, 111, 174)', solid: 'rgb(214, 0, 95)', soft: 'rgba(255, 111, 174, 0.26)', onAccent: INK, tag: 'rgb(42, 7, 22)', tagBg: 'rgb(255, 111, 174)' },
   'none light': { page: 'rgb(243, 244, 247)', accent: 'rgb(255, 0, 114)', solid: 'rgb(229, 0, 106)', soft: 'rgba(255, 0, 114, 0.14)', onAccent: WHITE, tag: null },
-  'none dark': { page: 'rgb(17, 19, 24)', accent: 'rgb(255, 77, 154)', solid: 'rgb(214, 0, 95)', soft: 'rgba(255, 77, 154, 0.18)', onAccent: WHITE, tag: null },
+  'none dark': { page: 'rgb(39, 43, 52)', accent: 'rgb(255, 77, 154)', solid: 'rgb(214, 0, 95)', soft: 'rgba(255, 77, 154, 0.18)', onAccent: WHITE, tag: null },
 };
 
 const style = (l: Locator, prop: string, pseudo?: string) =>
