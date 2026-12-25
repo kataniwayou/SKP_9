@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react';
 import { Handle, NodeToolbar, Position, type NodeProps } from '@xyflow/react';
 import { conditionStyle } from '../wires';
 import { CardHandles } from './CardHandles';
@@ -33,8 +34,9 @@ export function StepCard({ data, selected }: NodeProps) {
   const toolbar = useHasToolbar(self);
   const openChip = useKeyChipOpen();
   const cond = conditionStyle(condition);
+  const proc = processorColour(processor ?? '');
   return (
-    <div className={`node${selected ? ' sel' : ''}${running ? ' running' : ''}${failed ? ' failed' : ''}${ghost ? ' ghost' : ''}`}>
+    <div className={`node${selected ? ' sel' : ''}${running ? ' running' : ''}${failed ? ' failed' : ''}${ghost ? ' ghost' : ''}`} style={{ '--proc': proc } as CSSProperties}>
       <PickBadge pick={pick} />
       <UnsavedMark on={unsaved} />
       {selected && pick?.solo && toolbar && (
@@ -45,7 +47,7 @@ export function StepCard({ data, selected }: NodeProps) {
         <Handle key={l} id={`ref-${l}`} type="source" position={Position.Bottom} isConnectable={false} className="ref-handle hidden" style={{ left: `${30 + 20 * i}%` }} />
       ))}
       <div className="bn-header">
-        <span className="ico" style={{ background: processorColour(processor ?? '') }}>{(processor ?? '?').charAt(0).toUpperCase()}</span>
+        <span className="ico" style={{ background: proc }}>{(processor ?? '?').charAt(0).toUpperCase()}</span>
         <span className="sp2">{processor ?? 'no processor'}</span>
         <span className="cond-pill" style={{ background: cond.colour }} title={cond.name}>{cond.letter}</span>
       </div>

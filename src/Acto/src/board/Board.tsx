@@ -114,6 +114,10 @@ export const LIFTED_Z = 3000;
 const SETTLE_MS = 280;
 
 /** Whether a click landed on a node's handle: a connection, not a pick. */
+/** Below this zoom a step card shows only its name [user, 2026-12-25, option C of mock https://claude.ai/artifact/9Mch8h7uwMGoq6v258DL31]. */
+export const FAR_ZOOM = 0.6;
+export const isFar = (zoom: number): boolean => zoom < FAR_ZOOM;
+
 export const onHandle = (t: EventTarget | null): boolean => t instanceof Element && t.closest('.react-flow__handle') !== null;
 
 export function Board({ state, view, onPick, onBoxPick, onMove, onMoveGhosts, onConnect, onRefuse, onKeyChip, toolbar, initialZoom, initialView, onViewChange, onDropData, bar, settled = true, focusRef, centerRef, stateNow }: BoardProps) {
@@ -126,7 +130,9 @@ export function Board({ state, view, onPick, onBoxPick, onMove, onMoveGhosts, on
   } | null>(null);
   // the right-button box: where it started (screen), whether it has left the click slop, and the box as drawn (in the board's own pixels)
   const wrap = useRef<HTMLDivElement>(null);
-  const setZoomVar = (z: number) => wrap.current?.style.setProperty('--zoom', String(z));
+  /** The zoom as CSS: --zoom sizes the card's text, heart, chevrons, points and lines; `far` (below FAR_ZOOM) shows name-only
+   *  cards. Set on the element, never React state, so zooming re-renders nothing. */
+  const setZoomVar = (z: number) => { const el = wrap.current; if (!el) return; el.style.setProperty('--zoom', String(z)); el.classList.toggle('far', isFar(z)); };
   const boxDrag = useRef<{ pointer: number; start: Point; moved: boolean } | null>(null);
   const [box, setBox] = useState<Rect | null>(null);
   const endBox = () => { boxDrag.current = null; setBox(null); };

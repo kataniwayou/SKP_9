@@ -391,3 +391,48 @@
 /* the badge holds the corner, so a multi-pick number moves to the upper-left */
 .node .pick-no { left: -12px; right: auto; top: -12px; }
 @media (prefers-reduced-motion: reduce) { .heart-badge .health-dot[data-health="healthy"] .beat { animation: none; } }
+
+/* ── a step card stays readable when zoomed out [user, 2026-12-25, option C of mock https://claude.ai/artifact/9Mch8h7uwMGoq6v258DL31] ──
+   The card keeps its board size (lines meet the same points); what is inside follows the board's --zoom (Board.tsx):
+   - text is Inter Regular in --b-card-ink, 13 px ON SCREEN at every zoom (13px / zoom on the board), the way plain page text reads;
+   - below FAR_ZOOM (0.6, the board's `far` class) only the step's name stays: up to two centred lines with a gap from the frame,
+     13 px on screen while that fits, else the largest size that keeps the gap; the processor's colour becomes a band on the left;
+   - the heart, the chevrons, the points and the step lines grow as the board shrinks (k / zoom), between a floor (their size near
+     100%) and a cap, so they hold one size on screen through the middle zooms.
+   The square and the entry pill keep fixed sizes (20 / 22 px). Card box: 210 × 92, 2 px frame, so 206 × 88 inside. */
+.board { --wire-w: clamp(2.2px, calc(1.3px / var(--zoom, 1)), 5px); }
+.board .link-wire .wire { stroke-width: var(--wire-w); }
+.board .link-wire:hover .wire { stroke-width: calc(var(--wire-w) + .5px); }
+.board .link-wire.sel .wire, .board .link-wire.sel:hover .wire, .board .link-wire.ghost.sel .wire { stroke-width: calc(var(--wire-w) + 1.4px); }
+.node .bn-header { padding: 6px 8px; }
+.node .ico { width: 20px; height: 20px; border-radius: 5px; font: 700 12px var(--mono); }
+.node .cond-pill { min-width: 22px; height: 22px; border-radius: 5px; font: 700 13px var(--mono); }
+.node .sp2, .node .sn { font-family: Inter, var(--sans); font-weight: 400; font-size: calc(13px / var(--zoom, 1)); color: var(--b-card-ink); }
+.node .heart-badge { --ht: clamp(17px, calc(11px / var(--zoom, 1)), 34px); width: calc(var(--ht) + 13px); height: calc(var(--ht) + 13px);
+  right: calc(var(--ht) / -2 - 8.5px); top: calc(var(--ht) / -2 - 8.5px); }
+.node .heart-badge .health-dot { width: var(--ht); height: var(--ht); }
+/* chevrons: unitless sizes so the stroke (in the 10-unit viewBox) can be worked out from them */
+.node { --mk: clamp(12, calc(7 / var(--zoom, 1)), 24); --mk-line: clamp(2.2, calc(1.2 / var(--zoom, 1)), 4.5); }
+.node .pt-mark { width: calc(var(--mk) * 1px); height: calc(var(--mk) * 1px); }
+.node .pt-mark.s0, .node .pt-mark.s2 { top: calc(50% - var(--mk) * .5px); }
+.node .pt-mark.s1, .node .pt-mark.s3 { left: calc(50% - var(--mk) * .5px); }
+.node .pt-mark path { stroke-width: calc(var(--mk-line) * 10 / var(--mk)); }
+.node .pt-mark path.pt-halo { stroke-width: calc(var(--mk-line) * 28 / var(--mk)); }
+/* points: a hollow ring 6 → 18 px across, its ring 1.5 → 3 px; a hovered card's point a little bigger, centre still on the line's end */
+.board .node .react-flow__handle.port { width: clamp(6px, calc(6px / var(--zoom, 1)), 18px); height: clamp(6px, calc(6px / var(--zoom, 1)), 18px);
+  border-width: clamp(1.5px, calc(1px / var(--zoom, 1)), 3px); }
+.board .node:hover .react-flow__handle.port { width: clamp(7.5px, calc(7.5px / var(--zoom, 1)), 21px); height: clamp(7.5px, calc(7.5px / var(--zoom, 1)), 21px); }
+/* far: the name only */
+.board.far .node { --band: clamp(8px, calc(4px / var(--zoom, 1)), 12px); --pad: max(6px, calc(2.5px / var(--zoom, 1))); }
+.board.far .node .bn-header { display: none; }
+.board.far .node::before { content: ''; position: absolute; left: -2px; top: -2px; bottom: -2px; width: var(--band); border-radius: 10px 0 0 10px; background: var(--proc); pointer-events: none; }
+.board.far .node .bn-body { justify-content: center; overflow: hidden;
+  /* clear of the side chevrons (2 px in from the frame or the band, --mk wide) by --pad / 2 */
+  padding: var(--pad) calc(2px + var(--mk) * 1px + var(--pad) / 2) var(--pad) calc(var(--band) + 2px + var(--mk) * 1px + var(--pad) / 2); }
+.board.far .node .sn { width: 100%; min-width: 0; white-space: normal; overflow-wrap: break-word; text-align: center; line-height: 1.2;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  font-size: min(calc(13px / var(--zoom, 1)), calc((88px - 2 * var(--pad)) / 2.4)); }
+.board.far .node .pt-mark.s2 { left: calc(var(--band) + 2px); }
+.board.far .ghost .node::before, .board.far .node.ghost::before { background: var(--ghost-line); }
+/* far: the top and bottom chevrons would sit on the name's lines; they hide, their points and lines stay [user, 2026-12-25] */
+.board.far .node .pt-mark.s1, .board.far .node .pt-mark.s3 { display: none; }

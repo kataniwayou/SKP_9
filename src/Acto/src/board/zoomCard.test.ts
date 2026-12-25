@@ -1,0 +1,51 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { FAR_ZOOM, isFar } from './Board';
+
+const css = readFileSync('src/board/board.css', 'utf8');
+const body = (sel: string): string => {
+  const m = [...css.matchAll(/^([^{}\n@/][^{}]*)\{([^}]*)\}/gm)].filter((r) => r[1]!.split(',').map((x) => x.trim()).includes(sel));
+  expect(m.length, sel).toBeGreaterThan(0);
+  return m[m.length - 1]![2]!;
+};
+
+describe('step card when zoomed out [user, 2026-12-25, option C]', () => {
+  it('turns name-only below 60%', () => {
+    expect(FAR_ZOOM).toBe(0.6);
+    expect(isFar(0.59)).toBe(true);
+    expect(isFar(0.6)).toBe(false);
+    expect(isFar(1)).toBe(false);
+  });
+  it('sets the card text 13 px on screen, Inter Regular, in the card ink', () => {
+    const t = body('.node .sn');
+    expect(t).toContain('font-size: calc(13px / var(--zoom, 1))');
+    expect(t).toContain('font-weight: 400');
+    expect(t).toContain('color: var(--b-card-ink)');
+    expect(body('.node .sp2')).toBe(t);
+  });
+  it('far: hides the header, keeps the name inside the frame with a gap', () => {
+    expect(body('.board.far .node .bn-header')).toContain('display: none');
+    const n = body('.board.far .node .sn');
+    expect(n).toContain('-webkit-line-clamp: 2');
+    expect(n).toContain('min(calc(13px / var(--zoom, 1)), calc((88px - 2 * var(--pad)) / 2.4))');
+    expect(body('.board.far .node .bn-body')).toContain('padding: var(--pad)');
+    expect(body('.board.far .node::before')).toContain('background: var(--proc)');
+  });
+  it('grows the heart, chevrons, points and step lines as the board shrinks, between a floor and a cap', () => {
+    expect(body('.node .heart-badge')).toContain('clamp(17px, calc(11px / var(--zoom, 1)), 34px)');
+    expect(body('.node')).toContain('clamp(12, calc(7 / var(--zoom, 1)), 24)');
+    expect(body('.board .node .react-flow__handle.port')).toContain('clamp(6px, calc(6px / var(--zoom, 1)), 18px)');
+    expect(css).toContain('--wire-w: clamp(2.2px, calc(1.3px / var(--zoom, 1)), 5px)');
+  });
+});
+
+describe('far card keeps its name clear [user, 2026-12-25]', () => {
+  it('hides the top and bottom chevrons (points stay) and pads the name past the side chevrons', () => {
+    const rules = [...css.matchAll(/^([^{}\n@/][^{}]*)\{([^}]*)\}/gm)];
+    const hide = rules.find((r) => r[1]!.includes('.board.far .node .pt-mark.s1') && r[1]!.includes('.board.far .node .pt-mark.s3'));
+    expect(hide?.[2]).toContain('display: none');
+    expect(rules.some((r) => r[1]!.includes('.board.far') && /react-flow__handle/.test(r[1]!) && /display: none/.test(r[2]!))).toBe(false);
+    const pad = rules.filter((r) => r[1]!.trim() === '.board.far .node .bn-body').pop()![2]!;
+    expect(pad).toContain('var(--mk) * 1px');
+  });
+});

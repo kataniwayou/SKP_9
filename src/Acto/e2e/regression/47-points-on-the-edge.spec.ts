@@ -10,7 +10,8 @@ import {
 // Three workflows enter one shared graph of three steps. The points touch their cards again [user, 2026-12-24: "to touch the cards,
 // like it was before"] and are much smaller [user: "the circles are very big, make them much smaller"]; the chevron sits on the card
 // right beside its point [user: "Solid arrow on the card but use the arrow image of Now"]. Checked as built, then after Push + reload:
-//  1. every used point is 5 px, centred on its card's outer edge, in the middle of the side;
+//  1. every used point is 5 px (a step's: 6 px board size near 100%, growing as the board shrinks [user, 2026-12-25, option C]),
+//     centred on its card's outer edge, in the middle of the side;
 //  2. every line ends at the centre of the points it joins, so it runs right up to the card;
 //  3. a step point's chevron is within 9 px of the edge, level with its point;
 //  4. a circle point touches the circle as drawn: its centre is 2 px inside the node's circle box.
@@ -36,14 +37,19 @@ const lineEnds = (edge: Locator) => edge.evaluate((el) => {
   return [at(0), at(total)];
 });
 const near = (a: P, b: P) => Math.hypot(a.x - b.x, a.y - b.y);
+/** The board's zoom, as Board.tsx sets it on --zoom. */
+const zoomOf = (card: Locator) => card.evaluate((el) => Number((el.closest('.board') as HTMLElement).style.getPropertyValue('--zoom')) || 1);
+const clamp = (lo: number, v: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
-/** 1 + 3: a step's used point on `side` (0 right, 1 bottom, 2 left, 3 top) is 5 px, on the edge's middle; its chevron beside it. */
+/** 1 + 3: a step's used point on `side` (0 right, 1 bottom, 2 left, 3 top) is clamp(6, 6 / zoom, 18) board px (board.css, option C),
+ *  on the edge's middle; its chevron beside it. */
 async function checkStepPoint(card: Locator, side: number, role: 'in' | 'out' | null, what: string) {
   const box = (await card.locator('.node').boundingBox())!;
+  const z = await zoomOf(card);
   const h = pt(card, side);
   await expect(h, `${what}: a used point shows`).toHaveCSS('opacity', '1');
   const hb = (await h.boundingBox())!;
-  expect(Math.abs(hb.width - 5), `${what}: the point is 5 px (was 10)`).toBeLessThan(0.6);
+  expect(Math.abs(hb.width - clamp(6, 6 / z, 18) * z), `${what}: the point is its zoom size (was 10 px)`).toBeLessThan(0.6);
   const c = { x: hb.x + hb.width / 2, y: hb.y + hb.height / 2 };
   const want = [
     { x: box.x + box.width, y: box.y + box.height / 2 }, { x: box.x + box.width / 2, y: box.y + box.height },
@@ -56,8 +62,9 @@ async function checkStepPoint(card: Locator, side: number, role: 'in' | 'out' | 
   const inward = side === 0 ? want.x - m.x : side === 1 ? want.y - m.y : side === 2 ? m.x - want.x : m.y - want.y;
   const level = side % 2 === 0 ? Math.abs(m.y - want.y) : Math.abs(m.x - want.x);
   expect(inward, `${what}: the chevron is inside the card`).toBeGreaterThan(0);
-  // by design its centre is 9 px in: the 2 px border, 2 px inside it (board.css .pt-mark.sN), half the 10 px mark
-  expect(inward, `${what}: the chevron sits right beside its point (was 10 px in)`).toBeLessThan(9.6);
+  // by design its centre is (4 + mark / 2) board px in: the 2 px border, 2 px inside it (board.css .pt-mark.sN), half the mark,
+  // which is clamp(12, 7 / zoom, 24) board px (option C)
+  expect(inward, `${what}: the chevron sits right beside its point (was 10 px in)`).toBeLessThan((4 + clamp(12, 7 / z, 24) / 2) * z + 0.6);
   expect(level, `${what}: the chevron is level with its point`).toBeLessThan(1.5);
   return c;
 }

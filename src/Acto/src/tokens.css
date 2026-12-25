@@ -40,7 +40,7 @@
   --proc-bg: #1e1e1e; --proc-line: #3c3c3c; --proc-ink: #f8f8f8; --proc-muted: #bebebe;
   --held-bg: #E2E8F0; --held-ink: #334155;
   /* step cards (React Flow UI BaseNode), the stopped triangle (S1), the running ring, ghosts: the board keeps its look in both themes */
-  --b-ink-2: #3F3F46; --b-mark: #52525B; --hue: var(--accent); /* --hue: a selected workflow's colour, set inline on its arrows */
+  --b-ink-2: #3F3F46; --b-card-ink: #4B5065; --b-mark: #52525B; --hue: var(--accent); /* --hue: a selected workflow's colour, set inline on its arrows */
   --card-line: #D4D4D8; --ring-run: #22C55E; --ink-run: #15803D;
   --stop-fill: #F1F3F7; --stop-line: #64748B; --stop-pill-bg: #E2E8F0; --stop-pill-ink: #334155;
   --ghost-line: #94A3B8; --ghost-tag-bg: #F1F5F9; --ghost-tag-ink: #475569;
@@ -92,7 +92,7 @@
   --proc-bg: #2b2b2b; --proc-line: #727272; --proc-ink: #f8f8f8; --proc-muted: #bebebe;
   --held-bg: #E2E8F0; --held-ink: #334155;
   /* step cards (React Flow UI BaseNode), the stopped triangle (S1), the running ring, ghosts: the board keeps its look in both themes */
-  --b-ink-2: #3F3F46; --b-mark: #52525B; --hue: var(--accent); /* --hue: a selected workflow's colour, set inline on its arrows */
+  --b-ink-2: #3F3F46; --b-card-ink: #4B5065; --b-mark: #52525B; --hue: var(--accent); /* --hue: a selected workflow's colour, set inline on its arrows */
   --card-line: #D4D4D8; --ring-run: #22C55E; --ink-run: #15803D;
   --stop-fill: #F1F3F7; --stop-line: #64748B; --stop-pill-bg: #E2E8F0; --stop-pill-ink: #334155;
   --ghost-line: #94A3B8; --ghost-tag-bg: #F1F5F9; --ghost-tag-ink: #475569;
