@@ -114,22 +114,22 @@
 /* every line's grab band is 14 SCREEN px at any zoom [user, 2026-12-23: "very difficult to drag the wire"]: in board units
    it shrank to 3 px when zoomed out (sized from the board's --zoom: Chromium hit-tests no non-scaling-stroke). The band
    stays invisible. Hovering any line (coloured, Never, dashed cache, not scheduled, ghost) eases in a soft glow hugging the
-   line in its own ink, and the line grows a little [user, 2026-12-23: "the feedback wire isn't gentle" — the band halo was
+   line in its own ink, and the line grows a little (glow 1.5 px, was 2.5, thinner [user, 2026-12-25]) [user, 2026-12-23: "the feedback wire isn't gentle" — the band halo was
    a hard 14 px stripe]. */
 .link-wire .wire-hit, .entry-edge .edge-hit, .cache-edge .edge-hit { stroke-width: calc(14px / var(--zoom, 1)); }
 .link-wire .wire, .entry-line, .cache-line { transition: stroke-width .18s ease, filter .18s ease; }
-.link-wire:hover .wire { filter: drop-shadow(0 0 calc(2.5px / var(--zoom, 1)) currentColor); }
-.entry-edge:hover .entry-line { filter: drop-shadow(0 0 calc(2.5px / var(--zoom, 1)) var(--on-paper-2)); }
-.cache-edge:hover .cache-line { filter: drop-shadow(0 0 calc(2.5px / var(--zoom, 1)) var(--cache-line)); }
-.entry-edge.on:hover .entry-line, .cache-edge.on:hover .cache-line { filter: drop-shadow(0 0 calc(2.5px / var(--zoom, 1)) var(--hue, var(--accent))); }
-.link-wire.ghost:hover .wire, .entry-edge.ghost:hover .entry-line, .cache-edge.ghost:hover .cache-line { filter: drop-shadow(0 0 calc(2.5px / var(--zoom, 1)) var(--ghost-wire)); }
+.link-wire:hover .wire { filter: drop-shadow(0 0 calc(1.5px / var(--zoom, 1)) currentColor); }
+.entry-edge:hover .entry-line { filter: drop-shadow(0 0 calc(1.5px / var(--zoom, 1)) var(--on-paper-2)); }
+.cache-edge:hover .cache-line { filter: drop-shadow(0 0 calc(1.5px / var(--zoom, 1)) var(--cache-line)); }
+.entry-edge.on:hover .entry-line, .cache-edge.on:hover .cache-line { filter: drop-shadow(0 0 calc(1.5px / var(--zoom, 1)) var(--hue, var(--accent))); }
+.link-wire.ghost:hover .wire, .entry-edge.ghost:hover .entry-line, .cache-edge.ghost:hover .cache-line { filter: drop-shadow(0 0 calc(1.5px / var(--zoom, 1)) var(--ghost-wire)); }
 .react-flow__edge.ghost:hover { opacity: .7; }
 .link-wire.never:hover .wire, .entry-edge.idle:hover .entry-line { opacity: .8; }
-.entry-edge:hover .entry-line { stroke-width: 2; }
-.cache-edge:hover .cache-line { stroke-width: 2; }
-.entry-edge.on:hover .entry-line { stroke-width: 3; }
-.cache-edge.on:hover .cache-line { stroke-width: 2.8; }
-.link-wire:hover .wire { stroke-width: 2.7; }
+.entry-edge:hover .entry-line { stroke-width: 1.8; }
+.cache-edge:hover .cache-line { stroke-width: 1.8; }
+.entry-edge.on:hover .entry-line { stroke-width: 2.8; }
+.cache-edge.on:hover .cache-line { stroke-width: 2.6; }
+.link-wire:hover .wire { stroke-width: 2.5; }
 .link-wire .wire { fill: none; stroke: currentColor; stroke-width: 2.2; pointer-events: none; }
 .link-wire .wire.running { stroke-dasharray: 7 4; animation: wire-flow .6s linear infinite; }
 @keyframes wire-flow { to { stroke-dashoffset: -11; } }
@@ -306,18 +306,18 @@
 .schema-ref-pill { fill: var(--card); stroke: var(--schema-ref); }
 .schema-ref-slot { font: 600 9.5px var(--mono); fill: var(--schema-ref); }
 
-/* one picked look on every line kind, ghosts too [user, 2026-12-24]: 3.6 board px in the line's OWN colour (a wire's entry
+/* one picked look on every line kind, ghosts too [user, 2026-12-24]: 3 board px (was 3.6, thinner [user, 2026-12-25]) in the line's OWN colour (a wire's entry
    condition, an arrow's ink or workflow hue, a ghost's grey), never the accent [user, 2026-12-24: the accent read as an entry
    condition, Completed on dev, Never on prod], with a neutral halo under it (option B of the mock). After the hover and
    workflow-hue (.on) rules and above their weight, so a picked line keeps its width under the cursor. */
-.link-wire.sel .wire, .link-wire.sel:hover .wire, .link-wire.ghost.sel .wire { stroke-width: 3.6; }
-.entry-edge.sel .entry-line, .entry-edge.sel:hover .entry-line, .entry-edge.ghost.sel .entry-line { stroke-width: 3.6; }
-.cache-edge.sel .cache-line, .cache-edge.sel:hover .cache-line, .cache-edge.ghost.sel .cache-line { stroke-width: 3.6; }
+.link-wire.sel .wire, .link-wire.sel:hover .wire, .link-wire.ghost.sel .wire { stroke-width: 3; }
+.entry-edge.sel .entry-line, .entry-edge.sel:hover .entry-line, .entry-edge.ghost.sel .entry-line { stroke-width: 3; }
+.cache-edge.sel .cache-line, .cache-edge.sel:hover .cache-line, .cache-edge.ghost.sel .cache-line { stroke-width: 3; }
 /* the halo: two soft bands in the board's ink (no hue, so no condition colour), drawn only while picked; thin and gentle
-   [user, 2026-12-24], at least 10 and 6 SCREEN px, so a picked line is easy to find zoomed out, where the line itself is under a pixel */
+   [user, 2026-12-24], at least 6 and 3 SCREEN px (were 10 and 6; "the selection wire style and hover style should be thinner" [user, 2026-12-25]), so a picked line is easy to find zoomed out, where the line itself is under a pixel */
 .line-halo { fill: none; stroke: transparent; stroke-linecap: round; pointer-events: none; }
-.sel .line-halo.outer { stroke: var(--sel-halo-soft); stroke-width: max(10px, calc(10px / var(--zoom, 1))); }
-.sel .line-halo.inner { stroke: var(--sel-halo-strong); stroke-width: max(6px, calc(6px / var(--zoom, 1))); }
+.sel .line-halo.outer { stroke: var(--sel-halo-soft); stroke-width: max(6px, calc(6px / var(--zoom, 1))); }
+.sel .line-halo.inner { stroke: var(--sel-halo-strong); stroke-width: max(3px, calc(3px / var(--zoom, 1))); }
 /* an input point cannot start a line, so React Flow leaves it no pointer events at rest: give them back, so a press on it
    says why (the board's refusal) instead of falling through and dragging the card */
 .board .react-flow__handle.port.input { pointer-events: all; cursor: not-allowed; }
@@ -405,8 +405,8 @@
 /* step lines thinner and sharper [user, 2026-12-25]: 1.4 px near 100%, never under 1 px on screen (a thinner curve only blurs), 4 px cap */
 .board { --wire-w: clamp(1.4px, calc(1px / var(--zoom, 1)), 4px); }
 .board .link-wire .wire { stroke-width: var(--wire-w); shape-rendering: geometricPrecision; }
-.board .link-wire:hover .wire { stroke-width: calc(var(--wire-w) + .4px); }
-.board .link-wire.sel .wire, .board .link-wire.sel:hover .wire, .board .link-wire.ghost.sel .wire { stroke-width: calc(var(--wire-w) + 1px); }
+.board .link-wire:hover .wire { stroke-width: calc(var(--wire-w) + .2px); }
+.board .link-wire.sel .wire, .board .link-wire.sel:hover .wire, .board .link-wire.ghost.sel .wire { stroke-width: calc(var(--wire-w) + .6px); }
 .node .bn-header { padding: 6px 8px; }
 .node .ico { width: 20px; height: 20px; border-radius: 5px; font: 700 12px var(--mono); }
 .node .cond-pill { min-width: 22px; height: 22px; border-radius: 5px; font: 700 13px var(--mono); }
@@ -432,7 +432,7 @@
 .board.capped .node .pt-mark.s1, .board.capped .node .pt-mark.s3 { display: none; }
 .board.capped .node .bn-body { padding: 0 calc(2px + var(--mk) * 1px + 3px); }
 /* far: the name only */
-.board.far .node { --band: clamp(8px, calc(4px / var(--zoom, 1)), 12px); --pad: max(6px, calc(2.5px / var(--zoom, 1))); }
+.board.far .node { --band: clamp(8px, calc(4px / var(--zoom, 1)), 12px); --pad: max(6px, calc(1.5px / var(--zoom, 1))); }
 .board.far .node .bn-header { display: none; }
 .board.far .node::before { content: ''; position: absolute; left: -2px; top: -2px; bottom: -2px; width: var(--band); border-radius: 10px 0 0 10px; background: var(--proc); pointer-events: none; }
 .board.far .node .bn-body { justify-content: center; overflow: hidden;

@@ -38,7 +38,7 @@ describe('selected ghost look [user, 2026-11-24]', () => {
 describe('one hover glow and one selected look on every line kind [user, 2026-12-24]', () => {
   // a rule after a multi-line comment has the comment's last lines glued to its first selector, so match the end
   const find = (sel: string) => rules.find((r) => r.sels.some((s) => s.endsWith(sel)))!;
-  const glow = /filter: drop-shadow\(0 0 calc\(2\.5px \/ var\(--zoom, 1\)\) ([^)]+)\)\)?/;
+  const glow = /filter: drop-shadow\(0 0 calc\(1\.5px \/ var\(--zoom, 1\)\) ([^)]+)\)\)?/;
   const kinds = [['.link-wire', '.wire'], ['.entry-edge', '.entry-line'], ['.cache-edge', '.cache-line']] as const;
   it('hovering a line, ghost or not, glows in its own ink', () => {
     expect(find('.link-wire:hover .wire').body).toMatch(glow);
@@ -56,28 +56,28 @@ describe('one hover glow and one selected look on every line kind [user, 2026-12
     expect(band.sels).toContain('.cache-edge .edge-hit');
     expect(band.body).toContain('calc(14px / var(--zoom, 1))');
   });
-  it.each(kinds)('a picked %s line, ghost or not, is 3.6 wide in its own colour (never the accent), outranking hover and hue', (k, line) => {
+  it.each(kinds)('a picked %s line, ghost or not, is 3 wide (thinner [user, 2026-12-25]) in its own colour (never the accent), outranking hover and hue', (k, line) => {
     for (const g of ['', '.ghost']) {
       const r = find(`${k}${g}.sel ${line}`);
       expect(r.body).not.toContain('stroke:');
-      expect(r.body).toContain('stroke-width: 3.6');
+      expect(r.body).toContain('stroke-width: 3;');
     }
     // [user, 2026-12-24: the accent read as an entry-condition colour] no rule paints a picked line in the accent
     for (const r of rules) if (r.sels.some((s) => s.includes('.sel') && s.endsWith(line))) expect(r.body).not.toContain('var(--accent)');
     const hovered = find(`${k}.sel:hover ${line}`);
-    expect(hovered.body).toContain('stroke-width: 3.6');
+    expect(hovered.body).toContain('stroke-width: 3;');
     const hover = rules.filter((r) => r.sels.some((s) => s.startsWith(`${k}.on:hover`) && s.endsWith(line)));
     for (const h of hover) expect(hovered.i).toBeGreaterThan(h.i);
   });
-  it('a picked line, any kind, ghost or not, wears the neutral halo under it: two thin soft ink bands, at least 10 and 6 screen px [user, 2026-12-24: more thin and gentle]', () => {
+  it('a picked line, any kind, ghost or not, wears the neutral halo under it: two thin soft ink bands, at least 6 and 3 screen px [user, 2026-12-25: thinner]', () => {
     const hidden = find('.line-halo');
     expect(hidden.body).toContain('stroke: transparent');
     expect(hidden.body).toContain('pointer-events: none');
     const outer = find('.sel .line-halo.outer'), inner = find('.sel .line-halo.inner');
     expect(outer.body).toContain('stroke: var(--sel-halo-soft)');
-    expect(outer.body).toContain('max(10px, calc(10px / var(--zoom, 1)))');
+    expect(outer.body).toContain('max(6px, calc(6px / var(--zoom, 1)))');
     expect(inner.body).toContain('stroke: var(--sel-halo-strong)');
-    expect(inner.body).toContain('max(6px, calc(6px / var(--zoom, 1)))');
+    expect(inner.body).toContain('max(3px, calc(3px / var(--zoom, 1)))');
   });
 });
 
