@@ -114,22 +114,22 @@
 /* every line's grab band is 14 SCREEN px at any zoom [user, 2026-12-23: "very difficult to drag the wire"]: in board units
    it shrank to 3 px when zoomed out (sized from the board's --zoom: Chromium hit-tests no non-scaling-stroke). The band
    stays invisible. Hovering any line (coloured, Never, dashed cache, not scheduled, ghost) eases in a soft glow hugging the
-   line in its own ink, and the line grows a little (glow 1.5 px, was 2.5, thinner [user, 2026-12-25]) [user, 2026-12-23: "the feedback wire isn't gentle" — the band halo was
+   line in its own ink, and the line grows a little (glow 1 px, was 2.5, thinner twice [user, 2026-12-25]) [user, 2026-12-23: "the feedback wire isn't gentle" — the band halo was
    a hard 14 px stripe]. */
 .link-wire .wire-hit, .entry-edge .edge-hit, .cache-edge .edge-hit { stroke-width: calc(14px / var(--zoom, 1)); }
 .link-wire .wire, .entry-line, .cache-line { transition: stroke-width .18s ease, filter .18s ease; }
-.link-wire:hover .wire { filter: drop-shadow(0 0 calc(1.5px / var(--zoom, 1)) currentColor); }
-.entry-edge:hover .entry-line { filter: drop-shadow(0 0 calc(1.5px / var(--zoom, 1)) var(--on-paper-2)); }
-.cache-edge:hover .cache-line { filter: drop-shadow(0 0 calc(1.5px / var(--zoom, 1)) var(--cache-line)); }
-.entry-edge.on:hover .entry-line, .cache-edge.on:hover .cache-line { filter: drop-shadow(0 0 calc(1.5px / var(--zoom, 1)) var(--hue, var(--accent))); }
-.link-wire.ghost:hover .wire, .entry-edge.ghost:hover .entry-line, .cache-edge.ghost:hover .cache-line { filter: drop-shadow(0 0 calc(1.5px / var(--zoom, 1)) var(--ghost-wire)); }
+.link-wire:hover .wire { filter: drop-shadow(0 0 calc(1px / var(--zoom, 1)) currentColor); }
+.entry-edge:hover .entry-line { filter: drop-shadow(0 0 calc(1px / var(--zoom, 1)) var(--on-paper-2)); }
+.cache-edge:hover .cache-line { filter: drop-shadow(0 0 calc(1px / var(--zoom, 1)) var(--cache-line)); }
+.entry-edge.on:hover .entry-line, .cache-edge.on:hover .cache-line { filter: drop-shadow(0 0 calc(1px / var(--zoom, 1)) var(--hue, var(--accent))); }
+.link-wire.ghost:hover .wire, .entry-edge.ghost:hover .entry-line, .cache-edge.ghost:hover .cache-line { filter: drop-shadow(0 0 calc(1px / var(--zoom, 1)) var(--ghost-wire)); }
 .react-flow__edge.ghost:hover { opacity: .7; }
 .link-wire.never:hover .wire, .entry-edge.idle:hover .entry-line { opacity: .8; }
-.entry-edge:hover .entry-line { stroke-width: 1.8; }
-.cache-edge:hover .cache-line { stroke-width: 1.8; }
-.entry-edge.on:hover .entry-line { stroke-width: 2.8; }
-.cache-edge.on:hover .cache-line { stroke-width: 2.6; }
-.link-wire:hover .wire { stroke-width: 2.5; }
+.entry-edge:hover .entry-line { stroke-width: 1.7; }
+.cache-edge:hover .cache-line { stroke-width: 1.7; }
+.entry-edge.on:hover .entry-line { stroke-width: 2.7; }
+.cache-edge.on:hover .cache-line { stroke-width: 2.5; }
+.link-wire:hover .wire { stroke-width: 2.4; }
 .link-wire .wire { fill: none; stroke: currentColor; stroke-width: 2.2; pointer-events: none; }
 .link-wire .wire.running { stroke-dasharray: 7 4; animation: wire-flow .6s linear infinite; }
 @keyframes wire-flow { to { stroke-dashoffset: -11; } }
@@ -143,16 +143,20 @@
   .node { transition: none; }
 }
 
-/* toolbars: one dark bar above the selected thing, with its little arrow */
-.toolbar { position: relative; display: flex; gap: 2px; padding: 4px; background: var(--bar); border-radius: 9px; box-shadow: var(--sh-bar); white-space: nowrap; }
-.toolbar-arrow { position: absolute; left: 50%; bottom: -5px; width: 10px; height: 10px; margin-left: -5px; background: var(--bar); transform: rotate(45deg); pointer-events: none; }
+/* toolbars: one bar above the selected card or line, with its little arrow; the multi-selection bar's look (white card, 2 px
+   accent border, its shadow, ink buttons, accent-soft hover) [user, 2026-12-25: "the single toolbar should be the same as the
+   multi selection toolbar style", "for cards and wires"]; it was a dark bar */
+.toolbar { position: relative; display: flex; gap: 2px; padding: 4px; background: var(--card); border: 2px solid var(--accent); border-radius: 9px; box-shadow: var(--sh-multi); white-space: nowrap; }
+/* the arrow: a white square turned 45 deg with the border on its two lower sides, over the bar's bottom border */
+.toolbar-arrow { position: absolute; left: 50%; bottom: -6px; width: 10px; height: 10px; margin-left: -6px; background: var(--card);
+  border: solid var(--accent); border-width: 0 2px 2px 0; transform: rotate(45deg); pointer-events: none; }
 /* (the arrow is drawn, never pressed: over a picked card's top point it must not hide the point) */
-.toolbar .confirm-text { color: var(--bar-ink); font: 12.5px var(--sans); padding: 6px 8px; align-self: center; white-space: normal; max-width: 340px; line-height: 1.35; }
-.toolbar button { font: 500 12.5px var(--sans); color: var(--bar-ink); background: none; border: 0; border-radius: 6px; padding: 6px 10px; cursor: pointer; position: relative; z-index: 1; }
-.toolbar button:hover { background: var(--bar-hover); }
-.toolbar button:disabled { opacity: .35; cursor: default; background: none; }
+.toolbar .confirm-text { color: var(--muted); font: 12.5px var(--sans); padding: 6px 8px; align-self: center; white-space: normal; max-width: 340px; line-height: 1.35; }
+.toolbar button { font: 500 12.5px var(--sans); color: var(--ink); background: none; border: 0; border-radius: 6px; padding: 6px 10px; cursor: pointer; position: relative; z-index: 1; }
+.toolbar button:hover { background: var(--accent-soft); }
+.toolbar button:disabled { opacity: .5; cursor: default; background: none; }
 .toolbar button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.toolbar button.danger { color: var(--bar-danger); }
+.toolbar button.danger { color: var(--multi-danger); }
 .toolbar button.primary { background: var(--accent); color: var(--on-accent); }
 .toolbar button.go { background: var(--go); color: var(--on-colour); } .toolbar button.go:hover:not(:disabled) { background: var(--go-hover); }
 .toolbar button.stop { background: var(--stop); color: var(--on-colour); } .toolbar button.stop:hover:not(:disabled) { background: var(--stop-hover); }
@@ -306,18 +310,18 @@
 .schema-ref-pill { fill: var(--card); stroke: var(--schema-ref); }
 .schema-ref-slot { font: 600 9.5px var(--mono); fill: var(--schema-ref); }
 
-/* one picked look on every line kind, ghosts too [user, 2026-12-24]: 3 board px (was 3.6, thinner [user, 2026-12-25]) in the line's OWN colour (a wire's entry
+/* one picked look on every line kind, ghosts too [user, 2026-12-24]: 2.8 board px (was 3.6, thinner twice [user, 2026-12-25]) in the line's OWN colour (a wire's entry
    condition, an arrow's ink or workflow hue, a ghost's grey), never the accent [user, 2026-12-24: the accent read as an entry
    condition, Completed on dev, Never on prod], with a neutral halo under it (option B of the mock). After the hover and
    workflow-hue (.on) rules and above their weight, so a picked line keeps its width under the cursor. */
-.link-wire.sel .wire, .link-wire.sel:hover .wire, .link-wire.ghost.sel .wire { stroke-width: 3; }
-.entry-edge.sel .entry-line, .entry-edge.sel:hover .entry-line, .entry-edge.ghost.sel .entry-line { stroke-width: 3; }
-.cache-edge.sel .cache-line, .cache-edge.sel:hover .cache-line, .cache-edge.ghost.sel .cache-line { stroke-width: 3; }
+.link-wire.sel .wire, .link-wire.sel:hover .wire, .link-wire.ghost.sel .wire { stroke-width: 2.8; }
+.entry-edge.sel .entry-line, .entry-edge.sel:hover .entry-line, .entry-edge.ghost.sel .entry-line { stroke-width: 2.8; }
+.cache-edge.sel .cache-line, .cache-edge.sel:hover .cache-line, .cache-edge.ghost.sel .cache-line { stroke-width: 2.8; }
 /* the halo: two soft bands in the board's ink (no hue, so no condition colour), drawn only while picked; thin and gentle
-   [user, 2026-12-24], at least 6 and 3 SCREEN px (were 10 and 6; "the selection wire style and hover style should be thinner" [user, 2026-12-25]), so a picked line is easy to find zoomed out, where the line itself is under a pixel */
+   [user, 2026-12-24], at least 4 and 2.5 SCREEN px (were 10 and 6, then 6 and 3: "make it more thin"; "the selection wire style and hover style should be thinner" [user, 2026-12-25]), so a picked line is easy to find zoomed out, where the line itself is under a pixel */
 .line-halo { fill: none; stroke: transparent; stroke-linecap: round; pointer-events: none; }
-.sel .line-halo.outer { stroke: var(--sel-halo-soft); stroke-width: max(6px, calc(6px / var(--zoom, 1))); }
-.sel .line-halo.inner { stroke: var(--sel-halo-strong); stroke-width: max(3px, calc(3px / var(--zoom, 1))); }
+.sel .line-halo.outer { stroke: var(--sel-halo-soft); stroke-width: max(4px, calc(4px / var(--zoom, 1))); }
+.sel .line-halo.inner { stroke: var(--sel-halo-strong); stroke-width: max(2.5px, calc(2.5px / var(--zoom, 1))); }
 /* an input point cannot start a line, so React Flow leaves it no pointer events at rest: give them back, so a press on it
    says why (the board's refusal) instead of falling through and dragging the card */
 .board .react-flow__handle.port.input { pointer-events: all; cursor: not-allowed; }
@@ -405,8 +409,8 @@
 /* step lines thinner and sharper [user, 2026-12-25]: 1.4 px near 100%, never under 1 px on screen (a thinner curve only blurs), 4 px cap */
 .board { --wire-w: clamp(1.4px, calc(1px / var(--zoom, 1)), 4px); }
 .board .link-wire .wire { stroke-width: var(--wire-w); shape-rendering: geometricPrecision; }
-.board .link-wire:hover .wire { stroke-width: calc(var(--wire-w) + .2px); }
-.board .link-wire.sel .wire, .board .link-wire.sel:hover .wire, .board .link-wire.ghost.sel .wire { stroke-width: calc(var(--wire-w) + .6px); }
+.board .link-wire:hover .wire { stroke-width: calc(var(--wire-w) + .1px); }
+.board .link-wire.sel .wire, .board .link-wire.sel:hover .wire, .board .link-wire.ghost.sel .wire { stroke-width: calc(var(--wire-w) + .3px); }
 .node .bn-header { padding: 6px 8px; }
 .node .ico { width: 20px; height: 20px; border-radius: 5px; font: 700 12px var(--mono); }
 .node .cond-pill { min-width: 22px; height: 22px; border-radius: 5px; font: 700 13px var(--mono); }
@@ -432,7 +436,7 @@
 .board.capped .node .pt-mark.s1, .board.capped .node .pt-mark.s3 { display: none; }
 .board.capped .node .bn-body { padding: 0 calc(2px + var(--mk) * 1px + 3px); }
 /* far: the name only */
-.board.far .node { --band: clamp(8px, calc(4px / var(--zoom, 1)), 12px); --pad: max(6px, calc(1.5px / var(--zoom, 1))); }
+.board.far .node { --band: clamp(8px, calc(4px / var(--zoom, 1)), 12px); --pad: max(6px, calc(1px / var(--zoom, 1))); }
 .board.far .node .bn-header { display: none; }
 .board.far .node::before { content: ''; position: absolute; left: -2px; top: -2px; bottom: -2px; width: var(--band); border-radius: 10px 0 0 10px; background: var(--proc); pointer-events: none; }
 .board.far .node .bn-body { justify-content: center; overflow: hidden;
@@ -483,3 +487,6 @@
 .cache-chip { justify-content: center; }
 .card-t { justify-content: center; }
 .card-s { text-align: center; }
+/* a line's toolbar: its tip stops about 3.5 px above the line, like a card's [user, 2026-12-25: "the toolbar appear not on the right spot
+   based on its tip"]: EdgeToolbar puts the bar's bottom on the line and the 7 px arrow hung past it, so the tip sat 5 px below */
+.react-flow__edge-toolbar .toolbar { margin-bottom: 8px; }
