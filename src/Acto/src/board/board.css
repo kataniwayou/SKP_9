@@ -47,12 +47,12 @@
 .tri.sel .tri-body { stroke: var(--accent); }
 .tri-stop { fill: var(--stop-line); }
 .tri-play { fill: var(--ring-run); }
-/* a running workflow [user, 2026-12-24, Turbo Flow mock]: a 3.5 px conic ring in Acto's greens that turns (the angle is animated,
+/* a running workflow [user, 2026-12-24, Turbo Flow mock]: a 2 px conic ring (was 3.5 px; "make it thinner" [user, 2026-12-25]) in Acto's greens that turns (the angle is animated,
    not a transform, so no compositor layer), round a white body that glows green */
 .tri-ring { position: absolute; top: 0; border-radius: 50%; pointer-events: none; z-index: 1;
   background: conic-gradient(from var(--tf-ang), var(--tf-run-1), var(--tf-run-2) 120deg, var(--tf-run-3) 240deg, transparent 360deg);
-  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3.5px), var(--b-ink) calc(100% - 3px));
-  mask: radial-gradient(farthest-side, transparent calc(100% - 3.5px), var(--b-ink) calc(100% - 3px)); animation: tf-spin 4s linear infinite; }
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2px), var(--b-ink) calc(100% - 1.5px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 2px), var(--b-ink) calc(100% - 1.5px)); animation: tf-spin 4s linear infinite; }
 .tri.running .tri-body { stroke: var(--b-node); filter: drop-shadow(var(--wf-glow)); }
 .tri.running.sel .tri-body { stroke: var(--accent); }
 .tri-nm { margin-top: 15px; font-weight: 700; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
