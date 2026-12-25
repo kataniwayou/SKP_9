@@ -45,7 +45,7 @@ export function CircleNode({ data, selected }: NodeProps) {
         <NodeToolbar isVisible position={Position.Top} offset={10}><ItemToolbar pick={self} /></NodeToolbar>
       )}
       <svg className="tri-shape" width={CIRCLE_D} height={CIRCLE_D} viewBox={`0 0 ${CIRCLE_D} ${CIRCLE_D}`} aria-hidden="true" style={{ marginLeft: CIRCLE_X }}>
-        {on && <circle className="tri-halo" cx={R} cy={R} r={R} style={hue !== null ? { fill: `color-mix(in srgb, ${hue} 16%, transparent)` } : undefined} />}
+        {on && <circle className="tri-halo" cx={R} cy={R} r={R + 1} style={hue !== null && !selected ? { fill: `color-mix(in srgb, ${hue} 16%, transparent)` } : undefined} />}
         <circle className="tri-body" cx={R} cy={R} r={R - 4} />
         {/* running: a dashed ring that turns slowly [user, 2026-12-25: "I want the dashed spinner when running state"] */}
         {run && <circle className="tri-ring" cx={R} cy={R} r={R - 1} />}

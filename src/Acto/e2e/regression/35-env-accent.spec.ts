@@ -23,6 +23,8 @@ const SEED = {
 
 const WHITE = 'rgb(255, 255, 255)';
 const INK = 'rgb(11, 13, 18)';
+/** A picked card, cache or workflow and the toolbars: one blue on dev, prod and no env [user, 2026-12-25]. */
+const BLUE: Record<Theme, { c: string; on: string }> = { light: { c: 'rgb(37, 99, 235)', on: WHITE }, dark: { c: 'rgb(96, 165, 250)', on: INK } };
 type Env = 'dev' | 'prod' | null;
 type Theme = 'light' | 'dark';
 interface Look { page: string; accent: string; solid: string; soft: string; onAccent: string; tag: string | null; tagBg?: string }
@@ -81,20 +83,21 @@ for (const env of ['dev', 'prod', null] as const) {
 
       // board: a picked step, two picks (badges, the bar and its pill), the first workflow's hue
       await pickStep(page, id.S1!);
-      // a picked card wears the neutral halo since 12-24 (2252b52e, turbo look), never the accent: the reader can say no
+      // a picked card wears the blue outline and halo since 12-25, the same on every env, never the accent
       const picked = stNode(page, id.S1!).locator('.node.sel');
-      await expect.poll(() => style(picked, 'box-shadow'), { message: 'picked step: a 2 px halo (after the hover transition)' }).toMatch(/0px 0px 0px 2px/);
-      const band = /^(rgba?\([^)]*\)) 0px 0px 0px 2px/.exec(await style(picked, 'box-shadow'))?.[1] ?? '';
+      await expect.poll(() => style(picked, 'box-shadow'), { message: 'picked step: a 1 px blue ring outside its border (after the hover transition)' }).toMatch(/0px 0px 0px 1px/);
+      const band = /^(rgba?\([^)]*\)) 0px 0px 0px 1px/.exec(await style(picked, 'box-shadow'))?.[1] ?? '';
       const rgbOf = (c: string) => c.replace(/^rgba?\(/, '').split(',').slice(0, 3).map((x) => x.trim()).join(',');
       expect(band, 'picked step: the halo band is read').not.toBe('');
       expect(rgbOf(band), 'picked step: the halo is not the accent').not.toBe(rgbOf(look.accent));
+      expect(band, 'picked step: the ring is the blue').toBe(BLUE[theme].c);
       await pickStep(page, id.S2!, true);
       await expect(selbar(page)).toBeVisible();
-      expect(await style(selbar(page), 'border-top-color'), 'selection bar').toBe(look.accent);
-      expect(await fill(selbar(page).locator('.selbar-pill')), 'selection pill').toEqual({ bg: look.accent, fg: look.onAccent });
+      expect(await style(selbar(page), 'border-top-color'), 'selection bar: the blue').toBe(BLUE[theme].c);
+      expect(await fill(selbar(page).locator('.selbar-pill')), 'selection pill: the blue').toEqual({ bg: BLUE[theme].c, fg: BLUE[theme].on });
       expect(await fill(page.locator('.pick-no')), 'pick badge').toEqual({ bg: look.accent, fg: look.onAccent });
       await selectWorkflowAlone(page, id.W!);
-      expect(await style(wfNode(page, id.W!).locator('.tri-body'), 'stroke'), 'first workflow hue').toBe(look.accent);
+      expect(await style(wfNode(page, id.W!).locator('.tri-body'), 'stroke'), 'picked workflow: the blue').toBe(BLUE[theme].c);
 
       // Inspector: a chosen sub-tab, the show-all link, a field's focus ring
       await clickEmptyBoard(page);

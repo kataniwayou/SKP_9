@@ -77,10 +77,10 @@ describe('one circle at a point [user, 2026-12-25]', () => {
 });
 
 describe('one card style [user, 2026-12-25, mock 3LoXKahZspotH7wBPPCt7d]', () => {
-  it('gives step, cache and workflow React Flow\'s thin border in their own colour, the accent when picked, a green fill when running', () => {
+  it('gives step, cache and workflow React Flow\'s thin border in their own colour, blue when picked, a green fill when running', () => {
     expect(css).toContain('.node, .cache-chip, .node.running, .cache-chip:not(.failed) { border: 1px solid var(--k-step); border-radius: 8px; background: var(--b-node); box-shadow: none; }');
     expect(css).toContain('.cache-chip, .cache-chip:not(.failed) { border-color: var(--k-cache); }');
-    expect(css).toContain('.node.sel, .node.running.sel, .cache-chip.sel, .cache-chip.sel:not(.failed) { border-color: var(--card-sel); box-shadow: var(--rf-sel-sh); }');
+    expect(css).toContain('.node.sel, .node.running.sel, .cache-chip.sel, .cache-chip.sel:not(.failed) { border-color: var(--card-sel); box-shadow: 0 0 0 1px var(--card-sel), 0 0 0 5px var(--card-sel-soft), var(--rf-sel-sh); }');
     expect(css).toContain('stroke: var(--k-wf); stroke-width: 1;');
     expect(css).toContain('.tri.running .tri-body { fill: var(--run-fill); }');
     // the running ring spins again [user, 2026-12-25: "bring the spinning ring back"]; only the halo stays hidden
@@ -93,8 +93,10 @@ describe('one card style [user, 2026-12-25, mock 3LoXKahZspotH7wBPPCt7d]', () =>
   it('[user, 2026-12-25] darker lines, the point over its chevron, a picked card readable in dark, a lighter dark board', () => {
     const tokens = readFileSync('src/tokens.css', 'utf8');
     expect(tokens).toContain('--k-step: #C4C8D2; --k-wf: #8C97AE; --k-cache: #C4A954;');
-    expect(tokens).toContain('--card-sel: var(--accent);');
-    expect(tokens).toContain('--card-sel: var(--accent-solid);');
+    // one blue for a picked item, dev and prod alike [user, 2026-12-25]
+    expect(tokens).toContain('--card-sel: #2563EB; --card-sel-soft: rgba(37, 99, 235, .16);');
+    expect(tokens).toContain('--card-sel: #60A5FA; --card-sel-soft: rgba(96, 165, 250, .26);');
+    expect(tokens).not.toMatch(/data-env[^{]*\{[^}]*--card-sel/);
     expect(tokens).toContain('--paper: #3A3F4B; --dot: #575E71;');
     // the chevron (z-index 2) and its white halo cut the hovered point's near side: the point sits above it
     expect(css).toContain('.tri .react-flow__handle.port { --pt-bw: 1px; background: none; border: 0 none; z-index: 3; }');
@@ -104,9 +106,9 @@ describe('one card style [user, 2026-12-25, mock 3LoXKahZspotH7wBPPCt7d]', () =>
 
   it('[user, 2026-12-25] the point is an SVG ring (round at any size), a picked card 2 px in dark', () => {
     expect(css).toContain('.react-flow__handle.port > .pt-ring circle { cx: 50%; cy: 50%; r: calc(50% - var(--pt-bw) / 2);');
-    expect(css).toContain('[data-theme="dark"] .node.sel, [data-theme="dark"] .node.running.sel, [data-theme="dark"] .cache-chip.sel, [data-theme="dark"] .cache-chip.sel:not(.failed) { box-shadow: 0 0 0 1px var(--card-sel), var(--rf-sel-sh); }');
-    expect(css).toContain('[data-theme="dark"] .tri.sel .tri-body, [data-theme="dark"] .tri.running.sel .tri-body { stroke-width: 2; }');
-    expect(css).toContain('.tri.sel .tri-body, .tri.running.sel .tri-body { stroke: var(--card-sel);');
+    // 2 px and a soft halo in both themes now [user, 2026-12-25]
+    expect(css).toContain('.tri.sel .tri-body, .tri.running.sel .tri-body { stroke: var(--card-sel); stroke-width: 2;');
+    expect(css).toContain('.tri.sel .tri-halo { display: block; fill: var(--card-sel-soft); }');
   });
 });
 

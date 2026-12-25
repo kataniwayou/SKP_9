@@ -56,7 +56,7 @@
 .tri.running.sel .tri-body { stroke: var(--accent); }
 /* the name and run state inside the circle, centred under its icon [user, 2026-12-25: "the text is center alignment"] */
 .tri-in { position: absolute; top: 0; z-index: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding-top: 16px; }
-.tri-nm { font-weight: 700; font-size: 12.5px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 96px; }
+.tri-nm { font-weight: 700; font-size: 12.5px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 84px; }
 .tri-st { font: 10px/1.2 var(--mono); }
 .tri-st.on { color: var(--on-paper-run); }
 .tri-st.off, .tri-st.wait { color: var(--stop-pill-ink); }
@@ -145,7 +145,9 @@
 
 /* toolbars: one bar above the selected card or line, with its little arrow; the multi-selection bar's look (white card, 2 px
    accent border, its shadow, ink buttons, accent-soft hover) [user, 2026-12-25: "the single toolbar should be the same as the
-   multi selection toolbar style", "for cards and wires"]; it was a dark bar */
+   multi selection toolbar style", "for cards and wires"]; it was a dark bar. Both bars in the picked blue, dev and prod alike, not the
+   env's accent [user, 2026-12-25: "toolbar now need to be same blue both for dev and prod"] */
+.toolbar, .selbar { --accent: var(--card-sel); --accent-soft: var(--card-sel-soft); --on-accent: var(--on-card-sel); --sh-multi: var(--sh-sel); }
 .toolbar { position: relative; display: flex; gap: 2px; padding: 4px; background: var(--card); border: 2px solid var(--accent); border-radius: 9px; box-shadow: var(--sh-multi); white-space: nowrap; }
 /* the arrow: a white square turned 45 deg with the border on its two lower sides, over the bar's bottom border */
 .toolbar-arrow { position: absolute; left: 50%; bottom: -6px; width: 10px; height: 10px; margin-left: -6px; background: var(--card);
@@ -213,8 +215,8 @@
 .ghost .ico, .ghost .cond-pill { background: var(--ghost-line) !important; }
 .ghost .bn-body, .ghost .tri-nm, .ghost .cache-nm, .ghost .sn { text-decoration: line-through; }
 .react-flow__node.ghost:has(.sel), .react-flow__edge.ghost:has(.sel) { opacity: .85; }
-.ghost .node.sel, .ghost.node.sel, .ghost .cache-chip.sel, .ghost.cache-chip.sel { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft), var(--sh-node-hover); }
-.tri.ghost.sel .tri-body, .tri.ghost.stopped.sel .tri-body { stroke: var(--accent); stroke-width: 3; }
+.ghost .node.sel, .ghost.node.sel, .ghost .cache-chip.sel, .ghost.cache-chip.sel { border-color: var(--card-sel); box-shadow: 0 0 0 1px var(--card-sel), 0 0 0 5px var(--card-sel-soft); }
+.tri.ghost.sel .tri-body, .tri.ghost.stopped.sel .tri-body { stroke: var(--card-sel); stroke-width: 2; }
 .ghost-tag { position: absolute; right: 6px; bottom: 4px; font: 9px var(--mono); color: var(--ghost-tag-ink); background: var(--ghost-tag-bg); border-radius: 999px; padding: 0 7px; white-space: nowrap; pointer-events: none; }
 .tri .ghost-tag { top: calc(100% + 4px); bottom: auto; left: 50%; right: auto; translate: -50% 0; }
 .ghost .tri-st { display: none; }
@@ -280,7 +282,7 @@
 .schema-tag.orphan { background: var(--danger); color: var(--on-colour); }
 .schema-tag.held { background: var(--held-bg); color: var(--held-ink); }
 .proc-card .schema-tag { background: color-mix(in srgb, var(--proc-ink) 12%, transparent); color: var(--proc-ink); }
-.schema-card.sel, .proc-card.sel { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft), var(--sh-node-hover); }
+.schema-card.sel, .proc-card.sel { border-color: var(--card-sel); box-shadow: 0 0 0 1px var(--card-sel), 0 0 0 5px var(--card-sel-soft), var(--sh-node-hover); }
 .schema-card .pick-no, .proc-card .pick-no { right: -9px; top: -9px; }
 .react-flow__node-schema.dragging .schema-card, .react-flow__node-processor.dragging .proc-card { cursor: grabbing; }
 .react-flow__node.lifted .schema-card, .react-flow__node.lifted .proc-card { box-shadow: var(--sh-lift); }
@@ -293,7 +295,7 @@
 /* a schema ghost: the existing ghost look */
 .ghost .schema-card, .schema-card.ghost { border: 1px dashed var(--ghost-line); box-shadow: none; background: var(--b-node); color: var(--b-muted); }
 .ghost .schema-card .card-nm, .schema-card.ghost .card-nm { text-decoration: line-through; }
-.ghost .schema-card.sel, .schema-card.ghost.sel { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft), var(--sh-node-hover); }
+.ghost .schema-card.sel, .schema-card.ghost.sel { border-color: var(--card-sel); box-shadow: 0 0 0 1px var(--card-sel), 0 0 0 5px var(--card-sel-soft), var(--sh-node-hover); }
 .ghost .schema-card .react-flow__handle.ref-handle { visibility: hidden; }
 
 /* reference wires: dotted, round caps, a dot at the schema's end, the slot letter in a pill midway; never picked */
@@ -451,7 +453,9 @@
 .node, .cache-chip, .node.running, .cache-chip:not(.failed) { border: 1px solid var(--k-step); border-radius: 8px; background: var(--b-node); box-shadow: none; }
 .cache-chip, .cache-chip:not(.failed) { border-color: var(--k-cache); }
 .node:hover, .cache-chip:hover, .cache-chip:not(.sel):not(.failed) { box-shadow: none; }
-.node.sel, .node.running.sel, .cache-chip.sel, .cache-chip.sel:not(.failed) { border-color: var(--card-sel); box-shadow: var(--rf-sel-sh); }
+/* picked: a 2 px blue outline (border + 1 px ring) and a 4 px soft blue halo, on every card, cache and workflow, dev and prod, light and
+   dark [user, 2026-12-25: "apply it to all cards, cache and steps same as workflow"] */
+.node.sel, .node.running.sel, .cache-chip.sel, .cache-chip.sel:not(.failed) { border-color: var(--card-sel); box-shadow: 0 0 0 1px var(--card-sel), 0 0 0 5px var(--card-sel-soft), var(--rf-sel-sh); }
 .node.failed, .cache-chip.failed { background: var(--b-node); border-color: var(--danger); }
 .heart-badge, .node.running .heart-badge { background: var(--b-node); border: 1px solid var(--k-step); padding: 0; box-shadow: none; }
 .node.sel .heart-badge { border-color: var(--card-sel); }
@@ -463,16 +467,15 @@
 .react-flow__handle.port > .pt-ring circle { cx: 50%; cy: 50%; r: calc(50% - var(--pt-bw) / 2); fill: var(--b-node); stroke: var(--pt-ring); stroke-width: var(--pt-bw); transition: stroke .12s; }
 .node:hover .react-flow__handle.port > .pt-ring circle, .cache-chip:hover .react-flow__handle.port > .pt-ring circle, .tri:hover .react-flow__handle.port > .pt-ring circle { stroke: var(--card-sel); }
 /* dark: a picked card's line is 2 px (a 1 px ring outside the 1 px border, so nothing moves) [user, 2026-12-25] */
-[data-theme="dark"] .node.sel, [data-theme="dark"] .node.running.sel, [data-theme="dark"] .cache-chip.sel, [data-theme="dark"] .cache-chip.sel:not(.failed) { box-shadow: 0 0 0 1px var(--card-sel), var(--rf-sel-sh); }
 [data-theme="dark"] .node.sel .heart-badge { box-shadow: 0 0 0 1px var(--card-sel); }
-[data-theme="dark"] .tri.sel .tri-body, [data-theme="dark"] .tri.running.sel .tri-body { stroke-width: 2; }
 .tri-body, .tri.stopped .tri-body, .tri.running .tri-body { stroke: var(--k-wf); stroke-width: 1; filter: none; }
 .tri.stopped .tri-body { fill: var(--stop-fill); }
 .tri.running .tri-body { fill: var(--run-fill); }
-.tri.sel .tri-body, .tri.running.sel .tri-body { stroke: var(--card-sel); filter: var(--rf-sel-drop); }
+.tri.sel .tri-body, .tri.running.sel .tri-body { stroke: var(--card-sel); stroke-width: 2; filter: var(--rf-sel-drop); }
 .tri-play { fill: var(--run-play); }
 /* the running workflow keeps its spinning green ring (lines 50-55) round the green body [user, 2026-12-25: "bring the spinning ring back"] */
 .tri-halo { display: none; }
+.tri.sel .tri-halo { display: block; fill: var(--card-sel-soft); }
 /* every card's name label centred [user, 2026-12-25: "the labels of all cards should be centerlize alignemnt"]: the step's name
    (full and zoomed out), the cache's icon and name, the schema and processor cards' name row; the workflow circle already was.
    The step's top row (processor, condition letter) keeps its place. */
