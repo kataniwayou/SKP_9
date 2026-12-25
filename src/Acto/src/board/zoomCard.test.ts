@@ -10,9 +10,10 @@ const body = (sel: string): string => {
 };
 
 describe('step card when zoomed out [user, 2026-12-25, option C]', () => {
-  it('shows the full card at 40% and up, name-only below', () => {
-    expect(FAR_ZOOM).toBe(0.4);
-    expect(isFar(0.39)).toBe(true);
+  it('shows the full card at 30% and up, name-only below', () => {
+    expect(FAR_ZOOM).toBe(0.3);
+    expect(isFar(0.29)).toBe(true);
+    expect(isFar(0.3)).toBe(false);
     expect(isFar(0.4)).toBe(false);
     expect(isFar(0.5)).toBe(false);
     expect(isFar(1)).toBe(false);
