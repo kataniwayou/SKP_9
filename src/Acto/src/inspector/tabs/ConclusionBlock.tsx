@@ -1,5 +1,6 @@
 // The conclusion under the Metrics tab (spec §6.4, §7): written once, on the first live reading since the tab opened (at
 // once when it opens live), again only on Refresh.
+import { RunLabel } from '../../board/RunLabel';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ChatError, type ChatWire } from '../../chat/kimi';
 import { writeConclusion } from '../../metrics/conclusion';
@@ -61,7 +62,7 @@ export function ConclusionBlock({ state, readingsKey, build, now, fetchFn }: {
 
   // while writing: the toolbar's spinner and a busy label, as ▶ Start's "◌ Starting…" (board.css .spin)
   const refresh = phase.k === 'writing'
-    ? <button type="button" className="cb-btn" disabled aria-busy="true"><span className="spin" aria-hidden="true">◌</span> Refreshing…</button>
+    ? <button type="button" className="cb-btn" disabled aria-busy="true"><RunLabel label="Refreshing…" busy /></button>
     : <button type="button" className="cb-btn" disabled={!live} onClick={run}>Refresh</button>;
   if (phase.k === 'writing') return (
     <div className="cb" aria-busy="true"><div className="cb-bars"><div /><div /><div className="cb-short" /></div>{refresh}</div>

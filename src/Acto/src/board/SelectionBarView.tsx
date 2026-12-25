@@ -1,6 +1,7 @@
 import type { RunOp } from '../operate/runWorkflow';
 import type { Bar } from './selectionBar';
 import { CopyButton } from './CopyButton';
+import { RunLabel } from './RunLabel';
 
 export interface BarActions {
   copy(): void; del(): void;
@@ -34,9 +35,9 @@ export function SelectionBar({ bar, actions, startDisabled = false, pending = nu
       {bar.restore && <button type="button" onClick={actions.restore}>Restore</button>}
       {bar.dismiss && <button type="button" className="danger" title="Hide these ghosts for this session" onClick={actions.dismiss}>Dismiss</button>}
       {bar.run && <button type="button" className="go" disabled={startDisabled || !!pending} aria-busy={pending === 'start' ? 'true' : undefined} onClick={actions.start}>
-        {pending === 'start' ? <><span className="spin" aria-hidden="true">◌</span> Starting…</> : '▶ Start'}</button>}
+        <RunLabel label={pending === 'start' ? 'Starting…' : '▶ Start'} busy={pending === 'start'} /></button>}
       {bar.run && <button type="button" className="stop" disabled={!!pending} aria-busy={pending === 'stop' ? 'true' : undefined} onClick={actions.stop}>
-        {pending === 'stop' ? <><span className="spin" aria-hidden="true">◌</span> Stopping…</> : '■ Stop'}</button>}
+        <RunLabel label={pending === 'stop' ? 'Stopping…' : '■ Stop'} busy={pending === 'stop'} /></button>}
       {bar.copy && <CopyButton onCopy={actions.copy} />}
       {bar.del && <button type="button" className="danger" onClick={actions.del}>Delete</button>}
       {/* beside every Delete, greyed until BaseAPI holds every pick [user, 2026-12-24] */}

@@ -162,9 +162,16 @@
 .toolbar button.primary { background: var(--accent); color: var(--on-accent); }
 .toolbar button.go { background: var(--go); color: var(--on-colour); } .toolbar button.go:hover:not(:disabled) { background: var(--go-hover); }
 .toolbar button.stop { background: var(--stop); color: var(--on-colour); } .toolbar button.stop:hover:not(:disabled) { background: var(--stop-hover); }
-.toolbar .spin, .selbar .spin, .cb-btn .spin { display: inline-block; animation: spin 1s linear infinite; }
+/* a run button's icon: a drawn shape at the middle of its text, the character itself unpainted (RunLabel) [user, 2026-12-25];
+   odd heights, as the 15 px text line is: an even one lands half a pixel low */
+.run-lab { display: flex; align-items: center; justify-content: center; gap: 5px; }
+.run-ic, .run-lab .spin { flex: none; box-sizing: border-box; font-size: 0; line-height: 0; }
+.run-ic { background: currentColor; }
+.run-ic.go { width: 9px; height: 11px; clip-path: polygon(0 0, 100% 50%, 0 100%); }
+.run-ic.stop { width: 9px; height: 9px; border-radius: 1.5px; }
+.run-lab .spin { width: 11px; height: 11px; border: 1.5px dotted currentColor; border-radius: 50%; animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .toolbar .spin, .selbar .spin, .cb-btn .spin { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .run-lab .spin { animation: none; } }
 .selbar button:disabled { opacity: .5; cursor: default; }
 .toolbar .sep, .selbar .sep { width: 1px; background: var(--bar-hover); margin: 4px 3px; flex: none; }
 
