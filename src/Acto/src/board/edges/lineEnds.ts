@@ -28,11 +28,21 @@ export function endOn(n: InternalNode, side: number | undefined, circle: number 
  */
 export function useLineEnds(source: string, target: string, d: LineEnds, fallback: { sx: number; sy: number; tx: number; ty: number }): { start: LineEnd; end: LineEnd } {
   const s = useInternalNode(source), t = useInternalNode(target);
+  const zoom = useStore(zoomOf);
   return {
-    start: s ? endOn(s, d.fromSide, d.fromCircle) : { at: { x: fallback.sx, y: fallback.sy }, dir: d.fromCircle !== undefined ? circleDir(d.fromCircle) : sideDir(d.fromSide ?? 0) },
-    end: t ? endOn(t, d.toSide, undefined) : { at: { x: fallback.tx, y: fallback.ty }, dir: sideDir(d.toSide ?? 0) },
+    start: s ? atRim(endOn(s, d.fromSide, d.fromCircle), rimOf(s.type, zoom)) : { at: { x: fallback.sx, y: fallback.sy }, dir: d.fromCircle !== undefined ? circleDir(d.fromCircle) : sideDir(d.fromSide ?? 0) },
+    end: t ? atRim(endOn(t, d.toSide, undefined), rimOf(t.type, zoom)) : { at: { x: fallback.tx, y: fallback.ty }, dir: sideDir(d.toSide ?? 0) },
   };
 }
+
+/** One circle at every point [user, 2026-12-25: "only one circle", then "entry and cache lines too ... consistent behavior"]:
+ *  every line (step wire, entry line, cache line) stops at the outer edge of the point it meets, so nothing of it shows inside
+ *  the point, however many lines meet there. */
+export const atRim = (e: LineEnd, r: number): LineEnd => ({ at: { x: e.at.x + e.dir.x * r, y: e.at.y + e.dir.y * r }, dir: e.dir });
+/** A point's outer radius in board units: a step card's grows with zoom out (board.css `.board .node` handle); a cache's and a
+ *  workflow circle's are 5 px across at every zoom (board.css `.cache-chip` / `.tri` handle). */
+export const SMALL_POINT_R = 2.5;
+export const rimOf = (nodeType: string | undefined, zoom: number): number => (nodeType === 'step' ? pointRadius(zoom) : SMALL_POINT_R);
 
 /** Screen px a line's pick band stops short of each end, clear of the point's catch zone (24 px, 1.3x on hover): see hitPath. */
 export const HIT_TRIM = 18;

@@ -66,4 +66,12 @@ describe('one circle at a point [user, 2026-12-25]', () => {
     expect(pointRadius(0.5)).toBe(6);
     expect(pointRadius(0.25)).toBe(9);
   });
+  it('stops every line at the rim of the point it meets: a step card\'s grows with zoom out, a cache\'s and a circle\'s are 5 px', async () => {
+    const { atRim, rimOf } = await import('./edges/lineEnds');
+    expect(rimOf('step', 0.5)).toBe(6);
+    expect(rimOf('cache', 0.5)).toBe(2.5);
+    expect(rimOf('workflow', 0.25)).toBe(2.5);
+    expect(atRim({ at: { x: 10, y: 20 }, dir: { x: -1, y: 0 } }, 3)).toEqual({ at: { x: 7, y: 20 }, dir: { x: -1, y: 0 } });
+    expect(css).toMatch(/\.cache-chip \.react-flow__handle\.port, \.tri \.react-flow__handle\.port \{ width: 5px; height: 5px;/);
+  });
 });
