@@ -153,6 +153,13 @@ for (const env of ['dev', 'prod'] as const) {
       expect(await style(R.locator('.tri-ring'), 'stroke'), 'spinner colour').toBe(run.ring);
       expect(await style(R.locator('.tri-st'), 'color'), '"running" colour').toBe(run.ink);
 
+      // the name reads on its circle, running or stopped [user, 2026-12-26: a stopped one's was light on light in the dark theme]
+      const lum = (c: string) => { const [r, g, b] = c.match(/[\d.]+/g)!.map(Number); return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!; };
+      for (const [n, node] of [['running', R], ['stopped', P]] as const) {
+        const ink = lum(await style(node.locator('.tri-nm'), 'color')), fill = lum(await style(node.locator('.tri-body'), 'fill'));
+        expect(Math.abs(fill - ink), `the ${n} workflow's name stands out from its circle`).toBeGreaterThan(120);
+      }
+
       // U7 + U8: a picked workflow: 2 px blue line and a soft blue halo; its toolbar blue
       await selectWorkflowAlone(page, id.P!);
       expect(await style(P.locator('.tri-body'), 'stroke'), 'picked workflow line').toBe(blue.c);
