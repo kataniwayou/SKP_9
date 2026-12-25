@@ -411,7 +411,7 @@
 .node .ico { width: 20px; height: 20px; border-radius: 5px; font: 700 12px var(--mono); }
 .node .cond-pill { min-width: 22px; height: 22px; border-radius: 5px; font: 700 13px var(--mono); }
 .node .sp2, .node .sn { font-family: Inter, var(--sans); font-weight: 400; font-size: min(calc(13px / var(--zoom, 1)), 20px); color: var(--b-card-ink); }
-.node .sn { min-width: 0; white-space: normal; overflow-wrap: break-word; line-height: 1.2; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.node .sn { min-width: 0; white-space: normal; overflow-wrap: break-word; text-align: center; line-height: 1.2; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .node .heart-badge { --ht: clamp(17px, calc(11px / var(--zoom, 1)), 34px); width: calc(var(--ht) + 13px); height: calc(var(--ht) + 13px);
   right: calc(var(--ht) / -2 - 8.5px); top: calc(var(--ht) / -2 - 8.5px); }
 .node .heart-badge .health-dot { width: var(--ht); height: var(--ht); }
@@ -476,3 +476,10 @@
 .tri-play { fill: var(--run-play); }
 /* the running workflow keeps its spinning green ring (lines 50-55) round the green body [user, 2026-12-25: "bring the spinning ring back"] */
 .tri-halo { display: none; }
+/* every card's name label centred [user, 2026-12-25: "the labels of all cards should be centerlize alignemnt"]: the step's name
+   (full and zoomed out), the cache's icon and name, the schema and processor cards' name row; the workflow circle already was.
+   The step's top row (processor, condition letter) keeps its place. */
+.node .bn-body { justify-content: center; }
+.cache-chip { justify-content: center; }
+.card-t { justify-content: center; }
+.card-s { text-align: center; }
