@@ -115,8 +115,12 @@ const SETTLE_MS = 280;
 
 /** Whether a click landed on a node's handle: a connection, not a pick. */
 /** Below this zoom a step card shows only its name [user, 2026-12-25, option C of mock https://claude.ai/artifact/9Mch8h7uwMGoq6v258DL31]. */
-export const FAR_ZOOM = 0.5;
+export const FAR_ZOOM = 0.4;
 export const isFar = (zoom: number): boolean => zoom < FAR_ZOOM;
+/** Below this zoom the card text has reached its 20 board px cap (13 px on screen / 20): the name may wrap into the top and bottom
+ *  chevrons, so they hide (board.css `capped`). */
+export const CAPPED_ZOOM = 13 / 20;
+export const isCapped = (zoom: number): boolean => zoom < CAPPED_ZOOM;
 
 export const onHandle = (t: EventTarget | null): boolean => t instanceof Element && t.closest('.react-flow__handle') !== null;
 
@@ -132,7 +136,7 @@ export function Board({ state, view, onPick, onBoxPick, onMove, onMoveGhosts, on
   const wrap = useRef<HTMLDivElement>(null);
   /** The zoom as CSS: --zoom sizes the card's text, heart, chevrons, points and lines; `far` (below FAR_ZOOM) shows name-only
    *  cards. Set on the element, never React state, so zooming re-renders nothing. */
-  const setZoomVar = (z: number) => { const el = wrap.current; if (!el) return; el.style.setProperty('--zoom', String(z)); el.classList.toggle('far', isFar(z)); };
+  const setZoomVar = (z: number) => { const el = wrap.current; if (!el) return; el.style.setProperty('--zoom', String(z)); el.classList.toggle('far', isFar(z)); el.classList.toggle('capped', isCapped(z)); };
   const boxDrag = useRef<{ pointer: number; start: Point; moved: boolean } | null>(null);
   const [box, setBox] = useState<Rect | null>(null);
   const endBox = () => { boxDrag.current = null; setBox(null); };
