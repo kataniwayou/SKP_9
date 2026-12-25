@@ -109,3 +109,21 @@ describe('one card style [user, 2026-12-25, mock 3LoXKahZspotH7wBPPCt7d]', () =>
     expect(css).toContain('.tri.sel .tri-body, .tri.running.sel .tri-body { stroke: var(--card-sel);');
   });
 });
+
+describe('a running workflow in prod\'s pink [user, 2026-12-25, option B of mock 8qerFxih3RBi1y9BL618Jy]', () => {
+  const tokens = readFileSync('src/tokens.css', 'utf8');
+  const rule = (sel: string) => { const i = tokens.indexOf(`${sel} {`); expect(i).toBeGreaterThan(-1); return tokens.slice(i, tokens.indexOf('}', i)); };
+  it('prod light and dark set the ring, fill, play mark, label and glow pink; dev keeps the greens', () => {
+    const light = rule('[data-env="prod"]'), dark = rule('[data-theme="dark"][data-env="prod"]');
+    expect(light).toContain('--tf-run-1: #D6005F; --tf-run-2: #FF0072; --tf-run-3: #FF9CC6;');
+    expect(light).toContain('--run-fill: #FFF0F6; --run-play: #E0006A;');
+    expect(light).toContain('--on-paper-run: #C2005A;');
+    expect(dark).toContain('--tf-run-1: #D6005F; --tf-run-2: #FF6FAE; --tf-run-3: #FFC2DD;');
+    expect(dark).toContain('--run-fill: #2E0F1F; --run-play: #FF6FAE;');
+    for (const d of [rule('[data-env="dev"]'), rule('[data-theme="dark"][data-env="dev"]')]) expect(d).not.toContain('--tf-run');
+    // the ring, body and play mark read these tokens
+    expect(css).toContain('conic-gradient(from var(--tf-ang), var(--tf-run-1), var(--tf-run-2) 120deg, var(--tf-run-3) 240deg, transparent 360deg)');
+    expect(css).toContain('.tri.running .tri-body { fill: var(--run-fill); }');
+    expect(css).toContain('.tri-play { fill: var(--run-play); }');
+  });
+});

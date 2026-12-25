@@ -117,10 +117,16 @@
    text on ink buttons). The dark rules are more specific, so they win in the dark theme whatever the order. */
 [data-env="dev"] { --env-page: #E3EFE9; --env-tag-ink: #1E6B4F; --env-tag-line: #9CC7B4;
   --accent: #05875F; --accent-soft: rgba(5, 135, 95, .14); --accent-solid: #04684A; --sh-multi: 0 10px 28px -10px rgba(5, 135, 95, .45); }
-[data-env="prod"] { --env-page: #F6E2E4; --env-tag-ink: #A3182E; --env-tag-line: #E3A3AD; }
+[data-env="prod"] { --env-page: #F6E2E4; --env-tag-ink: #A3182E; --env-tag-line: #E3A3AD;
+  /* a running workflow in prod's pink: ring, fill, play mark, its "running" label and glow (option B of
+     https://claude.ai/artifact/8qerFxih3RBi1y9BL618Jy) [user, 2026-12-25]; dev and no ACTO_ENV keep the greens */
+  --tf-run-1: #D6005F; --tf-run-2: #FF0072; --tf-run-3: #FF9CC6; --ring-run: #FF0072; --run-fill: #FFF0F6; --run-play: #E0006A;
+  --on-paper-run: #C2005A; --wf-glow: 0 0 8px rgba(255, 0, 114, .35); }
 [data-theme="dark"][data-env="dev"] { --env-page: #245641; --env-tag-ink: #06281B; --env-tag-line: #3EE0A6; --env-tag-bg: #3EE0A6;
   --accent: #3EE0A6; --accent-soft: rgba(62, 224, 166, .24); --accent-solid: #047857; --on-accent: #0B0D12; --sh-multi: 0 10px 28px -10px rgba(62, 224, 166, .40); }
 [data-theme="dark"][data-env="prod"] { --env-page: #632946; --env-tag-ink: #2A0716; --env-tag-line: #FF6FAE; --env-tag-bg: #FF6FAE;
-  --accent: #FF6FAE; --accent-soft: rgba(255, 111, 174, .26); --accent-solid: #D6005F; --on-accent: #0B0D12; }
+  --accent: #FF6FAE; --accent-soft: rgba(255, 111, 174, .26); --accent-solid: #D6005F; --on-accent: #0B0D12;
+  --tf-run-1: #D6005F; --tf-run-2: #FF6FAE; --tf-run-3: #FFC2DD; --ring-run: #FF6FAE; --run-fill: #2E0F1F; --run-play: #FF6FAE;
+  --on-paper-run: #FF8DC0; --wf-glow: 0 0 8px rgba(255, 111, 174, .35); }
 html, body { height: 100%; margin: 0; background: var(--env-page); color: var(--ink); font-family: var(--sans); font-size: 14px; }
 * { box-sizing: border-box; }
