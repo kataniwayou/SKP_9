@@ -83,7 +83,9 @@ describe('one card style [user, 2026-12-25, mock 3LoXKahZspotH7wBPPCt7d]', () =>
     expect(css).toContain('.node.sel, .node.running.sel, .cache-chip.sel, .cache-chip.sel:not(.failed) { border-color: var(--card-sel); box-shadow: var(--rf-sel-sh); }');
     expect(css).toContain('stroke: var(--k-wf); stroke-width: 1;');
     expect(css).toContain('.tri.running .tri-body { fill: var(--run-fill); }');
-    expect(css).toContain('.tri-ring, .tri-halo { display: none; }');
+    // the running ring spins again [user, 2026-12-25: "bring the spinning ring back"]; only the halo stays hidden
+    expect(css).toContain('.tri-halo { display: none; }');
+    expect(css).not.toMatch(/\.tri-ring[^{]*\{[^}]*display: none/);
     expect(css).toContain('stroke: var(--pt-ring); stroke-width: var(--pt-bw);');
     expect(css).toContain('.node .react-flow__handle.port.react-flow__handle-right, .cache-chip .react-flow__handle.port.react-flow__handle-right { right: -1px; }');
   });

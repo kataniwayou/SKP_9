@@ -474,4 +474,5 @@
 .tri.running .tri-body { fill: var(--run-fill); }
 .tri.sel .tri-body, .tri.running.sel .tri-body { stroke: var(--card-sel); filter: var(--rf-sel-drop); }
 .tri-play { fill: var(--run-play); }
-.tri-ring, .tri-halo { display: none; }
+/* the running workflow keeps its spinning green ring (lines 50-55) round the green body [user, 2026-12-25: "bring the spinning ring back"] */
+.tri-halo { display: none; }
