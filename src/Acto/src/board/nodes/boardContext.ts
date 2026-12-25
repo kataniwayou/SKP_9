@@ -15,6 +15,8 @@ export interface ToolbarItem {
   note?: boolean;
   /** The button's tooltip (why a Remove is disabled, say). */
   title?: string;
+  /** A Copy button: a ✓ for two seconds once it has copied (CopyButton) [user, 2026-12-25]. */
+  copy?: boolean;
 }
 
 /**

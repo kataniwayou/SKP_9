@@ -490,3 +490,7 @@
 /* a line's toolbar: its tip stops about 3.5 px above the line, like a card's [user, 2026-12-25: "the toolbar appear not on the right spot
    based on its tip"]: EdgeToolbar puts the bar's bottom on the line and the 7 px arrow hung past it, so the tip sat 5 px below */
 .react-flow__edge-toolbar .toolbar { margin-bottom: 8px; }
+/* a Copy button's ✓ for two seconds after the copy [user, 2026-12-25], over its hidden label so the width holds */
+.copy-btn { position: relative; }
+.copy-btn.copied .copy-label { visibility: hidden; }
+.copy-btn .copy-ok { position: absolute; inset: 0; display: grid; place-items: center; font-weight: 700; font-size: 14px; color: var(--accent); pointer-events: none; }

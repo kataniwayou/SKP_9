@@ -70,9 +70,9 @@ export function toolbarFor(p: Pick, d: ToolbarDeps): ToolbarItem[] | null {
         : run === 'running'
         ? { label: '■ Stop', tone: 'stop', onClick: () => d.stop(p.id) }
         : { label: '▶ Start', tone: 'go', disabled: run !== 'stopped' || !d.saved(p.id), onClick: () => d.start(p.id) };
-      return [runItem, { label: 'Copy', onClick: () => d.copy({ kind: 'workflow', id: p.id }) }, del, ...rm];
+      return [runItem, { label: 'Copy', copy: true, onClick: () => d.copy({ kind: 'workflow', id: p.id }) }, del, ...rm];
     }
-    case 'step': case 'cache': return [{ label: 'Copy', onClick: () => d.copy({ kind: p.kind, id: p.id }) }, del, ...rm];
+    case 'step': case 'cache': return [{ label: 'Copy', copy: true, onClick: () => d.copy({ kind: p.kind, id: p.id }) }, del, ...rm];
     case 'wire': case 'entry': case 'cacheLink': return [del, ...rm];
     case 'schema': return d.schemaState(p.id) === 'orphan' ? [del, ...rm] : null;
     case 'processor': return null; // processors are never deleted

@@ -1,5 +1,6 @@
 import type { Pick } from './selection';
 import { useToolbarActions } from './nodes/boardContext';
+import { CopyButton } from './CopyButton';
 
 /** The dark bar with its little arrow, for a lone pick; null without a provider or buttons. Position it with NodeToolbar or EdgeToolbar. */
 export function ItemToolbar({ pick }: { pick: Pick }) {
@@ -9,6 +10,7 @@ export function ItemToolbar({ pick }: { pick: Pick }) {
     <div className="toolbar nodrag nopan" role="toolbar" aria-label={`${pick.kind} actions`} onClick={(e) => e.stopPropagation()}>
       {items.map((it) => it.note
         ? <span key={it.label} className="confirm-text">{it.label}</span>
+        : it.copy ? <CopyButton key={it.label} className={it.tone} onCopy={it.onClick}>{it.label}</CopyButton>
         : <button key={it.label} type="button" className={it.tone} disabled={it.disabled} title={it.title} aria-busy={it.busy ? 'true' : undefined} onClick={it.onClick}>{it.busy && <><span className="spin" aria-hidden="true">◌</span> </>}{it.label}</button>)}
       <span className="toolbar-arrow" />
     </div>

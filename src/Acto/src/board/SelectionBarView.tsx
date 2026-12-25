@@ -1,5 +1,6 @@
 import type { RunOp } from '../operate/runWorkflow';
 import type { Bar } from './selectionBar';
+import { CopyButton } from './CopyButton';
 
 export interface BarActions {
   copy(): void; del(): void;
@@ -36,7 +37,7 @@ export function SelectionBar({ bar, actions, startDisabled = false, pending = nu
         {pending === 'start' ? <><span className="spin" aria-hidden="true">◌</span> Starting…</> : '▶ Start'}</button>}
       {bar.run && <button type="button" className="stop" disabled={!!pending} aria-busy={pending === 'stop' ? 'true' : undefined} onClick={actions.stop}>
         {pending === 'stop' ? <><span className="spin" aria-hidden="true">◌</span> Stopping…</> : '■ Stop'}</button>}
-      {bar.copy && <button type="button" onClick={actions.copy}>Copy</button>}
+      {bar.copy && <CopyButton onCopy={actions.copy} />}
       {bar.del && <button type="button" className="danger" onClick={actions.del}>Delete</button>}
       {/* beside every Delete, greyed until BaseAPI holds every pick [user, 2026-12-24] */}
       {bar.del && <button type="button" className="danger" disabled={!bar.removeNow} title={bar.removeNow ? 'Delete them in BaseAPI now, in one step' : 'Not all saved yet'} onClick={actions.removeNow}>Remove</button>}
