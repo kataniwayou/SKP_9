@@ -13,6 +13,12 @@ export function PointMark({ role, side }: { role: 'in' | 'out'; side: number }) 
   );
 }
 
+/** A point's ring, an SVG circle [user, 2026-12-25: "the ring isn't a perfect circle when hovering"]: a CSS border on a 6-8 px
+ *  box at a fractional board position renders flat-sided or oval; a vector circle stays round. Sized and coloured in board.css. */
+export function PointRing() {
+  return <svg className="pt-ring" aria-hidden="true"><circle /></svg>;
+}
+
 /**
  * A card's four connection points [user, 2026-12-24], one in the middle of each side (0 right, 1 bottom, 2 left, 3 top):
  * hidden until the card is hovered, shown while a line uses one. All are sources; the board's Loose mode makes each a target
@@ -29,7 +35,9 @@ export function CardHandles({ used = [], ins = [], outs = [], name = '' }: { use
           <Handle key={side} id={handleId(side)} type="source" position={sidePosition(side)} className={`port${used.includes(side) ? ' used' : ''}${input ? ' nodrag input' : ''}`}
             isConnectableStart={!input}
             // capture: React Flow's own press handler on the point must not swallow it; nodrag: the press must not drag the card
-            onPointerDownCapture={input && refuse ? () => refuse(inputPointRefusal(name, side)) : undefined} />
+            onPointerDownCapture={input && refuse ? () => refuse(inputPointRefusal(name, side)) : undefined}>
+            <PointRing />
+          </Handle>
         );
       })}
       {ins.map((side) => <PointMark key={`in${side}`} role="in" side={side} />)}

@@ -458,9 +458,17 @@
 .node.failed, .cache-chip.failed { background: var(--b-node); border-color: var(--danger); }
 .heart-badge, .node.running .heart-badge { background: var(--b-node); border: 1px solid var(--k-step); padding: 0; box-shadow: none; }
 .node.sel .heart-badge { border-color: var(--card-sel); }
-.node .react-flow__handle.port, .cache-chip .react-flow__handle.port, .tri .react-flow__handle.port { background: var(--b-node); border: 1px solid var(--pt-ring); z-index: 3; } /* over the chevron and its white halo (z 2), which cut the point on hover [user, 2026-12-25] */
-.board .node .react-flow__handle.port { border-width: clamp(1px, calc(.8px / var(--zoom, 1)), 2.4px); }
-.node:hover .react-flow__handle.port, .cache-chip:hover .react-flow__handle.port, .tri:hover .react-flow__handle.port { border-color: var(--card-sel); }
+/* a point: an SVG ring (PointRing), not a CSS border, which renders flat-sided at these sizes [user, 2026-12-25]; above the chevron and
+   its white halo (z 2), which cut the point on hover [user, 2026-12-25] */
+.node .react-flow__handle.port, .cache-chip .react-flow__handle.port, .tri .react-flow__handle.port { --pt-bw: 1px; background: none; border: 0 none; z-index: 3; }
+.board .node .react-flow__handle.port { --pt-bw: clamp(1px, calc(.8px / var(--zoom, 1)), 2.4px); border-width: 0; }
+.react-flow__handle.port > .pt-ring { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.react-flow__handle.port > .pt-ring circle { cx: 50%; cy: 50%; r: calc(50% - var(--pt-bw) / 2); fill: var(--b-node); stroke: var(--pt-ring); stroke-width: var(--pt-bw); transition: stroke .12s; }
+.node:hover .react-flow__handle.port > .pt-ring circle, .cache-chip:hover .react-flow__handle.port > .pt-ring circle, .tri:hover .react-flow__handle.port > .pt-ring circle { stroke: var(--card-sel); }
+/* dark: a picked card's line is 2 px (a 1 px ring outside the 1 px border, so nothing moves) [user, 2026-12-25] */
+[data-theme="dark"] .node.sel, [data-theme="dark"] .node.running.sel, [data-theme="dark"] .cache-chip.sel, [data-theme="dark"] .cache-chip.sel:not(.failed) { box-shadow: 0 0 0 1px var(--card-sel), var(--rf-sel-sh); }
+[data-theme="dark"] .node.sel .heart-badge { box-shadow: 0 0 0 1px var(--card-sel); }
+[data-theme="dark"] .tri.sel .tri-body, [data-theme="dark"] .tri.running.sel .tri-body { stroke-width: 2; }
 .tri-body, .tri.stopped .tri-body, .tri.running .tri-body { stroke: var(--k-wf); stroke-width: 1; filter: none; }
 .tri.stopped .tri-body { fill: var(--stop-fill); }
 .tri.running .tri-body { fill: var(--run-fill); }

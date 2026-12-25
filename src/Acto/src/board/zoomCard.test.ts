@@ -84,7 +84,7 @@ describe('one card style [user, 2026-12-25, mock 3LoXKahZspotH7wBPPCt7d]', () =>
     expect(css).toContain('stroke: var(--k-wf); stroke-width: 1;');
     expect(css).toContain('.tri.running .tri-body { fill: var(--run-fill); }');
     expect(css).toContain('.tri-ring, .tri-halo { display: none; }');
-    expect(css).toContain('border: 1px solid var(--pt-ring)');
+    expect(css).toContain('stroke: var(--pt-ring); stroke-width: var(--pt-bw);');
     expect(css).toContain('.node .react-flow__handle.port.react-flow__handle-right, .cache-chip .react-flow__handle.port.react-flow__handle-right { right: -1px; }');
   });
 
@@ -95,9 +95,15 @@ describe('one card style [user, 2026-12-25, mock 3LoXKahZspotH7wBPPCt7d]', () =>
     expect(tokens).toContain('--card-sel: var(--accent-solid);');
     expect(tokens).toContain('--paper: #262A34; --dot: #414858;');
     // the chevron (z-index 2) and its white halo cut the hovered point's near side: the point sits above it
-    expect(css).toMatch(/\.tri \.react-flow__handle\.port \{ background: var\(--b-node\); border: 1px solid var\(--pt-ring\); z-index: 3; \}/);
+    expect(css).toContain('.tri .react-flow__handle.port { --pt-bw: 1px; background: none; border: 0 none; z-index: 3; }');
     expect(css).toContain('.pt-mark { position: absolute; pointer-events: none; overflow: visible; z-index: 2; }');
-    expect(css).toContain('.tri:hover .react-flow__handle.port { border-color: var(--card-sel); }');
+    expect(css).toContain('.tri:hover .react-flow__handle.port > .pt-ring circle { stroke: var(--card-sel); }');
+  });
+
+  it('[user, 2026-12-25] the point is an SVG ring (round at any size), a picked card 2 px in dark', () => {
+    expect(css).toContain('.react-flow__handle.port > .pt-ring circle { cx: 50%; cy: 50%; r: calc(50% - var(--pt-bw) / 2);');
+    expect(css).toContain('[data-theme="dark"] .node.sel, [data-theme="dark"] .node.running.sel, [data-theme="dark"] .cache-chip.sel, [data-theme="dark"] .cache-chip.sel:not(.failed) { box-shadow: 0 0 0 1px var(--card-sel), var(--rf-sel-sh); }');
+    expect(css).toContain('[data-theme="dark"] .tri.sel .tri-body, [data-theme="dark"] .tri.running.sel .tri-body { stroke-width: 2; }');
     expect(css).toContain('.tri.sel .tri-body, .tri.running.sel .tri-body { stroke: var(--card-sel);');
   });
 });

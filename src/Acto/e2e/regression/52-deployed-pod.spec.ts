@@ -118,7 +118,9 @@ test.describe('52 · the deployed pod', () => {
     expect(nUsed, 'used points on the real board (lines end on them)').toBeGreaterThanOrEqual(3);
     const rings = await used.evaluateAll((els) => els.map((e) => {
       const s = getComputedStyle(e);
-      return { w: s.width, h: s.height, op: s.opacity, radius: s.borderTopLeftRadius, border: `${s.borderTopStyle} ${s.borderTopWidth}`, bg: s.backgroundColor, line: s.borderTopColor };
+      // the ring is an SVG circle (PointRing) since 2026-12-25: a CSS border rendered flat-sided at these sizes
+      const c = e.querySelector('.pt-ring circle'); const cs = c ? getComputedStyle(c) : null;
+      return { w: s.width, h: s.height, op: s.opacity, radius: s.borderTopLeftRadius, border: `${cs ? 'solid' : 'none'} ${cs?.strokeWidth ?? '0'}`, bg: cs?.fill ?? '', line: cs?.stroke ?? '' };
     }));
     const paper = await page.evaluate(() => getComputedStyle(document.querySelector('.board')!).getPropertyValue('--paper').trim());
     for (const r of rings) {
@@ -126,7 +128,7 @@ test.describe('52 · the deployed pod', () => {
       expect(r.h).toBe('5px');
       expect(r.op, 'a used point shows at rest').toBe('1');
       expect(r.radius).toBe('50%');
-      // 1.2 px in board.css; Chrome snaps it to whole device pixels (1 px at 1x, 0.8 px under Windows' 125 % scaling, headed)
+      // the circle's stroke, --pt-bw in board.css (1 px; a step's 1 → 2.4 px with the zoom)
       const [bs, bw] = r.border.split(' ');
       expect(bs, 'a ring, not a filled dot').toBe('solid');
       expect(parseFloat(bw!), 'a thin ring').toBeGreaterThan(0.5);

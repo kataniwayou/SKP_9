@@ -6,6 +6,7 @@ import { ItemToolbar, useHasToolbar } from '../ItemToolbar';
 import type { Pick } from '../selection';
 import type { PickInfo } from '../toFlow';
 import { PickBadge } from './PickBadge';
+import { PointRing } from './CardHandles';
 import { UnsavedMark } from './UnsavedMark';
 
 /** A point's size, as on a card (board.css): 5 px [user, 2026-12-24: "the circles are very big, make them much smaller"]. */
@@ -55,7 +56,9 @@ export function CircleNode({ data, selected }: NodeProps) {
         const at = circlePoint(CIRCLE_D + 2 * CIRCLE_GAP, i);
         return (
           <Handle key={i} id={handleId(i)} type="source" position={circlePosition(i)} className={`port${used.includes(i) ? ' used' : ''}`}
-            style={{ left: CIRCLE_X + at.x - CIRCLE_GAP - HANDLE / 2, top: at.y - CIRCLE_GAP - HANDLE / 2, right: 'auto', bottom: 'auto', transform: 'none' }} />
+            style={{ left: CIRCLE_X + at.x - CIRCLE_GAP - HANDLE / 2, top: at.y - CIRCLE_GAP - HANDLE / 2, right: 'auto', bottom: 'auto', transform: 'none' }}>
+            <PointRing />
+          </Handle>
         );
       })}
       {/* an entry arrow's point: a chevron just inside the circle, pointing out [user, 2026-12-24]; a cache line's point has none */}
