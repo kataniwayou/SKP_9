@@ -124,8 +124,8 @@ export async function payloadOf(page: Page, workflow: string) {
   return field(page, 'Payload');
 }
 export const saveButton = (page: Page) => page.locator('button.save-board');
-export const workflowTool = (page: Page) => page.getByRole('button', { name: /Workflow\s*drop on the board/ });
-export const cacheTool = (page: Page) => page.getByRole('button', { name: /Cache:\s*drop on the board/ });
+export const workflowTool = (page: Page) => page.locator('[data-panel="toolbox"]').getByRole('button', { name: 'Workflow', exact: true });
+export const cacheTool = (page: Page) => page.locator('[data-panel="toolbox"]').getByRole('button', { name: 'Cache', exact: true });
 export const toolboxStep = (page: Page, processor: string) =>
   page.getByTestId('toolbox-step').filter({ has: page.locator('.tx', { hasText: new RegExp(`^${escapeRe(processor)}`) }) }).first();
 

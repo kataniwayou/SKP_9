@@ -16,6 +16,10 @@ for (const theme of ['light', 'dark'] as const) {
     const circle = workflowTool(page).locator('.wf-circle');
     const cache = cacheTool(page);
     const step = page.getByTestId('toolbox-step').first();
+    // the hint is in the section's title, on one line, not on the items [user, 2026-12-26]
+    const title = tools.getByRole('heading', { name: 'Create - drop on the board' });
+    expect((await size(title)).height, 'the title is one line').toBeLessThan(20);
+    await expect(tools.getByText('drop on the board')).toHaveCount(1);
     const check = async (at: string) => {
       const [c, k, s] = [await size(circle), await size(cache), await size(step)];
       const scale = s.width / BOARD.step;

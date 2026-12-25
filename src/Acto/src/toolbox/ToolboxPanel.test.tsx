@@ -14,7 +14,8 @@ describe('ToolboxPanel', () => {
   it('lists Workflow and Cache create items and one step per processor with health and liveness', () => {
     const live = liveStub(); live.known([], { p1: true });
     render(<LiveStoreProvider value={live}><ToolboxPanel processors={[proc('p1'), proc('p2')]} /></LiveStoreProvider>);
-    expect(screen.getByText('Create')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Create - drop on the board' })).toBeInTheDocument();
+    expect(screen.getAllByText(/drop on the board/)).toHaveLength(1);
     expect(screen.getByRole('button', { name: /Workflow/ })).toBeEnabled();
     expect(screen.getByRole('button', { name: /Cache/ })).toBeEnabled();
     expect(screen.getByText('p1-proc')).toBeInTheDocument();

@@ -144,9 +144,10 @@ export function ToolboxPanel({ processors, storage = null }: ToolboxPanelProps) 
     <>
       <div className="ph"><span>Toolbox</span><span className="sp" /><HideButton /></div>
       <div className="tools-body">
-      <h2>Create</h2>
+      {/* the hint is the section's, not each item's [user, 2026-12-26] */}
+      <h2>Create <span className="h2-hint">- drop on the board</span></h2>
       {/* as on the board, at the steps' scale [user, 2026-12-26: "the workflow size not proportional"]: a workflow is its circle,
-          stopped as a new one starts (the board's .tri look), its name inside; a cache is its block, its hint a tooltip */}
+          stopped as a new one starts (the board's .tri look), its name inside; a cache is its block */}
       <button type="button" className="tool big wf-tool" draggable onDragStart={dragOf({ kind: 'workflow' })}>
         <span className="tri stopped wf-circle">
           <svg className="tri-shape" viewBox={`0 0 ${CIRCLE_D} ${CIRCLE_D}`} aria-hidden="true">
@@ -155,9 +156,8 @@ export function ToolboxPanel({ processors, storage = null }: ToolboxPanelProps) 
           </svg>
           <span className="wf-nm">Workflow</span>
         </span>
-        <small>drop on the board</small>
       </button>
-      <button type="button" className="tool big cache-tool" draggable title="Drop on the board" aria-label="Cache: drop on the board" onDragStart={dragOf({ kind: 'cache' })}>
+      <button type="button" className="tool big cache-tool" draggable onDragStart={dragOf({ kind: 'cache' })}>
         <span className="cache-ico" aria-hidden="true">⛁</span>
         <span className="cache-nm">Cache</span>
       </button>
