@@ -36,6 +36,8 @@ export function useLineEnds(source: string, target: string, d: LineEnds, fallbac
 
 /** Screen px a line's pick band stops short of each end, clear of the point's catch zone (24 px, 1.3x on hover): see hitPath. */
 export const HIT_TRIM = 18;
+/** A card point's outer radius in board units at a zoom: half its width in board.css, clamp(6px, 6px / zoom, 18px). */
+export const pointRadius = (zoom: number): number => Math.min(18, Math.max(6, 6 / zoom)) / 2;
 /** The board's zoom, to turn screen px into board units. */
 export const zoomOf = (s: ReactFlowState) => s.transform[2];
 

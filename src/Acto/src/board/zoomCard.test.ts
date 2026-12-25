@@ -56,3 +56,14 @@ describe('capped and far cards keep the name clear [user, 2026-12-25]', () => {
     expect(pad).toContain('var(--mk) * 1px');
   });
 });
+
+describe('one circle at a point [user, 2026-12-25]', () => {
+  it('stops a step wire at the point\'s outer edge, which follows the point\'s size in board.css', async () => {
+    const { pointRadius } = await import('./edges/lineEnds');
+    expect(body('.board .node .react-flow__handle.port')).toContain('clamp(6px, calc(6px / var(--zoom, 1)), 18px)');
+    expect(pointRadius(2)).toBe(3);
+    expect(pointRadius(1)).toBe(3);
+    expect(pointRadius(0.5)).toBe(6);
+    expect(pointRadius(0.25)).toBe(9);
+  });
+});

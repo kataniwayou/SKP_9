@@ -116,10 +116,14 @@ test.describe('47 · one graph, three workflows, points on the edge', () => {
       pairs.push([wireEdge(page, ids.s[0], ids.s[1]), await checkStepPoint(Sa!, 0, 'out', `${when} s1 right`), await checkStepPoint(Sb!, 3, 'in', `${when} s2 top`), `${when} s1→s2`]);
       pairs.push([wireEdge(page, ids.s[1], ids.s[2]), await checkStepPoint(Sb!, 1, 'out', `${when} s2 bottom`), await checkStepPoint(Sc!, 0, 'in', `${when} s3 right`), `${when} s2→s3`]);
       pairs.push([wireEdge(page, ids.s[2], ids.s[0]), await checkStepPoint(Sc!, 3, 'out', `${when} s3 top`), await checkStepPoint(Sa!, 1, 'in', `${when} s1 bottom`), `${when} s3→s1`]);
+      // a step wire stops at its points' outer edge, so only the one circle shows [user, 2026-12-25: "only one circle"];
+      // an entry line still meets the point's centre
+      const z = await zoomOf(Sa!), rim = (clamp(6, 6 / z, 18) * z) / 2;
       for (const [edge, from, to, what] of pairs) {
         const [a, b] = await lineEnds(edge);
-        expect(near(a!, from), `${what}: the line starts at its point`).toBeLessThan(1.5);
-        expect(near(b!, to), `${what}: the line runs right up to the card, to its point`).toBeLessThan(1.5);
+        const gap = what.includes('entry') ? 0 : rim;
+        expect(Math.abs(near(a!, from) - gap), `${what}: the line starts at its point`).toBeLessThan(1.5);
+        expect(Math.abs(near(b!, to) - gap), `${what}: the line runs right up to the card, to its point`).toBeLessThan(1.5);
       }
     };
     await checkAll({ w: [w1, w2, w3], s: [s1, s2, s3] }, 'built');
