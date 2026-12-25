@@ -86,7 +86,7 @@ test.describe('47 · one graph, three workflows, points on the edge', () => {
     await openAt(page);
     const w1 = await newWorkflow(page, { x: 40, y: 60 }, `${N}-w1`);
     const w2 = await newWorkflow(page, { x: 40, y: 300 }, `${N}-w2`);
-    const w3 = await newWorkflow(page, { x: 40, y: 540 }, `${N}-w3`);
+    const w3 = await newWorkflow(page, { x: 40, y: 510 }, `${N}-w3`); // the 120 px circle [2026-12-25]: its right point stays out of the board's bottom auto-pan band
     const s1 = await newStep(page, EXPANDER, { x: 360, y: 80 }, `${N}-s1`);
     const s2 = await newStep(page, NORMALIZER, { x: 720, y: 300 }, `${N}-s2`);
     const s3 = await newStep(page, COLLAPSER, { x: 360, y: 520 }, `${N}-s3`);

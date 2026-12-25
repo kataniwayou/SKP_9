@@ -75,6 +75,7 @@ async function expectSelectedLook(page: Page, edge: Locator, g: Locator, drawn: 
   await page.mouse.move(5, 5);
   await page.waitForTimeout(260);
   const rest = await strokeOf(drawn);
+  const restW = parseFloat(await drawn.evaluate((el) => getComputedStyle(el).strokeWidth));
   const halos = g.locator('.line-halo');
   await expect(halos, `${what}: two halo bands`).toHaveCount(2);
   for (const h of await halos.all()) expect(await strokeOf(h), `${what}: no halo at rest`).toBe('rgba(0, 0, 0, 0)');
@@ -86,7 +87,9 @@ async function expectSelectedLook(page: Page, edge: Locator, g: Locator, drawn: 
   // [user, 2026-12-24] a picked line keeps its own colour (never the accent, which read as an entry condition), with a neutral halo
   expect(s.stroke, `${what}: keeps its own stroke`).toBe(rest);
   expect(s.stroke, `${what}: not the accent`).not.toBe(await accentRgb(page));
-  expect(s.width, `${what}: 3.6 wide`).toBe('3.6px');
+  // picked lines are thinner since 12-25 [user, 2026-12-25]: an entry or cache line 2.8 px, a step wire its own width + .3 px
+  if (what.startsWith('wire')) expect(Math.abs(parseFloat(s.width) - (restW + 0.3)), `${what}: its width + .3 px`).toBeLessThan(0.05);
+  else expect(s.width, `${what}: 2.8 wide`).toBe('2.8px');
   for (const h of await halos.all()) expect(await strokeOf(h), `${what}: halo shown`).toMatch(/^rgba\(\d+, \d+, \d+, 0\.\d+\)$/);
 }
 

@@ -99,7 +99,7 @@ test.describe('52 · the deployed pod', () => {
     expect(writes).toEqual([]);
   });
 
-  test('D · cards: gradient frame, heart badge; used points 5 px hollow rings, unused hidden', async ({ page }, info) => {
+  test('D · cards: React Flow thin border, heart badge; used points 5 px hollow rings, unused hidden', async ({ page }, info) => {
     const writes = await readOnly(page);
     await openFitted(page);
     await page.mouse.move(2, 2);          // nothing hovered: points at rest
@@ -107,9 +107,9 @@ test.describe('52 · the deployed pod', () => {
     const cards = page.locator('.board .react-flow__node .node');
     const nCards = await cards.count();
     expect(nCards, 'step cards on the real board').toBeGreaterThanOrEqual(3);
-    const frames = await cards.evaluateAll((els) => els.map((e) => getComputedStyle(e).backgroundImage));
-    const conic = frames.filter((f) => f.includes('conic-gradient')).length;
-    expect(conic, 'every card wears the conic-gradient frame').toBe(nCards);
+    // the React Flow card style since 12-25 (8ee94cd0): a 1 px border (0.8 px under 125 % display scaling) in the step colour, no gradient frame
+    const frames = await cards.evaluateAll((els) => els.map((e) => { const s = getComputedStyle(e); return `${s.backgroundImage}|${s.borderTopStyle}|${parseFloat(s.borderTopWidth) > 0 && parseFloat(s.borderTopWidth) <= 1 ? 'thin' : s.borderTopWidth}`; }));
+    expect(frames.filter((f) => f.includes('conic-gradient') || !f.endsWith('|solid|thin')), 'every card has the thin border, no gradient frame').toEqual([]);
     const hearts = await page.locator('.board .node .heart-badge .health-dot').count();
     expect(hearts, 'every card carries its heart badge').toBe(nCards);
 
@@ -120,26 +120,29 @@ test.describe('52 · the deployed pod', () => {
       const s = getComputedStyle(e);
       // the ring is an SVG circle (PointRing) since 2026-12-25: a CSS border rendered flat-sided at these sizes
       const c = e.querySelector('.pt-ring circle'); const cs = c ? getComputedStyle(c) : null;
-      return { w: s.width, h: s.height, op: s.opacity, radius: s.borderTopLeftRadius, border: `${cs ? 'solid' : 'none'} ${cs?.strokeWidth ?? '0'}`, bg: cs?.fill ?? '', line: cs?.stroke ?? '' };
+      const b = e.getBoundingClientRect();
+      return { sw: b.width, sh: b.height, w: s.width, h: s.height, op: s.opacity, radius: s.borderTopLeftRadius, border: `${cs ? 'solid' : 'none'} ${cs?.strokeWidth ?? '0'}`, bg: cs?.fill ?? '', line: cs?.stroke ?? '' };
     }));
     const paper = await page.evaluate(() => getComputedStyle(document.querySelector('.board')!).getPropertyValue('--paper').trim());
     for (const r of rings) {
-      expect(r.w, 'a used point is 5 px').toBe('5px');
-      expect(r.h).toBe('5px');
+      // on screen: 5 px on a cache or circle, 6 px on a step (6 px / zoom, clamped 6–18 board px, since 12-25), so 6 px or less far out
+      expect(r.sw, 'a used point is small on screen').toBeGreaterThan(1);
+      expect(r.sw, 'a used point is small on screen').toBeLessThanOrEqual(6.5);
+      expect(Math.abs(r.sw - r.sh), 'round').toBeLessThan(0.5);
       expect(r.op, 'a used point shows at rest').toBe('1');
       expect(r.radius).toBe('50%');
       // the circle's stroke, --pt-bw in board.css (1 px; a step's 1 → 2.4 px with the zoom)
       const [bs, bw] = r.border.split(' ');
       expect(bs, 'a ring, not a filled dot').toBe('solid');
       expect(parseFloat(bw!), 'a thin ring').toBeGreaterThan(0.5);
-      expect(parseFloat(bw!), 'a thin ring').toBeLessThanOrEqual(1.5);
+      expect(parseFloat(bw!), 'a thin ring').toBeLessThanOrEqual(2.4);
       expect(r.line, 'the ring is in another colour than its fill').not.toBe(r.bg);
     }
     // false positive: the same reader finds hidden points, the unused ones
     const unused = page.locator('.board .node').locator('xpath=..').locator('.react-flow__handle.port:not(.used)');
     const hidden = await unused.evaluateAll((els) => els.filter((e) => getComputedStyle(e).opacity === '0').length);
     expect(hidden, 'unused points are hidden at rest').toBeGreaterThan(0);
-    evidence.look = { cards: nCards, conicFrames: conic, hearts, usedPoints: nUsed, hiddenUnused: hidden, paper, sample: rings.slice(0, 3) };
+    evidence.look = { cards: nCards, frames: frames.slice(0, 3), hearts, usedPoints: nUsed, hiddenUnused: hidden, paper, sample: rings.slice(0, 3) };
     await page.screenshot({ path: info.outputPath('pod-board.png') });
     expect(writes).toEqual([]);
   });

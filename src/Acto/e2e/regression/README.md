@@ -369,11 +369,23 @@ geometry has a reader that can say no beside it (51 · N0–N4); an empty ES win
 | C16 | Points 5 px hollow rings on the edge | 47, 48 | 50 (after a run and a reload), 52 · D (deployed, real board) |
 | C17 | Cycles refused at Start | live/cycle-refused | 51 · F1 (ES shows nothing ran) |
 | C18 | The cleanup (e805f136) | — | the whole suite stays green |
+| C19 | 120 px workflow circle, name + state inside and centred, long name cut at 84 px, points on the ring (3afcf26c) | 53 · U1–U5 | — |
+| C20 | Dashed spinner while running: green on dev, pink on prod, still under reduced motion | 53 · U6 | — |
+| C21 | Picked step, cache, workflow: blue 2 px outline + soft halo on dev and prod, light and dark (a8d632f2) | 53 · U7, 35 | — |
+| C22 | Toolbar, selection bar and pick numbers (cards, workflow, wires) blue on dev and prod (a8d632f2, f92fb734) | 53 · U8–U9, 35 | — |
 
 52 is read-only against the deployed pod (`ACTO_DEPLOYED`, default `http://localhost:18083`): A builds this source with vite
 and requires the pod's `index-*.js` to be that build (redeploy if not).
 
-### Last run, 2026-12-25
+### Last run, 2026-12-25 (evening)
+
+Non-live batch plus board, motion and operate, headed: **131 passed, 0 failed, 50 skipped (live)** (9.9 m). New 53 (5 tests: the
+circle in dev light, then U6–U9 in dev/prod × light/dark). Realigned: 45 and 47 (W3 dropped at y 510: the 120 px circle's right
+point sat in the board's bottom auto-pan band), board.spec (a scheduled entry arrow, since unscheduled ones are drawn broken),
+41 (picked lines 2.8 px, a step wire its width + .3), 42 (a wire starts at its point's rim), 52 · D (React Flow thin border, no
+gradient frame; points checked by on-screen size, 6 px step points). Teardown: e2e- rows left 0; real rows changed beyond location 0.
+
+### Earlier run, 2026-12-25
 
 Non-live batch, headed (`npx playwright test --headed e2e/regression`): 106 passed, 50 skipped (live), 8 failed: 10 · 1,
 28 · key label, 35 (6). The specs were behind the 12-24 circle and turbo look (a circle held at top+14 px grabbed its 12 o'clock

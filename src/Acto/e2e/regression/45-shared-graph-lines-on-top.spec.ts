@@ -60,7 +60,7 @@ test.describe('45 · one graph, three workflows, lines above the cards', () => {
     const view0 = await page.evaluate(() => localStorage.getItem('acto.view'));
     const w1 = await newWorkflow(page, { x: 40, y: 60 }, `${P}-w1`);
     const w2 = await newWorkflow(page, { x: 40, y: 300 }, `${P}-w2`);
-    const w3 = await newWorkflow(page, { x: 40, y: 540 }, `${P}-w3`);
+    const w3 = await newWorkflow(page, { x: 40, y: 510 }, `${P}-w3`); // the 120 px circle [2026-12-25]: its right point stays out of the board's bottom auto-pan band
     const s1 = await newStep(page, EXPANDER, { x: 360, y: 80 }, `${P}-s1`);
     const s2 = await newStep(page, NORMALIZER, { x: 720, y: 300 }, `${P}-s2`);
     const s3 = await newStep(page, COLLAPSER, { x: 360, y: 520 }, `${P}-s3`);

@@ -66,7 +66,8 @@ test.describe('42 · one point per side, loops allowed, same toolbar, points on 
     }
     // a line drawn from a point starts on that point, the moment it is drawn
     const s = await endOf(wireEdge(page, a, b).locator('path.wire'), false), p0 = await centreOf(pt(A, 0));
-    expect(Math.hypot(s.x - p0.x, s.y - p0.y), 'A → B starts on A p0').toBeLessThan(1.5);
+    // a step wire stops at its point's rim since 12-25 [user, 2026-12-25: only one circle], so it starts about a point radius off its centre
+    expect(Math.hypot(s.x - p0.x, s.y - p0.y), 'A → B starts on A p0').toBeLessThan(4.5);
     await page.screenshot({ path: info.outputPath('1-one-point.png') });
 
     // 2. loops are allowed: B → A closes A → B → A, and A wires to itself from its bottom point to its top point

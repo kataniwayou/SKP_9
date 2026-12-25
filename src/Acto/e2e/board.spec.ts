@@ -13,7 +13,8 @@ const SEED = {
     { key: 'orphan', name: 'e2e-board-orphan', at: { x: 560, y: 220 } },
   ],
   caches: [{ key: 'c1', name: 'e2e-board-cache', at: { x: 40, y: 220 } }],
-  workflows: [{ key: 'w1', name: 'e2e-board-wf', at: { x: 0, y: 0 }, entry: ['s1'], caches: ['c1'] }],
+  // a scheduled entry arrow, so it is drawn whole: an unscheduled one is drawn broken near its step since 30127a16 [user, 2026-12-25]
+  workflows: [{ key: 'w1', name: 'e2e-board-wf', at: { x: 0, y: 0 }, entry: ['s1'], caches: ['c1'], entryCrons: { s1: '0 * * * * *' } }],
 } as const;
 
 test('the board loads every step (orphans too), every triangle and cache, and one arrow, wire or line per link', async ({ page }) => {
