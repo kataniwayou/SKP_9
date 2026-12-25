@@ -22,23 +22,23 @@
 .tool .tx { display: block; min-width: 0; flex: 1; overflow-wrap: anywhere; }
 .tool small { display: block; color: var(--muted); font-size: 11px; font-weight: 400; }
 .tool .lv { font-family: var(--mono); font-size: 10px; }
-/* a step in the toolbox wears the board card's look [user, 2026-12-24]: white card, 2 px Turbo Flow gradient frame, soft glow,
-   heart badge outside the upper-right corner (board.css .heart-badge; this card's border is 2 px, as the board's) */
-.tool:not(.big) { position: relative; border: 2px solid transparent; border-radius: 10px; color: var(--b-ink); box-shadow: var(--sh-tf);
-  background: linear-gradient(var(--b-node), var(--b-node)) padding-box,
-    conic-gradient(from var(--tf-ang), var(--tf-1), var(--tf-2) 120deg, var(--tf-3) 240deg, var(--tf-1) 360deg) border-box; }
-.tool:not(.big):hover { border-color: transparent; box-shadow: var(--sh-tf-hover); }
+/* a step in the toolbox wears the board card's look [user, 2026-12-24]: white card, the board's thin border [user, 2026-12-26; it
+   kept the gradient frame the board dropped on 12-25], heart badge on the upper-right corner (board.css .heart-badge) */
+.tool:not(.big) { position: relative; border: 1px solid var(--k-step); border-radius: 8px; color: var(--b-ink); background: var(--b-node); }
+.tool:not(.big) .heart-badge { right: -14px; top: -14px; }
+.tool:not(.big):hover, .tool.big.cache-tool:hover { border-color: var(--accent); }
 .tool:not(.big) small { color: var(--b-muted); }
-/* the Create items look as they do on the board [user, 2026-12-24]: a workflow is its circle (stopped, as a new one starts),
-   a cache is the board's cache block, gold frame and all */
-.tool.big.wf-tool { border: 0; background: none; box-shadow: none; padding-left: 4px; }
+/* the Create items at the steps' scale [user, 2026-12-26: "the workflow size not proportional"]: a step is the list's width less
+   16 px for its heart (.tool-steps) and 210 px on the board, so the 120 px circle and the 160 x 56 px cache are that share of it,
+   whatever the panel's width, and never larger than on the board */
+.tool.big.wf-tool { border: 0; border-radius: 8px; background: none; padding: 0; }
 .tool.big.wf-tool:hover .tri-body { stroke: var(--accent); }
-.wf-tool .tri-shape { flex: none; }
-.tool.big.cache-tool { position: relative; border: 2px solid transparent; border-radius: 10px; color: var(--b-ink); box-shadow: var(--sh-tf-cache);
-  background: linear-gradient(var(--b-node), var(--b-node)) padding-box, linear-gradient(135deg, var(--cache-line), var(--tf-cache-2)) border-box; }
-.tool.big.cache-tool:hover { border-color: transparent; box-shadow: var(--sh-tf-hover); }
-.tool.big.cache-tool small { color: var(--b-muted); }
-.cache-tool .cache-ico { font-family: var(--mono); color: var(--cache-line); font-size: 15px; width: 24px; text-align: center; flex: none; }
+.wf-tool .wf-circle { flex: none; cursor: inherit; width: min(calc((100% - 16px) * 120 / 210), 120px); height: auto; aspect-ratio: 1; }
+.wf-tool .tri-shape { width: 100%; height: 100%; }
+.wf-tool .wf-nm { position: absolute; left: 0; right: 0; top: 50%; font-size: 12.5px; font-weight: 700; line-height: 1.2; color: var(--b-ink); }
+.tool.big.cache-tool { box-sizing: border-box; justify-content: center; gap: 6px; width: min(calc((100% - 16px) * 160 / 210), 160px); aspect-ratio: 160 / 56; padding: 0 9px;
+  border: 1px solid var(--k-cache); border-radius: 8px; color: var(--b-ink); background: var(--b-node); }
+.cache-tool .cache-ico { font-family: var(--mono); color: var(--cache-line); }
 .hdot { width: 9px; height: 9px; border-radius: 50%; flex: none; display: inline-block; }
 /* a processor's health: Grafana's alert-list icons, heart / broken heart / question circle, in the health colour [user, 2026-11-25] */
 .health-dot { width: 14px; height: 14px; flex: none; display: inline-grid; place-items: center; }

@@ -1,12 +1,15 @@
 import { useEffect, useLayoutEffect, useRef, useState, type DragEvent, type KeyboardEvent } from 'react';
 import type { Processor } from '../model/graph';
 import { HealthDot } from '../board/live/HealthDot';
+import { CIRCLE_D } from '../board/geometry';
 import { processorColour } from '../board/nodes/StepCard';
 import { useProcessorLive } from '../live/LiveContext';
 import { livenessText } from '../live/liveState';
 import { DRAG_TYPE, type ToolboxDrag } from './drag';
 import { HideButton } from '../shell/HideButton';
 import { inOrder, landingY, moveItem, readToolboxOrder, shiftY, writeToolboxOrder, type Band } from './order';
+
+const R = CIRCLE_D / 2;
 
 const dragOf = (item: ToolboxDrag) => (e: DragEvent) => {
   e.dataTransfer.setData(DRAG_TYPE, JSON.stringify(item));
@@ -142,20 +145,21 @@ export function ToolboxPanel({ processors, storage = null }: ToolboxPanelProps) 
       <div className="ph"><span>Toolbox</span><span className="sp" /><HideButton /></div>
       <div className="tools-body">
       <h2>Create</h2>
-      {/* as on the board [user, 2026-12-24]: a workflow is its circle, stopped as a new one starts (the board's .tri look) */}
+      {/* as on the board, at the steps' scale [user, 2026-12-26: "the workflow size not proportional"]: a workflow is its circle,
+          stopped as a new one starts (the board's .tri look), its name inside; a cache is its block, its hint a tooltip */}
       <button type="button" className="tool big wf-tool" draggable onDragStart={dragOf({ kind: 'workflow' })}>
-        <span className="tri stopped" aria-hidden="true" style={{ width: 'auto', height: 'auto' }}>
-          <svg className="tri-shape" width={40} height={40} viewBox="0 0 40 40">
-            <circle className="tri-body" cx={20} cy={20} r={17} />
-            <rect className="tri-stop" x={15} y={15} width={10} height={10} rx={2} />
+        <span className="tri stopped wf-circle">
+          <svg className="tri-shape" viewBox={`0 0 ${CIRCLE_D} ${CIRCLE_D}`} aria-hidden="true">
+            <circle className="tri-body" cx={R} cy={R} r={R - 4} />
+            <rect className="tri-stop" x={R - 7} y={R - 28} width={14} height={14} rx={2.5} />
           </svg>
+          <span className="wf-nm">Workflow</span>
         </span>
-        <span className="tx">Workflow<small>drop on the board</small></span>
+        <small>drop on the board</small>
       </button>
-      {/* the board's cache block: gold frame, the cache sign, its name */}
-      <button type="button" className="tool big cache-tool" draggable onDragStart={dragOf({ kind: 'cache' })}>
+      <button type="button" className="tool big cache-tool" draggable title="Drop on the board" aria-label="Cache: drop on the board" onDragStart={dragOf({ kind: 'cache' })}>
         <span className="cache-ico" aria-hidden="true">⛁</span>
-        <span className="tx">Cache<small>drop on the board</small></span>
+        <span className="cache-nm">Cache</span>
       </button>
       <h2>Steps</h2>
       <div ref={listEl} className={`tool-steps${live ? ' dragging' : ''}`} role="list" aria-label="Steps" data-testid="toolbox-steps"
