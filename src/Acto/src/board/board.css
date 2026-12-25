@@ -184,8 +184,8 @@
 .selbar button.go { background: var(--go); color: var(--on-colour); } .selbar button.go:hover { background: var(--go-hover); }
 .selbar button.stop { background: var(--stop); color: var(--on-colour); } .selbar button.stop:hover { background: var(--stop-hover); }
 
-/* pick badges: pink, numbered in pick order, one size at any zoom (scaled by 1/zoom in the component) */
-.pick-no { position: absolute; z-index: 6; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: var(--accent); color: var(--on-accent);
+/* pick badges: the picked blue on every env [user, 2026-12-25: "numbering in green, it need to be in blue also in prod"], numbered in pick order, one size at any zoom (scaled by 1/zoom in the component) */
+.pick-no { position: absolute; z-index: 6; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: var(--card-sel); color: var(--on-card-sel);
   font: 600 11px/20px var(--mono); text-align: center; box-shadow: 0 0 0 2px var(--b-node); pointer-events: none; transform-origin: center; }
 .node .pick-no { right: -9px; top: -9px; }
 .tri > .pick-no { left: 4px; top: 2px; }

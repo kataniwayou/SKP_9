@@ -95,7 +95,7 @@ for (const env of ['dev', 'prod', null] as const) {
       await expect(selbar(page)).toBeVisible();
       expect(await style(selbar(page), 'border-top-color'), 'selection bar: the blue').toBe(BLUE[theme].c);
       expect(await fill(selbar(page).locator('.selbar-pill')), 'selection pill: the blue').toEqual({ bg: BLUE[theme].c, fg: BLUE[theme].on });
-      expect(await fill(page.locator('.pick-no')), 'pick badge').toEqual({ bg: look.accent, fg: look.onAccent });
+      expect(await fill(page.locator('.pick-no')), 'pick badge: the blue').toEqual({ bg: BLUE[theme].c, fg: BLUE[theme].on });
       await selectWorkflowAlone(page, id.W!);
       expect(await style(wfNode(page, id.W!).locator('.tri-body'), 'stroke'), 'picked workflow: the blue').toBe(BLUE[theme].c);
 
