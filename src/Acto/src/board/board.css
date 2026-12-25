@@ -490,7 +490,9 @@
 /* a line's toolbar: its tip stops about 3.5 px above the line, like a card's [user, 2026-12-25: "the toolbar appear not on the right spot
    based on its tip"]: EdgeToolbar puts the bar's bottom on the line and the 7 px arrow hung past it, so the tip sat 5 px below */
 .react-flow__edge-toolbar .toolbar { margin-bottom: 8px; }
-/* a Copy button's ✓ for two seconds after the copy [user, 2026-12-25], over its hidden label so the width holds */
+/* a Copy button's ✓ for two seconds after the copy [user, 2026-12-25]: "Copy" stays, faded to a ghost, and the ✓ sits on top of
+   it [user, 2026-12-25: "keep the text Copy but make it ghost and V is first Z order"] */
 .copy-btn { position: relative; }
-.copy-btn.copied .copy-label { visibility: hidden; }
-.copy-btn .copy-ok { position: absolute; inset: 0; display: grid; place-items: center; font-weight: 700; font-size: 14px; color: var(--accent); pointer-events: none; }
+.copy-btn .copy-label { position: relative; z-index: 0; transition: opacity .15s; }
+.copy-btn.copied .copy-label { opacity: .25; }
+.copy-btn .copy-ok { position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; font-weight: 700; font-size: 16px; color: var(--accent); pointer-events: none; }

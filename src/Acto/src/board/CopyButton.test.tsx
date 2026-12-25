@@ -9,7 +9,7 @@ describe('every Copy button shows a ✓ for two seconds once it has copied [user
   beforeEach(() => { vi.useFakeTimers(); });
   afterEach(() => { vi.useRealTimers(); });
 
-  it('copies, shows the ✓ over its hidden label (width kept, "Copied" to a screen reader), then its label again after 2 s', () => {
+  it('copies, shows the ✓ on top of its ghosted label (width kept, "Copied" to a screen reader), then its label again after 2 s', () => {
     const onCopy = vi.fn();
     render(<CopyButton onCopy={onCopy} />);
     const b = screen.getByRole('button', { name: 'Copy' });

@@ -5,8 +5,8 @@ export const COPIED_MS = 2000;
 
 /**
  * A Copy button: once the copy has run it shows a ✓ for two seconds, then its label again [user, 2026-12-25: "click on copy
- * and after operation copy ended shows V mark and after 2 sec back to former. apply to all copy buttons"]. The label stays in
- * place, hidden, so the button keeps its width and the bar does not jump; screen readers hear "Copied".
+ * and after operation copy ended shows V mark and after 2 sec back to former. apply to all copy buttons"]. The label stays,
+ * faded to a ghost under the ✓ [user, 2026-12-25], so the button keeps its width and the bar does not jump; screen readers hear "Copied".
  */
 export function CopyButton({ onCopy, className, children = 'Copy' }: { onCopy: () => void; className?: string; children?: ReactNode }) {
   const [done, setDone] = useState(false);
