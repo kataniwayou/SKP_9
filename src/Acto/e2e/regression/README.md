@@ -341,3 +341,42 @@ p0 / circle p0 / circle p6 (the old `source`/`tip`/`back` handles are gone).
 
 41 pass headed; 8 (4), 16 (5 + 1 chat skipped), 17 (6 + 1 chat skipped), 38 (2), 40 (2) pass headed. Teardown clean.
 (Before the bend removal: 16 and 40 are gone since, 17 keeps one test, 38 · 1 picks instead of bending.)
+
+## Coverage, 2026-12-17 → 12-24
+
+Plan: `docs/superpowers/plans/2026-12-25-acto-cleanup-and-regression-since-12-17.md`. Every positive check that reads ES or
+geometry has a reader that can say no beside it (51 · N0–N4); an empty ES window fails as "no evidence". Shared helpers:
+`e2e/complex.ts` (3 workflows, 9 steps, every condition, a cache, every side; the condition oracle `accepts()`, `expectEvidence`,
+`expectToFail`). Evidence: `test-results/regression-{49..52}-evidence.json`.
+
+| # | Change | Pinned before | New pin |
+|---|---|---|---|
+| C1 | Sticky metrics; narrower top-bar buttons | 30–32 | 50 · S (vs Prometheus during a real run), 52 · C (7 px) |
+| C2 | Accent per `ACTO_ENV`, dark green and pink | 35 (faked) | 52 · B (the pod's own /env/config, light and dark; faked prod reads pink) |
+| C3 | Remove beside Delete; many-pick question | 34, 37 | 50 · R (Remove after a real run, no dispatch over 3 periods) |
+| C4 | Memory "growing" only if full within 24 h | unit | 50 · M (vs Prometheus) |
+| C5 | Wire grab band 14 screen px; toolbox Steps reorder | 38 | 49 · A (zoom 0.5 and 2: 5 px off picks, 10 px off does not) |
+| C6 | Rotate gone | 41 | 49 · B (no toolbar button, chat tool or stored field) |
+| C7 | Bends gone, automatic curves | 41, 44 | 49 · B (dragging a line's middle changes nothing) |
+| C8 | Line points on the model, API, Kibana picture, chat `set_line_points` | 41, 44, 47 | 50 · G (Push, Start, run, reload; the stored SVG), 49 · D (chat) |
+| C9 | One point per side, 12 on the circle | 41, 42, 47 | 50 (built with the mouse on every side) |
+| C10 | Point roles | 43 | 51 · F2 + F3 |
+| C11 | Header grab moves the card | 44 | 49 · C (every side) |
+| C12 | Lines on top, never take a card's hover or press | 45 | 50 (dense running graph) |
+| C13 | One hover glow; picked line keeps its colour, neutral halo | 45 | 50 · L |
+| C14 | Drawing cursor says whether the drop is taken | 46 | 51 · F2 |
+| C15 | Turbo look: gradient frame, heart badge, green running ring | 8, 47 | 50 · L (green only while live, per ES), 51 · F4, 52 · D |
+| C16 | Points 5 px hollow rings on the edge | 47, 48 | 50 (after a run and a reload), 52 · D (deployed, real board) |
+| C17 | Cycles refused at Start | live/cycle-refused | 51 · F1 (ES shows nothing ran) |
+| C18 | The cleanup (e805f136) | — | the whole suite stays green |
+
+52 is read-only against the deployed pod (`ACTO_DEPLOYED`, default `http://localhost:18083`): A builds this source with vite
+and requires the pod's `index-*.js` to be that build (redeploy if not).
+
+### Last run, 2026-12-25
+
+Non-live batch, headed (`npx playwright test --headed e2e/regression`): 106 passed, 50 skipped (live), 8 failed: 10 · 1,
+28 · key label, 35 (6). The specs were behind the 12-24 circle and turbo look (a circle held at top+14 px grabbed its 12 o'clock
+point; the toolbox W icon became the circle; a picked card's halo is neutral); fixed in 7fbd983e, then 10, 28, 35, key-label
+and overlap rerun headed: 26 passed. Live batch, headed (`ACTO_E2E_LIVE=1`, 50, 51, 52, live/cycle-refused): 15 passed (7.4 m).
+Teardown each time: e2e- rows left 0; real rows changed beyond location 0.
