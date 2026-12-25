@@ -80,11 +80,24 @@ describe('one card style [user, 2026-12-25, mock 3LoXKahZspotH7wBPPCt7d]', () =>
   it('gives step, cache and workflow React Flow\'s thin border in their own colour, the accent when picked, a green fill when running', () => {
     expect(css).toContain('.node, .cache-chip, .node.running, .cache-chip:not(.failed) { border: 1px solid var(--k-step); border-radius: 8px; background: var(--b-node); box-shadow: none; }');
     expect(css).toContain('.cache-chip, .cache-chip:not(.failed) { border-color: var(--k-cache); }');
-    expect(css).toContain('.node.sel, .node.running.sel, .cache-chip.sel, .cache-chip.sel:not(.failed) { border-color: var(--accent); box-shadow: var(--rf-sel-sh); }');
+    expect(css).toContain('.node.sel, .node.running.sel, .cache-chip.sel, .cache-chip.sel:not(.failed) { border-color: var(--card-sel); box-shadow: var(--rf-sel-sh); }');
     expect(css).toContain('stroke: var(--k-wf); stroke-width: 1;');
     expect(css).toContain('.tri.running .tri-body { fill: var(--run-fill); }');
     expect(css).toContain('.tri-ring, .tri-halo { display: none; }');
     expect(css).toContain('border: 1px solid var(--pt-ring)');
     expect(css).toContain('.node .react-flow__handle.port.react-flow__handle-right, .cache-chip .react-flow__handle.port.react-flow__handle-right { right: -1px; }');
+  });
+
+  it('[user, 2026-12-25] darker lines, the point over its chevron, a picked card readable in dark, a lighter dark board', () => {
+    const tokens = readFileSync('src/tokens.css', 'utf8');
+    expect(tokens).toContain('--k-step: #C4C8D2; --k-wf: #8C97AE; --k-cache: #C4A954;');
+    expect(tokens).toContain('--card-sel: var(--accent);');
+    expect(tokens).toContain('--card-sel: var(--accent-solid);');
+    expect(tokens).toContain('--paper: #262A34; --dot: #414858;');
+    // the chevron (z-index 2) and its white halo cut the hovered point's near side: the point sits above it
+    expect(css).toMatch(/\.tri \.react-flow__handle\.port \{ background: var\(--b-node\); border: 1px solid var\(--pt-ring\); z-index: 3; \}/);
+    expect(css).toContain('.pt-mark { position: absolute; pointer-events: none; overflow: visible; z-index: 2; }');
+    expect(css).toContain('.tri:hover .react-flow__handle.port { border-color: var(--card-sel); }');
+    expect(css).toContain('.tri.sel .tri-body, .tri.running.sel .tri-body { stroke: var(--card-sel);');
   });
 });

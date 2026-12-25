@@ -57,7 +57,7 @@
   --sh-tf-hover: 12px 0 24px -8px rgba(37, 99, 235, .42), -12px 0 24px -8px rgba(255, 0, 114, .42);
   --sh-tf-run: 10px 0 18px -8px rgba(34, 197, 94, .5), -10px 0 18px -8px rgba(21, 128, 61, .5);
   --tf-ang: -160deg; /* the frame's turn, an @property in board.css: animated on a picked card, not inherited */
-  --tf-cache-2: #E9D9A0; --tf-point: rgba(37, 99, 235, .75); /* one card style [user, 2026-12-25, mock 3LoXKahZspotH7wBPPCt7d]: border per kind, React Flow point ring, picked shadow, running fill */ --k-step: #E3E5EA; --k-wf: #AFB8CC; --k-cache: #D9C37E; --pt-ring: #AAAAAA; --run-fill: #F0FDF4; --run-play: #16A34A; --rf-sel-drop: drop-shadow(0 3.5px 4.5px rgba(0, 0, 0, .05)) drop-shadow(0 .5px 1px rgba(0, 0, 0, .1)); --rf-sel-sh: 0 3.5px 4.5px 0 rgba(0, 0, 0, .02), 0 3.5px 4.5px 0 rgba(0, 0, 0, .05), 0 .5px 1px 0 rgba(0, 0, 0, .1); /* the heart's beam, a drop-shadow on the heart alone */ --beam-0: 0 0 0 rgba(22, 163, 74, 0); --beam-1: 0 0 4px rgba(22, 163, 74, .85); --beam-2: 0 0 1.5px rgba(22, 163, 74, .4); --beam-3: 0 0 3.5px rgba(22, 163, 74, .75); --wf-glow: 0 0 8px rgba(34, 197, 94, .55); --sh-tf-cache: 0 6px 16px -8px rgba(184, 163, 106, .6); --sh-badge: 0 0 8px -2px rgba(124, 58, 237, .35);
+  --tf-cache-2: #E9D9A0; --tf-point: rgba(37, 99, 235, .75); /* one card style [user, 2026-12-25, mock 3LoXKahZspotH7wBPPCt7d]: border per kind, React Flow point ring, picked shadow, running fill */ --k-step: #C4C8D2; --k-wf: #8C97AE; --k-cache: #C4A954; /* darker line, option B [user, 2026-12-25] */ --card-sel: var(--accent); --pt-ring: #AAAAAA; --run-fill: #F0FDF4; --run-play: #16A34A; --rf-sel-drop: drop-shadow(0 3.5px 4.5px rgba(0, 0, 0, .05)) drop-shadow(0 .5px 1px rgba(0, 0, 0, .1)); --rf-sel-sh: 0 3.5px 4.5px 0 rgba(0, 0, 0, .02), 0 3.5px 4.5px 0 rgba(0, 0, 0, .05), 0 .5px 1px 0 rgba(0, 0, 0, .1); /* the heart's beam, a drop-shadow on the heart alone */ --beam-0: 0 0 0 rgba(22, 163, 74, 0); --beam-1: 0 0 4px rgba(22, 163, 74, .85); --beam-2: 0 0 1.5px rgba(22, 163, 74, .4); --beam-3: 0 0 3.5px rgba(22, 163, 74, .75); --wf-glow: 0 0 8px rgba(34, 197, 94, .55); --sh-tf-cache: 0 6px 16px -8px rgba(184, 163, 106, .6); --sh-badge: 0 0 8px -2px rgba(124, 58, 237, .35);
 }
 
 [data-theme="dark"] {
@@ -68,7 +68,7 @@
   --accent-solid: #D6005F;
   --on-accent: #FFFFFF;
   --ok: #22C55E; --warn: #F5B841; --idle: #94A3B8; --danger: #F87171; --warn-ink: #F5B841;
-  --paper: #15181F; --dot: #2E3340; --env-page: #111318; --env-tag-ink: #ECEEF4; --env-tag-line: #2A2E3A; --env-tag-bg: var(--card);
+  --paper: #262A34; --dot: #414858; /* a lighter board, not black [user, 2026-12-25] */ --env-page: #111318; --env-tag-ink: #ECEEF4; --env-tag-line: #2A2E3A; --env-tag-bg: var(--card);
   --bar: #ECEEF4; --bar-ink: #111318; --bar-danger: #C81E1E; --bar-hover: rgba(127, 127, 127, .22);
   --sh-bar: 0 8px 22px -8px rgba(0, 0, 0, .45);
   --sh-multi: 0 10px 28px -10px rgba(255, 0, 114, .45);
@@ -107,7 +107,7 @@
   --sh-tf-hover: 12px 0 24px -8px rgba(37, 99, 235, .42), -12px 0 24px -8px rgba(255, 0, 114, .42);
   --sh-tf-run: 10px 0 18px -8px rgba(34, 197, 94, .5), -10px 0 18px -8px rgba(21, 128, 61, .5);
   --tf-ang: -160deg; /* the frame's turn, an @property in board.css: animated on a picked card, not inherited */
-  --tf-cache-2: #E9D9A0; --tf-point: rgba(37, 99, 235, .75); --k-step: #3A4150; --k-wf: #5B6478; --k-cache: #8A7840; --pt-ring: #7A8194; --run-fill: #10291B; --run-play: #22C55E; --rf-sel-drop: drop-shadow(0 .5px 1px rgba(0, 0, 0, .4)); --rf-sel-sh: 0 3.5px 4.5px 0 rgba(0, 0, 0, .2), 0 .5px 1px 0 rgba(0, 0, 0, .4); /* the heart's beam, a drop-shadow on the heart alone */ --beam-0: 0 0 0 rgba(22, 163, 74, 0); --beam-1: 0 0 4px rgba(22, 163, 74, .85); --beam-2: 0 0 1.5px rgba(22, 163, 74, .4); --beam-3: 0 0 3.5px rgba(22, 163, 74, .75); --wf-glow: 0 0 8px rgba(34, 197, 94, .55); --sh-tf-cache: 0 6px 16px -8px rgba(184, 163, 106, .6); --sh-badge: 0 0 8px -2px rgba(124, 58, 237, .35);
+  --tf-cache-2: #E9D9A0; --tf-point: rgba(37, 99, 235, .75); --k-step: #3A4150; --k-wf: #5B6478; --k-cache: #8A7840; --card-sel: var(--accent-solid); /* the cards stay white: the bright dark accent fades on them */ --pt-ring: #7A8194; --run-fill: #10291B; --run-play: #22C55E; --rf-sel-drop: drop-shadow(0 .5px 1px rgba(0, 0, 0, .4)); --rf-sel-sh: 0 3.5px 4.5px 0 rgba(0, 0, 0, .2), 0 .5px 1px 0 rgba(0, 0, 0, .4); /* the heart's beam, a drop-shadow on the heart alone */ --beam-0: 0 0 0 rgba(22, 163, 74, 0); --beam-1: 0 0 4px rgba(22, 163, 74, .85); --beam-2: 0 0 1.5px rgba(22, 163, 74, .4); --beam-3: 0 0 3.5px rgba(22, 163, 74, .75); --wf-glow: 0 0 8px rgba(34, 197, 94, .55); --sh-tf-cache: 0 6px 16px -8px rgba(184, 163, 106, .6); --sh-badge: 0 0 8px -2px rgba(124, 58, 237, .35);
 }
 
 /* The deployment's tint behind the panels and its accent (ACTO_ENV via /env/config, shell/environment.ts): dev sage page with

@@ -454,16 +454,16 @@
 .node, .cache-chip, .node.running, .cache-chip:not(.failed) { border: 1px solid var(--k-step); border-radius: 8px; background: var(--b-node); box-shadow: none; }
 .cache-chip, .cache-chip:not(.failed) { border-color: var(--k-cache); }
 .node:hover, .cache-chip:hover, .cache-chip:not(.sel):not(.failed) { box-shadow: none; }
-.node.sel, .node.running.sel, .cache-chip.sel, .cache-chip.sel:not(.failed) { border-color: var(--accent); box-shadow: var(--rf-sel-sh); }
+.node.sel, .node.running.sel, .cache-chip.sel, .cache-chip.sel:not(.failed) { border-color: var(--card-sel); box-shadow: var(--rf-sel-sh); }
 .node.failed, .cache-chip.failed { background: var(--b-node); border-color: var(--danger); }
 .heart-badge, .node.running .heart-badge { background: var(--b-node); border: 1px solid var(--k-step); padding: 0; box-shadow: none; }
-.node.sel .heart-badge { border-color: var(--accent); }
-.node .react-flow__handle.port, .cache-chip .react-flow__handle.port, .tri .react-flow__handle.port { background: var(--b-node); border: 1px solid var(--pt-ring); }
+.node.sel .heart-badge { border-color: var(--card-sel); }
+.node .react-flow__handle.port, .cache-chip .react-flow__handle.port, .tri .react-flow__handle.port { background: var(--b-node); border: 1px solid var(--pt-ring); z-index: 3; } /* over the chevron and its white halo (z 2), which cut the point on hover [user, 2026-12-25] */
 .board .node .react-flow__handle.port { border-width: clamp(1px, calc(.8px / var(--zoom, 1)), 2.4px); }
-.node:hover .react-flow__handle.port, .cache-chip:hover .react-flow__handle.port, .tri:hover .react-flow__handle.port { border-color: var(--accent); }
+.node:hover .react-flow__handle.port, .cache-chip:hover .react-flow__handle.port, .tri:hover .react-flow__handle.port { border-color: var(--card-sel); }
 .tri-body, .tri.stopped .tri-body, .tri.running .tri-body { stroke: var(--k-wf); stroke-width: 1; filter: none; }
 .tri.stopped .tri-body { fill: var(--stop-fill); }
 .tri.running .tri-body { fill: var(--run-fill); }
-.tri.sel .tri-body, .tri.running.sel .tri-body { stroke: var(--accent); filter: var(--rf-sel-drop); }
+.tri.sel .tri-body, .tri.running.sel .tri-body { stroke: var(--card-sel); filter: var(--rf-sel-drop); }
 .tri-play { fill: var(--run-play); }
 .tri-ring, .tri-halo { display: none; }
