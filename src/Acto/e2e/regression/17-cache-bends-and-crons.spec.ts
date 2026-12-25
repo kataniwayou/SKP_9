@@ -22,12 +22,12 @@ test('the entry arrows show no cron on the board; one that never fires still say
   for (const s of [a, u, f]) await expect(entryEdge(page, W, s)).toHaveCount(1);
 
   // scheduled and firing: no label at all, and no cron anywhere on the board
-  await expect(entryEdge(page, W, a).locator('.entry-cron')).toHaveCount(0);
+  await expect(entryEdge(page, W, a).locator('.entry-cut')).toHaveCount(0);
   await expect(page.locator('.react-flow')).not.toContainText('*/10 * * * * *');
   await expect(page.locator('.react-flow')).not.toContainText('0 0 * * * *');
   // never fires: the reason stays
-  await expect(entryEdge(page, W, u).locator('.entry-cron')).toHaveText('⏱ not scheduled');
-  await expect(entryEdge(page, W, f).locator('.entry-cron')).toHaveText('frozen');
+  await expect(entryEdge(page, W, u).locator('.entry-cut')).toHaveClass(/\bunscheduled\b/);
+  await expect(entryEdge(page, W, f).locator('.entry-cut')).toHaveClass(/\bfrozen\b/);
 
   // the cron is where it is edited
   await pickEdge(page, entryEdge(page, W, a));
@@ -35,9 +35,9 @@ test('the entry arrows show no cron on the board; one that never fires still say
   await expect(field(page, 'Cron')).toHaveValue('*/10 * * * * *');
   // edited: still nothing on the arrow
   await field(page, 'Cron').fill('*/20 * * * * *');
-  await expect(entryEdge(page, W, a).locator('.entry-cron')).toHaveCount(0);
+  await expect(entryEdge(page, W, a).locator('.entry-cut')).toHaveCount(0);
   await expect(page.locator('.react-flow')).not.toContainText('*/20 * * * * *');
   // cleared: the arrow now says it never fires
   await field(page, 'Cron').fill('');
-  await expect(entryEdge(page, W, a).locator('.entry-cron')).toHaveText('⏱ not scheduled');
+  await expect(entryEdge(page, W, a).locator('.entry-cut')).toHaveClass(/\bunscheduled\b/);
 });

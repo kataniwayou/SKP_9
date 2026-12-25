@@ -24,8 +24,8 @@ test('an entry arrow keeps its own cron through Save and a reload', async ({ pag
   await expect(field(page, 'Cron')).toHaveAttribute('placeholder', 'not scheduled');
   await field(page, 'Cron').fill(CRON);
   await expect(inspector(page)).toContainText(/10 seconds/i);
-  await expect(entryEdge(page, id.w!, id.b!).locator('.entry-cron')).toHaveCount(0);
-  await expect(entryEdge(page, id.w!, id.a!).locator('.entry-cron')).toHaveCount(0);
+  await expect(entryEdge(page, id.w!, id.b!).locator('.entry-cut')).toHaveCount(0);
+  await expect(entryEdge(page, id.w!, id.a!).locator('.entry-cut')).toHaveCount(0);
   await expect(saveButton(page)).toHaveAttribute('aria-label', /^Push · \d+$/);
 
   expect((await save(page)).applied).toBe(true);
@@ -38,11 +38,11 @@ test('an entry arrow keeps its own cron through Save and a reload', async ({ pag
   await expect(entryEdge(page, id.w!, id.b!).locator('g.entry-edge.sel')).toHaveCount(1);
   await tab(page, 'Link').click();
   await expect(field(page, 'Cron')).toHaveValue(CRON);
-  await expect(entryEdge(page, id.w!, id.b!).locator('.entry-cron')).toHaveCount(0);
+  await expect(entryEdge(page, id.w!, id.b!).locator('.entry-cut')).toHaveCount(0);
 
   // cleared again: the arrow is unscheduled (no workflow cron to fall back on)
   await field(page, 'Cron').fill('');
-  await expect(entryEdge(page, id.w!, id.b!).locator('.entry-cron')).toHaveText('⏱ not scheduled'); // an arrow with no cron says so [user, 2026-11-25]
-  await expect(entryEdge(page, id.w!, id.a!).locator('.entry-cron')).toHaveCount(0);
+  await expect(entryEdge(page, id.w!, id.b!).locator('.entry-cut')).toHaveClass(/\bunscheduled\b/); // an arrow with no cron is broken, grey cut marks [user, 2026-12-25]
+  await expect(entryEdge(page, id.w!, id.a!).locator('.entry-cut')).toHaveCount(0);
   expect((await save(page)).applied).toBe(true);
 });

@@ -138,30 +138,26 @@ test('a running workflow\'s idle entry arrows stay still: frozen (Never step) an
   await expect(entryEdge(page, id.w!, id.k!).locator('.entry-edge')).not.toHaveAttribute('data-idle', /.*/);
   await expect(stNode(page, id.k!).locator('.node')).toHaveClass(/\brunning\b/);
 
-  for (const [key, next, idle, label] of [['f', 'f2', 'frozen', 'frozen'], ['u', 'u2', 'unscheduled', '⏱ not scheduled']] as const) {
+  for (const [key, next, idle] of [['f', 'f2', 'frozen'], ['u', 'u2', 'unscheduled']] as const) {
     const edge = entryEdge(page, id.w!, id[key]!);
     await expect(edge.locator('.entry-edge'), idle).toHaveAttribute('data-idle', idle);
     const line = edge.locator('.entry-line');
     await expect(line, idle).not.toHaveClass(/\brunning\b/);
     const look = await line.evaluate((e) => { const cs = getComputedStyle(e); return { dash: cs.strokeDasharray, anim: cs.animationName, opacity: cs.opacity }; });
-    expect(look, idle).toEqual({ dash: 'none', anim: 'none', opacity: '0.45' });
+    // broken near its step [user, 2026-12-25]: one 12 px gap in an otherwise solid line, still and faded
+    expect({ ...look, dash: /^[\d.]+px, 12px, [\d.]+px$/.test(look.dash) }, idle).toEqual({ dash: true, anim: 'none', opacity: '0.45' });
     await expect(edge.locator('.entry-head'), `${idle}: no arrowhead [user, 2026-12-24]`).toHaveCount(0);
-    await expect(edge.locator('.entry-cron'), idle).toHaveText(label);
+    await expect(edge.locator('.entry-cut'), idle).toHaveCount(1);
     // the step and what only it leads to do not ring, and the wire between them is still
     await expect(stNode(page, id[key]!).locator('.node'), idle).not.toHaveClass(/\brunning\b/);
     await expect(stNode(page, id[next]!).locator('.node'), idle).not.toHaveClass(/\brunning\b/);
     await expect(wireEdge(page, id[key]!, id[next]!).locator('.wire'), idle).not.toHaveClass(/\brunning\b/);
   }
-  // frozen is said in Never's pink, the step's N pill colour; unscheduled in the muted label colour, italic
-  expect(await entryEdge(page, id.w!, id.f!).locator('.entry-cron').evaluate((e) => getComputedStyle(e).fill)).toBe('rgb(219, 39, 119)');
+  // the cut marks say which [user, 2026-12-25]: frozen in Never's pink, the step's N pill colour; unscheduled grey; no label, no N square
+  expect(await entryEdge(page, id.w!, id.f!).locator('.entry-cut').evaluate((e) => getComputedStyle(e).stroke)).toBe('rgb(219, 39, 119)');
   expect(await stNode(page, id.f!).locator('.cond-pill').evaluate((e) => getComputedStyle(e).backgroundColor)).toBe('rgb(219, 39, 119)');
-  // ...and leads with the step card's N square: pink, the letter in the pill's ink; an unscheduled arrow has none
-  const sq = entryEdge(page, id.w!, id.f!).locator('.entry-never-sq');
-  await expect(sq.locator('text')).toHaveText('N');
-  expect(await sq.locator('rect').evaluate((e) => getComputedStyle(e).fill)).toBe('rgb(219, 39, 119)');
-  expect(await sq.locator('text').evaluate((e) => getComputedStyle(e).fill))
-    .toBe(await stNode(page, id.f!).locator('.cond-pill').evaluate((e) => getComputedStyle(e).color));
-  await expect(entryEdge(page, id.w!, id.u!).locator('.entry-never-sq')).toHaveCount(0);
-  expect(await entryEdge(page, id.w!, id.u!).locator('.entry-cron').evaluate((e) => getComputedStyle(e).fontStyle)).toBe('italic');
+  await expect(entryEdge(page, id.w!, id.u!).locator('.entry-cut')).toHaveClass(/\bunscheduled\b/);
+  expect(await entryEdge(page, id.w!, id.u!).locator('.entry-cut').evaluate((e) => getComputedStyle(e).stroke)).not.toBe('rgb(219, 39, 119)');
+  for (const k of [id.f!, id.u!]) await expect(entryEdge(page, id.w!, k).locator('text')).toHaveCount(0);
   await page.screenshot({ path: test.info().outputPath('idle-entry-arrows.png') });
 });

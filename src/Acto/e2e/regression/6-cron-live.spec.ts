@@ -70,7 +70,7 @@ const BRANCH: Record<'E12' | 'E3' | 'E4', [string, string][]> = {
 
 const schedule = (page: Page, step: string) => inspector(page).getByTestId(`schedule:${step}`);
 const cronIn = (page: Page, step: string) => schedule(page, step).getByRole('textbox', { name: 'Cron' });
-const label = (page: Page, wf: string, step: string) => entryEdge(page, wf, step).locator('.entry-cron');
+const label = (page: Page, wf: string, step: string) => entryEdge(page, wf, step).locator('.entry-cut');
 const shot = (name: string) => resolve(process.cwd(), '../../.playwright-mcp', name);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const hhmmss = (ms: number) => new Date(ms).toISOString().slice(11, 23);

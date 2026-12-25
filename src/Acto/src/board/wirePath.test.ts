@@ -42,3 +42,16 @@ describe('hitPath [user, 2026-12-24: lines above the cards]', () => {
     for (const [, x] of d.matchAll(/[ML] (-?[\d.]+) /g)) expect(Number(x) <= 100 || Number(x) >= 200).toBe(true);
   });
 });
+
+describe('lineBreak: where an idle entry line breaks [user, 2026-12-25]', () => {
+  it('a straight 200 px line breaks 70% along, a 12 px gap centred there, running along the line', async () => {
+    const { lineBreak, lineHalves } = await import('./wirePath');
+    const h = lineHalves({ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 200, y: 0 }, { x: -1, y: 0 });
+    const b = lineBreak(h);
+    expect(b.length).toBeCloseTo(200, 0);
+    expect(b.point.x).toBeCloseTo(140, 0);
+    expect(b.point.y).toBeCloseTo(0, 5);
+    expect(b.dir.x).toBeCloseTo(1, 3);
+    expect(b.dash).toMatch(/^134(\.\d+)? 12 200(\.\d+)?$/);
+  });
+});

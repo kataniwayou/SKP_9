@@ -16,7 +16,7 @@ const cronIn = (page: Page, step: string) => schedule(page, step).getByRole('tex
 const undo = (page: Page) => inspector(page).getByRole('button', { name: 'Undo', exact: true });
 const redo = (page: Page) => inspector(page).getByRole('button', { name: 'Redo', exact: true });
 
-const label = (page: Page, wf: string, step: string) => entryEdge(page, wf, step).locator('.entry-cron');
+const label = (page: Page, wf: string, step: string) => entryEdge(page, wf, step).locator('.entry-cut');
 
 const stored = async (name: string) => (await getJson<Row[]>('/workflows')).find((w) => w.name === name)!;
 
@@ -41,8 +41,8 @@ test('a workflow with two entry arrows: each arrow its own cron, edited from the
   await cronIn(page, B).fill(FAST);
   await expect(schedule(page, A)).toContainText(/30 seconds/i);
   await expect(schedule(page, B)).toContainText(/10 seconds/i);
-  await expect(entryEdge(page, id.w!, A).locator('.entry-cron')).toHaveCount(0);
-  await expect(entryEdge(page, id.w!, B).locator('.entry-cron')).toHaveCount(0);
+  await expect(entryEdge(page, id.w!, A).locator('.entry-cut')).toHaveCount(0);
+  await expect(entryEdge(page, id.w!, B).locator('.entry-cut')).toHaveCount(0);
 
   // 2. Save keeps both through a reload: the Schedules rows (the arrows show no cron [user, 2026-11-30])
   await expect(saveButton(page)).toHaveAttribute('aria-label', /^Push · \d+$/);
@@ -61,7 +61,7 @@ test('a workflow with two entry arrows: each arrow its own cron, edited from the
   await tab(page, 'Link').click();
   await expect(field(page, 'Cron')).toHaveValue(FAST);
   await field(page, 'Cron').fill(LINK_EDIT);
-  await expect(entryEdge(page, id.w!, B).locator('.entry-cron')).toHaveCount(0);
+  await expect(entryEdge(page, id.w!, B).locator('.entry-cut')).toHaveCount(0);
   await selectWorkflowAlone(page, id.w!);
   await expect(cronIn(page, B)).toHaveValue(LINK_EDIT);
   await expect(cronIn(page, A)).toHaveValue(SLOW);
@@ -78,14 +78,14 @@ test('a workflow with two entry arrows: each arrow its own cron, edited from the
 
   // 5. B cleared: only A's cron is left, on A's arrow alone
   await cronIn(page, B).fill('');
-  await expect(label(page, id.w!, B)).toHaveText('⏱ not scheduled'); // an arrow with no cron says so [user, 2026-11-25]
+  await expect(label(page, id.w!, B)).toHaveClass(/\bunscheduled\b/); // an arrow with no cron is broken, grey cut marks [user, 2026-12-25]
   await expect(label(page, id.w!, A)).toHaveCount(0);
   await expect(cronIn(page, B)).toHaveValue('');
 
   // 6. A cleared too: not scheduled
   await cronIn(page, A).fill('');
-  await expect(label(page, id.w!, A)).toHaveText('⏱ not scheduled'); // an arrow with no cron says so [user, 2026-11-25]
-  await expect(label(page, id.w!, B)).toHaveText('⏱ not scheduled'); // an arrow with no cron says so [user, 2026-11-25]
+  await expect(label(page, id.w!, A)).toHaveClass(/\bunscheduled\b/); // an arrow with no cron is broken, grey cut marks [user, 2026-12-25]
+  await expect(label(page, id.w!, B)).toHaveClass(/\bunscheduled\b/); // an arrow with no cron is broken, grey cut marks [user, 2026-12-25]
   for (const step of [A, B]) {
     await expect(cronIn(page, step)).toHaveValue('');
     await expect(cronIn(page, step)).toHaveAttribute('placeholder', 'not scheduled');

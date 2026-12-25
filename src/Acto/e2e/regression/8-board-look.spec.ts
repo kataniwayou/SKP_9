@@ -152,13 +152,12 @@ test('idle entry arrows: frozen and unscheduled stay still while running and say
     await expect(arrow(to).locator('.entry-edge'), to).toHaveAttribute('data-idle', why);
     expect(await style(arrow(to).locator('.entry-line'), 'opacity'), to).toBe('0.45');
   }
-  // frozen: the step card's pink N square, then "frozen"; unscheduled: a muted italic note
-  const sq = arrow('F').locator('.entry-never-sq');
-  await expect(sq.locator('text')).toHaveText('N');
-  expect(await style(sq.locator('rect'), 'fill')).toBe(COLOUR.never);
-  await expect(arrow('F').locator('.entry-cron')).toHaveText('frozen');
-  await expect(arrow('U').locator('.entry-cron')).toHaveText('⏱ not scheduled');
-  expect(await style(arrow('U').locator('.entry-cron'), 'fontStyle')).toBe('italic');
+  // broken near the step, no words [user, 2026-12-25]: frozen's cut marks in Never's pink, unscheduled's grey
+  await expect(arrow('F').locator('.entry-cut')).toHaveClass(/\bfrozen\b/);
+  expect(await style(arrow('F').locator('.entry-cut'), 'stroke')).toBe(COLOUR.never);
+  await expect(arrow('U').locator('.entry-cut')).toHaveClass(/\bunscheduled\b/);
+  expect(await style(arrow('U').locator('.entry-cut'), 'stroke')).not.toBe(COLOUR.never);
+  for (const to of ['F', 'U'] as const) await expect(arrow(to).locator('text')).toHaveCount(0);
   // only what fires rings: S and the step it reaches; not the frozen, the unscheduled or the Never successor
   for (const s of ['S', 'C']) await expect(stNode(page, id[s]!).locator('.node'), s).toHaveClass(/\brunning\b/);
   for (const s of ['F', 'U', 'N']) await expect(stNode(page, id[s]!).locator('.node'), s).not.toHaveClass(/\brunning\b/);

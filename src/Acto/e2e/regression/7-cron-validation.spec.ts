@@ -33,7 +33,7 @@ const schedule = (page: Page, step: string) => inspector(page).getByTestId(`sche
 const cronIn = (page: Page, step: string) => schedule(page, step).getByRole('textbox', { name: 'Cron' });
 const note = (page: Page, step: string) => schedule(page, step).locator('.in-note');
 const presets = (page: Page, step: string) => schedule(page, step).getByRole('combobox', { name: 'Cron presets' });
-const label = (page: Page, wf: string, step: string) => entryEdge(page, wf, step).locator('.entry-cron');
+const label = (page: Page, wf: string, step: string) => entryEdge(page, wf, step).locator('.entry-cut');
 const undo = (page: Page) => inspector(page).getByRole('button', { name: 'Undo', exact: true });
 const redo = (page: Page) => inspector(page).getByRole('button', { name: 'Redo', exact: true });
 const shot = (name: string) => resolve(process.cwd(), '../../.playwright-mcp', name);
@@ -96,10 +96,10 @@ test('design: a Schedules row reads 5- and 6-field crons and presets, says an un
   await expect(cronIn(page, b)).toHaveValue('');
   await expect(cronIn(page, b)).toHaveAttribute('placeholder', 'not scheduled');
   await expect(note(page, b)).toHaveCount(0);
-  await expect(label(page, w, b)).toHaveText('⏱ not scheduled'); // an arrow with no cron says so [user, 2026-11-25]
+  await expect(label(page, w, b)).toHaveClass(/\bunscheduled\b/); // an arrow with no cron is broken, grey cut marks [user, 2026-12-25]
   await presets(page, a).selectOption({ label: 'Not scheduled' });
   await expect(cronIn(page, a)).toHaveValue('');
-  await expect(label(page, w, a)).toHaveText('⏱ not scheduled'); // an arrow with no cron says so [user, 2026-11-25]
+  await expect(label(page, w, a)).toHaveClass(/\bunscheduled\b/); // an arrow with no cron is broken, grey cut marks [user, 2026-12-25]
 
   // the Link tab and the Schedules row edit one value
   await cronIn(page, b).fill('*/15 * * * * *');
@@ -120,7 +120,7 @@ test('design: a Schedules row reads 5- and 6-field crons and presets, says an un
   // step — undo takes b back to no cron, redo restores */45; an edit of a's cron after it is its own step
   await undo(page).click();
   await expect(cronIn(page, b)).toHaveValue('');
-  await expect(label(page, w, b)).toHaveText('⏱ not scheduled'); // an arrow with no cron says so [user, 2026-11-25]
+  await expect(label(page, w, b)).toHaveClass(/\bunscheduled\b/); // an arrow with no cron is broken, grey cut marks [user, 2026-12-25]
   await redo(page).click();
   await expect(cronIn(page, b)).toHaveValue('*/45 * * * * *');
   await expect(label(page, w, b)).toHaveCount(0);

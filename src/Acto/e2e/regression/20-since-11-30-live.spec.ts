@@ -120,7 +120,7 @@ test('every change since 11-30 on one real workflow: a moved cache merged by Pus
     await toolbar(page, 'workflow').getByRole('button', { name: '▶ Start' }).click();
     started = true;
     await expect(wfNode(page, W).locator('.tri-st[data-status="running"]')).toBeVisible({ timeout: 30_000 });
-    for (const s of [E, N]) await expect(entryEdge(page, W, s).locator('.entry-cron'), 'a firing arrow shows no cron').toHaveCount(0);
+    for (const s of [E, N]) await expect(entryEdge(page, W, s).locator('.entry-cut'), 'a firing arrow shows no cron').toHaveCount(0);
 
     // ── E: a conflict on the running workflow; the chat's Keep mine waits for the user; Push stores mine; the run goes on ─────
     await pickStep(page, R);

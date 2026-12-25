@@ -73,3 +73,25 @@ export function hitPath(h: WireHalves, trim: number, boxes: readonly CardBox[] =
   });
   return d;
 }
+
+/**
+ * Where an idle entry line breaks [user, 2026-12-25: "show that the wire is broken", option B of
+ * https://claude.ai/artifact/PYqqnuqFqhnF6W4FG37oiu, no label]: the point `at` of the line's LENGTH along (0.7: near the step),
+ * the unit direction the line runs there, the line's length, and the dash pattern that leaves a `gap`-px hole centred on it.
+ * The length is measured on 64 samples, close enough for a dash on a curve.
+ */
+export function lineBreak(h: WireHalves, at = 0.7, gap = 12): { point: Point; dir: Point; length: number; dash: string } {
+  const N = 64;
+  const pts = Array.from({ length: N + 1 }, (_, i) => pointAlong(h, i / N));
+  const acc = [0];
+  for (let i = 1; i <= N; i++) acc.push(acc[i - 1]! + Math.hypot(pts[i]!.x - pts[i - 1]!.x, pts[i]!.y - pts[i - 1]!.y));
+  const length = acc[N]!;
+  const goal = length * at;
+  let i = 1;
+  while (i < N && acc[i]! < goal) i++;
+  const a = pts[i - 1]!, b = pts[i]!, seg = acc[i]! - acc[i - 1]! || 1, f = (goal - acc[i - 1]!) / seg;
+  const point = { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f };
+  const dir = { x: (b.x - a.x) / seg, y: (b.y - a.y) / seg };
+  const before = Math.max(0, goal - gap / 2);
+  return { point, dir, length, dash: `${n(before)} ${gap} ${n(length)}` };
+}

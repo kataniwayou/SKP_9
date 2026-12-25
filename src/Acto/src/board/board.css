@@ -242,20 +242,13 @@
 .board .node .react-flow__handle.port.react-flow__handle-top::after, .board .cache-chip .react-flow__handle.port.react-flow__handle-top::after { transform: translate(-50%, calc(-50% - 5px)); }
 .board .node .react-flow__handle.port.react-flow__handle-bottom::after, .board .cache-chip .react-flow__handle.port.react-flow__handle-bottom::after { transform: translate(-50%, calc(-50% + 5px)); }
 
-/* why an entry arrow never fires, on the paper beside its middle (a firing arrow shows no cron [user, 2026-11-30]) */
-.entry-cron { font: 600 10px var(--mono); fill: var(--on-paper-2); paint-order: stroke; stroke: var(--b-node); stroke-width: 3px; pointer-events: none; }
-.entry-edge.ghost .entry-cron { fill: var(--ghost-wire); }
-
-/* an entry arrow that never fires [user, 2026-11-25]: faded line, the reason in its cron spot; never dashed (dashes mean
-   running or ghost). Unscheduled (no cron): muted italic. Frozen (the step is Never): Never's pink, as the step's N pill. */
+/* an entry arrow that never fires [user, 2026-11-25]: faded; never dashed (dashes mean running or ghost) but BROKEN near its step,
+   a 12 px gap (its dash, set on the line) with two slanted cut marks: grey when it has no cron (unscheduled), Never's pink when
+   the step is Never (frozen). No label and no hover text [user, 2026-12-25, option B of the broken-line mock]. */
 .entry-edge.idle .entry-line { opacity: .45; animation: none; stroke-dasharray: none; }
-.entry-cron.idle { font-style: italic; font-weight: 500; }
-.entry-cron.idle.frozen { fill: var(--never); font-style: normal; font-weight: 600; }
-/* the step card's N square, beside "frozen": the cond-pill look in SVG */
-.entry-never-sq { pointer-events: none; }
-.entry-never-sq rect { fill: var(--never); }
-.entry-never-sq text { font: 700 10.5px var(--mono); fill: var(--on-colour); }
-.entry-edge.ghost .entry-never-sq rect { fill: var(--ghost-wire); }
+.entry-cut { fill: none; stroke-width: 1.6; stroke-linecap: round; pointer-events: none; }
+.entry-cut.unscheduled { stroke: var(--on-paper-2); }
+.entry-cut.frozen { stroke: var(--never); }
 
 /* dragging [user, 2026-11-25, option B]: the dragged item rises above everything, ghosts too, larger with a deep shadow and a
    little see-through; what it lies over is outlined in amber above it, with its name; a drop on another item slides away */
