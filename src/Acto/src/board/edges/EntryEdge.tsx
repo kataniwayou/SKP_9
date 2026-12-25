@@ -3,7 +3,7 @@ import { useStore, type EdgeProps } from '@xyflow/react';
 import type { EntryIdle, LineEnds, PickInfo } from '../toFlow';
 import { EdgeExtras } from './EdgeExtras';
 import { HIT_TRIM, useCardBoxes, useLineEnds, zoomOf } from './lineEnds';
-import { halvesPath, hitPath, lineBreak, lineHalves } from '../wirePath';
+import { cutMarks, halvesPath, hitPath, lineBreak, lineHalves } from '../wirePath';
 
 /**
  * An entry arrow (edge type `entry`): solid ink from a point of the workflow's circle to a point of an entry step; its workflow's hue while that workflow is selected;
@@ -40,15 +40,4 @@ export function EntryEdge({ id, source, target, data, selected, sourceX, sourceY
       <EdgeExtras id={id} pick={pick} self={ghostKey ? { kind: 'ghost', key: ghostKey } : { kind: 'entry', workflowId, stepId }} selected={selected} x={mx} y={my - 4} />
     </g>
   );
-}
-
-/** Two short slanted strokes across the gap at `p`, 3 px either side of it, leaning 30 degrees off square to the line. */
-function cutMarks(p: { x: number; y: number }, u: { x: number; y: number }): string {
-  const nx = -u.y, ny = u.x;
-  const vx = nx + u.x * 0.55, vy = ny + u.y * 0.55, vl = Math.hypot(vx, vy) || 1, L = 5 / vl;
-  const r = (v: number) => Math.round(v * 100) / 100;
-  return [-3, 3].map((o) => {
-    const cx = p.x + u.x * o, cy = p.y + u.y * o;
-    return `M ${r(cx - vx * L)} ${r(cy - vy * L)} L ${r(cx + vx * L)} ${r(cy + vy * L)}`;
-  }).join(' ');
 }

@@ -95,3 +95,14 @@ export function lineBreak(h: WireHalves, at = 0.7, gap = 12): { point: Point; di
   const before = Math.max(0, goal - gap / 2);
   return { point, dir, length, dash: `${n(before)} ${gap} ${n(length)}` };
 }
+
+/** An idle line's break [user, 2026-12-25]: two short slanted strokes across the gap at `p`, 3 px either side of it, leaning 30 degrees off square to the line. */
+export function cutMarks(p: { x: number; y: number }, u: { x: number; y: number }): string {
+  const nx = -u.y, ny = u.x;
+  const vx = nx + u.x * 0.55, vy = ny + u.y * 0.55, vl = Math.hypot(vx, vy) || 1, L = 5 / vl;
+  const r = (v: number) => Math.round(v * 100) / 100;
+  return [-3, 3].map((o) => {
+    const cx = p.x + u.x * o, cy = p.y + u.y * o;
+    return `M ${r(cx - vx * L)} ${r(cy - vy * L)} L ${r(cx + vx * L)} ${r(cy + vy * L)}`;
+  }).join(' ');
+}

@@ -133,7 +133,7 @@
 .link-wire .wire { fill: none; stroke: currentColor; stroke-width: 2.2; pointer-events: none; }
 .link-wire .wire.running { stroke-dasharray: 7 4; animation: wire-flow .6s linear infinite; }
 @keyframes wire-flow { to { stroke-dashoffset: -11; } }
-/* a wire into a Never step never fires: faded, as a frozen entry arrow */
+/* a wire into a Never step never fires: faded and broken near that step with pink cut marks (.entry-cut.frozen), as a frozen entry arrow [user, 2026-12-25] */
 .link-wire.never .wire { opacity: .45; animation: none; stroke-dasharray: none; }
 /* an Invalid wire (any stored value outside the five) follows the paper's muted ink so it shows in dark too */
 .link-wire[data-condition="Invalid"] .wire { stroke: var(--on-paper-2); }
