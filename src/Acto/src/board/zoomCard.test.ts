@@ -37,7 +37,7 @@ describe('step card when zoomed out [user, 2026-12-25, option C]', () => {
     expect(body('.node .heart-badge')).toContain('clamp(17px, calc(11px / var(--zoom, 1)), 34px)');
     expect(body('.node')).toContain('clamp(12, calc(7 / var(--zoom, 1)), 24)');
     expect(body('.board .node .react-flow__handle.port')).toContain('clamp(6px, calc(6px / var(--zoom, 1)), 18px)');
-    expect(css).toContain('--wire-w: clamp(2.2px, calc(1.3px / var(--zoom, 1)), 5px)');
+    expect(css).toContain('--wire-w: clamp(1.4px, calc(1px / var(--zoom, 1)), 4px)');
   });
 });
 

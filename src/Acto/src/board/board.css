@@ -402,10 +402,11 @@
    - the heart, the chevrons, the points and the step lines grow as the board shrinks (k / zoom), between a floor (their size near
      100%) and a cap, so they hold one size on screen through the middle zooms.
    The square and the entry pill keep fixed sizes (20 / 22 px). Card box: 210 × 92, 2 px frame, so 206 × 88 inside. */
-.board { --wire-w: clamp(2.2px, calc(1.3px / var(--zoom, 1)), 5px); }
-.board .link-wire .wire { stroke-width: var(--wire-w); }
-.board .link-wire:hover .wire { stroke-width: calc(var(--wire-w) + .5px); }
-.board .link-wire.sel .wire, .board .link-wire.sel:hover .wire, .board .link-wire.ghost.sel .wire { stroke-width: calc(var(--wire-w) + 1.4px); }
+/* step lines thinner and sharper [user, 2026-12-25]: 1.4 px near 100%, never under 1 px on screen (a thinner curve only blurs), 4 px cap */
+.board { --wire-w: clamp(1.4px, calc(1px / var(--zoom, 1)), 4px); }
+.board .link-wire .wire { stroke-width: var(--wire-w); shape-rendering: geometricPrecision; }
+.board .link-wire:hover .wire { stroke-width: calc(var(--wire-w) + .4px); }
+.board .link-wire.sel .wire, .board .link-wire.sel:hover .wire, .board .link-wire.ghost.sel .wire { stroke-width: calc(var(--wire-w) + 1px); }
 .node .bn-header { padding: 6px 8px; }
 .node .ico { width: 20px; height: 20px; border-radius: 5px; font: 700 12px var(--mono); }
 .node .cond-pill { min-width: 22px; height: 22px; border-radius: 5px; font: 700 13px var(--mono); }
