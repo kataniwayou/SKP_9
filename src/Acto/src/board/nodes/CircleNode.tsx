@@ -23,7 +23,7 @@ const R = CIRCLE_D / 2;
  * centred, so a name can't be read as a neighbour's. Stopped is slate with a ■ and "stopped"; running is a ▶ and "running"
  * inside a slowly turning dashed ring, green on dev and pink on prod (--ring-run). A long name is cut with "…"; its tooltip
  * holds it whole. Lines leave from any of
- * its twelve points (0 at the right, then every 30° clockwise): entry arrows to steps, dashed lines to caches. A point no
+ * its twelve points (0 at the right, then every 30° clockwise): entry arrows to steps, dotted lines to caches. A point no
  * line uses hides until the circle is hovered or a line is being drawn. A problem badge counts the last dry run's
  * problems; a failure outline marks a Save BaseAPI refused on it.
  */

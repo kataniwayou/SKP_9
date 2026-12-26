@@ -198,7 +198,7 @@ const setEntryCronTool: ToolDef = {
 };
 
 const linkCacheTool: ToolDef = {
-  name: 'link_cache', description: 'Link a cache to a workflow (the dashed line from its back). One line per cache.',
+  name: 'link_cache', description: 'Link a cache to a workflow (the dotted line from its circle). One line per cache.',
   parameters: WF_CACHE,
   async run(ctx, args) {
     const t = wfAnd(ctx, args, 'cache', 'cache_id', 'link cache');

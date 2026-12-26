@@ -32,10 +32,11 @@ test('one workflow linked to two caches by dragging from its back: saved, and af
   await waitLoaded(page);
   await expect(cacheEdge(page, id.w!, id.c1!)).toHaveCount(1);
   await expect(cacheEdge(page, id.w!, id.c2!)).toHaveCount(1);
-  // dashed, still lines
+  // dotted, still lines [user, 2026-12-26]
   for (const c of [id.c1!, id.c2!]) {
     const dash = await cacheEdge(page, id.w!, c).locator('path.cache-line').evaluate((e) => getComputedStyle(e).strokeDasharray);
-    expect(dash, 'a cache line is dashed').not.toBe('none');
+    expect(dash, 'a cache line is round dots').toBe('0px, 5px');
+    expect(await cacheEdge(page, id.w!, c).locator('path.cache-line').evaluate((e) => getComputedStyle(e).strokeLinecap)).toBe('round');
   }
   await selectWorkflowAlone(page, id.w!);
   await expect(inspector(page).getByText('Caches · 2')).toBeVisible();

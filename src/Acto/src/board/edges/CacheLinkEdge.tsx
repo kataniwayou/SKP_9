@@ -6,7 +6,7 @@ import { EdgeExtras } from './EdgeExtras';
 import { HIT_TRIM, useCardBoxes, useLineEnds, zoomOf } from './lineEnds';
 
 /**
- * A cache link (edge type `cacheLink`): a dashed line from a point of a workflow's circle to a point of one of its caches.
+ * A cache link (edge type `cacheLink`): a dotted line from a point of a workflow's circle to a point of one of its caches.
  * It leaves square out of its circle point and enters square into the cache's side, curved on its own, never by hand
  * [user, 2026-12-24]. It has no direction [user, 2026-12-24]: no head, and no mark at either end.
  */
