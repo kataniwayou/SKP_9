@@ -20,9 +20,10 @@ export interface StaleRow { table: BoardTable; id: Id; why?: Conflict['why']; fi
 /**
  * Why the board's present last changed [user, 2026-11-25]: the ghost store makes ghosts only of what an `edit` (a delete,
  * say) or a `redo` of one took off the board, never of what an `undo` or a `discard` took back. `other`: a load, a Save's
- * re-read, a workflow dropped after BaseAPI deleted it.
+ * re-read, a workflow dropped after BaseAPI deleted it. `move`: a line's end moved [user, 2026-12-26]; the line is still there, so
+ * its old place is no ghost.
  */
-export type ChangeCause = 'edit' | 'undo' | 'redo' | 'discard' | 'other';
+export type ChangeCause = 'edit' | 'move' | 'undo' | 'redo' | 'discard' | 'other';
 export const SAVING_REFUSAL = 'Saving — wait for it to finish';
 
 export interface BoardStore {
@@ -39,7 +40,7 @@ export interface BoardStore {
   /** Refused while saving. */
   edit(fn: (b: BoardState) => BoardState, merge?: string): void;
   /** A refusal goes to Output as a warning. */
-  editOrRefuse(fn: (b: BoardState) => Edit): void;
+  editOrRefuse(fn: (b: BoardState) => Edit, why?: 'edit' | 'move'): void;
   /**
    * A layout change that is not an undo step [user, 2026-11-26]: `fn` is applied to the present and to every past and future
    * state (so no undo brings the old places back), never to the base. It is unsaved and goes out with the next Save.
@@ -286,11 +287,11 @@ export function createBoardStore(output: OutputStore, session: Storage | null): 
       if (refuseWhileSaving()) return;
       setHistory(commit(history, fn(history.present), merge), 'edit');
     },
-    editOrRefuse(fn) {
+    editOrRefuse(fn, why = 'edit') {
       if (refuseWhileSaving()) return;
       const res = fn(history.present);
       if ('refused' in res) output.log(res.refused, 'warn');
-      else setHistory(commit(history, res.state), 'edit');
+      else setHistory(commit(history, res.state), why);
     },
     place(fn) {
       const next: History<BoardState> = { past: history.past.map(fn), present: fn(history.present), future: history.future.map(fn), merge: history.merge };

@@ -32,7 +32,7 @@ import type { ToolContext } from './chat/toolTypes';
 import type { BoardState, ItemRef, LinePoints } from './design/board';
 import { NO_AUDIT } from './design/board';
 import { createBoardStore, useBoardState, type BoardStore } from './design/boardStore';
-import { addEntry, addWire, linkCache, moveItems } from './design/edits';
+import { addEntry, addWire, endsOfLine, linkCache, moveItems, moveLine, type LineRef } from './design/edits';
 import { newId } from './design/ids';
 import { nudgeKey, pasteKey, undoRedoKey } from './design/keys';
 import { unsavedMarks } from './design/changes';
@@ -489,6 +489,19 @@ export function App(props: AppProps) {
     else if (kind === 'entry') store.editOrRefuse((s) => addEntry(s, a, b, points));
     else store.editOrRefuse((s) => linkCache(s, a, b, points));
   }, [store]);
+  /** A picked line's end moved [user, 2026-12-26]: one undo step, the line stays picked, Output says what moved. */
+  const onMoveLine = useCallback((line: LineRef, to: { a: Id; b: Id; points: LinePoints }) => {
+    const before = store.state();
+    store.editOrRefuse((s) => moveLine(s, line, to), 'move');
+    const now = store.state();
+    if (now === before) return;
+    const name = (id: Id) => (now.steps[id] ?? now.workflows[id] ?? now.caches[id])?.name ?? id;
+    const [a, b] = endsOfLine(line);
+    const was = `${name(a)} → ${name(b)}`;
+    output.log(a === to.a && b === to.b ? `Moved: ${was} now uses another point` : `Moved: ${was} is now ${name(to.a)} → ${name(to.b)}`);
+    setSelection(withPicks(selRef.current, [line.kind === 'wire' ? { kind: 'wire', from: to.a, to: to.b }
+      : line.kind === 'entry' ? { kind: 'entry', workflowId: to.a, stepId: to.b } : { kind: 'cacheLink', workflowId: to.a, cacheId: to.b }]));
+  }, [store, output, setSelection]);
   const onDropData = useCallback((raw: string, at: Point) => {
     const d = parseToolboxDrag(raw);
     if (!d || !Number.isFinite(at.x) || !Number.isFinite(at.y)) return;
@@ -620,7 +633,7 @@ export function App(props: AppProps) {
             toolbox={<ToolboxPanel processors={processors} storage={storage} />}
             board={!loaded
               ? <div className="board-wait">Loading the board…</div>
-              : <Board state={state} view={view} onPick={onPick} onBoxPick={onBoxPick} onMove={onMove} onMoveGhosts={onMoveGhosts} onConnect={onConnect} onRefuse={onRefuse} onDropData={onDropData}
+              : <Board state={state} view={view} onPick={onPick} onBoxPick={onBoxPick} onMove={onMove} onMoveGhosts={onMoveGhosts} onConnect={onConnect} onMoveLine={onMoveLine} onRefuse={onRefuse} onDropData={onDropData}
                   onKeyChip={onKeyChip} toolbar={toolbar} bar={barView} settled={loaded} focusRef={boardFocus} centerRef={boardCenter} stateNow={stateNow} onViewChange={onViewChange}
                   {...(saved ? { initialView: { x: saved.x, y: saved.y, zoom: saved.zoom } } : {})} />}
             inspector={<InspectorPanel store={store} selection={sel} ghosts={ghostStore} onPicks={onInspectorPicks} onCenter={center} api={api} openRef={inspectorOpen} metrics={inspectorMetrics} />}

@@ -4,6 +4,7 @@ import type { EntryIdle, LineEnds, PickInfo } from '../toFlow';
 import { EdgeExtras } from './EdgeExtras';
 import { useLineFlow, type LineMovers } from './useLineFlow';
 import { HIT_TRIM, useCardBoxes, useLineEnds, zoomOf } from './lineEnds';
+import { EndKnob, clearOfKnobs } from './MovingLine';
 import { cutMarks, halvesPath, hitPath, lineBreak, lineHalves } from '../wirePath';
 
 /**
@@ -23,11 +24,13 @@ export function EntryEdge({ id, source, target, data, selected, sourceX, sourceY
   const { workflowId, stepId, hue, idle = null, ghost = false, ghostKey, pick } = data as {
     workflowId: string; stepId: string; hue: string | null; idle?: EntryIdle; ghost?: boolean; ghostKey?: string; pick?: PickInfo;
   };
+  const movable = (data as { movable?: boolean }).movable === true;
+  const zoom = useStore(zoomOf);
   const { start, end } = useLineEnds(source, target, data as unknown as LineEnds, { sx: sourceX, sy: sourceY, tx: targetX, ty: targetY });
   const { flowing, line } = useLineFlow(data as LineMovers);
   const halves = lineHalves(start.at, start.dir, end.at, end.dir);
   const { d, mid } = halvesPath(halves);
-  const hit = hitPath(halves, HIT_TRIM / useStore(zoomOf), useCardBoxes());
+  const hit = hitPath(halves, HIT_TRIM / zoom, useCardBoxes());
   const mx = mid.x, my = mid.y;
   // the break: a 12 px gap 70% along the line, two slanted cut marks across it (ghosts keep their own dashes, unbroken)
   const cut = idle && !ghost ? lineBreak(halves) : null;
@@ -39,7 +42,8 @@ export function EntryEdge({ id, source, target, data, selected, sourceX, sourceY
       <path className="line-halo outer" d={d} /><path className="line-halo inner" d={d} />
       <path ref={line} className={`entry-line${flowing ? ' running' : ''}`} d={d} fill="none" style={cut ? { strokeDasharray: cut.dash } : undefined} />
       {marks && <path className={`entry-cut ${idle}`} d={marks} />}
-      <EdgeExtras id={id} pick={pick} self={ghostKey ? { kind: 'ghost', key: ghostKey } : { kind: 'entry', workflowId, stepId }} selected={selected} x={mx} y={my - 4} />
+      {movable && <EndKnob end={end} />}
+      <EdgeExtras id={id} pick={pick} self={ghostKey ? { kind: 'ghost', key: ghostKey } : { kind: 'entry', workflowId, stepId }} selected={selected} x={mx} y={movable ? clearOfKnobs(mx, my - 4, [end], zoom) : my - 4} />
     </g>
   );
 }

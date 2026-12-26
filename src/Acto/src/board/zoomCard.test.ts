@@ -18,18 +18,20 @@ describe('step card when zoomed out [user, 2026-12-25, option C]', () => {
     expect(isFar(0.5)).toBe(false);
     expect(isFar(1)).toBe(false);
   });
-  it('sets the card text 13 px on screen up to 20 board px, Inter Regular, in the card ink; the name may take two lines', () => {
+  it('sets the card text 13 px and the name 14 px on screen up to 20 board px, Inter Tight Regular, in the card ink; the name may take two lines', () => {
     const t = body('.node .sp2');
     expect(t).toContain('font-size: min(calc(13px / var(--zoom, 1)), 20px)');
     expect(t).toContain('font-weight: 400');
     expect(t).toContain('color: var(--b-card-ink)');
-    expect(body('.node .sn')).toContain('-webkit-line-clamp: 2');
+    expect(t).toContain('font-family: var(--sans)');
+    expect(css).toContain('.node .sn { font-size: min(calc(14px / var(--zoom, 1)), 20px); }');
+    expect(css).toContain('.node .sn { min-width: 0; white-space: normal; overflow-wrap: break-word; text-align: center; line-height: 1.2; display: -webkit-box; -webkit-line-clamp: 2;');
   });
   it('far: hides the header, keeps the name inside the frame with a gap', () => {
     expect(body('.board.far .node .bn-header')).toContain('display: none');
     const n = body('.board.far .node .sn');
     expect(n).toContain('-webkit-line-clamp: 2');
-    expect(n).toContain('min(calc(13px / var(--zoom, 1)), 20px, calc((88px - 2 * var(--pad)) / 2.4))');
+    expect(n).toContain('min(calc(14px / var(--zoom, 1)), 20px, calc((88px - 2 * var(--pad)) / 2.4))');
     expect(body('.board.far .node .bn-body')).toContain('padding: var(--pad)');
     expect(body('.board.far .node::before')).toContain('background: var(--proc)');
   });
@@ -42,11 +44,11 @@ describe('step card when zoomed out [user, 2026-12-25, option C]', () => {
 });
 
 describe('capped and far cards keep the name clear [user, 2026-12-25]', () => {
-  it('below 65% hides the top and bottom chevrons (points stay) and pads the name past the side chevrons', () => {
+  it('below 70% hides the top and bottom chevrons (points stay) and pads the name past the side chevrons', () => {
     const rules = [...css.matchAll(/^([^{}\n@/][^{}]*)\{([^}]*)\}/gm)];
-    expect(CAPPED_ZOOM).toBeCloseTo(0.65, 5);
-    expect(isCapped(0.64)).toBe(true);
-    expect(isCapped(0.65)).toBe(false);
+    expect(CAPPED_ZOOM).toBeCloseTo(0.7, 5);
+    expect(isCapped(0.69)).toBe(true);
+    expect(isCapped(0.7)).toBe(false);
     expect(isCapped(0.3)).toBe(true); // far is always capped
     const hide = rules.find((r) => r[1]!.includes('.board.capped .node .pt-mark.s1') && r[1]!.includes('.board.capped .node .pt-mark.s3'));
     expect(hide?.[2]).toContain('display: none');
@@ -71,7 +73,7 @@ describe('one circle at a point [user, 2026-12-25]', () => {
     expect(rimOf('step', 0.5)).toBe(6);
     expect(rimOf('cache', 0.5)).toBe(2.5);
     expect(rimOf('workflow', 0.25)).toBe(2.5);
-    expect(atRim({ at: { x: 10, y: 20 }, dir: { x: -1, y: 0 } }, 3)).toEqual({ at: { x: 7, y: 20 }, dir: { x: -1, y: 0 } });
+    expect(atRim({ at: { x: 10, y: 20 }, dir: { x: -1, y: 0 } }, 3)).toEqual({ at: { x: 7, y: 20 }, dir: { x: -1, y: 0 }, on: { x: 10, y: 20 } });
     expect(css).toMatch(/\.cache-chip \.react-flow__handle\.port, \.tri \.react-flow__handle\.port \{ width: 5px; height: 5px;/);
   });
 });

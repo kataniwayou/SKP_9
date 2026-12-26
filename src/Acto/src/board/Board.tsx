@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode, type RefObject } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode, type RefObject } from 'react';
 import {
   applyNodeChanges, Background, BackgroundVariant, ConnectionMode, ControlButton, Controls, getNodesBounds, Panel, ReactFlow, ViewportPortal,
   useConnection, type Connection, type FinalConnectionState, type InternalNode, type Edge, type EdgeChange, type EdgeTypes, type Node, type NodeChange, type NodeTypes, type Viewport,
@@ -9,16 +9,18 @@ import type { Id } from '../model/graph';
 import type { Point, Rect } from '../model/geometry';
 import { boxPicks, rectOf } from './boxSelect';
 import { BoardMiniMap } from './BoardMiniMap';
-import { connectionEnds, connectionKind, connectionRefusal, itemOfNode, type ConnectionKind } from './connect';
+import type { LineRef } from '../design/edits';
+import { connectionEnds, connectionKind, connectionRefusal, itemOfNode, lineMove, nodeId, type ConnectionKind } from './connect';
 import { focusBounds, itemBounds } from './focus';
 import { CIRCLE_D, CIRCLE_X, CLICK_SLOP } from './geometry';
-import { handleId, nearestCardSide, nearestCirclePoint } from './points';
+import { CLASSIC, handleId, nearestCardSide, nearestCirclePoint } from './points';
 import { covered, pushAside } from './overlap';
 import type { Pick } from './selection';
 import { flowIdOf, toFlow, type BoardView } from './toFlow';
 import { CacheLinkEdge } from './edges/CacheLinkEdge';
 import { EntryEdge } from './edges/EntryEdge';
 import { LinkWire } from './edges/LinkWire';
+import { DrawnLine, MovingContext, type Moving } from './edges/MovingLine';
 import { SchemaRefEdge } from './edges/SchemaRefEdge';
 import { KeyChipContext, PointRefuseContext, ToolbarContext, type KeyChipOpen, type ToolbarActions } from './nodes/boardContext';
 import { CacheNode } from './nodes/CacheNode';
@@ -51,6 +53,8 @@ export interface BoardProps {
    * (a: workflow, b: cache). The edit may refuse; that goes to Output, not here.
    */
   onConnect?: (kind: ConnectionKind, a: Id, b: Id, points: LinePoints) => void;
+  /** A picked line's end let go on another point that can take it [user, 2026-12-26]: the line, and the whole of it after the move. */
+  onMoveLine?: (line: LineRef, to: { a: Id; b: Id; points: LinePoints }) => void;
   /** A line the board refused before it reached onConnect (a point's role): the reason, for the Output pane. */
   onRefuse?: (reason: string) => void;
   /** A click on a step's key label: opens that workflow's assignment on the step. Without it the labels are plain text. */
@@ -117,14 +121,14 @@ const SETTLE_MS = 280;
 /** Below this zoom a step card shows only its name [user, 2026-12-25, option C of mock https://claude.ai/artifact/9Mch8h7uwMGoq6v258DL31]. */
 export const FAR_ZOOM = 0.3;
 export const isFar = (zoom: number): boolean => zoom < FAR_ZOOM;
-/** Below this zoom the card text has reached its 20 board px cap (13 px on screen / 20): the name may wrap into the top and bottom
+/** Below this zoom the card text has reached its 20 board px cap (the name's 14 px on screen / 20): the name may wrap into the top and bottom
  *  chevrons, so they hide (board.css `capped`). */
-export const CAPPED_ZOOM = 13 / 20;
+export const CAPPED_ZOOM = 14 / 20;
 export const isCapped = (zoom: number): boolean => zoom < CAPPED_ZOOM;
 
 export const onHandle = (t: EventTarget | null): boolean => t instanceof Element && t.closest('.react-flow__handle') !== null;
 
-export function Board({ state, view, onPick, onBoxPick, onMove, onMoveGhosts, onConnect, onRefuse, onKeyChip, toolbar, initialZoom, initialView, onViewChange, onDropData, bar, settled = true, focusRef, centerRef, stateNow }: BoardProps) {
+export function Board({ state, view, onPick, onBoxPick, onMove, onMoveGhosts, onConnect, onMoveLine, onRefuse, onKeyChip, toolbar, initialZoom, initialView, onViewChange, onDropData, bar, settled = true, focusRef, centerRef, stateNow }: BoardProps) {
   const fitAtMount = useRef(settled);
   const flow = useRef<{
     getViewport: () => Viewport; fitBounds: (b: { x: number; y: number; width: number; height: number }, o?: { padding?: number }) => unknown; screenToFlowPosition: (p: { x: number; y: number }) => { x: number; y: number };
@@ -182,7 +186,34 @@ export function Board({ state, view, onPick, onBoxPick, onMove, onMoveGhosts, on
   const editable = onMove !== undefined || onConnect !== undefined;
   // the schema card under the pointer: its reference wires thicken [spec rule 4]
   const [hotSchema, setHotSchema] = useState<Id | null>(null);
-  const { nodes: derived, edges } = useMemo(() => toFlow(state, hotSchema === null ? view : { ...view, hotSchema }), [state, view, hotSchema]);
+  const { nodes: derived, edges: drawn } = useMemo(() => toFlow(state, hotSchema === null ? view : { ...view, hotSchema }), [state, view, hotSchema]);
+  // the one picked line's movable ends [user, 2026-12-26]: where it arrives; both ends of a cache line, which has no direction
+  const canMoveLines = onMoveLine !== undefined;
+  const edges = useMemo(() => (!canMoveLines || view.picks.length !== 1 ? drawn
+    : drawn.map((e) => (e.selected && lineOfEdge(e) ? { ...e, reconnectable: e.type === 'cacheLink' ? true : 'target' as const, data: { ...e.data, movable: true } } : e))), [drawn, view.picks, canMoveLines]);
+  /** The line whose end is being moved. The ref is what React Flow's callbacks read; the state shows which points can take it. */
+  const moving = useRef<LineRef | null>(null);
+  const [movingLine, setMovingLine] = useState<LineRef | null>(null);
+  /** A move just ended: the click the browser makes of its press and release picks and unpicks nothing. */
+  const moveEnded = useRef(false);
+  const movingNow = useMemo<Moving | null>(() => {
+    if (!movingLine) return null;
+    const [a, b] = movingLine.kind === 'wire' ? [nodeId('step', movingLine.from), '']
+      : movingLine.kind === 'entry' ? [nodeId('workflow', movingLine.wf), ''] : [nodeId('workflow', movingLine.wf), nodeId('cache', movingLine.cache)];
+    const pts = movingLine.kind === 'wire' ? { ...CLASSIC.wire, ...state.steps[movingLine.from]?.points?.[movingLine.to] }
+      : movingLine.kind === 'entry' ? { ...CLASSIC.entry, ...state.workflows[movingLine.wf]?.entryPoints?.[movingLine.step] }
+        : { ...CLASSIC.cache, ...state.workflows[movingLine.wf]?.cachePoints?.[movingLine.cache] };
+    // a cache line's workflow end moves over workflows, every other end over steps or caches: the item's kind says which end stays
+    return {
+      line: movingLine,
+      can: (node, point) => {
+        const own = movingLine.kind === 'cache' && node.startsWith('wf:');
+        if (movingLine.kind === 'cache' && own !== (movingEnd.current === 'source')) return false;
+        return 'to' in lineMove({ source: own ? node : a, sourceHandle: handleId(own ? point : pts.from), target: own ? b : node, targetHandle: handleId(own ? pts.to : point) }, movingLine, state);
+      },
+      condition: (node) => state.steps[itemOfNode(node)?.id ?? '']?.entryCondition,
+    };
+  }, [movingLine, state]);
 
   // Editing: React Flow needs the nodes in state so a drag moves them before anything is committed.
   const [dragged, setDragged] = useState<Node[]>(derived);
@@ -257,6 +288,9 @@ export function Board({ state, view, onPick, onBoxPick, onMove, onMoveGhosts, on
     return covered(moving.map(boxOf), rest);
   }, [shown]);
 
+  const movingEnd = useRef<'source' | 'target'>('target');
+  /** Esc let go of a moving line: whatever React Flow still reports of that drag counts for nothing. */
+  const cancelledMove = useRef(false);
   // A drag in progress: where each dragged node began, and whether Esc has cancelled it.
   const drag = useRef<{ start: Map<string, Point>; cancelled: boolean } | null>(null);
   const onNodesChange = (changes: NodeChange[]) => {
@@ -288,7 +322,14 @@ export function Board({ state, view, onPick, onBoxPick, onMove, onMoveGhosts, on
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const d = drag.current;
-      const act = escapeKey(e, d !== null);
+      const act = escapeKey(e, d !== null || moving.current !== null);
+      if (act === 'cancel-drag' && moving.current) {
+        // the line goes back: forget it first, so the release that ends React Flow's drag lands nowhere
+        moving.current = null;
+        cancelledMove.current = true;
+        document.dispatchEvent(new MouseEvent('mouseup'));
+        return;
+      }
       if (act === 'clear-picks') { if (pickNow.current.any) pickNow.current.onPick(null, false); return; }
       if (act !== 'cancel-drag' || !d || d.cancelled) return;
       d.cancelled = true;
@@ -344,6 +385,12 @@ export function Board({ state, view, onPick, onBoxPick, onMove, onMoveGhosts, on
   };
 
   const connect = (c: Connection) => {
+    if (cancelledMove.current) return;
+    if (moving.current) {
+      const r = lineMove(c, moving.current, stateRef.current);
+      if ('refused' in r) onRefuse?.(r.refused); else onMoveLine?.(moving.current, r.to);
+      return;
+    }
     if (!onConnect) return;
     const ends = connectionEnds(c, stateRef.current);
     if (ends) onConnect(ends.kind, ends.a, ends.b, ends.points);
@@ -352,11 +399,13 @@ export function Board({ state, view, onPick, onBoxPick, onMove, onMoveGhosts, on
   // a line let go on a card's body, not on a point, takes the card's point nearest the pointer [user, 2026-12-24]
   const connectEnd = (e: MouseEvent | TouchEvent, cs: FinalConnectionState) => {
     const rf = flow.current;
-    if (!rf || !cs.fromNode || !cs.fromHandle) return;
+    if (!rf || !cs.fromNode || !cs.fromHandle || cancelledMove.current) return;
     if (cs.toHandle && cs.toNode) {
       // let go on a point that breaks a role: say why (a point React Flow took was valid and reached onConnect)
       if (!cs.isValid) {
-        const why = connectionRefusal({ source: cs.fromNode.id, sourceHandle: cs.fromHandle.id ?? null, target: cs.toNode.id, targetHandle: cs.toHandle.id ?? null }, stateRef.current);
+        const c = { source: cs.fromNode.id, sourceHandle: cs.fromHandle.id ?? null, target: cs.toNode.id, targetHandle: cs.toHandle.id ?? null };
+        if (moving.current) { connect(c); return; } // refused, and says why
+        const why = connectionRefusal(c, stateRef.current);
         if (why) onRefuse?.(why);
       }
       return;
@@ -380,7 +429,9 @@ export function Board({ state, view, onPick, onBoxPick, onMove, onMoveGhosts, on
     <ToolbarContext.Provider value={editable ? toolbar ?? null : null}>
     <KeyChipContext.Provider value={onKeyChip ?? null}>
     <PointRefuseContext.Provider value={editable ? onRefuse ?? null : null}>
+    <MovingContext.Provider value={movingNow}>
       <div className="board" ref={wrap}
+        onPointerDownCapture={() => { moveEnded.current = false; }}
         onContextMenu={(e) => { if (onBoxPick) e.preventDefault(); }}
         onPointerDown={(e) => {
           if (e.button !== 2 || !onBoxPick || !flow.current) return;
@@ -430,7 +481,11 @@ export function Board({ state, view, onPick, onBoxPick, onMove, onMoveGhosts, on
           // a line is drawn by a drag only: Rule 1, a click on a point does nothing. React Flow's click-to-connect would arm on one
           // click and join on the next (a circle point then a step's point made an entry arrow)
           connectOnClick={false}
-          isValidConnection={(c) => connectionKind(c as Connection, state) !== null && connectionRefusal(c as Connection, state) === null}
+          connectionLineComponent={DrawnLine}
+          edgesReconnectable={false}
+          // no radius: the anchor sits on the point itself; its size is in board.css
+          reconnectRadius={0}
+          isValidConnection={(c) => (moving.current ? 'to' in lineMove(c as Connection, moving.current, state) : connectionKind(c as Connection, state) !== null && connectionRefusal(c as Connection, state) === null)}
           // a click whose pointer wobbles a few pixels is still a click: it picks and moves nothing
           nodeDragThreshold={CLICK_SLOP}
           nodeClickDistance={CLICK_SLOP}
@@ -440,6 +495,17 @@ export function Board({ state, view, onPick, onBoxPick, onMove, onMoveGhosts, on
             onNodeDragStop: (_: unknown, n: Node, all?: Node[]) => dragStop(n, all),
             onConnect: connect,
             onConnectEnd: connectEnd,
+            ...(onMoveLine ? {
+              onReconnect: (_: Edge, c: Connection) => connect(c),
+              // React Flow names the end that stays
+              onReconnectStart: (_: unknown, e: Edge, stays: 'source' | 'target') => {
+                cancelledMove.current = false;
+                moving.current = lineOfEdge(e);
+                movingEnd.current = stays === 'source' ? 'target' : 'source';
+                setMovingLine(moving.current);
+              },
+              onReconnectEnd: () => { moving.current = null; cancelledMove.current = false; moveEnded.current = true; setMovingLine(null); },
+            } : {}),
           } : {})}
           elementsSelectable
           {...(fitViewOptions ? { fitViewOptions } : {})}
@@ -466,13 +532,19 @@ export function Board({ state, view, onPick, onBoxPick, onMove, onMoveGhosts, on
           {...(!editable ? { onNodesChange } : {})}
           onNodeClick={(ev, n) => {
             keySelect.current = false;
+            if (moveEnded.current) { setResync((r) => r + 1); return; }
             // a press on a handle (or a connection drag let go on its own node) is a connection, never a pick or an unpick
             if (onHandle(ev.target)) { setResync((r) => r + 1); return; }
             const p = pickOfNode(n);
             if (p) select(p, ev.ctrlKey || ev.metaKey);
           }}
-          onEdgeClick={(ev, e) => { keySelect.current = false; const p = pickOfEdge(e); if (p) select(p, ev.ctrlKey || ev.metaKey); }}
-          onPaneClick={(ev) => select(null, ev.ctrlKey || ev.metaKey)}
+          onEdgeClick={(ev, e) => {
+            keySelect.current = false;
+            // a press on a movable end is the start of a move, never an unpick
+            if (moveEnded.current || (ev.target instanceof Element && ev.target.closest('.react-flow__edgeupdater'))) return;
+            const p = pickOfEdge(e); if (p) select(p, ev.ctrlKey || ev.metaKey);
+          }}
+          onPaneClick={(ev) => { if (!moveEnded.current) select(null, ev.ctrlKey || ev.metaKey); }}
           // not while a drag runs: the pointer slips off and back onto the card it drags (React Flow moves a node a frame after
           // the pointer) and over other cards, and each change of the hot schema derives the board anew, which hands React Flow
           // fresh nodes without `dragging`: the card dropped its lift and flashed [user, 2026-11-26]. What was hot at the press stays hot.
@@ -480,7 +552,7 @@ export function Board({ state, view, onPick, onBoxPick, onMove, onMoveGhosts, on
           onNodeMouseLeave={(_, n) => { if (!drag.current && n.type === 'schema') setHotSchema(null); }}
           proOptions={{ hideAttribution: true }}
         >
-          <Background variant={BackgroundVariant.Dots} gap={20} size={1} color="var(--dot)" />
+          <Background variant={BackgroundVariant.Dots} gap={20} size={2} color="var(--dot)" />
           {under.length > 0 && (
             <ViewportPortal>
               {under.map((u) => (
@@ -502,20 +574,31 @@ export function Board({ state, view, onPick, onBoxPick, onMove, onMoveGhosts, on
           </Controls>
         </ReactFlow>
       </div>
+    </MovingContext.Provider>
     </PointRefuseContext.Provider>
     </KeyChipContext.Provider>
     </ToolbarContext.Provider>
   );
 }
 
+/** The line an edge draws, or null (a ghost, a schema's reference wire). */
+function lineOfEdge(e: Edge): LineRef | null {
+  const p = pickOfEdge(e);
+  return p?.kind === 'wire' ? { kind: 'wire', from: p.from, to: p.to }
+    : p?.kind === 'entry' ? { kind: 'entry', wf: p.workflowId, step: p.stepId }
+      : p?.kind === 'cacheLink' ? { kind: 'cache', wf: p.workflowId, cache: p.cacheId } : null;
+}
+
 /** While a line is being drawn, the board wears `drawing`: card points go full and circle points show [user, 2026-12-24, the approved mock]. */
 function DrawingMark({ board }: { board: RefObject<HTMLDivElement | null> }) {
   const drawing = useConnection((c) => c.inProgress);
+  const moving = useContext(MovingContext) !== null;
   useEffect(() => {
     const el = board.current;
     if (!el) return;
     el.classList.toggle('drawing', drawing);
-    return () => el.classList.remove('drawing');
-  }, [board, drawing]);
+    el.classList.toggle('moving', drawing && moving);
+    return () => el.classList.remove('drawing', 'moving');
+  }, [board, drawing, moving]);
   return null;
 }

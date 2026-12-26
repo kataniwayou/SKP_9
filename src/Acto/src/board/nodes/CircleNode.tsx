@@ -5,6 +5,7 @@ import { CIRCLE_GAP, circlePoint, circlePosition, handleId } from '../points';
 import { ItemToolbar, useHasToolbar } from '../ItemToolbar';
 import type { Pick } from '../selection';
 import type { PickInfo } from '../toFlow';
+import { useCanLand } from '../edges/MovingLine';
 import { PickBadge } from './PickBadge';
 import { PointRing } from './CardHandles';
 import { RunRing } from './RunRing';
@@ -27,7 +28,7 @@ const R = CIRCLE_D / 2;
  * line uses hides until the circle is hovered or a line is being drawn. A problem badge counts the last dry run's
  * problems; a failure outline marks a Save BaseAPI refused on it.
  */
-export function CircleNode({ data, selected }: NodeProps) {
+export function CircleNode({ id, data, selected }: NodeProps) {
   const { workflowId, name, status, hue, problems = 0, ghost = false, ghostKey, failed = false, unsaved, pick, used = [], outs = [] } = data as {
     workflowId: string; name: string; status: LiveStatus; hue: string | null; problems?: number; ghost?: boolean; ghostKey?: string; failed?: boolean; unsaved?: boolean; pick?: PickInfo;
     used?: number[]; outs?: number[];
@@ -37,6 +38,7 @@ export function CircleNode({ data, selected }: NodeProps) {
   const on = selected || hue !== null;
   const self: Pick = ghostKey ? { kind: 'ghost', key: ghostKey } : { kind: 'workflow', id: workflowId };
   const toolbar = useHasToolbar(self);
+  const canLand = useCanLand();
   return (
     <div className={`tri ${run ? 'running' : 'stopped'}${on ? ' sel' : ''}${failed ? ' failed' : ''}${ghost ? ' ghost' : ''}`} data-workflow={workflowId}>
       <PickBadge pick={pick} />
@@ -58,7 +60,7 @@ export function CircleNode({ data, selected }: NodeProps) {
       {Array.from({ length: 12 }, (_, i) => {
         const at = circlePoint(CIRCLE_D + 2 * CIRCLE_GAP, i);
         return (
-          <Handle key={i} id={handleId(i)} type="source" position={circlePosition(i)} className={`port${used.includes(i) ? ' used' : ''}`}
+          <Handle key={i} id={handleId(i)} type="source" position={circlePosition(i)} className={`port${used.includes(i) ? ' used' : ''}${canLand(id, i)}`}
             style={{ left: CIRCLE_X + at.x - CIRCLE_GAP - HANDLE / 2, top: at.y - CIRCLE_GAP - HANDLE / 2, right: 'auto', bottom: 'auto', transform: 'none' }}>
             <PointRing />
           </Handle>

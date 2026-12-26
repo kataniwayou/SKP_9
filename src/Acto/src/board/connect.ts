@@ -2,6 +2,7 @@ import type { Connection } from '@xyflow/react';
 import type { BoardState, LinePoints } from '../design/board';
 import type { Id } from '../model/graph';
 import { CLASSIC, pointOfHandle } from './points';
+import { moveLine, type LineRef } from '../design/edits';
 import { entryRefusal, wireRefusal } from '../design/roles';
 
 export type ConnectionKind = 'wire' | 'entry' | 'cacheLink';
@@ -60,4 +61,21 @@ export function connectionRefusal(c: Pick<Connection, 'source' | 'target' | 'sou
   if (e.kind === 'wire') return wireRefusal(b, e.a, e.points.from ?? CLASSIC.wire.from, e.b, e.points.to ?? CLASSIC.wire.to);
   if (e.kind === 'entry') return entryRefusal(b, e.b, e.points.to ?? CLASSIC.entry.to);
   return null;
+}
+
+/** What a moving line's end may land on, said when it is let go on another kind of item. */
+const WRONG_KIND: Record<LineRef['kind'], string> = {
+  wire: 'This line ends at a step.', entry: 'This line ends at a step.', cache: 'A cache line joins a workflow and a cache.',
+};
+
+/**
+ * A connection React Flow offers while an end of `line` moves [user, 2026-12-26]: the line it would become, or why not
+ * (another kind of item, or what a new line there is refused for).
+ */
+export function lineMove(c: Pick<Connection, 'source' | 'target' | 'sourceHandle' | 'targetHandle'>, line: LineRef, b: BoardState): { to: { a: Id; b: Id; points: LinePoints } } | { refused: string } {
+  const e = connectionEnds(c, b);
+  if (!e || (e.kind === 'cacheLink' ? 'cache' : e.kind) !== line.kind) return { refused: WRONG_KIND[line.kind] };
+  const to = { a: e.a, b: e.b, points: e.points };
+  const r = moveLine(b, line, to);
+  return 'refused' in r ? r : { to };
 }

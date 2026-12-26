@@ -1,6 +1,7 @@
-import { Handle } from '@xyflow/react';
+import { Handle, useNodeId } from '@xyflow/react';
 import { inputPointRefusal } from '../../design/roles';
 import { handleId, sidePosition } from '../points';
+import { useCanLand } from '../edges/MovingLine';
 import { usePointRefuse } from './boardContext';
 
 /** A point's role mark [user, 2026-12-24]: a chevron just inside the card, pointing out of an output point, into an input point. */
@@ -27,12 +28,14 @@ export function PointRing() {
  */
 export function CardHandles({ used = [], ins = [], outs = [], name = '' }: { used?: number[]; ins?: number[]; outs?: number[]; name?: string }) {
   const refuse = usePointRefuse();
+  const canLand = useCanLand();
+  const node = useNodeId() ?? '';
   return (
     <>
       {[0, 1, 2, 3].map((side) => {
         const input = ins.includes(side);
         return (
-          <Handle key={side} id={handleId(side)} type="source" position={sidePosition(side)} className={`port${used.includes(side) ? ' used' : ''}${input ? ' nodrag input' : ''}`}
+          <Handle key={side} id={handleId(side)} type="source" position={sidePosition(side)} className={`port${used.includes(side) ? ' used' : ''}${input ? ' nodrag input' : ''}${canLand(node, side)}`}
             isConnectableStart={!input}
             // capture: React Flow's own press handler on the point must not swallow it; nodrag: the press must not drag the card
             onPointerDownCapture={input && refuse ? () => refuse(inputPointRefusal(name, side)) : undefined}>

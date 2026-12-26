@@ -196,6 +196,8 @@ export function createGhostStore(board: BoardStore, storage?: Storage | null): G
       // back (or forward again) to that state's own ghosts; a state this page never reached (none: history starts at load)
       // keeps what it has, and nothing the step took off becomes a ghost
       active = kept(activeAt.get(b) ?? active);
+    } else if (why === 'move') {
+      active = kept(active);
     } else if (why === 'discard') {
       const base = board.base();
       active = new Set([...kept(active)].filter((k) => { const g = recorded.get(k); return !!g && everSaved(g, base, (x) => recorded.get(x)); }));

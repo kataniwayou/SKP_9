@@ -5,6 +5,7 @@ import type { LineEnds, PickInfo } from '../toFlow';
 import { EdgeExtras } from './EdgeExtras';
 import { useLineFlow, type LineMovers } from './useLineFlow';
 import { HIT_TRIM, useCardBoxes, useLineEnds, zoomOf } from './lineEnds';
+import { EndKnob, clearOfKnobs } from './MovingLine';
 
 /** The `Never` entry condition. */
 const NEVER = 5;
@@ -22,6 +23,8 @@ export function LinkWire({ id, source, target, data, selected, sourceX, sourceY,
     condition: number; from: string; to: string; ghost?: boolean; ghostKey?: string; pick?: PickInfo;
   };
   // the points it uses, on any sides [user, 2026-12-24]
+  const movable = (data as { movable?: boolean }).movable === true;
+  const zoom = useStore(zoomOf);
   const { start, end } = useLineEnds(source, target, data as unknown as LineEnds, { sx: sourceX, sy: sourceY, tx: targetX, ty: targetY });
   const { flowing, line } = useLineFlow(data as LineMovers);
   const style = conditionStyle(condition);
@@ -30,7 +33,7 @@ export function LinkWire({ id, source, target, data, selected, sourceX, sourceY,
   const halves = lineHalves(start.at, start.dir, end.at, end.dir);
   const { d, mid } = halvesPath(halves);
   const cut = never && !ghost ? lineBreak(halves) : null;
-  const hit = hitPath(halves, HIT_TRIM / useStore(zoomOf), useCardBoxes());
+  const hit = hitPath(halves, HIT_TRIM / zoom, useCardBoxes());
 
   // the curve's middle: where a wire's pick number and toolbar sit
   return (
@@ -41,7 +44,8 @@ export function LinkWire({ id, source, target, data, selected, sourceX, sourceY,
       <path className="line-halo outer" d={d} /><path className="line-halo inner" d={d} />
       <path ref={line} className={`wire${selected ? ' sel' : ''}${flowing ? ' running' : ''}`} d={d} fill="none" style={cut ? { strokeDasharray: cut.dash } : undefined} />
       {cut && <path className="entry-cut frozen" d={cutMarks(cut.point, cut.dir)} />}
-      <EdgeExtras id={id} pick={pick} self={ghostKey ? { kind: 'ghost', key: ghostKey } : { kind: 'wire', from, to }} selected={selected} x={mid.x - 4.5} y={mid.y - 4} />
+      {movable && <EndKnob end={end} />}
+      <EdgeExtras id={id} pick={pick} self={ghostKey ? { kind: 'ghost', key: ghostKey } : { kind: 'wire', from, to }} selected={selected} x={mid.x - 4.5} y={movable ? clearOfKnobs(mid.x - 4.5, mid.y - 4, [end], zoom) : mid.y - 4} />
     </g>
   );
 }

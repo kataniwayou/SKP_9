@@ -182,6 +182,32 @@ export function unlinkCaches(b: BoardState, pairs: [Id, Id][]): BoardState {
   return { ...b, workflows };
 }
 
+/** A line's two items, as its row stores them. */
+export const endsOfLine = (l: LineRef): [Id, Id] => (l.kind === 'wire' ? [l.from, l.to] : l.kind === 'entry' ? [l.wf, l.step] : [l.wf, l.cache]);
+
+/**
+ * A line with an end moved to another point, on the same item or another [user, 2026-12-26]: `to` is the whole line after the
+ * move. Taken off and drawn anew, so whatever a new line there is refused for refuses the move; an entry arrow keeps its cron.
+ * Let go where it was, or a line that does not exist: nothing changes.
+ */
+export function moveLine(b: BoardState, line: LineRef, to: { a: Id; b: Id; points: LinePoints }): Edit {
+  const [a, z] = endsOfLine(line);
+  const row = line.kind === 'wire' ? b.steps[a] : b.workflows[a];
+  if (!row) return { state: b };
+  const [links, points, classic] = line.kind === 'wire' ? [b.steps[a]!.nextStepIds, b.steps[a]!.points, CLASSIC.wire]
+    : line.kind === 'entry' ? [b.workflows[a]!.entryStepIds, b.workflows[a]!.entryPoints, CLASSIC.entry]
+      : [b.workflows[a]!.cacheIds, b.workflows[a]!.cachePoints, CLASSIC.cache];
+  if (!links.includes(z)) return { state: b };
+  const same = to.a === a && to.b === z;
+  const was = { ...classic, ...points?.[z] }, now = { ...classic, ...to.points };
+  if (same && was.from === now.from && was.to === now.to) return { state: b };
+  const off = line.kind === 'wire' ? removeWires(b, [[a, z]]) : line.kind === 'entry' ? removeEntries(b, [[a, z]]) : unlinkCaches(b, [[a, z]]);
+  const drawn = line.kind === 'wire' ? addWire(off, to.a, to.b, to.points) : line.kind === 'entry' ? addEntry(off, to.a, to.b, to.points) : linkCache(off, to.a, to.b, to.points);
+  if ('refused' in drawn) return drawn;
+  if (same) return { state: setLinePoints(b, line, to.points) };
+  return line.kind === 'entry' ? { state: setEntryCron(drawn.state, to.a, to.b, b.workflows[a]!.entryCrons[z] ?? null) } : drawn;
+}
+
 export function deleteSteps(b: BoardState, ids: Id[]): BoardState {
   const gone = new Set(ids);
   const steps: BoardState['steps'] = {};

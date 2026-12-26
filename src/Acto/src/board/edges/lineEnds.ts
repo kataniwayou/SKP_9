@@ -7,7 +7,7 @@ import { CIRCLE_GAP, LINE_GAP, cardPoint, circleDir, circlePoint, sideDir } from
 import type { LineEnds } from '../toFlow';
 
 /** One end of a line: its spot on the board and the outward direction of the side or circle point it sits on. */
-export interface LineEnd { at: Point; dir: Point }
+export interface LineEnd { at: Point; dir: Point; /** The middle of its point, where the line itself stops short at the rim. */ on?: Point }
 
 /** An end's spot: LINE_GAP (0, on the edge) out from a card side's middle (its one point), or CIRCLE_GAP from a circle point. */
 export function endOn(n: InternalNode, side: number | undefined, circle: number | undefined): LineEnd {
@@ -38,7 +38,7 @@ export function useLineEnds(source: string, target: string, d: LineEnds, fallbac
 /** One circle at every point [user, 2026-12-25: "only one circle", then "entry and cache lines too ... consistent behavior"]:
  *  every line (step wire, entry line, cache line) stops at the outer edge of the point it meets, so nothing of it shows inside
  *  the point, however many lines meet there. */
-export const atRim = (e: LineEnd, r: number): LineEnd => ({ at: { x: e.at.x + e.dir.x * r, y: e.at.y + e.dir.y * r }, dir: e.dir });
+export const atRim = (e: LineEnd, r: number): LineEnd => ({ at: { x: e.at.x + e.dir.x * r, y: e.at.y + e.dir.y * r }, dir: e.dir, on: e.at });
 /** A point's outer radius in board units: a step card's grows with zoom out (board.css `.board .node` handle); a cache's and a
  *  workflow circle's are 5 px across at every zoom (board.css `.cache-chip` / `.tri` handle). */
 export const SMALL_POINT_R = 2.5;

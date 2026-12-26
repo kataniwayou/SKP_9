@@ -56,10 +56,12 @@
 .tri.running.sel .tri-body { stroke: var(--accent); }
 /* the name and run state inside the circle, centred under its icon [user, 2026-12-25: "the text is center alignment"] */
 .tri-in { position: absolute; top: 0; z-index: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding-top: 16px; }
-.tri-nm { font-weight: 700; font-size: 12.5px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 84px; }
+/* card labels as the mock's [user, 2026-12-26, https://claude.ai/artifact/EV9r2D1N5wDjvAW5z5a4Ga]: Inter Tight Regular in the card ink,
+   14 px names, 13 px processor names, 12 px state */
+.tri-nm { font-weight: 400; font-size: 14px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 84px; }
 /* a stopped or deleted circle is light in both themes, so its name is dark in both; a running one is dark in the dark theme [user, 2026-12-26] */
-.tri.stopped .tri-nm, .tri.ghost .tri-nm { color: var(--b-ink); }
-.tri-st { font: 10px/1.2 var(--mono); }
+.tri.stopped .tri-nm, .tri.ghost .tri-nm { color: var(--b-card-ink); }
+.tri-st { font: 12px/1.2 var(--sans); }
 .tri-st.on { color: var(--on-paper-run); }
 .tri-st.off, .tri-st.wait { color: var(--stop-pill-ink); }
 /* the circle's dots grow on hover like a step's [user, 2026-11-19]; `scale`, not `transform`: the dots' inline style sets transform */
@@ -204,7 +206,7 @@
 /* caches: blocks on the board */
 .cache-chip { display: flex; align-items: center; gap: 6px; width: 100%; height: 100%; padding: 0 12px; position: relative; cursor: grab;
   border: 1px solid var(--card-line); border-radius: 8px; background: var(--b-node); box-shadow: var(--sh-node); color: var(--b-ink); font-size: 13px; }
-.cache-chip .cache-nm { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cache-chip .cache-nm { font: 400 14px/1.2 var(--sans); color: var(--b-card-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cache-chip .cache-ico { font-family: var(--mono); color: var(--cache-line); }
 
 
@@ -406,8 +408,8 @@
 
 /* ── a step card stays readable when zoomed out [user, 2026-12-25, option C of mock https://claude.ai/artifact/9Mch8h7uwMGoq6v258DL31] ──
    The card keeps its board size (lines meet the same points); what is inside follows the board's --zoom (Board.tsx):
-   - text is Inter Regular in --b-card-ink, 13 px ON SCREEN (13px / zoom on the board), the way plain page text reads, until it reaches
-     20 board px (65%); below that the full card's text shrinks with the board (10 px on screen at 50%, 8 px at 40%, 6 px at 30%) so it still fits,
+   - text is Inter Tight Regular in --b-card-ink, the name 14 px and the processor 13 px ON SCREEN (14px / zoom on the board), until it
+     reaches 20 board px (70%, 65%); below that the full card's text shrinks with the board (10 px on screen at 50%, 8 px at 40%, 6 px at 30%) so it still fits,
      and the step's name may take two lines;
    - below FAR_ZOOM (0.3 [user, 2026-12-25: "30% and up: the full card, you can make the font smaller"], the board's `far` class) only the step's name stays: up to two centred lines with a gap from the frame,
      the full card's size carried on (no jump at the switch), smaller only if two lines would not keep the gap; the processor's colour becomes a band on the left;
@@ -420,9 +422,10 @@
 .board .link-wire:hover .wire { stroke-width: calc(var(--wire-w) + .1px); }
 .board .link-wire.sel .wire, .board .link-wire.sel:hover .wire, .board .link-wire.ghost.sel .wire { stroke-width: calc(var(--wire-w) + .3px); }
 .node .bn-header { padding: 6px 8px; }
-.node .ico { width: 20px; height: 20px; border-radius: 5px; font: 700 12px var(--mono); }
-.node .cond-pill { min-width: 22px; height: 22px; border-radius: 5px; font: 700 13px var(--mono); }
-.node .sp2, .node .sn { font-family: Inter, var(--sans); font-weight: 400; font-size: min(calc(13px / var(--zoom, 1)), 20px); color: var(--b-card-ink); }
+.node .ico { width: 20px; height: 20px; border-radius: 5px; font: 600 13px var(--mono); }
+.node .cond-pill { min-width: 22px; height: 22px; border-radius: 5px; font: 600 13px var(--mono); }
+.node .sp2, .node .sn { font-family: var(--sans); font-weight: 400; font-size: min(calc(13px / var(--zoom, 1)), 20px); color: var(--b-card-ink); }
+.node .sn { font-size: min(calc(14px / var(--zoom, 1)), 20px); }
 .node .sn { min-width: 0; white-space: normal; overflow-wrap: break-word; text-align: center; line-height: 1.2; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .node .heart-badge { --ht: clamp(17px, calc(11px / var(--zoom, 1)), 34px); width: calc(var(--ht) + 13px); height: calc(var(--ht) + 13px);
   right: calc(var(--ht) / -2 - 8.5px); top: calc(var(--ht) / -2 - 8.5px); }
@@ -438,7 +441,7 @@
 .board .node .react-flow__handle.port { width: clamp(6px, calc(6px / var(--zoom, 1)), 18px); height: clamp(6px, calc(6px / var(--zoom, 1)), 18px);
   border-width: clamp(1.5px, calc(1px / var(--zoom, 1)), 3px); }
 .board .node:hover .react-flow__handle.port { width: clamp(7.5px, calc(7.5px / var(--zoom, 1)), 21px); height: clamp(7.5px, calc(7.5px / var(--zoom, 1)), 21px); }
-/* capped (below 65%, Board.tsx CAPPED_ZOOM): the text no longer grows on the board, so a two-line name reaches the card's edges.
+/* capped (below 70%, Board.tsx CAPPED_ZOOM): the text no longer grows on the board, so a two-line name reaches the card's edges.
    The top and bottom chevrons hide (points and lines stay) [user, 2026-12-25: hide them, as when far] and the name keeps clear of
    the side chevrons. */
 .board.capped .node .pt-mark.s1, .board.capped .node .pt-mark.s3 { display: none; }
@@ -453,7 +456,7 @@
 .board.far .node .sn { width: 100%; min-width: 0; white-space: normal; overflow-wrap: break-word; text-align: center; line-height: 1.2;
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
   /* the full card's size carried on (no jump at the switch), never past two lines with the gap */
-  font-size: min(calc(13px / var(--zoom, 1)), 20px, calc((88px - 2 * var(--pad)) / 2.4)); }
+  font-size: min(calc(14px / var(--zoom, 1)), 20px, calc((88px - 2 * var(--pad)) / 2.4)); }
 .board.far .node .pt-mark.s2 { left: calc(var(--band) + 2px); }
 .board.far .ghost .node::before, .board.far .node.ghost::before { background: var(--ghost-line); }
 
@@ -505,3 +508,16 @@
 .copy-btn .copy-label { position: relative; z-index: 0; transition: opacity .15s; }
 .copy-btn.copied .copy-label { opacity: .25; }
 .copy-btn .copy-ok { position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; font-weight: 700; font-size: 16px; color: var(--accent); pointer-events: none; }
+
+/* ── moving a line's end [user, 2026-12-26, mock https://claude.ai/artifact/EV9r2D1N5wDjvAW5z5a4Ga] ──
+   One picked line wears a blue dot on each end that can be moved. React Flow's own anchor lies on it, unseen, and takes the press;
+   its size is a screen size (r here beats the attribute). */
+.line-knob { r: clamp(6px, calc(6px / var(--zoom, 1)), 18px); fill: var(--card-sel); stroke: var(--b-node); stroke-width: max(1.5px, calc(1.5px / var(--zoom, 1))); pointer-events: none; transition: r .12s; }
+.react-flow__edge.updating .line-knob { r: clamp(8px, calc(8px / var(--zoom, 1)), 21px); }
+.board .react-flow__edgeupdater { r: calc(13px / var(--zoom, 1)); fill: transparent; stroke: none; cursor: grab; }
+/* while it moves: points that can take it light up, the others fade; the hand holds the line, a refused point says no entry */
+.board.moving .react-flow__pane, .board.moving .react-flow__node, .board.moving .react-flow__node * { cursor: grabbing; }
+.board.drawing.moving .react-flow__handle.port, .board.drawing.moving .react-flow__handle.port.input { cursor: grabbing; opacity: .3; }
+.board.drawing.moving .react-flow__handle.port.can { opacity: 1; border-radius: 50%; box-shadow: 0 0 0 max(5px, calc(5px / var(--zoom, 1))) var(--card-sel-soft); }
+.board.drawing.moving .react-flow__handle.port.can > .pt-ring circle { stroke: var(--card-sel); stroke-width: calc(var(--pt-bw) * 2); }
+.board.drawing.moving .react-flow__handle.port.connectingto:not(.valid) { cursor: not-allowed; }
