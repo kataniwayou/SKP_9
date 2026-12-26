@@ -24,7 +24,7 @@ describe('diagramSvg', () => {
     expect(text).not.toContain('hourly');
   });
 
-  it('draws the workflow circle, the wire in the target condition colour, the entry arrow in ink, and a dashed cache line', () => {
+  it('draws the workflow circle, the wire in the target condition colour, the entry arrow in ink, and a dotted cache line', () => {
     expect(doc.querySelectorAll('polygon').length).toBe(0);
     expect(doc.querySelectorAll('circle').length).toBe(1);
     // as the board draws them [user, 2026-11-25]: the wire wears its target's condition colour, the entry arrow is ink
@@ -33,6 +33,10 @@ describe('diagramSvg', () => {
     // the cache line, and its key in the legend
     expect(doc.querySelectorAll('path[stroke-dasharray]').length).toBe(1);
     expect(doc.querySelectorAll('line[stroke-dasharray]').length).toBe(1);
+    for (const l of doc.querySelectorAll('[stroke-dasharray]')) {
+      expect(l.getAttribute('stroke-dasharray')).toBe('0 5'); // round dots [user, 2026-12-26]
+      expect(l.getAttribute('stroke-linecap')).toBe('round');
+    }
   });
 
   const nums = (d: string) => d.match(/-?\d+(\.\d+)?/g)!.map(Number);

@@ -142,11 +142,14 @@ const boxH = (rows: number) => HEAD_H + Math.max(1, rows) * ROW_H + BOX_PAD;
 const overlaps = (a: Box, b: Box) =>
   a.x < b.x + b.w + GAP && b.x < a.x + a.w + GAP && a.y < b.y + b.h + GAP && b.y < a.y + a.h + GAP;
 
+/** A cache line's round dots, as on the board (board.css .cache-line) [user, 2026-12-26]. */
+const CACHE_DOTS = 'stroke-width="2.2" stroke-dasharray="0 5" stroke-linecap="round"';
+
 /**
  * One standalone SVG of a workflow for its Kibana tab [user, 2026-11-22], in Acto's look on white: the name, version,
  * save time and counts; the workflow circle with its cron (and a plain reading of it) under it; each step it reaches with this
  * workflow's settings as key/value rows (secrets masked) and its entry condition as the board's square pill; its caches
- * with root and item count on dashed lines; the wires at the box headers, as the board draws them [user, 2026-11-25]: a
+ * with root and item count on dotted lines; the wires at the box headers, as the board draws them [user, 2026-11-25]: a
  * step-to-step wire in its target's condition colour with no letter, a wire into a Never step faded with a hollow head;
  * entry arrows in ink, faded with a hollow head and the reason when they never fire (frozen: the step is Never;
  * not scheduled: no cron). The legend below. Boxes keep their board places; a box grown by its rows pushes the ones under
@@ -271,7 +274,7 @@ export function diagramSvg(b: BoardState, workflowId: Id): string {
   for (const l of drawn) {
     const { d, mid } = halvesPath(l.halves);
     if (l.kind === 'cache') {
-      out.push(`<path data-part="cache" d="${d}" stroke="${CACHE_STROKE}" stroke-width="1.6" stroke-dasharray="6 5" fill="none"/>`);
+      out.push(`<path data-part="cache" d="${d}" stroke="${CACHE_STROKE}" ${CACHE_DOTS} fill="none"/>`);
       continue;
     }
     out.push(
@@ -383,7 +386,7 @@ export function diagramSvg(b: BoardState, workflowId: Id): string {
     lx += 30 + c.name.length * 7 + 12;
   }
   out.push(
-    `<line x1="${num(lx)}" y1="${num(ly)}" x2="${num(lx + 30)}" y2="${num(ly)}" stroke="${CACHE_STROKE}" stroke-width="1.6" stroke-dasharray="6 5"/>`,
+    `<line x1="${num(lx)}" y1="${num(ly)}" x2="${num(lx + 30)}" y2="${num(ly)}" stroke="${CACHE_STROKE}" ${CACHE_DOTS}/>`,
     `<text x="${num(lx + 38)}" y="${num(ly)}" dominant-baseline="central" font-size="12" fill="#334155">cache</text>`,
   );
   out.push('</svg>');
