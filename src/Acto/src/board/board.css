@@ -254,10 +254,10 @@
 .board .react-flow__handle::after { content: ''; position: absolute; left: 50%; top: 50%; width: 24px; height: 24px; transform: translate(-50%, -50%); border-radius: 50%; }
 /* a card's point sits on its edge [user, 2026-12-24]: its catch zone leans 5 px out, off the card, so it reaches only ~7 px in
    (~9 px while the card is hovered and the point grows) and a press on the header near the top still drags the card */
-.board .node .react-flow__handle.port.react-flow__handle-right::after, .board .cache-chip .react-flow__handle.port.react-flow__handle-right::after { transform: translate(calc(-50% + 5px), -50%); }
-.board .node .react-flow__handle.port.react-flow__handle-left::after, .board .cache-chip .react-flow__handle.port.react-flow__handle-left::after { transform: translate(calc(-50% - 5px), -50%); }
-.board .node .react-flow__handle.port.react-flow__handle-top::after, .board .cache-chip .react-flow__handle.port.react-flow__handle-top::after { transform: translate(-50%, calc(-50% - 5px)); }
-.board .node .react-flow__handle.port.react-flow__handle-bottom::after, .board .cache-chip .react-flow__handle.port.react-flow__handle-bottom::after { transform: translate(-50%, calc(-50% + 5px)); }
+.board .node .react-flow__handle.port.react-flow__handle-right::after, .board .cache-chip .react-flow__handle.port.react-flow__handle-right::after { transform: translate(calc(-50% + 5px * var(--zone, 1)), -50%); }
+.board .node .react-flow__handle.port.react-flow__handle-left::after, .board .cache-chip .react-flow__handle.port.react-flow__handle-left::after { transform: translate(calc(-50% - 5px * var(--zone, 1)), -50%); }
+.board .node .react-flow__handle.port.react-flow__handle-top::after, .board .cache-chip .react-flow__handle.port.react-flow__handle-top::after { transform: translate(-50%, calc(-50% - 5px * var(--zone, 1))); }
+.board .node .react-flow__handle.port.react-flow__handle-bottom::after, .board .cache-chip .react-flow__handle.port.react-flow__handle-bottom::after { transform: translate(-50%, calc(-50% + 5px * var(--zone, 1))); }
 
 /* an entry arrow that never fires [user, 2026-11-25]: faded; never dashed (dashes mean running or ghost) but BROKEN near its step,
    a 12 px gap (its dash, set on the line) with two slanted cut marks: grey when it has no cron (unscheduled), Never's pink when
@@ -441,6 +441,10 @@
 .board .node .react-flow__handle.port { width: clamp(6px, calc(6px / var(--zoom, 1)), 18px); height: clamp(6px, calc(6px / var(--zoom, 1)), 18px);
   border-width: clamp(1.5px, calc(1px / var(--zoom, 1)), 3px); }
 .board .node:hover .react-flow__handle.port { width: clamp(7.5px, calc(7.5px / var(--zoom, 1)), 21px); height: clamp(7.5px, calc(7.5px / var(--zoom, 1)), 21px); }
+/* the grab zone grows by the same factor as the hovered point (7.5 -> 21 px), size and lean alike: at a fixed 24 px it barely
+   passed the point's own edge at 30% [2026-12-26] */
+.board .node { --zone: clamp(1, calc(1 / var(--zoom, 1)), 2.8); }
+.board .node .react-flow__handle.port::after { width: calc(24px * var(--zone)); height: calc(24px * var(--zone)); }
 /* capped (below 70%, Board.tsx CAPPED_ZOOM): the text no longer grows on the board, so a two-line name reaches the card's edges.
    The top and bottom chevrons hide (points and lines stay) [user, 2026-12-25: hide them, as when far] and the name keeps clear of
    the side chevrons. */

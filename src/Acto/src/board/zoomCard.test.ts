@@ -134,3 +134,11 @@ describe('a running workflow in prod\'s pink [user, 2026-12-25, option B of mock
     expect(css).toContain('.tri-play { fill: var(--run-play); }');
   });
 });
+
+describe('a step point\'s grab zone [user, 2026-12-26]', () => {
+  it('grows as the hovered point does when zoomed out, its size and its lean by the same factor', () => {
+    expect(css).toContain('.board .node { --zone: clamp(1, calc(1 / var(--zoom, 1)), 2.8); }');
+    expect(css).toContain('.board .node .react-flow__handle.port::after { width: calc(24px * var(--zone)); height: calc(24px * var(--zone)); }');
+    expect(css.match(/5px \* var\(--zone, 1\)/g)).toHaveLength(4);
+  });
+});
