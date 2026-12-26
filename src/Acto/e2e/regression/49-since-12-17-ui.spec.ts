@@ -28,6 +28,15 @@ const midOf = (edge: Locator) => edge.locator('path.wire').evaluate((el) => {
   const p = el as SVGPathElement, m = p.getScreenCTM()!, q = p.getPointAtLength(p.getTotalLength() / 2);
   return { x: q.x * m.a + q.y * m.c + m.e, y: q.x * m.b + q.y * m.d + m.f };
 });
+/**
+ * The pointer goes to the card's middle, and its points finish growing (0.12 s on hover): while one grows, its catch zone reaches
+ * 8 px in instead of 7.75, so a press 8 px inside during the growth lands on the point by a quarter of a pixel (measured 2026-12-26).
+ */
+async function hoverCard(card: Locator) {
+  const c = await centreOf(card.locator('.node'));
+  await card.page().mouse.move(c.x, c.y);
+  await expect.poll(() => pt(card, 0).evaluate((e) => (e.closest('.node')!.matches(':hover') ? e.getAnimations().length : -1))).toBe(0);
+}
 const picked = (edge: Locator) => edge.locator('g.link-wire.sel').count();
 
 test.describe('49 · since 12-17, UI', () => {
@@ -83,7 +92,7 @@ test.describe('49 · since 12-17, UI', () => {
     const inward = [{ x: -8, y: 0 }, { x: 0, y: -8 }, { x: 8, y: 0 }, { x: 0, y: 8 }];   // side 0 right, 1 bottom, 2 left, 3 top
     for (const side of [0, 1, 2, 3]) {
       const was = await flowPos(card);
-      await page.mouse.move(...Object.values(await centreOf(card.locator('.node'))) as [number, number]);
+      await hoverCard(card);
       const p = await centreOf(pt(card, side)), v = inward[side]!;
       const edges0 = await page.locator('.react-flow__edge').count();
       // inside the frame: a drag moves the card, no line starts
@@ -93,7 +102,7 @@ test.describe('49 · since 12-17, UI', () => {
       expect(Math.hypot(now.x - was.x, now.y - was.y), `side ${side}: a press 8 px inside moves the card`).toBeGreaterThan(20);
       expect(await page.locator('.react-flow__edge').count(), `side ${side}: no line from a frame press`).toBe(edges0);
       // the point's outer catch zone (5 px out): a drag draws a line (the board says drawing), the card stays
-      await page.mouse.move(...Object.values(await centreOf(card.locator('.node'))) as [number, number]);
+      await hoverCard(card);
       const q = await centreOf(pt(card, side)), before = await flowPos(card);
       await page.mouse.move(q.x - v.x * 0.6, q.y - v.y * 0.6); await page.mouse.down();
       await page.mouse.move(q.x - v.x * 6, q.y - v.y * 6, { steps: 8 });

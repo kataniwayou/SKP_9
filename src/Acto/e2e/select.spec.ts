@@ -35,6 +35,8 @@ const SEED_C = {
   workflows: [...SEED.workflows, { key: 'wc', name: 'e2e-sel-c', at: { x: 0, y: 520 }, entry: ['s1'], payloads: ['pc'] }],
 } as const;
 
+/** Every picked circle, whatever its workflow's hue [user, 2026-12-25]; the hues stay on the chips and entry arrows. */
+const PICKED = 'rgb(37, 99, 235)';
 const PINK = 'rgb(255, 0, 114)';
 const PURPLE = 'rgb(124, 58, 237)';
 const chips = (page: Page, step: string) => stNode(page, step).locator('.key-chip');
@@ -47,7 +49,7 @@ async function nothingFaded(page: Page) {
   expect(faded, 'nodes drawn faded').toBe(0);
 }
 
-test('a triangle selects with its hue: its key chips show on the steps holding its assignment, and nothing fades', async ({ page }) => {
+test('a picked triangle is blue; its key chips, in its hue, show on the steps holding its assignment, and nothing fades', async ({ page }) => {
   const id = await seed(SEED);
   await openAt(page);
   await nothingFaded(page);
@@ -55,7 +57,7 @@ test('a triangle selects with its hue: its key chips show on the steps holding i
 
   await pickWorkflow(page, id.wa!);
   await expect(wfNode(page, id.wa!).locator('.tri')).toHaveClass(/\bsel\b/);
-  expect(await strokeOf(wfNode(page, id.wa!).locator('.tri-body'))).toBe(PINK);
+  expect(await strokeOf(wfNode(page, id.wa!).locator('.tri-body'))).toBe(PICKED);
   await expect(field(page, 'Name')).toHaveValue('e2e-sel-a');
   await expect(tabLabels(page)).toHaveText(['Workflow']);
   await expect(toolbar(page, 'workflow').getByRole('button')).toHaveText(['▶ Start', 'Copy', 'Delete', 'Remove']);
@@ -73,7 +75,7 @@ test('a triangle selects with its hue: its key chips show on the steps holding i
   // Ctrl+click B: both selected, B purple; the shared step shows one chip per workflow
   await wfNode(page, id.wb!).locator('.tri-nm').click({ modifiers: ['Control'] });
   await expect(page.locator('.react-flow__node-workflow .tri.sel')).toHaveCount(2);
-  expect(await strokeOf(wfNode(page, id.wb!).locator('.tri-body'))).toBe(PURPLE);
+  expect(await strokeOf(wfNode(page, id.wb!).locator('.tri-body'))).toBe(PICKED);
   await expect(chips(page, id.s1!)).toHaveCount(2);
   // each chip names its workflow in full (R10), whole in its title
   await expect(chips(page, id.s1!).nth(0)).toHaveText('◆ 2 keys · e2e-sel-a');
