@@ -76,6 +76,7 @@ const lightSurfaces = (page: Page) => page.evaluate(() => {
     const l = lum(getComputedStyle(el).backgroundColor);
     if (l !== null && l > 0.5) out.push(`${what} (${getComputedStyle(el).backgroundColor})`);
   };
+  const card = getComputedStyle(document.querySelector('.react-flow__node-step .node')!).backgroundColor;
   check(document.body, 'body');
   check(document.querySelector('.acto')!, 'page');
   for (const p of document.querySelectorAll<HTMLElement>('.pane')) {
@@ -87,6 +88,8 @@ const lightSurfaces = (page: Page) => page.evaluate(() => {
       if (el.closest('.react-flow__node, .react-flow__edges, .react-flow__edgelabel-renderer, .toolbar, .react-flow__minimap')) continue;
       const r = el.getBoundingClientRect();
       if (r.width * r.height < 4000) continue;
+      // the toolbox's cache and steps are the board's cards, white in both themes too [user, 2026-12-26; spec 55 pins them equal]
+      if (el.matches('.tool, .cache-tool') && getComputedStyle(el).backgroundColor === card) continue;
       const l = lum(getComputedStyle(el).backgroundColor);
       if (l !== null && l > 0.5) out.push(`${p.dataset.panel}: ${el.tagName.toLowerCase()}.${[...el.classList].join('.')} (${getComputedStyle(el).backgroundColor})`);
     }

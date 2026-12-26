@@ -72,7 +72,7 @@ Plan: `docs/superpowers/plans/2026-12-14-acto-metrics-e2e.md`. Live only, and me
 | No chat model | `npm run e2e:metrics -- --no-model` (M5 then checks the "not configured" message) |
 
 What it needs: BaseAPI on `localhost:18080` and Prometheus on `localhost:19090` (the forwards from
-`tools/dev-up-after-restart.ps1`), the chain and napole-splitchain running, `skp-kafka` up, and Python for the feed.
+`tools/dev-up-after-restart.ps1`), the chain running, `skp-kafka` up, and Python for the feed.
 
 - **The feed.** `scripts/e2e-metrics.mjs` runs `tools/simulate-endless-feed.py --interval 7.5 --no-wipe`: 40 files a minute, under
   the chain's 50. `--no-wipe` means the run deletes nothing on the node. When App Control blocks `confluent_kafka`, the same tool runs
@@ -392,3 +392,21 @@ Non-live batch, headed (`npx playwright test --headed e2e/regression`): 106 pass
 point; the toolbox W icon became the circle; a picked card's halo is neutral); fixed in 7fbd983e, then 10, 28, 35, key-label
 and overlap rerun headed: 26 passed. Live batch, headed (`ACTO_E2E_LIVE=1`, 50, 51, 52, live/cycle-refused): 15 passed (7.4 m).
 Teardown each time: e2e- rows left 0; real rows changed beyond location 0.
+
+## Whole suite, 2026-12-26
+
+Every spec in `e2e/` run headed, live ones included, on `234cb109` (the deployed pod is that build: 52 · A). New **61** pins what
+only unit tests did: Copy's ✓ for 2 s, the broken wire into a Never step, names (centred, Inter Tight, readable in dark), the zoomed-out
+card at 100/50/31/28 %, a line toolbar's tip and its lift over the drag dot, cache dots in the published diagram.
+
+Specs that were behind the app, aligned: box-select (picked blue), chat-skills ("push failed"; problems named by id), handles (one dot
+inside the frame is the card's), shell (toolbox cards are white in both themes), 49 · D and `complex.ts` (lines stop at the rim), 50 (step
+points 6 screen px; dispatches filtered in Elasticsearch, as one read holds 5000), live/practical (merge wording), live/run (no cron: nothing
+moves). `chatTurn.ts` sends a message once more when the model service sends nothing for 60 s, and notes it on the test.
+
+Two defects found and fixed:
+
+- **Grab zone when zoomed out** (handles, zoom 0.5; 61 · G8): a step's points grew on the board as it zoomed out, but their 24 px grab zone
+  did not: sideways it reached 3.5 screen px at 30 %, where the point itself is 3.2. It now grows by the same factor as the point.
+- **Chat `list_caches`** read BaseAPI only, so a cache not pushed yet was missing and the model made it again. It now lists the board's too,
+  with `saved` and `on_board` (unit test; chat-skills 12).

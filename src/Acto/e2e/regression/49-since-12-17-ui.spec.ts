@@ -121,7 +121,7 @@ test.describe('49 · since 12-17, UI', () => {
     await openAt(page);
     await expect(chatPanel(page)).toBeVisible();
     const turn = await say(page, 'Move the end of the wire from e2e-r49-A to e2e-r49-B so it enters e2e-r49-B at its top point (point 3). Use set_line_points; change nothing else.');
-    expect(turn.actions.join(' '), 'the chat called set_line_points').toMatch(/set_line_points/);
+    expect(turn.actions.join(' '), 'the chat called set_line_points').toMatch(/set line points/);
     const edge = wireEdge(page, id.A!, id.B!);
     await expect.poll(async () => {
       const [, end] = await edge.locator('path.wire').evaluate((el) => {
@@ -130,7 +130,7 @@ test.describe('49 · since 12-17, UI', () => {
       });
       const top = await centreOf(pt(stNode(page, id.B!), 3));
       return Math.hypot(end.x - top.x, end.y - top.y);
-    }).toBeLessThan(1.5);
+    }, 'the line stops at the rim of the top point (r 3), not at its centre [user, 2026-12-25]').toBeLessThan(3.5);
     expect((await save(page)).applied).toBe(true);
     const a = (await getJson<Row[]>('/steps')).find((s) => s.id === id.A)!;
     expect((a.wirePoints as Array<{ nextStepId: string; to: number }>).find((w) => w.nextStepId === id.B)?.to, 'stored: enters at the top').toBe(3);

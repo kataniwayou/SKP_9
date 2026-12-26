@@ -31,12 +31,26 @@ export const confirm: Chooser = (_q, choices) => (choices.includes('Stop') || ch
  * `choose`. Answers the new model texts, the tool lines (and the failed ones) and the questions asked, all for this turn.
  */
 export async function say(page: Page, text: string, choose: Chooser = confirm): Promise<Turn> {
+  const t = await turn(page, text, choose);
+  if (t.stalled && t.actions.length === 0 && t.asked.length === 0) {
+    // the model service sent nothing for 60 s and Acto said so: nothing was done, so the message is sent once more
+    test.info().annotations.push({ type: 'model stall', description: `no word from the model for 60 s; sent again: ${text.slice(0, 120)}` });
+    const again = await turn(page, text, choose);
+    expect(again.stalled, 'the model service stalled twice (not an Acto failure)').toBe(false);
+    return again;
+  }
+  return t;
+}
+
+async function turn(page: Page, text: string, choose: Chooser): Promise<Turn & { stalled: boolean }> {
   const chat = chatPanel(page);
   const box = chat.getByRole('textbox', { name: 'Message' });
   await expect(box).toBeEnabled({ timeout: 60_000 });
   const models0 = await chat.locator('.chat-model').count();
   const actions0 = await chat.locator('.chat-action').count();
   const users0 = await chat.locator('.chat-user').count();
+  const stall = chat.getByText('no word from the model for 60 s');
+  const stalls0 = await stall.count();
   await box.fill(text);
   await box.press('Enter');
   await expect(chat.locator('.chat-user')).toHaveCount(users0 + 1);
@@ -64,5 +78,5 @@ export async function say(page: Page, text: string, choose: Chooser = confirm): 
   const actions = all.slice(actions0);
   const failed = actions.filter((_, i) => classes[actions0 + i]!.includes('err'));
   test.info().annotations.push({ type: 'chat', description: `> ${text}\n  tools: ${actions.join(' | ')}\n  asked: ${asked.join(' | ') || '-'}\n  reply: ${reply.slice(0, 700)}` });
-  return { reply, actions, failed, asked };
+  return { reply, actions, failed, asked, stalled: await stall.count() > stalls0 };
 }

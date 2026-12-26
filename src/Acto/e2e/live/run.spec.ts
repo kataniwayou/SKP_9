@@ -1,6 +1,6 @@
 import { test, expect } from '../fixtures';
 import {
-  COLLAPSER, EXPANDER, NORMALIZER, VALID_PAYLOAD, clickEmptyBoard, entry, field, ghost, link, newCache, newStep, newWorkflow, openAt,
+  COLLAPSER, EXPANDER, NORMALIZER, VALID_PAYLOAD, clickEmptyBoard, entry, entryEdge, field, ghost, link, newCache, newStep, newWorkflow, openAt,
   outLine, save, selectWorkflowAlone, toolbar, typePayload, wfNode, wire, wireEdge,
   REF_RE,
 } from '../helpers';
@@ -62,7 +62,9 @@ test('a complex workflow built in the UI: Start rules, a real start and stop, th
     await expect(outLine(page, `${N}: Start requested`)).toHaveCount(1);
     await expect(wfNode(page, saved).locator('.tri-st[data-status="running"]')).toBeVisible({ timeout: 30_000 });
     await expect(toolbar(page, 'workflow').getByRole('button', { name: '■ Stop' })).toBeEnabled();
-    await expect(wireEdge(page, id(ex), id(na)).locator('.wire')).toHaveClass(/\brunning\b/);
+    // no cron, so its entry fires nothing: the arrow is drawn unscheduled and nothing after it moves [user, 2026-11-25]
+    await expect(entryEdge(page, saved, id(ex)).locator('.entry-edge')).toHaveAttribute('data-idle', 'unscheduled');
+    await expect(wireEdge(page, id(ex), id(na)).locator('.wire')).not.toHaveClass(/\brunning\b/);
 
     // state rules while it runs: Delete (alone, or with a step) deletes nothing; an edit is allowed and saves
     await toolbar(page, 'workflow').getByRole('button', { name: 'Delete', exact: true }).click();

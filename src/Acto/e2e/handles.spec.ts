@@ -49,13 +49,17 @@ async function underDot(page: Page, dot: Locator, from: Locator, offsets: [numbe
   return misses;
 }
 
-async function expectCrosshairs(page: Page, item: Locator, body: Locator, dots: string[], state: string, offsets = ON) {
+/** One dot width inside a step card's frame is the card's, not the point's: a press there moves the card [user, 2026-12-24; spec 49 C]. */
+const INWARD: Record<string, [number, number]> = { p0: [-1, 0], p1: [0, -1], p2: [1, 0], p3: [0, 1] };
+
+async function expectCrosshairs(page: Page, item: Locator, body: Locator, dots: string[], state: string, offsets = ON, frame = false) {
   for (const sel of dots) {
     const all = item.locator(sel);
     const n = await all.count();
     expect(n, `${state}: some dot ${sel}`).toBeGreaterThan(0);
     for (let i = 0; i < n; i++) {
-      const misses = await underDot(page, all.nth(i), body, offsets);
+      const inward = frame ? INWARD[(await all.nth(i).getAttribute('data-handleid'))!]! : null;
+      const misses = await underDot(page, all.nth(i), body, offsets.filter(([x, y]) => !inward || x !== inward[0] || y !== inward[1]));
       expect(misses, `${state}, dot ${sel} #${i} (${await all.nth(i).getAttribute('data-handleid')})`).toEqual([]);
     }
   }
@@ -112,7 +116,7 @@ for (const zoom of [1, 0.5]) {
     }
     for (const k of ['s1', 's2'] as const) {
       const step = stNode(page, id[k]!);
-      await expectCrosshairs(page, step, step.locator('.sn'), STEP_DOTS, `${k} near`, NEAR);
+      await expectCrosshairs(page, step, step.locator('.sn'), STEP_DOTS, `${k} near`, NEAR, true);
     }
     const cache = caNode(page, id.c1!);
     await expectCrosshairs(page, cache, cache.locator('.cache-nm'), ['.react-flow__handle'], 'cache near', NEAR);

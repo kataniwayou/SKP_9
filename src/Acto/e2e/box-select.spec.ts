@@ -109,7 +109,7 @@ test('Ctrl adds the box to what is picked; an empty box clears; a right-click al
   await clickEmptyBoard(page);
 });
 
-test('a box also picks ghosts; a selected ghost wears the accent frame like a selected step; a real+ghost mix has no action in common [user, 2026-11-24]', async ({ page }) => {
+test('a box also picks ghosts; a selected ghost wears the picked-blue frame like a selected step; a real+ghost mix has no action in common [user, 2026-11-24]', async ({ page }) => {
   const id = await seed(SEED);
   await openAt(page);
   await pickStep(page, id.s3!);
@@ -120,15 +120,15 @@ test('a box also picks ghosts; a selected ghost wears the accent frame like a se
   // a box over the ghost alone picks it: toolbar Restore · Remove
   await rightDrag(page, { x: gb.x - 20, y: gb.y - 20 }, { x: gb.x + 40, y: gb.y + 30 });
   await expect(toolbar(page, 'ghost').getByRole('button')).toHaveText(['Restore', 'Dismiss']);
-  // the selected frame: class, accent border (dashed kept), ring, readable opacity, still struck through
+  // the selected frame: class, the picked blue on every env [user, 2026-12-25] (dashed kept), ring, readable opacity, still struck through
   const inner = g.locator('.node');
   await expect(inner).toHaveClass(/(^| )sel( |$)/);
-  const accent = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim());
-  expect(accent).not.toBe('');
+  const blue = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--card-sel').trim());
+  expect(blue).not.toBe('');
   const st = await inner.evaluate((e) => { const c = getComputedStyle(e); return { b: c.borderTopColor, style: c.borderTopStyle, sh: c.boxShadow, op: getComputedStyle(e.closest('.react-flow__node')!).opacity }; });
   expect(st.style).toBe('dashed');
   expect(st.sh).not.toBe('none');
-  const probe = await page.evaluate((a) => { const d = document.createElement('i'); d.style.color = a; document.body.append(d); const c = getComputedStyle(d).color; d.remove(); return c; }, accent);
+  const probe = await page.evaluate((a) => { const d = document.createElement('i'); d.style.color = a; document.body.append(d); const c = getComputedStyle(d).color; d.remove(); return c; }, blue);
   expect(st.b).toBe(probe);
   expect(Number(st.op)).toBeGreaterThan(0.6);
   await expect(g.locator('.sn')).toHaveCSS('text-decoration-line', 'line-through');

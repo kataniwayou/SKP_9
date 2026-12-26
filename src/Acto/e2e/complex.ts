@@ -77,8 +77,18 @@ export const lineEnds = (edge: Locator) => edge.evaluate((el) => {
 
 /** The line `edge` starts at `source`'s point `fromPt` and ends at `target`'s point `toPt`, within `tol` page px. */
 export async function lineOnPoints(edge: Locator, source: Locator, fromPt: number, target: Locator, toPt: number, tol = 1.5) {
-  const [a, b] = await lineEnds(edge);
+  // a line stops at the rim of its point [user, 2026-12-25]: carried on by the point's radius, it must meet the centre
   const s = await centreOf(pt(source, fromPt)), t = await centreOf(pt(target, toPt));
+  const [rs, rt] = await Promise.all([pt(source, fromPt), pt(target, toPt)].map(async (h) => (await h.boundingBox())!.width / 2));
+  const [a, b] = await edge.locator('path.wire, path.entry-line, path.cache-line').first().evaluate((el, r) => {
+    const p = el as SVGPathElement, m = p.getScreenCTM()!, n = p.getTotalLength();
+    const at = (l: number) => { const q = p.getPointAtLength(l); return { x: q.x * m.a + q.y * m.c + m.e, y: q.x * m.b + q.y * m.d + m.f }; };
+    const on = (e: { x: number; y: number }, i: { x: number; y: number }, by: number) => {
+      const d = Math.hypot(e.x - i.x, e.y - i.y) || 1;
+      return { x: e.x + ((e.x - i.x) / d) * by, y: e.y + ((e.y - i.y) / d) * by };
+    };
+    return [on(at(0), at(1), r[0]!), on(at(n), at(n - 1), r[1]!)] as const;
+  }, [rs!, rt!]);
   expect(near(a, s), `the line starts on point p${fromPt}`).toBeLessThan(tol);
   expect(near(b, t), `the line ends on point p${toPt}`).toBeLessThan(tol);
 }

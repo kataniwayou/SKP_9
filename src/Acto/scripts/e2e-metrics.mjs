@@ -1,7 +1,7 @@
 // The Metrics overlay's live regression (specs 30 and 31), headed, with real traffic:
 //   node scripts/e2e-metrics.mjs [--preflight] [--no-feed] [--no-model] [--warm <s>] [playwright test arguments]
 // The conclusion's model: KIMI_* from this environment, else from the acto pod (never printed or written); --no-model: none.
-// 1. Preflight: BaseAPI and Prometheus forwards, the two real workflows running, skp-kafka up, Python for the feed.
+// 1. Preflight: BaseAPI and Prometheus forwards, the real chain running, skp-kafka up, Python for the feed.
 // 2. tools/simulate-endless-feed.py in the background, 5 files every 7.5 s (40/min; the chain imports at most 50/min),
 //    --no-wipe so the run deletes nothing on the node. Through scripts/feed-shim.py when App Control blocks confluent_kafka.
 // 3. A warm-up, then a check that Prometheus sees messages consumed; then Playwright headed with ACTO_E2E_LIVE=1.
@@ -46,13 +46,10 @@ async function preflight() {
   const check = async (name, fn, fix) => {
     try { const note = await fn(); checks.push(true); say(`ok   ${name}${note ? ` (${note})` : ''}`); } catch (e) { checks.push(false); say(`FAIL ${name}: ${e.message} -> ${fix}`); }
   };
-  await check('BaseAPI and the real workflows', async () => {
+  await check('BaseAPI and the real chain', async () => {
     const live = await getJson(`${API}/orchestration/live`);
-    const wfs = await getJson(`${API}/workflows`);
-    const napole = wfs.find((w) => /napole/i.test(w.name) && live.includes(w.id));
     if (!live.includes(CHAIN)) throw new Error('the chain 8cfdbcdb… is not running');
-    if (!napole) throw new Error('no napole workflow is running');
-    return `chain and ${napole.name} running`;
+    return 'chain running';
   }, 'run tools/dev-up-after-restart.ps1');
   await check('Prometheus', async () => { const r = await fetch(`${PROM}/-/ready`); if (r.status !== 200) throw new Error(`ready answered ${r.status}`); }, `port-forward svc/prometheus to ${PROM}`);
   await check('skp-kafka', async () => {

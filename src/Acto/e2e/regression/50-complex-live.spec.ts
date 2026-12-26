@@ -65,7 +65,7 @@ function periodOf(w: Row): number | null {
   return ps.length ? Math.min(...ps) : null;
 }
 
-/** 1+3: every line of the graph runs from its source point to its target point; every point is 5 px x zoom. */
+/** 1+3: every line of the graph runs from its source point to its target point; every point has its size at this zoom. */
 async function checkGeometry(page: Page, g: Complex, ids: Record<string, string>, when: string) {
   await page.mouse.move(5, 5);
   await page.waitForTimeout(250);
@@ -73,9 +73,10 @@ async function checkGeometry(page: Page, g: Complex, ids: Record<string, string>
   for (const e of g.entries) await lineOnPoints(entryEdge(page, ids[e.from]!, ids[e.to]!), wf(e.from), e.fromPt, st(e.to), e.toPt);
   for (const w of g.wires) await lineOnPoints(wireEdge(page, ids[w.from]!, ids[w.to]!), st(w.from), w.fromPt, st(w.to), w.toPt);
   for (const l of g.cacheLines) await lineOnPoints(cacheEdge(page, ids[l.from]!, ids[l.to]!), wf(l.from), l.fromPt, ca(l.to), l.toPt);
-  const sizes = await page.locator('.react-flow__handle.port.used').evaluateAll((hs) => hs.map((h) => h.getBoundingClientRect().width));
+  // a step's points hold 6 px on screen from 100 % down to 33 % [user, 2026-12-25]; a workflow's and a cache's are 5 board px
+  const sizes = await page.locator('.react-flow__handle.port.used').evaluateAll((hs, z) => hs.map((h) => ({ is: h.getBoundingClientRect().width, want: h.closest('.node') ? 6 : 5 * z })), ZOOM);
   expectEvidence(sizes, `${when}: used points`, g.entries.length + g.wires.length);
-  for (const s of sizes) expect(Math.abs(s - 5 * ZOOM), `${when}: a used point is 5 px at zoom ${ZOOM}`).toBeLessThan(0.6);
+  for (const s of sizes) expect(Math.abs(s.is - s.want), `${when}: a used point is ${s.want} screen px at zoom ${ZOOM}`).toBeLessThan(0.6);
 }
 
 /** The stored points of a line, or the classic ones when the row names none. */
@@ -280,7 +281,10 @@ test('50 · the complex graph, built, pushed, reloaded and run: ES follows the c
   const undisturbed: Record<string, unknown> = {};
   for (const w of wfs.filter((x) => realLive.includes(x.id) && !x.name.startsWith('e2e-'))) {
     const period = periodOf(w);
-    const d = (await settledLogs({ 'attributes.WorkflowId': w.id }, t0, tEnd, { settleOnEmpty: true })).filter((r) => r.attributes['{OriginalFormat}'] === 'dispatched an entry step').map((r) => r.at).sort((x, y) => x - y);
+    // filtered in Elasticsearch: a busy chain logs more than one read holds (5000), and a cut read looked like a silence
+    const read = await settledLogs({ 'attributes.WorkflowId': w.id, 'attributes.{OriginalFormat}': 'dispatched an entry step' }, t0, tEnd, { settleOnEmpty: true });
+    expect(read.length, `${w.name}: the read was not cut at its cap`).toBeLessThan(5000);
+    const d = read.map((r) => r.at).sort((x, y) => x - y);
     expect(await live(), `${w.name} still live`).toContain(w.id);
     if (period === null || period * 3 > tEnd - t0) {
       // a slow cron: its dispatches in the window are exactly its own fire times (none missed, none extra), each within 5 s

@@ -138,10 +138,11 @@ test('6 save, then check_workflow: the problems the chat reports are what a Star
   expect((await getJson<Row>(`/workflows/${ids.w}`)).description).toBe('chat dry run');
   const problems = await expectSaveChecksNothing(page, ids.w!, 'e2e-chat-d');
   expect(problems.length, 'the seed has a payload its config schema refuses').toBeGreaterThan(0);
-  // every problem BaseAPI reports is in the reply, by its title or its detail
+  // every problem BaseAPI reports is in the reply: by its title or detail, or in Acto's own words, which name the row it is on by id
   const low = t.reply.toLowerCase();
   for (const p of problems) {
-    const hit = [p.title, p.detail, p.gate].filter((s): s is string => !!s).some((s) => low.includes(s.toLowerCase().slice(0, 40)));
+    const hit = [p.title, p.detail, p.gate].filter((s): s is string => !!s).some((s) => low.includes(s.toLowerCase().slice(0, 40)))
+      || (p.detail.match(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/g) ?? []).some((id) => low.includes(id));
     expect(hit, `the reply reports "${p.title}: ${p.detail}"\nreply: ${t.reply}`).toBe(true);
   }
   // nothing fixed: the payload is as seeded
@@ -156,7 +157,7 @@ test('7 a save the database refuses (a workflow with no entry step): the chat re
     + 'Do not add anything else.');
 
   expect(await rowsNamed('workflows', 'e2e-chat-empty'), 'nothing was saved').toHaveLength(0);
-  expect(t.actions.some((a) => /save failed/.test(a)), `the save tool failed\n${t.actions.join('\n')}`).toBe(true);
+  expect(t.actions.some((a) => /^push failed/.test(a)), `the save tool failed\n${t.actions.join('\n')}`).toBe(true);
   // the refusal Output showed (BaseAPI's words) and what the reply says of it
   const errors = await out(page).locator('[role="listitem"] span').allInnerTexts();
   test.info().annotations.push({ type: 'output', description: errors.join(' | ').slice(0, 1200) });
@@ -269,7 +270,7 @@ test('13 Take stored: a save refused because the row changed elsewhere; the chat
   await apply([{ op: 'update', table: 'workflows', id: w.id, row: { ...bodyOf(w), description: 'theirs' }, updatedAt: w.updatedAt as string }]);
 
   const refused = await say(page, 'Save the board.');
-  expect(refused.actions.some((a) => /save failed/.test(a)), `the save was refused\n${refused.actions.join('\n')}`).toBe(true);
+  expect(refused.actions.some((a) => /^push failed/.test(a)), `the save was refused\n${refused.actions.join('\n')}`).toBe(true);
   expect((await getJson<Row>(`/workflows/${ids.a}`)).description).toBe('theirs');
   const t = await say(page, 'Drop my change and take the stored version of what changed elsewhere.');
   expect(t.asked.some((q) => /^Take the stored/.test(q)), `Acto asked first\n${t.asked.join('\n')}`).toBe(true);
