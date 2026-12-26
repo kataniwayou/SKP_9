@@ -57,15 +57,17 @@ describe('one hover glow and one selected look on every line kind [user, 2026-12
     expect(band.body).toContain('calc(14px / var(--zoom, 1))');
   });
   it.each(kinds)('a picked %s line, ghost or not, is 2.8 wide (thinner [user, 2026-12-25]) in its own colour (never the accent), outranking hover and hue', (k, line) => {
+    // a cache line's dots also keep a least size on screen [user, 2026-12-26]
+    const wide = k === '.cache-edge' ? /stroke-width: max\(2\.8px, calc\(1\.7px \/ var\(--zoom, 1\)\)\);/ : /stroke-width: 2\.8;/;
     for (const g of ['', '.ghost']) {
       const r = find(`${k}${g}.sel ${line}`);
       expect(r.body).not.toContain('stroke:');
-      expect(r.body).toContain('stroke-width: 2.8;');
+      expect(r.body).toMatch(wide);
     }
     // [user, 2026-12-24: the accent read as an entry-condition colour] no rule paints a picked line in the accent
     for (const r of rules) if (r.sels.some((s) => s.includes('.sel') && s.endsWith(line))) expect(r.body).not.toContain('var(--accent)');
     const hovered = find(`${k}.sel:hover ${line}`);
-    expect(hovered.body).toContain('stroke-width: 2.8;');
+    expect(hovered.body).toMatch(wide);
     const hover = rules.filter((r) => r.sels.some((s) => s.startsWith(`${k}.on:hover`) && s.endsWith(line)));
     for (const h of hover) expect(hovered.i).toBeGreaterThan(h.i);
   });
