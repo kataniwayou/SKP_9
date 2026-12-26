@@ -1,5 +1,7 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { LiveStatus } from '../../api/liveStatus';
+import { runPending, type RunOp } from '../../operate/runWorkflow';
+import { ringMotion } from '../ringMotion';
 
 /** How long the ring takes to reach its speed after a start, to come to rest after a stop, and then to fade. */
 export const SPIN_UP_MS = 1600;
@@ -14,20 +16,31 @@ export function nextPhase(prev: LiveStatus, now: LiveStatus): Phase {
   return now === 'stopped' && prev === 'running' ? 'down' : 'off';
 }
 
+/** The run state the ring shows: a press still "Starting…" or "Stopping…" holds it, even if the live state has already turned. */
+export function ringStatus(live: LiveStatus, press: RunOp | null): LiveStatus {
+  if (press === 'start' && live === 'running') return 'stopped';
+  return press === 'stop' && live === 'stopped' ? 'running' : live;
+}
+
 const smooth = (t: number) => t * t * (3 - 2 * t);
 
 /**
  * A running workflow's dashed ring [user, 2026-12-26: "it should accelerate and stabilize the speed when starting and slowdown
  * to 0 velocity"]: from rest to its steady speed on a start; on a stop it slows to rest from the angle it is at, then fades.
  * A workflow already running when the board opens turns steadily. The turning is board.css's tri-spin; only its playback rate
- * is eased here, so with reduced motion (no animation) the ring just comes and goes.
+ * is eased here, so with reduced motion (no animation) the ring just comes and goes. It moves only once Starting… or Stopping…
+ * has ended, and tells ringMotion when it begins to turn and when it is at rest (before the fade): the button waits for that.
  */
-export function RunRing({ status, c, r }: { status: LiveStatus; c: number; r: number }) {
+export function RunRing({ id, status: live, c, r }: { id: string; status: LiveStatus; c: number; r: number }) {
+  const status = ringStatus(live, useSyncExternalStore(runPending.subscribe, () => runPending.get(id)));
   const [prev, setPrev] = useState(status);
   const [phase, setPhase] = useState<Phase>(status === 'running' ? 'steady' : 'off');
   const el = useRef<SVGCircleElement>(null);
   const rate = useRef(phase === 'steady' ? 1 : 0);
   if (prev !== status) { setPrev(status); setPhase(nextPhase(prev, status)); }
+
+  useLayoutEffect(() => { ringMotion.set(id, phase === 'up' || phase === 'down' ? 'moving' : status); }, [id, phase, status]);
+  useLayoutEffect(() => () => ringMotion.drop(id), [id]);
 
   useLayoutEffect(() => {
     const spin = el.current?.getAnimations?.()[0];
@@ -45,6 +58,7 @@ export function RunRing({ status, c, r }: { status: LiveStatus; c: number; r: nu
       spin.playbackRate = rate.current;
       if (t >= ms) {
         if (phase === 'up') { setPhase('steady'); return; }
+        ringMotion.set(id, 'stopped');
         const gone = (t - ms) / RING_FADE_MS;
         if (gone >= 1) { setPhase('off'); return; }
         ring.style.opacity = String(1 - gone);
@@ -52,7 +66,7 @@ export function RunRing({ status, c, r }: { status: LiveStatus; c: number; r: nu
       frame = requestAnimationFrame(step);
     });
     return () => cancelAnimationFrame(frame);
-  }, [phase]);
+  }, [id, phase]);
 
   return phase === 'off' ? null : <circle ref={el} className="tri-ring" data-spin={phase} cx={c} cy={c} r={r} />;
 }

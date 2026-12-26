@@ -14,7 +14,7 @@ export interface ToolbarDeps {
   run(wf: Id): LiveStatus;
   /** Whether BaseAPI holds the workflow: a never-saved one cannot be started [user, 2026-11-23 rev 2]. */
   saved(wf: Id): boolean;
-  /** The Start/Stop pressed on the workflow and not yet confirmed by the board. */
+  /** The Start/Stop pressed on the workflow and not yet confirmed by the board, or whose ring has not begun to turn, or is not yet at rest. */
   pending(wf: Id): RunOp | null;
   start(wf: Id): void;
   stop(wf: Id): void;

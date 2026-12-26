@@ -49,7 +49,7 @@ export function CircleNode({ data, selected }: NodeProps) {
         {on && <circle className="tri-halo" cx={R} cy={R} r={R + 1} style={hue !== null && !selected ? { fill: `color-mix(in srgb, ${hue} 16%, transparent)` } : undefined} />}
         <circle className="tri-body" cx={R} cy={R} r={R - 4} />
         {/* running: a dashed ring that turns slowly [user, 2026-12-25: "I want the dashed spinner when running state"]; it speeds up on a start and slows to rest on a stop */}
-        <RunRing status={status} c={R} r={R - 1} />
+        <RunRing id={workflowId} status={status} c={R} r={R - 1} />
         {run
           ? <path className="tri-play" d={`M${R - 4} ${R - 30} l10 7 l-10 7z`} />
           : <rect className="tri-stop" x={R - 5} y={R - 28} width={10} height={10} rx={2} />}

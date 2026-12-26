@@ -15,6 +15,7 @@ import { withBox } from './board/boxSelect';
 import { barOf } from './board/selectionBar';
 import { orphanCount, schemaStates, steplessProcessors } from './design/schemaStates';
 import { SelectionBar } from './board/SelectionBarView';
+import { ringMotion } from './board/ringMotion';
 import { toolbarFor } from './board/Toolbar';
 import type { BoardView } from './board/toFlow';
 import { chipProcessorIds, chipStepsOf, chipWorkflowsOf, hasChip } from './board/metrics/chipSteps';
@@ -136,6 +137,7 @@ export function App(props: AppProps) {
   const liveState = useSyncExternalStore(live.subscribe, live.getState);
   const ghosts = useSyncExternalStore(ghostStore.subscribe, ghostStore.ghosts);
   const pendingRuns = useSyncExternalStore(runPending.subscribe, runPending.version);
+  const ringMoves = useSyncExternalStore(ringMotion.subscribe, ringMotion.version);
   // for the tabs of hidden panels: a dot on Output / Chat when something new comes in
   const outputLines = useSyncExternalStore(output.subscribe, output.lines);
   const chatEntries = useSyncExternalStore(chat.subscribe, () => chat.getState().entries);
@@ -441,11 +443,13 @@ export function App(props: AppProps) {
   }, [api, store, output, ghostStore, live, setSelection]);
 
   const run = useCallback((wf: Id, op: 'start' | 'stop') => { void runWorkflow(api, store, output, live, wf, op); }, [api, store, output, live]);
+  // ■ Stop comes with the ring's first turn, ▶ Start once the ring is at rest [user, 2026-12-26]
+  const runWait = useCallback((wf: Id) => runPending.get(wf) ?? ringMotion.pending(wf, statusOf(live.getState(), wf)), [live]);
   const toolbar = useMemo<ToolbarActions>(() => (p) => toolbarFor(p, {
     picks: sel.picks,
     run: (wf) => statusOf(live.getState(), wf),
     saved: (wf) => !!store.base().workflows[wf],
-    pending: (wf) => runPending.get(wf),
+    pending: runWait,
     start: (wf) => run(wf, 'start'),
     stop: (wf) => run(wf, 'stop'),
     copy: (ref) => copyItems([ref]),
@@ -457,14 +461,14 @@ export function App(props: AppProps) {
     askRemove: (x) => setConfirmKey(pickKey(x)),
     removeNow: (x) => { void removePicksNow([x]); },
     cancelRemove: () => setConfirmKey(null),
-  }), [sel.picks, live, run, copyItems, removePicks, restore, removeGhosts, store, pendingRuns, confirmKey, removePicksNow]);
+  }), [sel.picks, live, run, copyItems, removePicks, restore, removeGhosts, store, pendingRuns, ringMoves, runWait, confirmKey, removePicksNow]);
 
   const bar = barOf(sel.picks, store.state(), store.base());
   const ghostKeys = () => selRef.current.picks.flatMap((p) => (p.kind === 'ghost' ? [p.key] : []));
   const triangleIds = () => selRef.current.picks.flatMap((p) => (p.kind === 'workflow' ? [p.id] : []));
   const barView = bar && (
     <SelectionBar bar={bar} startDisabled={bar.run && triangleIds().some((id) => !store.base().workflows[id])}
-      pending={triangleIds().map((id) => runPending.get(id)).find((op) => op !== null) ?? null}
+      pending={triangleIds().map(runWait).find((op) => op !== null) ?? null}
       confirm={confirmKey === 'bar' ? { text: removeQuestion(sel.picks, store.base()), yes: () => { void removePicksNow(selRef.current.picks); }, no: () => setConfirmKey(null) } : null}
       actions={{
       copy: () => copyItems(selRef.current.picks.flatMap((p) => (p.kind === 'step' || p.kind === 'cache' || p.kind === 'workflow' ? [{ kind: p.kind, id: p.id }] : []))),
