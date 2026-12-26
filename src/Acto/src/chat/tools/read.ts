@@ -71,13 +71,20 @@ const listProcessors: ToolDef = {
 
 const listCaches: ToolDef = {
   name: 'list_caches',
-  description: 'List every cache: id, name, version, root, and whether the board draws it now.',
+  description: 'List every cache, stored or made on the board and not pushed yet: id, name, version, root (as the board has them now, unsaved edits included), saved (false: only on the board, until push), on_board (false: deleted on the board but not pushed, or made elsewhere and not pulled) and whether the board draws it now (shown).',
   parameters: NO_ARGS,
   async run(ctx) {
     const list = await listOf(ctx.api.listCaches?.bind(ctx.api), ctx.caches, 'caches');
     if (!list.ok) return fail(list.error, 'list caches');
     const drawn = drawnNow(ctx).caches;
-    return json(list.value.map((c) => ({ id: c.id, name: c.name, version: c.version, root: c.root, shown: !!c.id && drawn.has(c.id) })), `list caches (${list.value.length})`);
+    // the store alone left out a cache not pushed yet, and the chat made it again [2026-12-26]
+    const board = ctx.store.state().caches;
+    const stored = new Set(list.value.map((c) => c.id));
+    const rows = [...list.value, ...Object.values(board).filter((c) => !stored.has(c.id))].map((c) => {
+      const now = (c.id && board[c.id]) || c;
+      return { id: c.id, name: now.name, version: now.version, root: now.root, saved: stored.has(c.id), on_board: !!c.id && !!board[c.id], shown: !!c.id && drawn.has(c.id) };
+    });
+    return json(rows, `list caches (${rows.length})`);
   },
 };
 
