@@ -49,7 +49,7 @@ describe('token coverage', () => {
     for (const f of files) {
       const css = readFileSync(f, 'utf8');
       for (const m of css.matchAll(/var\((--[\w-]+)/g)) {
-        if (m[1]!.startsWith('--xy-') || /--(tw|iw|bh|ow|zoom|wire-w|ht|mk|mk-line|band|pad|proc|pt-bw)$/.test(m[1]!)) continue;
+        if (m[1]!.startsWith('--xy-') || /--(tw|iw|bh|ow|zoom|wire-w|ht|mk|mk-line|band|pad|proc|pt-bw|flow-dash)$/.test(m[1]!)) continue;
         expect(lightNames.has(m[1]!), `${m[1]} in ${relative(SRC, f)}`).toBe(true);
       }
     }

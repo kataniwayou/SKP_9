@@ -30,6 +30,7 @@ const smooth = (t: number) => t * t * (3 - 2 * t);
  * A workflow already running when the board opens turns steadily. The turning is board.css's tri-spin; only its playback rate
  * is eased here, so with reduced motion (no animation) the ring just comes and goes. It moves only once Starting… or Stopping…
  * has ended, and tells ringMotion when it begins to turn and when it is at rest (before the fade): the button waits for that.
+ * Its speed and fade go to ringMotion every frame: the lines the workflow fires move by them (edges/useLineFlow).
  */
 export function RunRing({ id, status: live, c, r }: { id: string; status: LiveStatus; c: number; r: number }) {
   const status = ringStatus(live, useSyncExternalStore(runPending.subscribe, () => runPending.get(id)));
@@ -45,21 +46,23 @@ export function RunRing({ id, status: live, c, r }: { id: string; status: LiveSt
   useLayoutEffect(() => {
     const spin = el.current?.getAnimations?.()[0];
     const settle = () => { rate.current = phase === 'up' || phase === 'steady' ? 1 : 0; };
-    if (phase === 'off' || phase === 'steady') { settle(); if (spin) spin.playbackRate = 1; return; }
+    if (phase === 'off' || phase === 'steady') { settle(); if (spin) spin.playbackRate = 1; ringMotion.turn(id, phase === 'steady' ? { rate: 1, gone: 0 } : null); return; }
     if (!spin) { settle(); setPhase(phase === 'up' ? 'steady' : 'off'); return; }
     const from = rate.current, to = phase === 'up' ? 1 : 0, ms = phase === 'up' ? SPIN_UP_MS : SPIN_DOWN_MS;
     const ring = el.current!;
     ring.style.opacity = '';
     spin.playbackRate = from;
+    ringMotion.turn(id, { rate: from, gone: 0 });
     const t0 = performance.now();
     let frame = requestAnimationFrame(function step(now) {
       const t = Math.max(0, now - t0);
       rate.current = from + (to - from) * smooth(Math.min(1, t / ms));
       spin.playbackRate = rate.current;
+      const gone = phase === 'down' ? Math.max(0, (t - ms) / RING_FADE_MS) : 0;
+      if (gone < 1) ringMotion.turn(id, { rate: rate.current, gone });
       if (t >= ms) {
         if (phase === 'up') { setPhase('steady'); return; }
         ringMotion.set(id, 'stopped');
-        const gone = (t - ms) / RING_FADE_MS;
         if (gone >= 1) { setPhase('off'); return; }
         ring.style.opacity = String(1 - gone);
       }

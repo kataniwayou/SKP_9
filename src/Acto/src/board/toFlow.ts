@@ -125,12 +125,17 @@ function chipText(payload: string, suffix: string): string {
  * anything only it leads to.
  */
 export function runningStepIds(b: BoardState, live: (workflowId: Id) => LiveStatus): Set<Id> {
-  const out = new Set<Id>();
+  return new Set(firedSteps(b, (id) => live(id) === 'running').keys());
+}
+
+/** Each step some workflow of `which` reaches through what fires, with those workflows. */
+function firedSteps(b: BoardState, which: (workflowId: Id) => boolean = () => true): Map<Id, Id[]> {
+  const out = new Map<Id, Id[]>();
+  const steps = new Map(Object.values(b.steps).map((s) => [s.id, { nextStepIds: s.nextStepIds.filter((to) => b.steps[to]?.entryCondition !== NEVER) }]));
   for (const w of Object.values(b.workflows)) {
-    if (live(w.id) !== 'running') continue;
+    if (!which(w.id)) continue;
     const firing = [...new Set(w.entryStepIds)].filter((sid) => b.steps[sid] && idleOf(b, w.id, sid) === null);
-    const steps = new Map(Object.values(b.steps).map((s) => [s.id, { nextStepIds: s.nextStepIds.filter((to) => b.steps[to]?.entryCondition !== NEVER) }]));
-    for (const sid of reachableStepIds(firing, steps)) out.add(sid);
+    for (const sid of reachableStepIds(firing, steps)) out.set(sid, [...(out.get(sid) ?? []), w.id]);
   }
   return out;
 }
@@ -146,8 +151,10 @@ export function toFlow(b: BoardState, view: BoardView): { nodes: Node[]; edges: 
   const vis = view.visible;
   const schemasOn = vis?.schemasOn ?? false;
 
-  const live = runningStepIds(b, view.live);
-  const stepRuns = (sid: Id) => live.has(sid);
+  const fired = firedSteps(b);
+  const stepRuns = (sid: Id) => (fired.get(sid) ?? []).some(running);
+  /** The workflows that fire a line, and the live ones: it moves as their rings do (edges/useLineFlow). */
+  const moversOf = (ids: Id[]) => ({ movers: ids, liveMovers: ids.filter(running) });
 
   const nodes: Node[] = [];
   for (const w of Object.values(b.workflows)) {
@@ -232,7 +239,8 @@ export function toFlow(b: BoardState, view: BoardView): { nodes: Node[]; edges: 
         id, type: 'wire', source: nodeId('step', s.id), target: nodeId('step', to), ...lineEnds(s.points?.[to], CLASSIC.wire), zIndex: LINE_Z,
         selected: pick !== undefined,
         // a wire into a Never step never fires, so it never moves [user, 2026-11-23 item 4]
-        data: { ...endsOf(s.points?.[to], CLASSIC.wire, false), condition: t.entryCondition, from: s.id, to, running: stepRuns(s.id) && t.entryCondition !== NEVER, ...(pick ? { pick } : {}) },
+        data: { ...endsOf(s.points?.[to], CLASSIC.wire, false), condition: t.entryCondition, from: s.id, to, running: stepRuns(s.id) && t.entryCondition !== NEVER,
+          ...moversOf(t.entryCondition === NEVER ? [] : fired.get(s.id) ?? []), ...(pick ? { pick } : {}) },
       });
     }
   }
@@ -247,6 +255,7 @@ export function toFlow(b: BoardState, view: BoardView): { nodes: Node[]; edges: 
         selected: pick !== undefined,
         data: {
           ...endsOf(w.entryPoints?.[sid], CLASSIC.entry, true), workflowId: w.id, stepId: sid, hue: hue(w.id), running: running(w.id) && idle === null, idle,
+          ...moversOf(idle === null ? [w.id] : []),
           ...(pick ? { pick } : {}),
         },
       });

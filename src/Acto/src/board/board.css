@@ -133,7 +133,7 @@
 .cache-edge.on:hover .cache-line { stroke-width: 2.5; }
 .link-wire:hover .wire { stroke-width: 2.4; }
 .link-wire .wire { fill: none; stroke: currentColor; stroke-width: 2.2; pointer-events: none; }
-.link-wire .wire.running { stroke-dasharray: 7 4; animation: wire-flow .6s linear infinite; }
+.link-wire .wire.running { stroke-dasharray: var(--flow-dash, 7 4); animation: wire-flow .6s linear infinite; }
 @keyframes wire-flow { to { stroke-dashoffset: -11; } }
 /* a wire into a Never step never fires: faded and broken near that step with pink cut marks (.entry-cut.frozen), as a frozen entry arrow [user, 2026-12-25] */
 .link-wire.never .wire { opacity: .45; animation: none; stroke-dasharray: none; }
@@ -141,7 +141,7 @@
 .link-wire[data-condition="Invalid"] .wire { stroke: var(--on-paper-2); }
 @media (prefers-reduced-motion: reduce) {
   .state.on::before { animation: none; }
-  .link-wire .wire.running, .entry-line.running, .tri-ring { animation: none; }
+  .link-wire .wire.running, .tri-ring { animation: none; }
   .node { transition: none; }
 }
 
@@ -211,7 +211,8 @@
 /* entry arrows (solid), cache lines (dashed), from any point of the circle */
 .entry-edge .edge-hit, .cache-edge .edge-hit { fill: none; stroke: transparent; cursor: pointer; pointer-events: stroke; }
 .entry-line { stroke: var(--on-paper); stroke-width: 1.6; pointer-events: none; }
-.entry-line.running { stroke-dasharray: 7 4; animation: wire-flow .6s linear infinite; }
+.entry-line.running { stroke-dasharray: var(--flow-dash, 7 4); animation: wire-flow .6s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .entry-line.running { animation: none; } }
 .entry-edge.on .entry-line { stroke: var(--hue, var(--accent)); stroke-width: 2.6; }
 .cache-line { stroke: var(--on-paper); stroke-width: 1.6; stroke-dasharray: 6 4; pointer-events: none; }
 .cache-edge.on .cache-line { stroke: var(--hue, var(--accent)); stroke-width: 2.4; }

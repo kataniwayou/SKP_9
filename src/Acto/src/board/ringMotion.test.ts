@@ -24,6 +24,20 @@ describe('ringMotion [user, 2026-12-26]', () => {
     ringMotion.set('w', 'moving');
     expect(ringMotion.pending('w', 'unknown')).toBeNull();
   });
+  it("a line moves as its workflow's ring, the fastest of several, and while live where no circle is drawn", () => {
+    expect(ringMotion.line(['w'], [])).toBeNull();
+    expect(ringMotion.line(['w'], ['w'])).toEqual({ rate: 1, gone: 0 }); // no circle: the live state alone
+    ringMotion.set('w', 'stopped');
+    expect(ringMotion.line(['w'], ['w'])).toBeNull(); // the ring is still held
+    ringMotion.set('w', 'moving'); ringMotion.turn('w', { rate: 0.3, gone: 0 });
+    expect(ringMotion.line(['w'], ['w'])).toEqual({ rate: 0.3, gone: 0 });
+    expect(ringMotion.line(['w', 'v'], ['v'])).toEqual({ rate: 1, gone: 0 });
+    ringMotion.set('w', 'stopped'); ringMotion.turn('w', { rate: 0, gone: 0.5 });
+    expect(ringMotion.line(['w'], [])).toEqual({ rate: 0, gone: 0.5 });
+    ringMotion.turn('w', null);
+    expect(ringMotion.line(['w'], [])).toBeNull();
+    expect(ringMotion.line([], ['w'])).toBeNull();
+  });
   it('tells its listeners only of a change', () => {
     const l = vi.fn(), off = ringMotion.subscribe(l);
     ringMotion.set('w', 'moving'); ringMotion.set('w', 'moving');

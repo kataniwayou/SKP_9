@@ -2,6 +2,7 @@ import type { CSSProperties } from 'react';
 import { useStore, type EdgeProps } from '@xyflow/react';
 import type { EntryIdle, LineEnds, PickInfo } from '../toFlow';
 import { EdgeExtras } from './EdgeExtras';
+import { useLineFlow, type LineMovers } from './useLineFlow';
 import { HIT_TRIM, useCardBoxes, useLineEnds, zoomOf } from './lineEnds';
 import { cutMarks, halvesPath, hitPath, lineBreak, lineHalves } from '../wirePath';
 
@@ -19,10 +20,11 @@ import { cutMarks, halvesPath, hitPath, lineBreak, lineHalves } from '../wirePat
  * with no arrowhead [user, 2026-12-24]: the circle's mark at its point shows the way it runs.
  */
 export function EntryEdge({ id, source, target, data, selected, sourceX, sourceY, targetX, targetY }: EdgeProps) {
-  const { workflowId, stepId, hue, running = false, idle = null, ghost = false, ghostKey, pick } = data as {
-    workflowId: string; stepId: string; hue: string | null; running?: boolean; idle?: EntryIdle; ghost?: boolean; ghostKey?: string; pick?: PickInfo;
+  const { workflowId, stepId, hue, idle = null, ghost = false, ghostKey, pick } = data as {
+    workflowId: string; stepId: string; hue: string | null; idle?: EntryIdle; ghost?: boolean; ghostKey?: string; pick?: PickInfo;
   };
   const { start, end } = useLineEnds(source, target, data as unknown as LineEnds, { sx: sourceX, sy: sourceY, tx: targetX, ty: targetY });
+  const { flowing, line } = useLineFlow(data as LineMovers);
   const halves = lineHalves(start.at, start.dir, end.at, end.dir);
   const { d, mid } = halvesPath(halves);
   const hit = hitPath(halves, HIT_TRIM / useStore(zoomOf), useCardBoxes());
@@ -35,7 +37,7 @@ export function EntryEdge({ id, source, target, data, selected, sourceX, sourceY
       style={hue !== null ? ({ '--hue': hue } as CSSProperties) : undefined}>
       <path className="edge-hit" d={hit} />
       <path className="line-halo outer" d={d} /><path className="line-halo inner" d={d} />
-      <path className={`entry-line${running ? ' running' : ''}`} d={d} fill="none" style={cut ? { strokeDasharray: cut.dash } : undefined} />
+      <path ref={line} className={`entry-line${flowing ? ' running' : ''}`} d={d} fill="none" style={cut ? { strokeDasharray: cut.dash } : undefined} />
       {marks && <path className={`entry-cut ${idle}`} d={marks} />}
       <EdgeExtras id={id} pick={pick} self={ghostKey ? { kind: 'ghost', key: ghostKey } : { kind: 'entry', workflowId, stepId }} selected={selected} x={mx} y={my - 4} />
     </g>
