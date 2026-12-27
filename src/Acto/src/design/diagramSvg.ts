@@ -21,10 +21,18 @@ const BADGE_GAP = 10;
 const BOX_W = 250;
 const CACHE_W = 220;
 const HEAD_H = 34;
-/** How far inside a card or the circle a point's mark sits. */
-const MARK_IN = 10;
+/** Where a card's text starts and its pill ends, in from its sides. */
+const TEXT_IN = 14;
+/** How far inside a card or the circle a point's mark's middle sits: with its white halo it ends 11.5 in, short of TEXT_IN [2026-12-27]. */
+const MARK_IN = 6;
 const ROW_H = 20;
-const BOX_PAD = 10;
+/** Under the last row: room for a bottom point's mark, so it never lands on that row. */
+const BOX_PAD = 12;
+/** Widths of a 12 px setting name and of its mono value, a character. */
+const KEY_CH = 6.4;
+const VALUE_CH = 7.2;
+/** The workflow name inside its circle is cut at the board's width (board.css .tri-nm). */
+const CIRCLE_NAME_W = 84;
 const MAX_ROWS = 12;
 const GAP = 24;
 const CIRCLE_STROKE = '#4F46E5';
@@ -147,7 +155,7 @@ const CACHE_DOTS = 'stroke-width="2.2" stroke-dasharray="0 5" stroke-linecap="ro
 
 /**
  * One standalone SVG of a workflow for its Kibana tab [user, 2026-11-22], in Acto's look on white: the name, version,
- * save time and counts; the workflow circle with its cron (and a plain reading of it) under it; each step it reaches with this
+ * save time and counts; the workflow circle with its name in it and its cron (and a plain reading of it) under it; each step it reaches with this
  * workflow's settings as key/value rows (secrets masked) and its entry condition as the board's square pill; its caches
  * with root and item count on dotted lines; the wires at the box headers, as the board draws them [user, 2026-11-25]: a
  * step-to-step wire in its target's condition colour with no letter, a wire into a Never step faded with a hollow head;
@@ -253,12 +261,10 @@ export function diagramSvg(b: BoardState, workflowId: Id): string {
   const h = contentBottom + LEGEND_H + PAD;
 
   const out: string[] = [];
-  const titleX = PAD + 22 * 0.62 * title.length + 16;
   out.push(
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${num(w)} ${num(h)}" width="${num(w)}" height="${num(h)}" font-family="${FONT}">`,
     `<rect x="0" y="0" width="${num(w)}" height="${num(h)}" fill="#FFFFFF"/>`,
-    `<text x="${PAD}" y="${PAD + 8}" font-size="22" font-weight="700" fill="#0F172A">${esc(title)}</text>`,
-    `<text x="${num(titleX)}" y="${PAD + 8}" font-size="14" fill="#64748B">${esc(meta)}</text>`,
+    `<text x="${PAD}" y="${PAD + 8}" font-size="22" font-weight="700" fill="#0F172A">${esc(title)}<tspan dx="16" font-size="14" font-weight="400" fill="#64748B">${esc(meta)}</tspan></text>`,
   );
 
   /** The board's condition pill: an 18 px rounded square in the condition's colour, its letter in white, centred on (x, y). */
@@ -297,6 +303,7 @@ export function diagramSvg(b: BoardState, workflowId: Id): string {
   const reading = crons.length === 1 ? cronText(crons[0]!) : null;
   out.push(
     `<circle cx="${num(T.x + T.w / 2)}" cy="${num(T.y + T.h / 2)}" r="${T.w / 2}" fill="#EEF2FF" stroke="${CIRCLE_STROKE}" stroke-width="2"/>`,
+    `<text data-part="circle-name" x="${num(T.x + T.w / 2)}" y="${num(T.y + T.h / 2)}" text-anchor="middle" dominant-baseline="central" font-size="14" fill="#0F172A">${esc(clip(title, Math.floor(CIRCLE_NAME_W / 7.6)))}</text>`,
     `<g data-part="cron">`,
     `<rect x="${num(B.x)}" y="${num(B.y)}" width="${B.w}" height="${B.h}" rx="8" ry="8" fill="#EEF2FF" stroke="#C7D2FE"/>`,
   );
@@ -309,35 +316,35 @@ export function diagramSvg(b: BoardState, workflowId: Id): string {
   // a box: name header, a rule, then key/value rows (key left, value right in mono, both clipped to fit)
   const box = (p: Box, name: string, rows: Row[], fill: string, stroke: string, part: string, more = 0, condition?: number) => {
     // a step's header ends in its condition pill, as on the board's card: the name gives up its room
-    const nameW = p.w - 28 - (condition === undefined ? 0 : 26);
+    const nameW = p.w - 2 * TEXT_IN - (condition === undefined ? 0 : 26);
     out.push(
       `<g data-part="${part}">`,
       `<rect x="${num(p.x)}" y="${num(p.y)}" width="${p.w}" height="${p.h}" rx="8" ry="8" fill="${fill}" stroke="${stroke}" stroke-width="1.5"/>`,
-      `<text x="${num(p.x + 14)}" y="${num(p.y + HEAD_H / 2)}" dominant-baseline="central" font-size="14" font-weight="600" fill="#0F172A">${esc(clip(name, Math.floor(nameW / 7.6)))}</text>`,
+      `<text x="${num(p.x + TEXT_IN)}" y="${num(p.y + HEAD_H / 2)}" dominant-baseline="central" font-size="14" font-weight="600" fill="#0F172A">${esc(clip(name, Math.floor(nameW / 7.6)))}</text>`,
       `<line x1="${num(p.x)}" y1="${num(p.y + HEAD_H)}" x2="${num(p.x + p.w)}" y2="${num(p.y + HEAD_H)}" stroke="#E2E8F0"/>`,
     );
     if (condition !== undefined) {
       const c = conditionInfo(condition);
-      pill(p.x + p.w - 14 - 9, p.y + HEAD_H / 2, c.colour, c.letter);
+      pill(p.x + p.w - TEXT_IN - 9, p.y + HEAD_H / 2, c.colour, c.letter);
     }
-    const inner = p.w - 28;
+    const inner = p.w - 2 * TEXT_IN;
     rows.forEach((r, i) => {
       const y = p.y + HEAD_H + ROW_H * i + ROW_H / 2 + 4;
-      // about 7px a character; the key keeps what the value does not need, and never less than 8 characters
-      const total = Math.floor(inner / 7) - 2;
-      const keyN = Math.min(r.key.length, Math.max(8, total - r.value.length));
-      const valN = Math.max(4, total - keyN);
+      // the key keeps what the value does not need, and never less than 8 characters
+      const room = inner - 12;
+      const keyN = Math.min(r.key.length, Math.max(8, Math.floor((room - r.value.length * VALUE_CH) / KEY_CH)));
+      const valN = Math.max(4, Math.floor((room - keyN * KEY_CH) / VALUE_CH));
       out.push(
-        `<text x="${num(p.x + 14)}" y="${num(y)}" dominant-baseline="central" font-size="12" fill="#64748B">${esc(clip(r.key, keyN))}</text>`,
-        `<text x="${num(p.x + p.w - 14)}" y="${num(y)}" text-anchor="end" dominant-baseline="central" font-size="12" font-family="${MONO}" fill="${r.masked ? '#94A3B8' : '#0F172A'}">${esc(clip(r.value, valN))}</text>`,
+        `<text x="${num(p.x + TEXT_IN)}" y="${num(y)}" dominant-baseline="central" font-size="12" fill="#64748B">${esc(clip(r.key, keyN))}</text>`,
+        `<text x="${num(p.x + p.w - TEXT_IN)}" y="${num(y)}" text-anchor="end" dominant-baseline="central" font-size="12" font-family="${MONO}" fill="${r.masked ? '#94A3B8' : '#0F172A'}">${esc(clip(r.value, valN))}</text>`,
       );
     });
     if (more > 0) {
       const y = p.y + HEAD_H + ROW_H * rows.length + ROW_H / 2 + 4;
-      out.push(`<text x="${num(p.x + 14)}" y="${num(y)}" dominant-baseline="central" font-size="12" font-style="italic" fill="#94A3B8">+${more} more</text>`);
+      out.push(`<text x="${num(p.x + TEXT_IN)}" y="${num(y)}" dominant-baseline="central" font-size="12" font-style="italic" fill="#94A3B8">+${more} more</text>`);
     }
     if (rows.length === 0 && more === 0) {
-      out.push(`<text x="${num(p.x + 14)}" y="${num(p.y + HEAD_H + ROW_H / 2 + 4)}" dominant-baseline="central" font-size="12" font-style="italic" fill="#94A3B8">no settings</text>`);
+      out.push(`<text x="${num(p.x + TEXT_IN)}" y="${num(p.y + HEAD_H + ROW_H / 2 + 4)}" dominant-baseline="central" font-size="12" font-style="italic" fill="#94A3B8">no settings</text>`);
     }
     out.push('</g>');
   };

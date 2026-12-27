@@ -89,6 +89,60 @@ describe('diagramSvg', () => {
     expect(count(nc, 'in')).toBe(count(doc, 'in'));
   });
 
+  it('keeps every point mark clear of the name, the condition pill and the setting rows [user, 2026-12-27]', () => {
+    const b = board();
+    b.steps.fetch!.points = { expand: { from: 1, to: 2 } };
+    b.assignments['a-daily-fetch']!.payload = '{"a":1,"deliveryTimeoutSeconds":30}';
+    b.steps.expand!.nextStepIds = ['fetch'];
+    b.steps.expand!.points = { fetch: { from: 0, to: 3 } };
+    const d = parse(diagramSvg(b, 'daily'));
+    const HALO = 2.5;
+    const marks = [...d.querySelectorAll('path[data-part^="mark-"]')].map((m) => {
+      const n = nums(m.getAttribute('d')!), xs = n.filter((_, i) => i % 2 === 0), ys = n.filter((_, i) => i % 2 === 1);
+      return { l: Math.min(...xs) - HALO, r: Math.max(...xs) + HALO, t: Math.min(...ys) - HALO, b: Math.max(...ys) + HALO };
+    });
+    let checked = 0;
+    for (const g of d.querySelectorAll('g[data-part="step"]')) {
+      const frame = g.querySelector('rect')!, x = Number(frame.getAttribute('x')), y = Number(frame.getAttribute('y'));
+      const w = Number(frame.getAttribute('width')), h = Number(frame.getAttribute('height'));
+      const texts = [...g.querySelectorAll('text')].map((t) => Number(t.getAttribute('y')));
+      const rowsBottom = Math.max(...texts) + 6; // half a 12 px row's letters
+      for (const m of marks) {
+        const cx = (m.l + m.r) / 2, cy = (m.t + m.b) / 2;
+        if (cx < x || cx > x + w || cy < y || cy > y + h) continue;
+        checked++;
+        if (cx < x + 20) expect(m.r).toBeLessThanOrEqual(x + 14); // the name starts at 14
+        else if (cx > x + w - 20) expect(m.l).toBeGreaterThanOrEqual(x + w - 14); // the pill ends at 14
+        else if (cy > y + h / 2) expect(m.t).toBeGreaterThanOrEqual(rowsBottom);
+        else expect(m.b).toBeLessThanOrEqual(y + 12); // the name's capitals start at 12
+      }
+    }
+    expect(checked).toBeGreaterThanOrEqual(8); // four points, two paths each
+  });
+
+  it('writes the workflow name inside its circle, cut to fit, as the board does', () => {
+    const b = board();
+    const name = (n: string) => { b.workflows.daily!.name = n; return parse(diagramSvg(b, 'daily')).querySelector('text[data-part="circle-name"]')!; };
+    const short = name('daily');
+    const c = doc.querySelector('circle')!;
+    expect(short.textContent).toBe('daily');
+    expect(short.getAttribute('x')).toBe(c.getAttribute('cx'));
+    expect(short.getAttribute('y')).toBe(c.getAttribute('cy'));
+    expect(name('filefetcher-archiveexpander-chain').textContent).toBe('filefetche…');
+  });
+
+  it('a setting name is cut only when it and its value do not fit the row', () => {
+    const b = board();
+    b.assignments['a-daily-fetch']!.payload = '{"whitelists":{"artists":"chain-artists"}}';
+    expect(diagramSvg(b, 'daily')).toContain('>whitelists.artists<');
+  });
+
+  it('the version line follows the name directly, whatever the name measures', () => {
+    const t = [...doc.querySelectorAll('text')].find((x) => x.textContent!.includes('v1.0.0'))!;
+    expect(t.textContent).toMatch(/^daily/);
+    expect(t.querySelector('tspan')!.getAttribute('dx')).toBe('16');
+  });
+
   it('has the legend below and escapes names', () => {
     expect(text).toContain('Completed');
     const b = board();
