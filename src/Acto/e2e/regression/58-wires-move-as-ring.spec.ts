@@ -19,6 +19,7 @@ const SEED = {
   ],
 } as const;
 const STEADY = 11 / 0.6; // px a second: one dash and gap in 0.6 s
+const STEP = 0.5; // px: the dashes take 22 repeating positions (board.css wire-flow), so a 100 ms speed is up to one step off
 interface Line { rate: number; off: number; dash: string }
 interface Frame { t: number; label: string; live: string; ring: number | null; fade: number; entry: Line | null; wire: Line | null }
 
@@ -101,8 +102,9 @@ test('58 · the entry arrow and the wire start, speed up, slow and come to rest 
   for (const of of ['entry', 'wire'] as const) {
     const s = drawn(up, of);
     console.log(`up   ${of}`, s.v.map((x) => Math.round(x)).join(' '));
-    expect(s.v[0]!, 'from rest').toBeLessThan(STEADY * 0.2);
-    expect(Math.abs(s.v.at(-1)! - STEADY), 'to the steady speed').toBeLessThan(2.5);
+    expect(s.v[0]!, 'from rest').toBeLessThan(STEADY * 0.2 + STEP / 0.1);
+    const last = s.v.slice(-4);
+    expect(Math.abs(last.reduce((a, b) => a + b, 0) / last.length - STEADY), 'to the steady speed').toBeLessThan(2.5);
     expect(s.jump, 'no jump').toBeLessThan(0.6);
   }
 
