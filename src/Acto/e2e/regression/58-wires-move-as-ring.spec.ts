@@ -19,7 +19,7 @@ const SEED = {
   ],
 } as const;
 const STEADY = 11 / 0.6; // px a second: one dash and gap in 0.6 s
-const STEP = 0.5; // px: the dashes take 22 repeating positions (board.css wire-flow), so a 100 ms speed is up to one step off
+const STEP = 1; // px: the dashes take 11 repeating positions (board.css wire-flow), so a 100 ms speed is up to one step off
 interface Line { rate: number; off: number; dash: string }
 interface Frame { t: number; label: string; live: string; ring: number | null; fade: number; entry: Line | null; wire: Line | null }
 
@@ -103,9 +103,9 @@ test('58 · the entry arrow and the wire start, speed up, slow and come to rest 
     const s = drawn(up, of);
     console.log(`up   ${of}`, s.v.map((x) => Math.round(x)).join(' '));
     expect(s.v[0]!, 'from rest').toBeLessThan(STEADY * 0.2 + STEP / 0.1);
-    const last = s.v.slice(-4);
+    const last = s.v.slice(-6);
     expect(Math.abs(last.reduce((a, b) => a + b, 0) / last.length - STEADY), 'to the steady speed').toBeLessThan(2.5);
-    expect(s.jump, 'no jump').toBeLessThan(0.6);
+    expect(s.jump, 'no jump').toBeLessThan(STEP + 0.1);
   }
 
   await record(page, ...ids);
@@ -118,7 +118,7 @@ test('58 · the entry arrow and the wire start, speed up, slow and come to rest 
     const s = drawn(down, of);
     console.log(`down ${of}`, s.v.slice(-26).map((x) => Math.round(x)).join(' '));
     expect(Math.abs(s.v.at(-1)!), 'comes to rest').toBeLessThan(0.5);
-    expect(s.jump, 'no jump').toBeLessThan(0.6);
+    expect(s.jump, 'no jump').toBeLessThan(STEP + 0.1);
     // as the ring fades the gaps close: the last dashes are nearly the solid line
     const last = down.filter((f) => f[of]).at(-1)!;
     const gap = parseFloat(last[of]!.dash.split(/[ ,]+/)[1]!);

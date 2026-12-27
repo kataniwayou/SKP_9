@@ -128,6 +128,9 @@ export const isCapped = (zoom: number): boolean => zoom < CAPPED_ZOOM;
 
 export const onHandle = (t: EventTarget | null): boolean => t instanceof Element && t.closest('.react-flow__handle') !== null;
 
+/** How long after the last zoom change the dashes and dots come back. */
+const ZOOM_REST_MS = 250;
+
 export function Board({ state, view, onPick, onBoxPick, onMove, onMoveGhosts, onConnect, onMoveLine, onRefuse, onKeyChip, toolbar, initialZoom, initialView, onViewChange, onDropData, bar, settled = true, focusRef, centerRef, stateNow }: BoardProps) {
   const fitAtMount = useRef(settled);
   const flow = useRef<{
@@ -140,7 +143,17 @@ export function Board({ state, view, onPick, onBoxPick, onMove, onMoveGhosts, on
   const wrap = useRef<HTMLDivElement>(null);
   /** The zoom as CSS: --zoom sizes the card's text, heart, chevrons, points and lines; `far` (below FAR_ZOOM) shows name-only
    *  cards. Set on the element, never React state, so zooming re-renders nothing. */
-  const setZoomVar = (z: number) => { const el = wrap.current; if (!el) return; el.style.setProperty('--zoom', String(z)); el.classList.toggle('far', isFar(z)); el.classList.toggle('capped', isCapped(z)); };
+  const zoomed = useRef<{ z?: number; timer?: ReturnType<typeof setTimeout> }>({});
+  /** `zooming` while the zoom changes: running and cache lines are solid then (board.css), a pan leaves them alone. */
+  const markZooming = (el: HTMLElement, z: number) => {
+    const was = zoomed.current.z;
+    zoomed.current.z = z;
+    if (was === undefined || was === z) return;
+    el.classList.add('zooming');
+    clearTimeout(zoomed.current.timer);
+    zoomed.current.timer = setTimeout(() => el.classList.remove('zooming'), ZOOM_REST_MS);
+  };
+  const setZoomVar = (z: number) => { const el = wrap.current; if (!el) return; markZooming(el, z); el.style.setProperty('--zoom', String(z)); el.classList.toggle('far', isFar(z)); el.classList.toggle('capped', isCapped(z)); };
   const boxDrag = useRef<{ pointer: number; start: Point; moved: boolean } | null>(null);
   const [box, setBox] = useState<Rect | null>(null);
   const endBox = () => { boxDrag.current = null; setBox(null); };

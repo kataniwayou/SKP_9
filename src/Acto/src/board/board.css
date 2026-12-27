@@ -135,9 +135,9 @@
 .cache-edge.on:hover .cache-line { stroke-width: max(2.7px, calc(1.6px / var(--zoom, 1))); }
 .link-wire:hover .wire { stroke-width: 2.4; }
 .link-wire .wire { fill: none; stroke: currentColor; stroke-width: 2.2; pointer-events: none; }
-/* 22 repeating half-pixel positions, never `linear`: a new dash offset every frame made Chrome's GPU process grow without end
-   (about 20 handles and 8 MB a minute with 18 running lines, 2026-12-27) */
-.link-wire .wire.running { stroke-dasharray: var(--flow-dash, 7 4); animation: wire-flow .6s steps(22) infinite; }
+/* 11 repeating one-pixel positions, never `linear`: every new dash pattern made Chrome's GPU process grow and stay grown
+   (about 20 handles a minute with 18 running lines, 2026-12-27) */
+.link-wire .wire.running { stroke-dasharray: var(--flow-dash, 7 4); animation: wire-flow .6s steps(11) infinite; }
 @keyframes wire-flow { to { stroke-dashoffset: -11; } }
 /* a wire into a Never step never fires: faded and broken near that step with pink cut marks (.entry-cut.frozen), as a frozen entry arrow [user, 2026-12-25] */
 .link-wire.never .wire { opacity: .45; animation: none; stroke-dasharray: none; }
@@ -205,6 +205,10 @@
 .cache-chip .pick-no { right: -9px; top: -9px; }
 .pick-no.inline { position: static; display: inline-block; }
 
+/* each zoom level is a new set of dash patterns too, so while the zoom changes (Board.tsx) these lines are solid; only the dash goes,
+   never the animation, which keeps its ring's speed */
+.board.zooming :is(.link-wire .wire.running, .entry-line.running, .cache-line) { stroke-dasharray: none; }
+
 /* caches: blocks on the board */
 .cache-chip { display: flex; align-items: center; gap: 6px; width: 100%; height: 100%; padding: 0 12px; position: relative; cursor: grab;
   border: 1px solid var(--card-line); border-radius: 8px; background: var(--b-node); box-shadow: var(--sh-node); color: var(--b-ink); font-size: 13px; }
@@ -215,7 +219,7 @@
 /* entry arrows (solid), cache lines (dotted), from any point of the circle */
 .entry-edge .edge-hit, .cache-edge .edge-hit { fill: none; stroke: transparent; cursor: pointer; pointer-events: stroke; }
 .entry-line { stroke: var(--on-paper); stroke-width: 1.6; pointer-events: none; }
-.entry-line.running { stroke-dasharray: var(--flow-dash, 7 4); animation: wire-flow .6s steps(22) infinite; }
+.entry-line.running { stroke-dasharray: var(--flow-dash, 7 4); animation: wire-flow .6s steps(11) infinite; }
 @media (prefers-reduced-motion: reduce) { .entry-line.running { animation: none; } }
 .entry-edge.on .entry-line { stroke: var(--hue, var(--accent)); stroke-width: 2.6; }
 /* round dots, a line's own look: dashes mean running [user, 2026-12-26: "the dashed wires of caches should differ"]; as wide as the dot. On screen a dot is
