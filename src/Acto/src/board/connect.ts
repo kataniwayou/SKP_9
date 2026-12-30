@@ -63,18 +63,32 @@ export function connectionRefusal(c: Pick<Connection, 'source' | 'target' | 'sou
   return null;
 }
 
+/** Which end of a line moves: its start (React Flow's source) or its end. */
+export type MovingEnd = 'source' | 'target';
+
 /** What a moving line's end may land on, said when it is let go on another kind of item. */
-const WRONG_KIND: Record<LineRef['kind'], string> = {
-  wire: 'This line ends at a step.', entry: 'This line ends at a step.', cache: 'A cache line joins a workflow and a cache.',
+const WRONG_KIND: Record<LineRef['kind'], Record<MovingEnd, string>> = {
+  wire: { source: 'This line starts at a step.', target: 'This line ends at a step.' },
+  entry: { source: 'An entry line starts at a workflow.', target: 'This line ends at a step.' },
+  cache: { source: 'A cache line joins a workflow and a cache.', target: 'A cache line joins a workflow and a cache.' },
 };
+
+/**
+ * The connection a line let go at `on` makes, `stays` being the end that did not move. React Flow calls the end that stays the
+ * drag's "from": while a line's start moves that is where the line arrives, so the two swap and the line keeps its direction.
+ */
+export function droppedConnection(stays: { node: string; handle: string | null }, on: { node: string; handle: string | null }, moves: MovingEnd): Connection {
+  const [s, t] = moves === 'source' ? [on, stays] : [stays, on];
+  return { source: s.node, sourceHandle: s.handle, target: t.node, targetHandle: t.handle };
+}
 
 /**
  * A connection React Flow offers while an end of `line` moves [user, 2026-12-26]: the line it would become, or why not
  * (another kind of item, or what a new line there is refused for).
  */
-export function lineMove(c: Pick<Connection, 'source' | 'target' | 'sourceHandle' | 'targetHandle'>, line: LineRef, b: BoardState): { to: { a: Id; b: Id; points: LinePoints } } | { refused: string } {
+export function lineMove(c: Pick<Connection, 'source' | 'target' | 'sourceHandle' | 'targetHandle'>, line: LineRef, b: BoardState, moves: MovingEnd = 'target'): { to: { a: Id; b: Id; points: LinePoints } } | { refused: string } {
   const e = connectionEnds(c, b);
-  if (!e || (e.kind === 'cacheLink' ? 'cache' : e.kind) !== line.kind) return { refused: WRONG_KIND[line.kind] };
+  if (!e || (e.kind === 'cacheLink' ? 'cache' : e.kind) !== line.kind) return { refused: WRONG_KIND[line.kind][moves] };
   const to = { a: e.a, b: e.b, points: e.points };
   const r = moveLine(b, line, to);
   return 'refused' in r ? r : { to };

@@ -4,7 +4,7 @@ import { board, scheduledBoard } from './boardFixtures';
 import { createBoardStore } from './boardStore';
 import { moveLine } from './edits';
 import { createGhostStore } from './ghosts';
-import { lineMove } from '../board/connect';
+import { droppedConnection, lineMove } from '../board/connect';
 import { clearOfKnobs } from '../board/edges/MovingLine';
 import { createOutputStore } from '../output/outputStore';
 
@@ -46,6 +46,34 @@ describe('moveLine', () => {
     expect(s.workflows.hourly!.cacheIds).toEqual(['c1']);
     expect(s.workflows.hourly!.cachePoints?.c1).toEqual({ from: 3, to: 3 });
   });
+  // the start comes off too [user, 2026-12-30: "symmetric for both sides, same as cache"]
+  it("a wire's start goes to another step, or to another side of its own", () => {
+    const s = ok(moveLine(board(), wire, { a: 'lonely', b: 'expand', points: { from: 1, to: 2 } }));
+    expect(s.steps.fetch!.nextStepIds).toEqual([]);
+    expect(s.steps.lonely!.nextStepIds).toEqual(['expand']);
+    expect(s.steps.lonely!.points?.expand).toEqual({ from: 1, to: 2 });
+    const own = ok(moveLine(board(), wire, { a: 'fetch', b: 'expand', points: { from: 1, to: 2 } }));
+    expect(own.steps.fetch!.nextStepIds).toEqual(['expand']);
+    expect(own.steps.fetch!.points?.expand).toEqual({ from: 1, to: 2 });
+  });
+  it("refuses a wire's start on an input point, and on a step that already leads there", () => {
+    const b = board();
+    b.steps.expand = { ...b.steps.expand!, nextStepIds: ['lonely'], points: { lonely: { from: 0, to: 3 } } };
+    expect(moveLine(b, wire, { a: 'lonely', b: 'expand', points: { from: 3, to: 2 } })).toMatchObject({ refused: expect.stringContaining('is an input') });
+    b.steps.lonely = { ...b.steps.lonely!, nextStepIds: ['expand'] };
+    expect(moveLine(b, wire, { a: 'lonely', b: 'expand', points: { from: 0, to: 2 } })).toEqual({ refused: 'That wire already exists' });
+  });
+  it("an entry line's start goes to another workflow with its cron, and is refused where that one already starts there", () => {
+    const b = scheduledBoard('*/5 * * * * *');
+    const entry = { kind: 'entry', wf: 'daily', step: 'fetch' } as const;
+    const to = { a: 'hourly', b: 'fetch', points: { from: 4, to: 2 } };
+    b.workflows.hourly = { ...b.workflows.hourly!, entryStepIds: ['fetch'] };
+    expect(moveLine(b, entry, to)).toMatchObject({ refused: expect.stringContaining('already starts at') });
+    b.workflows.hourly = { ...b.workflows.hourly!, entryStepIds: [] };
+    const s = ok(moveLine(b, entry, to));
+    expect(s.workflows.daily).toMatchObject({ entryStepIds: [], entryCrons: {} });
+    expect(s.workflows.hourly).toMatchObject({ entryStepIds: ['fetch'], entryCrons: { fetch: '*/5 * * * * *' }, entryPoints: { fetch: { from: 4, to: 2 } } });
+  });
 });
 
 describe('lineMove', () => {
@@ -60,6 +88,15 @@ describe('lineMove', () => {
     expect(lineMove(c('wf:daily', 'p0', 'ca:c1', 'p3'), { kind: 'entry', wf: 'daily', step: 'fetch' }, board())).toEqual({ refused: 'This line ends at a step.' });
     expect(lineMove(c('st:fetch', 'p0', 'wf:daily', 'p3'), wire, board())).toEqual({ refused: 'This line ends at a step.' });
     expect(lineMove(c('st:fetch', 'p0', 'st:fetch', 'p0'), wire, board())).toMatchObject({ refused: expect.any(String) });
+  });
+  it('names the kind of item a moving start needs', () => {
+    expect(lineMove(c('st:lonely', 'p0', 'st:fetch', 'p2'), { kind: 'entry', wf: 'daily', step: 'fetch' }, board(), 'source')).toEqual({ refused: 'An entry line starts at a workflow.' });
+    expect(lineMove(c('wf:daily', 'p0', 'st:expand', 'p2'), wire, board(), 'source')).toEqual({ refused: 'This line starts at a step.' });
+  });
+  it('a drop keeps the line its way round: what stays is the end while the start moves', () => {
+    const stays = { node: 'st:expand', handle: 'p2' }, on = { node: 'st:lonely', handle: 'p0' };
+    expect(droppedConnection(stays, on, 'source')).toEqual(c('st:lonely', 'p0', 'st:expand', 'p2'));
+    expect(droppedConnection(stays, on, 'target')).toEqual(c('st:expand', 'p2', 'st:lonely', 'p0'));
   });
 });
 

@@ -2,18 +2,21 @@ import { createContext, useContext } from 'react';
 import { ConnectionLineType, getBezierPath, useStore, type ConnectionLineComponentProps } from '@xyflow/react';
 import type { LineRef } from '../../design/edits';
 import type { Id } from '../../model/graph';
+import type { MovingEnd } from '../connect';
 import { pointOfHandle } from '../points';
 import { conditionStyle } from '../wires';
 import { halvesPath, lineHalves } from '../wirePath';
 import { atRim, endOn, rimOf, zoomOf, type LineEnd } from './lineEnds';
 
 /**
- * Moving a picked line's end to another point [user, 2026-12-26, mock https://claude.ai/artifact/EV9r2D1N5wDjvAW5z5a4Ga]: the end
- * that arrives, and both ends of a cache line, which has no direction. While one moves, this holds the line, which points can
- * take it, and the entry condition of a step (a wire wears the colour of the step it is over).
+ * Moving a picked line's end to another point [user, 2026-12-26, mock https://claude.ai/artifact/EV9r2D1N5wDjvAW5z5a4Ga]: both
+ * ends of every line [user, 2026-12-30]. While one moves, this holds the line, which end it is, which points can take it, and the
+ * entry condition of a step (a wire wears the colour of the step it leads into, so of the step its moving end is over).
  */
 export interface Moving {
   line: LineRef;
+  /** The end that moves; the other stays where it is. */
+  end: MovingEnd;
   /** Whether the end may land on this point of this item. */
   can: (node: string, point: number) => boolean;
   /** A step's entry condition, by its node id. */
@@ -65,7 +68,7 @@ export function DrawnLine({ fromNode, fromHandle, fromX, fromY, toX, toY, fromPo
   const to: LineEnd = landed ? endAt(landed, toHandle!.id) : { at: { x: toX, y: toY }, dir: { x: -from.dir.x, y: -from.dir.y } };
   const { line } = moving;
   const { d } = halvesPath(lineHalves(from.at, from.dir, to.at, to.dir));
-  const condition = line.kind === 'wire' ? moving.condition(landed ? landed.id : `st:${line.to as Id}`) : undefined;
+  const condition = line.kind === 'wire' ? moving.condition(landed && moving.end === 'target' ? landed.id : `st:${line.to as Id}`) : undefined;
   const [group, stroke] = LINE_CLASS[line.kind];
   return (
     <g className={`${group} moving-line`} style={condition !== undefined ? { color: conditionStyle(condition).colour } : undefined}>

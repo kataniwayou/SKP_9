@@ -202,9 +202,13 @@ test('61 · G6: a picked line\'s toolbar tip ends just above the line; on a shor
   await clickEmptyBoard(page);
   await pickEdge(page, short);
   expect(await tipOver(short), 'above the short line too').toBeGreaterThan(0);
-  const bar = await box(toolbar(page, 'wire')), knob = await box(short.locator('.line-knob'));
-  const apart = knob.x >= bar.x + bar.width || knob.x + knob.width <= bar.x || knob.y >= bar.y + bar.height || knob.y + knob.height <= bar.y;
-  expect(apart, 'the bar does not cover the dot').toBe(true);
+  const bar = await box(toolbar(page, 'wire'));
+  await expect(short.locator('.line-knob')).toHaveCount(2);
+  for (const i of [0, 1]) {
+    const knob = await box(short.locator('.line-knob').nth(i));
+    const apart = knob.x >= bar.x + bar.width || knob.x + knob.width <= bar.x || knob.y >= bar.y + bar.height || knob.y + knob.height <= bar.y;
+    expect(apart, `the bar does not cover the ${i ? 'end' : 'start'} dot`).toBe(true);
+  }
   await test.info().attach('61-tip', { body: await page.screenshot(), contentType: 'image/png' });
 });
 

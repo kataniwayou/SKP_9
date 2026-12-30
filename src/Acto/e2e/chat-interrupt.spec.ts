@@ -23,7 +23,7 @@ test('a slow answer: one Ctrl+C leaves it running, a second within a second stop
   await box.fill('Tell me a long story.');
   await box.press('Enter');
   await expect(stopButton()).toBeVisible();
-  expect(held).toBe(1);
+  await expect.poll(() => held, { message: 'one request to the model' }).toBe(1); // the Stop button may show just before it
   await page.locator('.react-flow__pane').click({ position: { x: 20, y: 20 } }); // the focus on the board, not the chat
   await page.keyboard.press('Control+c');
   await page.waitForTimeout(1_200);

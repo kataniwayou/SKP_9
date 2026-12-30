@@ -410,3 +410,9 @@ Two defects found and fixed:
   did not: sideways it reached 3.5 screen px at 30 %, where the point itself is 3.2. It now grows by the same factor as the point.
 - **Chat `list_caches`** read BaseAPI only, so a cache not pushed yet was missing and the model made it again. It now lists the board's too,
   with `saved` and `on_board` (unit test; chat-skills 12).
+
+## Whole suite, 2026-12-30
+
+Every line comes off at both ends (60 has three tests for the start; 61 · G6 checks the toolbar against both dots). Headed and live:
+324 passed, 11 skipped (15, 22 · 5, 23 · 3, 24 · 5, 27: special setup), 2 failed: 52 · A (the build was not deployed yet) and
+chat-interrupt, whose test counted the model request before it went out (it now waits for it). Metrics (30-32, real traffic): 11 passed.

@@ -42,8 +42,8 @@ export function EntryEdge({ id, source, target, data, selected, sourceX, sourceY
       <path className="line-halo outer" d={d} /><path className="line-halo inner" d={d} />
       <path ref={line} className={`entry-line${flowing ? ' running' : ''}`} d={d} fill="none" style={cut ? { strokeDasharray: cut.dash } : undefined} />
       {marks && <path className={`entry-cut ${idle}`} d={marks} />}
-      {movable && <EndKnob end={end} />}
-      <EdgeExtras id={id} pick={pick} self={ghostKey ? { kind: 'ghost', key: ghostKey } : { kind: 'entry', workflowId, stepId }} selected={selected} x={mx} y={movable ? clearOfKnobs(mx, my - 4, [end], zoom) : my - 4} />
+      {movable && <><EndKnob end={start} /><EndKnob end={end} /></>}
+      <EdgeExtras id={id} pick={pick} self={ghostKey ? { kind: 'ghost', key: ghostKey } : { kind: 'entry', workflowId, stepId }} selected={selected} x={mx} y={movable ? clearOfKnobs(mx, my - 4, [start, end], zoom) : my - 4} />
     </g>
   );
 }

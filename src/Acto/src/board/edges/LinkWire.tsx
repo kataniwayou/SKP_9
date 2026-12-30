@@ -44,8 +44,8 @@ export function LinkWire({ id, source, target, data, selected, sourceX, sourceY,
       <path className="line-halo outer" d={d} /><path className="line-halo inner" d={d} />
       <path ref={line} className={`wire${selected ? ' sel' : ''}${flowing ? ' running' : ''}`} d={d} fill="none" style={cut ? { strokeDasharray: cut.dash } : undefined} />
       {cut && <path className="entry-cut frozen" d={cutMarks(cut.point, cut.dir)} />}
-      {movable && <EndKnob end={end} />}
-      <EdgeExtras id={id} pick={pick} self={ghostKey ? { kind: 'ghost', key: ghostKey } : { kind: 'wire', from, to }} selected={selected} x={mid.x - 4.5} y={movable ? clearOfKnobs(mid.x - 4.5, mid.y - 4, [end], zoom) : mid.y - 4} />
+      {movable && <><EndKnob end={start} /><EndKnob end={end} /></>}
+      <EdgeExtras id={id} pick={pick} self={ghostKey ? { kind: 'ghost', key: ghostKey } : { kind: 'wire', from, to }} selected={selected} x={mid.x - 4.5} y={movable ? clearOfKnobs(mid.x - 4.5, mid.y - 4, [start, end], zoom) : mid.y - 4} />
     </g>
   );
 }
